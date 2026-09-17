@@ -33,9 +33,18 @@ if not exist backend\.venv (
 call backend\.venv\Scripts\activate.bat
 
 echo [2/6] Installing backend dependencies...
+python -m pip install -q --upgrade pip
 pip install -q -r backend\requirements.txt
 if errorlevel 1 (
   echo [ERROR] Failed to install backend dependencies. See the messages above.
+  echo.
+  echo If the error mentions "proj executable not found" or building pyproj
+  echo from source: your Python version is likely newer than this project's
+  echo pinned packages have prebuilt wheels for. Try:
+  echo   backend\.venv\Scripts\activate
+  echo   pip install --upgrade pyproj shapely
+  echo   pip install -r backend\requirements.txt
+  echo then run this file again.
   pause
   exit /b 1
 )
