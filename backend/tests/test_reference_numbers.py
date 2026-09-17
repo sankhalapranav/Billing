@@ -61,6 +61,19 @@ def test_full_workflow(client):
     geom = client.get(f"/api/land-parcels/{parcel['id']}/geometry").json()
     assert [round(s) for s in geom["side_lengths_m"]] == [142, 85, 142, 85]
 
+    # Regression: dropping back to fewer than 3 corners (e.g. "Clear points"
+    # then re-marking just one) must reset area_map_ha, never leave a
+    # stale figure from the earlier 4-corner save on screen.
+    resp = client.put(f"/api/land-parcels/{parcel['id']}/corners", json=[corners[0]])
+    parcel_after_clear = resp.json()
+    assert parcel_after_clear["area_map_ha"] is None
+    assert parcel_after_clear["area_712_ha"] == 1.21  # still untouched
+
+    # Re-marking all 4 restores the correct figure (not the earlier one).
+    resp = client.put(f"/api/land-parcels/{parcel['id']}/corners", json=corners)
+    parcel = resp.json()
+    assert abs(parcel["area_map_ha"] - 1.21) < 0.01
+
     sf = client.post(
         "/api/scheme-files",
         json={

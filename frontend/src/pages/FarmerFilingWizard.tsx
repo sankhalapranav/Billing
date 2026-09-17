@@ -31,6 +31,20 @@ function lateralSpacingKey(row?: number | null, plant?: number | null): string |
   return null;
 }
 
+// The 7/12 recorded area and the map-derived area (from the marked
+// corners) should be in the same ballpark for the same field. A wild
+// mismatch almost always means a corner was clicked on a zoomed-out map,
+// or two corners are swapped/duplicated -- never silently trust either
+// number in that case; tell the operator to recheck the pins.
+function areaMismatchWarning(area712?: number | null, areaMap?: number | null): string | null {
+  if (!area712 || !areaMap || area712 <= 0 || areaMap <= 0) return null;
+  const ratio = areaMap / area712;
+  if (ratio > 3 || ratio < 1 / 3) {
+    return `The map area (${areaMap} ha) doesn't match the 7/12 area (${area712} ha) — one or more corners look misplaced. Clear points and re-mark them, ideally after zooming in close on the plot.`;
+  }
+  return null;
+}
+
 function useLocations(districtId: number | null, talukaId: number | null) {
   const districts = useQuery({ queryKey: ["districts"], queryFn: () => api.get<District[]>("/api/locations/districts") });
   const talukas = useQuery({
@@ -513,7 +527,15 @@ export default function FarmerFilingWizard() {
       {step === 2 && (
         <div>
           <div className="pk-card">
-            <FieldMap corners={parcel.corners} onChange={(corners) => setParcel({ ...parcel, corners })} />
+            <FieldMap
+              corners={parcel.corners}
+              onChange={(corners) => setParcel({ ...parcel, corners })}
+              onClear={async () => {
+                if (!parcel.id) return;
+                const p = await api.put<LandParcel>(`/api/land-parcels/${parcel.id}/corners`, []);
+                setParcel(p);
+              }}
+            />
             <div style={{ marginTop: 10 }}>
               <button
                 className="pk-btn secondary"
@@ -526,12 +548,17 @@ export default function FarmerFilingWizard() {
               >
                 {t("common.save")}
               </button>
-              {parcel.area_map_ha != null && (
+              {parcel.area_map_ha != null && parcel.corners.length >= 3 && (
                 <span style={{ marginLeft: 10, fontSize: 12.5 }}>
                   7/12: <b>{parcel.area_712_ha ?? "-"} ha</b> · Map: <b>{parcel.area_map_ha} ha</b>
                 </span>
               )}
             </div>
+            {areaMismatchWarning(parcel.area_712_ha, parcel.area_map_ha) && (
+              <div className="pk-checklist-item" style={{ background: "#fdeaea", color: "#a83a3a", marginTop: 8 }}>
+                {areaMismatchWarning(parcel.area_712_ha, parcel.area_map_ha)}
+              </div>
+            )}
           </div>
 
           {schemeFile.id && (

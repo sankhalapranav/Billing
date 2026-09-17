@@ -57,8 +57,12 @@ def set_corners(parcel_id: int, corners: list[CornerIn], db: Session = Depends(g
 
     if len(corners) >= 3:
         field = geometry.project_corners([c.model_dump() for c in corners])
-        area_ha = geometry.field_area_ha(field)
-        parcel.area_map_ha = area_ha  # kept separate from area_712_ha — never overwrites it
+        parcel.area_map_ha = geometry.field_area_ha(field)  # kept separate from area_712_ha — never overwrites it
+    else:
+        # Fewer than 3 corners can't form a polygon -- always clear any
+        # previous map-derived area rather than leaving a stale number
+        # from an earlier (possibly bad) save on screen.
+        parcel.area_map_ha = None
     db.commit()
     db.refresh(parcel)
     return parcel

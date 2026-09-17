@@ -98,6 +98,7 @@
   "map.satellite": "Satellite",
   "map.mapView": "Map",
   "map.livePreviewHint": "Live preview — approximate, for placing pins only. Exact area/lengths are computed on Save.",
+  "map.zoomInFirst": "Zoom in closer before marking a corner — a click on a zoomed-out map can land far from where you meant, throwing off the area badly.",
   "design.scale": "Scale (1 cm = ? m)",
   "design.submains": "Number of Submains",
   "design.submainDirection": "Submain Direction",

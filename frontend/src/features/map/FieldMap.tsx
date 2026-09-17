@@ -22,10 +22,21 @@ const CORNER_ORDER: { key: string; labelKey: string }[] = [
 
 const DEFAULT_CENTER: [number, number] = [19.9975, 76.0]; // Maharashtra centroid
 const LOCATE_ZOOM = 18; // close enough to make out individual plots on satellite imagery
+const MIN_CLICK_ZOOM = 15; // below this, a click can be tens/hundreds of metres off -- refuse it
 
-function ClickCapture({ onClick }: { onClick: (lat: number, lon: number) => void }) {
-  useMapEvents({
+function ClickCapture({
+  onClick,
+  onTooFarOut,
+}: {
+  onClick: (lat: number, lon: number) => void;
+  onTooFarOut: () => void;
+}) {
+  const map = useMapEvents({
     click(e) {
+      if (map.getZoom() < MIN_CLICK_ZOOM) {
+        onTooFarOut();
+        return;
+      }
       onClick(e.latlng.lat, e.latlng.lng);
     },
   });
@@ -130,15 +141,18 @@ function LiveSchematic({ corners }: { corners: Corner[] }) {
 export function FieldMap({
   corners,
   onChange,
+  onClear,
 }: {
   corners: Corner[];
   onChange: (corners: Corner[]) => void;
+  onClear?: () => void;
 }) {
   const { t } = useTranslation();
   const [satellite, setSatellite] = useState(true);
   const [searchText, setSearchText] = useState("");
   const [center, setCenter] = useState<[number, number]>(DEFAULT_CENTER);
   const [flyTarget, setFlyTarget] = useState<{ lat: number; lon: number; nonce: number } | null>(null);
+  const [zoomWarning, setZoomWarning] = useState(false);
 
   // If reopening a file that already has corners saved, land on the plot
   // straight away instead of the state-wide default view.
@@ -153,6 +167,7 @@ export function FieldMap({
 
   function handleMapClick(lat: number, lon: number) {
     if (nextCornerIndex === -1) return;
+    setZoomWarning(false);
     const key = CORNER_ORDER[nextCornerIndex].key;
     const next = [...corners, { corner: key, latitude: lat, longitude: lon, sequence: nextCornerIndex }];
     onChange(next);
@@ -221,7 +236,14 @@ export function FieldMap({
         <button className={"pk-btn " + (!satellite ? "" : "secondary")} onClick={() => setSatellite(false)} type="button">
           {t("map.mapView")}
         </button>
-        <button className="pk-btn secondary" type="button" onClick={() => onChange([])}>
+        <button
+          className="pk-btn secondary"
+          type="button"
+          onClick={() => {
+            onChange([]);
+            onClear?.(); // also clear on the backend so a stale map-area figure can't linger
+          }}
+        >
           {t("map.clearPoints")}
         </button>
       </div>
@@ -239,7 +261,7 @@ export function FieldMap({
               url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
             />
           )}
-          <ClickCapture onClick={handleMapClick} />
+          <ClickCapture onClick={handleMapClick} onTooFarOut={() => setZoomWarning(true)} />
           <FlyToTarget target={flyTarget} />
           {corners.map(
             (c) =>
@@ -248,6 +270,10 @@ export function FieldMap({
           {polygonPositions.length >= 3 && <Polygon positions={polygonPositions} pathOptions={{ color: "#0a9f7c" }} />}
         </MapContainer>
       </div>
+
+      {zoomWarning && (
+        <div style={{ fontSize: 12.5, margin: "8px 0", color: "#a83a3a" }}>{t("map.zoomInFirst")}</div>
+      )}
 
       <div style={{ fontSize: 12.5, margin: "8px 0", color: "var(--pk-text-muted)" }}>
         {nextCornerIndex >= 0
