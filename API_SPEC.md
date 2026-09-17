@@ -1,0 +1,118 @@
+# API Spec — Pushkar Irrigation
+
+Base path `/api`. JSON in/out. Errors: `{"detail": "human message"}` with
+appropriate HTTP status — government-link/geometry failures always return
+a structured, user-safe message (Section 37), never a raw traceback.
+
+## Locations
+- `GET /locations/districts`
+- `GET /locations/talukas?district_id=`
+- `GET /locations/villages?taluka_id=`
+
+## Farmers
+- `POST /farmers` / `GET /farmers?search=` / `GET /farmers/{id}` /
+  `PUT /farmers/{id}`
+- `POST /farmers/{id}/documents` (multipart) / `GET /farmers/{id}/documents`
+  / `DELETE /documents/{id}`
+
+## Land parcels
+- `POST /land-parcels` / `GET /land-parcels/{id}` / `PUT /land-parcels/{id}`
+- `PUT /land-parcels/{id}/corners` — body: list of `{corner, lat, lon}`;
+  server computes side lengths + area via `services/geometry.py`
+  (geodesic, pyproj) and returns them — never trusts client-side area math.
+- `POST /land-parcels/{id}/seven-twelve` (multipart PDF upload)
+- `GET /govt-record-links` — the configurable external-link list (Scheme
+  Settings owns writes to this).
+
+## Scheme files (farmer filing)
+- `POST /scheme-files` (creates farmer+parcel+file in one step 1 submit,
+  or attaches to existing farmer/parcel)
+- `GET /scheme-files?scheme_id=&status=&search=`
+- `GET /scheme-files/{id}` — full nested payload (farmer, parcel, design,
+  boq, papers-readiness checklist)
+- `PUT /scheme-files/{id}` — partial update, auto-save friendly (every
+  field independently PATCH-able; frontend debounces and posts the whole
+  step's JSON, sets `last_saved_at`)
+- `DELETE /scheme-files/{id}`
+- `GET /scheme-files/{id}/checklist` — the "Still to Complete" validation
+  list
+
+## Designs
+- `POST /scheme-files/{id}/design` — create/replace the design shell
+  (orientation, scale, submain count/direction, water source)
+- `POST /designs/{id}/generate` — runs `design_engine.py`: builds the
+  local metric frame from the parcel's corner lat/lons, generates
+  laterals/submains/zones/valves, returns geometry + the
+  lateral-length/plant/dripper suggestion numbers (validated formulas in
+  REFERENCE_ANALYSIS.md)
+- `POST /designs/{id}/recalculate` — re-run with edited spacing/orientation
+  without discarding manual overrides on individual design_lines
+- `PUT /designs/{id}/components` — add/move/delete valves, filters,
+  takeoffs, water source position
+
+## BOQ / material list
+- `GET /scheme-files/{id}/boq`
+- `PUT /scheme-files/{id}/boq` — full replace of line items (Fixed Cost +
+  PVC Fittings sections), recomputes totals server-side
+- `POST /scheme-files/{id}/boq/use-calculated` — copies the design
+  engine's suggested quantities into the editable BOQ rows ("Use
+  calculated counts")
+
+## Products / catalog
+- `GET /products?category=` / `POST /products` / `PUT /products/{id}`
+- `GET /products/categories`
+
+## Quotations
+- `POST /quotations` (from a scheme_file, or standalone)
+- `GET /quotations?search=&status=` / `GET /quotations/{id}`
+- `PUT /quotations/{id}` — recomputes subtotal/CGST/SGST/subsidy/payable
+  server-side on every save (client never trusted for totals)
+- `GET /quotations/{id}/print` — server-rendered print HTML
+- `POST /quotations/{id}/convert-to-invoice`
+
+## Invoices
+- `GET /invoices?search=` / `GET /invoices/{id}` / `POST /invoices`
+- `GET /invoices/{id}/print`
+- Creating/finalizing an invoice posts `stock_movements` (type=out) per
+  line item.
+
+## Suppliers / purchases
+- `POST /suppliers` / `GET /suppliers?search=`
+- `POST /purchases` (creates purchase + items, posts `stock_movements`
+  type=in) / `GET /purchases?financial_year=&company_id=`
+- `GET /purchases/annexure-5a?company_id=&financial_year=` — the monthly
+  received report + balance register
+
+## Sales
+- `GET /sales/annexure-d?financial_year=` — monthly sold report, derived
+  from invoices/scheme_files, never hand-entered
+
+## Stock
+- `GET /stock` (current balance per product)
+- `GET /stock/ledger?product_id=&financial_year=`
+- `GET /stock/low` (below reorder threshold)
+
+## Schemes
+- `GET /schemes` / `GET /schemes/{id}/dashboard` — stats, pipeline stage
+  counts, by-village/by-crop breakdown
+- `GET /schemes/{id}/settings` / `PUT /schemes/{id}/settings`
+- `POST /schemes/{id}/subsidy-rates` (adds a new revision, never edits)
+
+## Reports
+- `GET /reports/sales?from=&to=`
+- `GET /reports/purchase?from=&to=&supplier_id=`
+- `GET /reports/stock`
+- `GET /reports/farmers?village_id=`
+- `GET /reports/quotations?status=`
+- `GET /reports/scheme?scheme_id=`
+- `GET /reports/design-materials?design_id=`
+- Each accepts `?format=csv|xlsx|pdf`
+
+## Settings
+- `GET /settings` / `PUT /settings`
+- `PUT /settings/ui-language` — persists the shop-wide default language
+
+All list endpoints are paginated (`?page=&page_size=`, default 25) and
+support `?search=` where a human would plausibly search (name, mobile,
+village, gat/survey no., file number, quotation/invoice number) per
+Section 43.

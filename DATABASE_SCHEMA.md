@@ -1,0 +1,144 @@
+# Database Schema — Pushkar Irrigation
+
+SQLite via SQLAlchemy. All tables have `id INTEGER PRIMARY KEY`,
+`created_at`, `updated_at`. FKs enforced (`PRAGMA foreign_keys=ON`).
+Money stored as integer paise (`amount_paise`) to avoid float rounding in
+GST/subsidy math; exposed to the API/UI as rupees with 2 decimals.
+
+## Settings & lookups
+
+- **settings** — singleton-ish key/value shop config: shop_name, mobile,
+  address, gstin, logo_path, default_cgst_pct, default_sgst_pct,
+  fy_start_month, invoice_prefix (e.g. `DRP`), ui_language.
+- **users** — reserved for a future auth phase (id, name, role) — not
+  enforced anywhere yet.
+- **districts** (id, name_mr, name_en, lgd_code, state) — seeded for
+  Maharashtra.
+- **talukas** (id, district_id FK, name_mr, name_en, lgd_code).
+- **villages** (id, taluka_id FK, name_mr, name_en, lgd_code,
+  bhunakasha_code nullable) — display uses name_mr/name_en, all joins use
+  the numeric id/lgd_code, never string matching (Section 6).
+- **crops** (id, name_mr, name_en, default_row_spacing_m,
+  default_plant_spacing_m).
+- **manufacturing_companies** (id, name, cml_pipe, cml_lateral,
+  cml_filter, gstin, address) — "the two makes this shop is registered
+  for" (Scheme Settings).
+- **govt_record_links** (id, label_mr, label_en, url, sort_order) — seeded
+  with the 4 confirmed URLs in REFERENCE_ANALYSIS.md §7.
+
+## Schemes
+
+- **schemes** (id, code [POCRA/PMKSY/RKVY/…], name_mr, name_en,
+  description_mr, description_en, authority_note, reference_url,
+  is_built boolean, is_active boolean).
+- **scheme_subsidy_rates** (id, scheme_id FK, revision_label e.g.
+  "2024-06", sc_st_pct, small_farmer_pct, other_pct,
+  small_farmer_threshold_ha default 2.0, is_active boolean,
+  effective_from date). Never edited in place once referenced by a file —
+  new rows only ("rates are added, never edited").
+- **scheme_settings** (id, scheme_id FK, hsn_no, financial_year,
+  jurisdiction_town, cgst_pct, sgst_pct) — one row per scheme.
+
+## Farmers & land
+
+- **farmers** (id, name, mobile, alt_mobile, aadhaar_number,
+  farmer_identity_number, category [General/SC/ST/OBC/…], address,
+  district_id FK nullable, taluka_id FK nullable, village_id FK nullable).
+- **land_parcels** (id, farmer_id FK, district_id FK, taluka_id FK,
+  village_id FK, survey_gat_no, subdivision, area_712_ha *[the recorded
+  7/12 area, entered by the operator]*, area_map_ha *[nullable — only
+  populated if a polygon is drawn]*, joint_holding boolean,
+  seven_twelve_pdf_path nullable).
+- **land_parcel_corners** (id, land_parcel_id FK, corner
+  [NW/NE/SW/SE or a generic vertex_index for >4-point polygons], latitude,
+  longitude, sequence). Stores exactly what the operator clicked — never
+  a government-fetched vertex (Section 9/11: no fabricated geometry).
+- **farmer_documents** (id, farmer_id FK, doc_type [aadhaar/712/8a/
+  passbook/farmer_id/caste_cert/scheme_doc/quotation/invoice/design],
+  file_path, uploaded_at, status).
+
+## Scheme files (the "farmer filing" case file)
+
+- **scheme_files** (id, farmer_id FK, land_parcel_id FK, scheme_id FK,
+  file_number [e.g. `POCRA/2026/001`], financial_year, status
+  [being_prepared/presanction_received/set_installed/subsidy_claimed/
+  subsidy_received], crop_id FK, irrigation_area_ha, row_spacing_m,
+  plant_spacing_m, irrigation_set_type, irrigation_source, power_source,
+  soil_type, pump_capacity_hp, manufacturing_company_id FK,
+  application_date, presanction_number, presanction_date, bill_number,
+  bill_date, completion_date, witness1_name, witness1_village,
+  witness2_name, witness2_village, subsidy_rate_id FK *[snapshot pointer
+  — the revision this file was claimed under]*, last_saved_at).
+- **joint_holders** (id, scheme_file_id FK, name, share_note).
+
+## Drip design
+
+- **designs** (id, scheme_file_id FK, orientation_mode [auto/horizontal/
+  vertical/custom], orientation_angle_deg, water_source_type, water_source_x_m,
+  water_source_y_m, scale_cm_to_m, submain_count, submain_direction,
+  lateral_max_length_m, status).
+- **design_zones** (id, design_id FK, zone_no, lateral_count,
+  lateral_length_m, flow_lph, valve_ref).
+- **design_lines** (id, design_id FK, line_type [mainline1/mainline2/
+  submain/lateral], geometry_json *[list of {x_m,y_m} in the local metric
+  frame]*, length_m, size_spec, zone_id FK nullable).
+- **design_components** (id, design_id FK, component_type [valve/filter/
+  grommet/takeoff/...], x_m, y_m, spec, qty).
+
+## Material catalog & BOQ
+
+- **product_categories** (id, name [Pipe/Lateral/Filter/Sand Filter/
+  Control Ball Valve/Flush Valve/Grommet & Take Off/End Cap/Joiner/Elbow/
+  Tee/Reducer/FTA/Solvent Cement/HDPE Pipe/Riser Pipe/Nozzle/…], section
+  [fixed_cost/pvc_fittings]).
+- **products** (id, category_id FK, size_spec [e.g. "75mm X 4 KG", "12mm
+  X 4 X 40cm X 2 Class"], unit [m/No.], govt_rate_paise nullable,
+  default_rate_paise, sort_order, is_active).
+- **product_rates** (id, product_id FK, customer_id nullable FK →
+  farmers, rate_paise, effective_from) — supports customer-specific
+  rates (Section 21) while `products.default_rate_paise` remains the
+  shop-wide rate card (Quotation Settings).
+- **boq_items** (id, scheme_file_id FK, design_id FK, product_id FK,
+  batch_no, cml_no, quantity, unit, rate_paise, amount_paise, section
+  [fixed_cost/pvc_fittings], sort_order).
+
+## Quotations & invoices
+
+- **quotations** (id, scheme_file_id FK nullable *[quotations can also be
+  drafted standalone, see REFERENCE_ANALYSIS.md §4]*, farmer_id FK,
+  quotation_number [`DRP/2026-27/0001`], date, crop_id FK, spacing_label,
+  irrigation_set_type, cgst_pct, sgst_pct, subsidy_pct, subtotal_paise,
+  cgst_paise, sgst_paise, grand_total_paise, subsidy_paise,
+  farmer_payable_paise, status [open/billed/expired], expires_at).
+- **quotation_items** (id, quotation_id FK, product_id FK, description,
+  quantity, unit, rate_paise, amount_paise, sort_order).
+- **invoices** (id, quotation_id FK nullable, scheme_file_id FK nullable,
+  farmer_id FK, invoice_number, date, subtotal_paise, cgst_paise,
+  sgst_paise, total_paise, paid_paise, balance_paise, status).
+- **invoice_items** (id, invoice_id FK, product_id FK, description,
+  quantity, unit, rate_paise, amount_paise).
+
+## Purchases, suppliers, stock
+
+- **suppliers** (id, name, mobile, gstin, address, state, contact_person).
+- **purchases** (id, supplier_id FK, manufacturing_company_id FK
+  nullable, bill_no, bill_date, gstr3b_filed_on nullable,
+  gstr1_filed_on nullable, financial_year, total_paise).
+- **purchase_items** (id, purchase_id FK, product_id FK, quantity,
+  rate_paise, gst_pct, amount_paise).
+- **stock_movements** (id, product_id FK, movement_type [in/out],
+  reference_type [purchase/invoice/adjustment], reference_id, quantity,
+  balance_after, financial_year, moved_at). Derived/append-only — never
+  hand-edited, matching the reference Stock Book's own rule ("nothing is
+  typed on this sheet").
+
+## Indexes / constraints worth calling out
+
+- `(village_id, survey_gat_no, subdivision)` indexed on `land_parcels` for
+  fast search.
+- `scheme_files.file_number` unique.
+- `quotations.quotation_number` / `invoices.invoice_number` unique.
+- `stock_movements(product_id, moved_at)` indexed for ledger queries.
+- All `*_id` FKs `ON DELETE RESTRICT` except child line-item tables
+  (`*_items`, `design_lines`, `design_components`, `land_parcel_corners`)
+  which cascade with their parent.
