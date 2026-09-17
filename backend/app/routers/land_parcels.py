@@ -1,0 +1,114 @@
+import shutil
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.models import GovtRecordLink, LandParcel, LandParcelCorner
+from app.schemas import CornerIn, GovtRecordLinkOut, LandParcelIn, LandParcelOut
+from app.services import geometry
+
+router = APIRouter(prefix="/api/land-parcels", tags=["land-parcels"])
+
+UPLOAD_DIR = Path(__file__).resolve().parent.parent.parent / "uploads"
+UPLOAD_DIR.mkdir(exist_ok=True)
+
+
+@router.post("", response_model=LandParcelOut)
+def create_land_parcel(payload: LandParcelIn, db: Session = Depends(get_db)):
+    parcel = LandParcel(**payload.model_dump())
+    db.add(parcel)
+    db.commit()
+    db.refresh(parcel)
+    return parcel
+
+
+@router.get("/{parcel_id}", response_model=LandParcelOut)
+def get_land_parcel(parcel_id: int, db: Session = Depends(get_db)):
+    parcel = db.get(LandParcel, parcel_id)
+    if not parcel:
+        raise HTTPException(404, "Land parcel not found")
+    return parcel
+
+
+@router.put("/{parcel_id}", response_model=LandParcelOut)
+def update_land_parcel(parcel_id: int, payload: LandParcelIn, db: Session = Depends(get_db)):
+    parcel = db.get(LandParcel, parcel_id)
+    if not parcel:
+        raise HTTPException(404, "Land parcel not found")
+    for k, v in payload.model_dump().items():
+        setattr(parcel, k, v)
+    db.commit()
+    db.refresh(parcel)
+    return parcel
+
+
+@router.put("/{parcel_id}/corners", response_model=LandParcelOut)
+def set_corners(parcel_id: int, corners: list[CornerIn], db: Session = Depends(get_db)):
+    parcel = db.get(LandParcel, parcel_id)
+    if not parcel:
+        raise HTTPException(404, "Land parcel not found")
+
+    db.query(LandParcelCorner).filter(LandParcelCorner.land_parcel_id == parcel_id).delete()
+    for c in corners:
+        db.add(LandParcelCorner(land_parcel_id=parcel_id, **c.model_dump()))
+    db.flush()
+
+    if len(corners) >= 3:
+        field = geometry.project_corners([c.model_dump() for c in corners])
+        area_ha = geometry.field_area_ha(field)
+        parcel.area_map_ha = area_ha  # kept separate from area_712_ha — never overwrites it
+    db.commit()
+    db.refresh(parcel)
+    return parcel
+
+
+@router.get("/{parcel_id}/geometry")
+def get_geometry(parcel_id: int, db: Session = Depends(get_db)):
+    parcel = db.get(LandParcel, parcel_id)
+    if not parcel:
+        raise HTTPException(404, "Land parcel not found")
+    corners = [{"latitude": c.latitude, "longitude": c.longitude} for c in parcel.corners]
+    if len(corners) < 3:
+        return {
+            "status": "insufficient_points",
+            "message": "Fewer than 3 field corners have been marked yet.",
+            "area_712_ha": parcel.area_712_ha,
+            "area_map_ha": None,
+        }
+    field = geometry.project_corners(corners)
+    return {
+        "status": "ok",
+        "area_712_ha": parcel.area_712_ha,
+        "area_map_ha": geometry.field_area_ha(field),
+        "side_lengths_m": geometry.side_lengths_m(field),
+        "points_m": field.points_m,
+        "epsg": field.epsg,
+    }
+
+
+@router.post("/{parcel_id}/seven-twelve")
+def upload_seven_twelve(parcel_id: int, file: UploadFile, db: Session = Depends(get_db)):
+    parcel = db.get(LandParcel, parcel_id)
+    if not parcel:
+        raise HTTPException(404, "Land parcel not found")
+    dest = UPLOAD_DIR / f"parcel_{parcel_id}_712_{file.filename}"
+    with dest.open("wb") as f:
+        shutil.copyfileobj(file.file, f)
+    parcel.seven_twelve_pdf_path = str(dest)
+    db.commit()
+    return {"file_path": str(dest)}
+
+
+govt_router = APIRouter(prefix="/api/govt-record-links", tags=["land-parcels"])
+
+
+@govt_router.get("", response_model=list[GovtRecordLinkOut])
+def list_govt_links(db: Session = Depends(get_db)):
+    return (
+        db.query(GovtRecordLink)
+        .filter(GovtRecordLink.is_active.is_(True))
+        .order_by(GovtRecordLink.sort_order)
+        .all()
+    )

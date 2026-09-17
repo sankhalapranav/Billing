@@ -1,0 +1,83 @@
+from sqlalchemy import Float, ForeignKey, Integer, String
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.models.base import TimestampedBase
+
+
+class Quotation(TimestampedBase):
+    __tablename__ = "quotations"
+
+    scheme_file_id: Mapped[int | None] = mapped_column(ForeignKey("scheme_files.id"), nullable=True)
+    farmer_id: Mapped[int] = mapped_column(ForeignKey("farmers.id"))
+    quotation_number: Mapped[str] = mapped_column(String, unique=True)
+    date: Mapped[str] = mapped_column(String)
+    crop_id: Mapped[int | None] = mapped_column(ForeignKey("crops.id"), nullable=True)
+    spacing_label: Mapped[str | None] = mapped_column(String, nullable=True)
+    irrigation_set_type: Mapped[str | None] = mapped_column(String, nullable=True)
+    cgst_pct: Mapped[float] = mapped_column(Float, default=2.5)
+    sgst_pct: Mapped[float] = mapped_column(Float, default=2.5)
+    subsidy_pct: Mapped[float] = mapped_column(Float, default=0.0)
+    subtotal_paise: Mapped[int] = mapped_column(Integer, default=0)
+    cgst_paise: Mapped[int] = mapped_column(Integer, default=0)
+    sgst_paise: Mapped[int] = mapped_column(Integer, default=0)
+    grand_total_paise: Mapped[int] = mapped_column(Integer, default=0)
+    subsidy_paise: Mapped[int] = mapped_column(Integer, default=0)
+    farmer_payable_paise: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String, default="open")
+    expires_at: Mapped[str | None] = mapped_column(String, nullable=True)
+
+    items: Mapped[list["QuotationItem"]] = relationship(
+        back_populates="quotation", cascade="all, delete-orphan", order_by="QuotationItem.sort_order"
+    )
+    farmer = relationship("Farmer")
+
+
+class QuotationItem(TimestampedBase):
+    __tablename__ = "quotation_items"
+
+    quotation_id: Mapped[int] = mapped_column(ForeignKey("quotations.id"))
+    product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id"), nullable=True)
+    description: Mapped[str] = mapped_column(String)
+    quantity: Mapped[float] = mapped_column(Float, default=0.0)
+    unit: Mapped[str] = mapped_column(String, default="No.")
+    rate_paise: Mapped[int] = mapped_column(Integer, default=0)
+    amount_paise: Mapped[int] = mapped_column(Integer, default=0)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+
+    quotation: Mapped[Quotation] = relationship(back_populates="items")
+
+
+class Invoice(TimestampedBase):
+    __tablename__ = "invoices"
+
+    quotation_id: Mapped[int | None] = mapped_column(ForeignKey("quotations.id"), nullable=True)
+    scheme_file_id: Mapped[int | None] = mapped_column(ForeignKey("scheme_files.id"), nullable=True)
+    farmer_id: Mapped[int] = mapped_column(ForeignKey("farmers.id"))
+    invoice_number: Mapped[str] = mapped_column(String, unique=True)
+    date: Mapped[str] = mapped_column(String)
+    subtotal_paise: Mapped[int] = mapped_column(Integer, default=0)
+    cgst_paise: Mapped[int] = mapped_column(Integer, default=0)
+    sgst_paise: Mapped[int] = mapped_column(Integer, default=0)
+    total_paise: Mapped[int] = mapped_column(Integer, default=0)
+    paid_paise: Mapped[int] = mapped_column(Integer, default=0)
+    balance_paise: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String, default="unpaid")
+
+    items: Mapped[list["InvoiceItem"]] = relationship(
+        back_populates="invoice", cascade="all, delete-orphan"
+    )
+    farmer = relationship("Farmer")
+
+
+class InvoiceItem(TimestampedBase):
+    __tablename__ = "invoice_items"
+
+    invoice_id: Mapped[int] = mapped_column(ForeignKey("invoices.id"))
+    product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id"), nullable=True)
+    description: Mapped[str] = mapped_column(String)
+    quantity: Mapped[float] = mapped_column(Float, default=0.0)
+    unit: Mapped[str] = mapped_column(String, default="No.")
+    rate_paise: Mapped[int] = mapped_column(Integer, default=0)
+    amount_paise: Mapped[int] = mapped_column(Integer, default=0)
+
+    invoice: Mapped[Invoice] = relationship(back_populates="items")

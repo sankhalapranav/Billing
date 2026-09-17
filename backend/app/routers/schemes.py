@@ -1,0 +1,84 @@
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.models import LandParcel, Scheme, SchemeFile, SchemeSettings, SchemeSubsidyRate, Village
+from app.schemas import SchemeOut, SubsidyRateOut
+
+router = APIRouter(prefix="/api/schemes", tags=["schemes"])
+
+STATUS_STAGES = ["being_prepared", "presanction_received", "set_installed", "subsidy_claimed", "subsidy_received"]
+
+
+@router.get("", response_model=list[SchemeOut])
+def list_schemes(db: Session = Depends(get_db)):
+    return db.query(Scheme).order_by(Scheme.id).all()
+
+
+@router.get("/{scheme_id}/dashboard")
+def dashboard(scheme_id: int, db: Session = Depends(get_db)):
+    scheme = db.get(Scheme, scheme_id)
+    if not scheme:
+        raise HTTPException(404, "Scheme not found")
+    files = db.query(SchemeFile).filter(SchemeFile.scheme_id == scheme_id).all()
+
+    stage_counts = {s: 0 for s in STATUS_STAGES}
+    for f in files:
+        if f.status in stage_counts:
+            stage_counts[f.status] += 1
+
+    total_area = sum(f.irrigation_area_ha or 0 for f in files)
+
+    by_village: dict[str, dict] = {}
+    by_crop: dict[str, dict] = {}
+    for f in files:
+        parcel = db.get(LandParcel, f.land_parcel_id) if f.land_parcel_id else None
+        village_name = "-"
+        if parcel and parcel.village_id:
+            v = db.get(Village, parcel.village_id)
+            village_name = v.name_en if v else "-"
+        by_village.setdefault(village_name, {"count": 0, "area_ha": 0.0})
+        by_village[village_name]["count"] += 1
+        by_village[village_name]["area_ha"] += f.irrigation_area_ha or 0
+
+    return {
+        "files_count": len(files),
+        "area_covered_ha": round(total_area, 2),
+        "stage_counts": stage_counts,
+        "by_village": [{"village": k, **v} for k, v in by_village.items()],
+    }
+
+
+@router.get("/{scheme_id}/settings")
+def get_settings(scheme_id: int, db: Session = Depends(get_db)):
+    settings = db.query(SchemeSettings).filter(SchemeSettings.scheme_id == scheme_id).first()
+    if not settings:
+        raise HTTPException(404, "Scheme settings not found")
+    return {
+        "hsn_no": settings.hsn_no,
+        "financial_year": settings.financial_year,
+        "jurisdiction_town": settings.jurisdiction_town,
+        "cgst_pct": settings.cgst_pct,
+        "sgst_pct": settings.sgst_pct,
+    }
+
+
+@router.get("/{scheme_id}/subsidy-rates", response_model=list[SubsidyRateOut])
+def list_subsidy_rates(scheme_id: int, db: Session = Depends(get_db)):
+    return (
+        db.query(SchemeSubsidyRate)
+        .filter(SchemeSubsidyRate.scheme_id == scheme_id)
+        .order_by(SchemeSubsidyRate.effective_from.desc())
+        .all()
+    )
+
+
+@router.post("/{scheme_id}/subsidy-rates", response_model=SubsidyRateOut)
+def add_subsidy_rate(scheme_id: int, payload: dict, db: Session = Depends(get_db)):
+    # Rates are added, never edited — old files keep the revision they were claimed under.
+    db.query(SchemeSubsidyRate).filter(SchemeSubsidyRate.scheme_id == scheme_id).update({"is_active": False})
+    rate = SchemeSubsidyRate(scheme_id=scheme_id, is_active=True, **payload)
+    db.add(rate)
+    db.commit()
+    db.refresh(rate)
+    return rate

@@ -460,6 +460,22 @@ row spacing 1.2 m, plant spacing 0.6 m)
   e.g. `DRP/2026-27/0001`; scheme file numbering:
   `{SchemeCode}/{Year}/{seq:03d}`, e.g. `POCRA/2026/001`.
 
+## Addendum: the recording's own corner coordinates are internally inconsistent
+
+The two NW/NE corner coordinates printed in the recording (`20.81021,
+75.70950` and `20.822394, 75.720177`) are real, plausible Jalgaon-district
+coordinates, but the **geodesic distance between them is ~1,748 m**, not
+the "142.009 m" the same screen prints as the side length. All the other
+validated numbers (10,083 m suggested lateral, 16,806 plants, the full
+quotation calculation) are self-consistent with the smaller 142.009 ×
+85.206 m rectangle and with the 1.21 ha area, so this build's engine is
+validated against *that* rectangle (confirmed exactly via
+`backend/tests/test_reference_numbers.py`). The lat/lon pair on screen in
+the demo looks like leftover/mismatched test data in the reference
+product's own trial account, not a real 1,748 m field — we do not treat it
+as authoritative, and it does not affect any formula or seeded data in
+this build.
+
 ## Screens described in the master prompt but not present in this
 recording (built from the written spec directly, per the user's decision
 to proceed without further video)
