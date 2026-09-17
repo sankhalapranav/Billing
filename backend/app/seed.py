@@ -261,10 +261,11 @@ def _seed_catalog(db: Session) -> None:
 
 
 def run() -> None:
-    from app.db import SessionLocal, engine
+    from app.db import SessionLocal, engine, run_light_migrations
     from app.models import Base
 
     Base.metadata.create_all(engine)
+    run_light_migrations()
     db = SessionLocal()
     try:
         seed(db)

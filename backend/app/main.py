@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.db import engine
+from app.db import engine, run_light_migrations
 from app.models import Base
 from app.routers import (
     boq,
@@ -28,6 +28,7 @@ from app.routers import (
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     Base.metadata.create_all(engine)
+    run_light_migrations()
     yield
 
 
