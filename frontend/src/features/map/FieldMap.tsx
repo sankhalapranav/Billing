@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { MapContainer, Marker, Polygon, TileLayer, useMapEvents } from "react-leaflet";
+import { MapContainer, Marker, Polygon, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
 import type { Corner } from "../../api/types";
 
@@ -21,6 +21,7 @@ const CORNER_ORDER: { key: string; labelKey: string }[] = [
 ];
 
 const DEFAULT_CENTER: [number, number] = [19.9975, 76.0]; // Maharashtra centroid
+const LOCATE_ZOOM = 18; // close enough to make out individual plots on satellite imagery
 
 function ClickCapture({ onClick }: { onClick: (lat: number, lon: number) => void }) {
   useMapEvents({
@@ -29,6 +30,101 @@ function ClickCapture({ onClick }: { onClick: (lat: number, lon: number) => void
     },
   });
   return null;
+}
+
+/** Recenters the live map whenever a new target is set -- e.g. right after
+ * the operator types (or a search resolves) a corner's coordinates, so they
+ * land on the actual plot and can click the remaining corners visually,
+ * instead of having to find it by panning/zooming from the state-wide
+ * default view. */
+function FlyToTarget({ target }: { target: { lat: number; lon: number; nonce: number } | null }) {
+  const map = useMap();
+  useEffect(() => {
+    if (target) {
+      map.flyTo([target.lat, target.lon], Math.max(map.getZoom(), LOCATE_ZOOM));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target?.nonce]);
+  return null;
+}
+
+// Approximate haversine distance in metres -- for the LIVE preview only.
+// The authoritative area/length (Shapely + pyproj, geodesically correct)
+// comes from the backend once corners are saved (services/geometry.py);
+// this is just fast visual feedback while placing pins.
+function haversineM(a: Corner, b: Corner): number {
+  const R = 6371000;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(b.latitude - a.latitude);
+  const dLon = toRad(b.longitude - a.longitude);
+  const lat1 = toRad(a.latitude);
+  const lat2 = toRad(b.latitude);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+function LiveSchematic({ corners }: { corners: Corner[] }) {
+  const { t } = useTranslation();
+  const placed = CORNER_ORDER.map((c) => corners.find((x) => x.corner === c.key)).filter(
+    (c): c is Corner => !!c && (c.latitude !== 0 || c.longitude !== 0)
+  );
+  if (placed.length < 2) return null;
+
+  const lat0 = placed[0].latitude;
+  const mPerDegLat = 110574;
+  const mPerDegLon = 111320 * Math.cos((lat0 * Math.PI) / 180);
+  const pts = placed.map((c) => ({
+    x: (c.longitude - placed[0].longitude) * mPerDegLon,
+    y: (c.latitude - placed[0].latitude) * mPerDegLat,
+    corner: c,
+  }));
+
+  const xs = pts.map((p) => p.x);
+  const ys = pts.map((p) => p.y);
+  const minX = Math.min(...xs, 0);
+  const maxX = Math.max(...xs, 0);
+  const minY = Math.min(...ys, 0);
+  const maxY = Math.max(...ys, 0);
+  const pad = Math.max(maxX - minX, maxY - minY) * 0.25 + 5;
+  const width = maxX - minX + 2 * pad;
+  const height = maxY - minY + 2 * pad;
+
+  const closed = placed.length >= 3 ? [...pts, pts[0]] : pts;
+
+  return (
+    <div style={{ marginTop: 10 }}>
+      <div style={{ fontSize: 11, color: "var(--pk-text-muted)", marginBottom: 4 }}>{t("map.livePreviewHint")}</div>
+      <svg
+        viewBox={`${minX - pad} ${-(maxY + pad)} ${width} ${height}`}
+        style={{ width: "100%", height: 220, background: "#fbfcfc", border: "1px solid var(--pk-border)", borderRadius: 8 }}
+      >
+        <polyline
+          points={closed.map((p) => `${p.x},${-p.y}`).join(" ")}
+          fill={placed.length >= 3 ? "rgba(10,159,124,0.08)" : "none"}
+          stroke="#0a9f7c"
+          strokeWidth={Math.max(width, height) / 200}
+        />
+        {pts.map((p, i) => (
+          <circle key={i} cx={p.x} cy={-p.y} r={Math.max(width, height) / 60} fill="#14302c" />
+        ))}
+        {pts.slice(0, closed.length - 1).map((p, i) => {
+          const next = closed[i + 1];
+          if (!next) return null;
+          const dist = haversineM(p.corner, next.corner);
+          const mx = (p.x + next.x) / 2;
+          const my = (p.y + next.y) / 2;
+          return (
+            <text key={i} x={mx} y={-my} fontSize={Math.max(width, height) / 35} fill="#14302c" textAnchor="middle">
+              {dist.toFixed(1)} m
+            </text>
+          );
+        })}
+        <text x={maxX + pad * 0.4} y={-(maxY)} fontSize={Math.max(width, height) / 30} fill="#14302c">
+          N ↑
+        </text>
+      </svg>
+    </div>
+  );
 }
 
 export function FieldMap({
@@ -42,6 +138,15 @@ export function FieldMap({
   const [satellite, setSatellite] = useState(true);
   const [searchText, setSearchText] = useState("");
   const [center, setCenter] = useState<[number, number]>(DEFAULT_CENTER);
+  const [flyTarget, setFlyTarget] = useState<{ lat: number; lon: number; nonce: number } | null>(null);
+
+  // If reopening a file that already has corners saved, land on the plot
+  // straight away instead of the state-wide default view.
+  useEffect(() => {
+    const first = corners.find((c) => c.latitude !== 0 || c.longitude !== 0);
+    if (first) setFlyTarget({ lat: first.latitude, lon: first.longitude, nonce: Date.now() });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const nextCornerIndex = corners.length < 4 ? corners.length : -1;
   const byKey: Record<string, Corner | undefined> = Object.fromEntries(corners.map((c) => [c.corner, c]));
@@ -55,11 +160,16 @@ export function FieldMap({
 
   function updateCornerField(key: string, field: "latitude" | "longitude", value: number) {
     const existing = corners.find((c) => c.corner === key);
-    if (existing) {
-      onChange(corners.map((c) => (c.corner === key ? { ...c, [field]: value } : c)));
-    } else {
-      const seq = corners.length;
-      onChange([...corners, { corner: key, latitude: 0, longitude: 0, [field]: value, sequence: seq } as Corner]);
+    const merged: Corner = existing
+      ? { ...existing, [field]: value }
+      : ({ corner: key, latitude: 0, longitude: 0, [field]: value, sequence: corners.length } as Corner);
+
+    onChange(existing ? corners.map((c) => (c.corner === key ? merged : c)) : [...corners, merged]);
+
+    // Typed (rather than clicked) a full lat/lon pair -- go find that land
+    // on the map so the operator can point to the other corners.
+    if (merged.latitude !== 0 && merged.longitude !== 0) {
+      setFlyTarget({ lat: merged.latitude, lon: merged.longitude, nonce: Date.now() });
     }
   }
 
@@ -73,7 +183,12 @@ export function FieldMap({
         )}`
       );
       const results = await res.json();
-      if (results[0]) setCenter([parseFloat(results[0].lat), parseFloat(results[0].lon)]);
+      if (results[0]) {
+        const lat = parseFloat(results[0].lat);
+        const lon = parseFloat(results[0].lon);
+        setCenter([lat, lon]);
+        setFlyTarget({ lat, lon, nonce: Date.now() });
+      }
     } catch {
       /* offline / blocked — the operator can still pan/zoom manually */
     }
@@ -125,6 +240,7 @@ export function FieldMap({
             />
           )}
           <ClickCapture onClick={handleMapClick} />
+          <FlyToTarget target={flyTarget} />
           {corners.map(
             (c) =>
               (c.latitude !== 0 || c.longitude !== 0) && <Marker key={c.corner} position={[c.latitude, c.longitude]} />
@@ -165,6 +281,8 @@ export function FieldMap({
           </div>
         ))}
       </div>
+
+      <LiveSchematic corners={corners} />
     </div>
   );
 }

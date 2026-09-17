@@ -97,6 +97,7 @@
   "map.se": "South-East (Bottom right)",
   "map.satellite": "Satellite",
   "map.mapView": "Map",
+  "map.livePreviewHint": "Live preview — approximate, for placing pins only. Exact area/lengths are computed on Save.",
   "design.scale": "Scale (1 cm = ? m)",
   "design.submains": "Number of Submains",
   "design.submainDirection": "Submain Direction",
