@@ -119,15 +119,18 @@ integration anywhere in this codebase, and no fabricated GIS/parcel data.
   exercise every screen, not a complete replacement for the government
   master. Extending it is a data-loading task, not a code change
   (`backend/app/seed.py::_seed_locations`).
-- **Annexure 5 and Annexure 7** (the PoCRA work-completion certificate and
-  undertaking, both fixed legal Marathi text in the reference recording)
-  are **not reproduced** in this build. The recording only shows them at
-  low resolution for a few seconds each, and getting scheme-specific legal
-  wording wrong would be worse than not including it — a government
-  circular has to be the source for that text, not a partially-legible
-  video frame. Annexure 6 (the layout design/certificate, which is mostly
-  derived data — farmer, area, dimensions, drawing) **is** implemented as
-  a real print view.
+- **Annexure 5, Annexure 6, Annexure 7 and the Tax Invoice** are all
+  implemented as real print views (`backend/app/services/papers.py`),
+  transcribed verbatim from a fully-legible, completed reference paper
+  set for the project's own test farmer (a real filled Annexure 6/5/7 +
+  Tax Invoice, not the low-resolution video frames used earlier in
+  development). Fixed legal Marathi clauses are copied word-for-word;
+  only the farmer/parcel/design/BOQ-derived fields are substituted, and
+  anything not on file (e.g. an unset manufacturer technical
+  representative) prints as a blank line rather than a guess. All four
+  documents are available individually or as one combined document from
+  the Papers panel in Step 3, and the combined document also opens
+  automatically right after converting a quotation to an invoice.
 - **BOQ rows don't yet auto-link to a specific catalog product/rate** —
   "Use calculated counts" fills quantities but rates start at 0.00,
   same as the reference recording's own demo (its rate/govt-rate columns

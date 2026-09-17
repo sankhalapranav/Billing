@@ -18,6 +18,10 @@ class Design(TimestampedBase):
     submain_direction: Mapped[str] = mapped_column(String, default="vertical")
     lateral_max_length_m: Mapped[float] = mapped_column(Float, default=60.0)
     status: Mapped[str] = mapped_column(String, default="draft")
+    # Persisted from the last /generate call so printed papers (Annexure 6)
+    # show exactly what the operator saw on screen, not a silent recompute.
+    estimated_plants: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    estimated_drippers: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     scheme_file = relationship("SchemeFile", back_populates="design")
     zones = relationship("DesignZone", back_populates="design", cascade="all, delete-orphan")

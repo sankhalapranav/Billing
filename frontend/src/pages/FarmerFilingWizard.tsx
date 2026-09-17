@@ -18,6 +18,7 @@ import { FieldMap } from "../features/map/FieldMap";
 import { DesignPanel } from "../features/design/DesignPanel";
 import { BoqTable } from "../features/design/BoqTable";
 import { DocumentsPanel } from "../features/farmer-filing/DocumentsPanel";
+import { PapersPanel } from "../features/farmer-filing/PapersPanel";
 
 const STEPS = ["workflow.farmerField", "workflow.materialLayout", "workflow.reviewPapers"];
 
@@ -270,6 +271,10 @@ export default function FarmerFilingWizard() {
                 <input value={farmer.mobile || ""} onChange={(e) => setFarmer({ ...farmer, mobile: e.target.value })} />
               </div>
               <div className="pk-field">
+                <label>{t("farmer.altMobile")}</label>
+                <input value={farmer.alt_mobile || ""} onChange={(e) => setFarmer({ ...farmer, alt_mobile: e.target.value })} />
+              </div>
+              <div className="pk-field">
                 <label>{t("farmer.category")}</label>
                 <select value={farmer.category || "General"} onChange={(e) => setFarmer({ ...farmer, category: e.target.value })}>
                   <option>General</option>
@@ -277,6 +282,26 @@ export default function FarmerFilingWizard() {
                   <option>ST</option>
                   <option>OBC</option>
                 </select>
+              </div>
+              <div className="pk-field">
+                <label>{t("farmer.aadhaar")}</label>
+                <input
+                  value={farmer.aadhaar_number || ""}
+                  maxLength={12}
+                  onChange={(e) => setFarmer({ ...farmer, aadhaar_number: e.target.value })}
+                />
+              </div>
+              <div className="pk-field">
+                <label>{t("farmer.farmerId")}</label>
+                <input
+                  value={farmer.farmer_identity_number || ""}
+                  maxLength={11}
+                  onChange={(e) => setFarmer({ ...farmer, farmer_identity_number: e.target.value })}
+                />
+              </div>
+              <div className="pk-field">
+                <label>{t("farmer.address")}</label>
+                <input value={farmer.address || ""} onChange={(e) => setFarmer({ ...farmer, address: e.target.value })} />
               </div>
             </div>
           </div>
@@ -662,7 +687,7 @@ export default function FarmerFilingWizard() {
           )}
 
           <div className="pk-card">
-            <div className="pk-card-title">{t("review.papers")}</div>
+            <div className="pk-card-title">{t("dashboard.newQuotation")}</div>
             <button className="pk-btn" type="button" onClick={createQuotationFromBoq} disabled={!boqItems.length}>
               {t("dashboard.newQuotation")} →
             </button>
@@ -670,6 +695,12 @@ export default function FarmerFilingWizard() {
               Creates a quotation from this file's material list, priced at the rate card, ready to print.
             </div>
           </div>
+
+          {schemeFile.id && (
+            <div className="pk-card">
+              <PapersPanel schemeFileId={schemeFile.id} />
+            </div>
+          )}
 
           <div style={{ display: "flex", justifyContent: "space-between" }}>
             <button className="pk-btn secondary" onClick={() => setStep(2)}>

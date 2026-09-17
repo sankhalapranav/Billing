@@ -36,7 +36,8 @@ Run:
 ```
 cd backend && python3 -m pytest tests/ -q
 ```
-Result at last run: **1 passed**.
+Result at last run: **10 passed** (this file plus pipe-lookup and papers
+tests added later — see §4a).
 
 ## 2. Backend: module-level validation
 
@@ -122,6 +123,41 @@ build-verification artifacts, not application assets); the steps above
 are reproducible by running the app per `README.md` and following
 `USER_GUIDE.md` §1–4 with the test farmer's data.
 
+## 4a. Scheme papers (Annexure 5/6/7 + Tax Invoice)
+
+`backend/tests/test_papers.py`, run via `pytest` against the real FastAPI
+app, builds the same test farmer/parcel/design/BOQ and asserts on the
+rendered HTML of each document (after collapsing whitespace, since the
+Marathi source text wraps across lines):
+
+- Annexure 6 contains the farmer name, area, and design-derived plant/
+  dripper counts and BOQ valve quantities.
+- Annexure 5 contains the scheme name and crop.
+- Annexure 7 contains all 13 undertaking clauses and the farmer identity
+  number.
+- The Tax Invoice contains the BOQ rows (falls back through
+  Invoice → Quotation → raw BOQ with rate 0, matching whichever exists).
+- The combined `/papers/all` document contains all four.
+- A manufacturing company with no technical representative set prints a
+  blank line for that field rather than a guess or placeholder text.
+
+Run: `cd backend && python3 -m pytest tests/ -q` → **10 passed** (includes
+the 4 tests above plus the pre-existing reference-numbers and pipe-lookup
+tests).
+
+Separately, a full browser flow (headless Chromium via Playwright,
+against the real dev servers) drove: filling the wizard through Step 3,
+confirming the Papers panel renders with "All papers" plus one button
+per document, clicking "All papers" and confirming the opened tab's text
+contains all four documents' Marathi headers (`परिशिष्ट - ६`,
+`परिशिष्ट ५`, `परिशिष्ट -७`, `TAX INVOICE`), then creating a quotation
+from the generated BOQ and clicking **Convert to Invoice** — confirming
+the combined papers document opens automatically in a new tab (not
+blocked as a popup, since it's opened synchronously inside the click
+handler) with the same four documents present. Zero console errors were
+observed throughout. Screenshots from this run are not committed, for
+the same reason as section 4's.
+
 ## 5. What was NOT tested
 
 - **Real government portals were not scraped or called** — by design
@@ -150,8 +186,6 @@ are reproducible by running the app per `README.md` and following
 
 ## 6. Known gaps carried forward (also listed in README)
 
-- Annexure 5 / Annexure 7 legal document printing (deliberately not
-  fabricated from partially-legible video frames — see README).
 - BOQ line items don't auto-link to a specific catalog product for
   automatic rate lookup; rates default to 0.00 and are filled by hand,
   matching the reference recording's own demo behavior.

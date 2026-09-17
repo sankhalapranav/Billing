@@ -13,6 +13,7 @@ from app.routers import (
     invoices,
     land_parcels,
     locations,
+    papers,
     products,
     purchases,
     quotations,
@@ -48,6 +49,7 @@ app.include_router(land_parcels.govt_router)
 app.include_router(scheme_files.router)
 app.include_router(designs.router)
 app.include_router(boq.router)
+app.include_router(papers.router)
 app.include_router(products.router)
 app.include_router(quotations.router)
 app.include_router(invoices.router)

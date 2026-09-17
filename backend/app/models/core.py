@@ -67,6 +67,7 @@ class ManufacturingCompany(TimestampedBase):
     __tablename__ = "manufacturing_companies"
 
     name: Mapped[str] = mapped_column(String)
+    technical_representative_name: Mapped[str | None] = mapped_column(String, nullable=True)
     cml_pipe: Mapped[str | None] = mapped_column(String, nullable=True)
     cml_lateral: Mapped[str | None] = mapped_column(String, nullable=True)
     cml_filter: Mapped[str | None] = mapped_column(String, nullable=True)

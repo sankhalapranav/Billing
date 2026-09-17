@@ -82,6 +82,8 @@ def generate(design_id: int, db: Session = Depends(get_db)):
             )
         )
     design.orientation_angle_deg = result.orientation_angle_deg
+    design.estimated_plants = result.estimated_plants
+    design.estimated_drippers = result.estimated_drippers
     design.status = "generated"
     db.commit()
 

@@ -1,0 +1,478 @@
+"""Government scheme papers -- Annexure 5, 6, 7, and the Marathi Tax
+Invoice -- transcribed verbatim from a real output of the reference
+product (a completed POCRA file for farmer "pranav", kekatnibhora /
+Jamner / Jalgaon, Gat 152/2, 1.21 ha, cotton) supplied by the shop owner.
+
+This is the one place in the app where getting the wording wrong would
+actually matter -- these are submitted to the department. Every fixed
+sentence below is copied character-for-character from that reference
+document; only the bracketed placeholders are filled from this file's
+own data. Anything the file doesn't have on record (a date not yet set,
+a technical representative not yet configured) prints as the same blank
+line the reference document itself prints in that situation -- never a
+guess.
+"""
+from __future__ import annotations
+
+import json
+
+from sqlalchemy.orm import Session
+
+from app.models import (
+    BoqItem,
+    Crop,
+    Design,
+    DesignLine,
+    Farmer,
+    Invoice,
+    LandParcel,
+    ManufacturingCompany,
+    Quotation,
+    SchemeFile,
+)
+from app.services import geometry
+from app.services.print_templates import PRINT_CSS, rupees
+
+IRRIGATION_SOURCE_MR = {
+    "Well": "विहीर",
+    "Borewell": "बोअरवेल",
+    "Farm pond": "शेततळे",
+    "Canal": "कालवा",
+    "Tank": "टाकी",
+}
+
+PAPERS_CSS = (
+    PRINT_CSS
+    + """
+.paper { page-break-after: always; }
+.paper:last-child { page-break-after: auto; }
+.mr-doc { font-family: 'Noto Sans Devanagari', 'Noto Sans', Arial, sans-serif; line-height: 1.55; }
+.mr-doc h1 { text-align: center; font-size: 15px; margin: 0 0 2px; }
+.mr-doc h2 { text-align: center; font-size: 13px; margin: 0 0 14px; font-weight: normal; }
+.mr-doc h3 { text-align: center; font-size: 12.5px; margin: 0 0 10px; }
+.blank { display: inline-block; min-width: 90px; border-bottom: 1px solid #333; text-align: center; }
+.blank.wide { min-width: 220px; }
+.sig-row { display: flex; justify-content: space-between; margin-top: 40px; }
+.sig-row .sig { text-align: center; width: 45%; }
+.sig-line { border-top: 1px solid #333; margin-top: 40px; padding-top: 4px; font-size: 11px; }
+.clause { margin: 8px 0; text-align: justify; }
+.legend-cert { display: flex; gap: 20px; margin-top: 14px; }
+.legend-cert .legend { width: 42%; }
+.legend-cert .cert { width: 58%; font-size: 11.5px; text-align: justify; }
+.legend-table td { border: 1px solid #999; padding: 3px 8px; font-size: 11.5px; }
+.witness-row { display: flex; gap: 40px; margin-top: 6px; font-size: 11px; }
+"""
+)
+
+
+def _blank(value, width_class: str = "") -> str:
+    if value:
+        return f"<b>{value}</b>"
+    return f'<span class="blank {width_class}"></span>'
+
+
+def _context(scheme_file: SchemeFile, db: Session) -> dict:
+    farmer = db.get(Farmer, scheme_file.farmer_id)
+    parcel = db.get(LandParcel, scheme_file.land_parcel_id) if scheme_file.land_parcel_id else None
+    crop = db.get(Crop, scheme_file.crop_id) if scheme_file.crop_id else None
+    company = (
+        db.get(ManufacturingCompany, scheme_file.manufacturing_company_id)
+        if scheme_file.manufacturing_company_id
+        else None
+    )
+    design = db.query(Design).filter(Design.scheme_file_id == scheme_file.id).first()
+
+    village = parcel.village_id if parcel else None
+    from app.models import Village
+
+    village_name = None
+    taluka_name = None
+    district_name = None
+    if parcel:
+        if parcel.village_id:
+            v = db.get(Village, parcel.village_id)
+            village_name = v.name_en if v else None
+        from app.models import District, Taluka
+
+        if parcel.taluka_id:
+            tk = db.get(Taluka, parcel.taluka_id)
+            taluka_name = tk.name_en if tk else None
+        if parcel.district_id:
+            d = db.get(District, parcel.district_id)
+            district_name = d.name_en if d else None
+
+    fy_start_year = (scheme_file.financial_year or "").split("-")[0]
+
+    return {
+        "farmer": farmer,
+        "parcel": parcel,
+        "crop": crop,
+        "company": company,
+        "design": design,
+        "village_name": village_name or (farmer.address if farmer else None),
+        "taluka_name": taluka_name,
+        "district_name": district_name,
+        "fy_start_year": fy_start_year,
+    }
+
+
+def render_annexure_6(scheme_file: SchemeFile, db: Session) -> str:
+    ctx = _context(scheme_file, db)
+    farmer, parcel, crop, company, design = ctx["farmer"], ctx["parcel"], ctx["crop"], ctx["company"], ctx["design"]
+
+    rep_name = _blank(company.technical_representative_name if company else None, "wide")
+    company_line = _blank(company.name if company else None, "wide")
+
+    area_ha = scheme_file.irrigation_area_ha
+    area_str = f"{area_ha:g}" if area_ha else ""
+    gat_no = parcel.survey_gat_no if parcel else "-"
+
+    # --- diagram: real rectangle from the marked corners, with a small
+    # representative (not exhaustive -- the source document itself only
+    # draws a handful of illustrative laterals, not all of them) set of
+    # submain/lateral tick marks, matching the reference's own drawing
+    # convention rather than rendering every one of hundreds of laterals.
+    diagram_svg = ""
+    corners_info = ""
+    if parcel and len(parcel.corners) >= 3:
+        pts = [{"latitude": c.latitude, "longitude": c.longitude} for c in parcel.corners]
+        field = geometry.project_corners(pts)
+        side_lengths = geometry.side_lengths_m(field)
+        xs = [p[0] for p in field.points_m]
+        ys = [p[1] for p in field.points_m]
+        min_x, max_x, min_y, max_y = min(xs), max(xs), min(ys), max(ys)
+        w, h = max_x - min_x, max_y - min_y
+        pad = max(w, h) * 0.12 + 2
+        view_box = f"{min_x - pad} {-(max_y + pad)} {w + 2*pad} {h + 2*pad}"
+
+        submain_lines = db.query(DesignLine).filter(DesignLine.design_id == design.id, DesignLine.line_type == "submain").all() if design else []
+        n_sub = max(len(submain_lines), 1)
+        sub_svg = ""
+        for i in range(n_sub):
+            x = min_x + w * (i + 1) / (n_sub + 1)
+            sub_svg += f'<line x1="{x}" y1="{-min_y}" x2="{x}" y2="{-max_y}" stroke="#14302c" stroke-width="{w/300}" />'
+            for k in range(1, 6):
+                y = min_y + h * k / 6
+                sub_svg += f'<line x1="{x}" y1="{-y}" x2="{x - w*0.08}" y2="{-y}" stroke="#14302c" stroke-width="{w/500}" marker-end="none" />'
+                sub_svg += f'<line x1="{x}" y1="{-y}" x2="{x + w*0.08}" y2="{-y}" stroke="#14302c" stroke-width="{w/500}" />'
+            sub_svg += f'<line x1="{x - w*0.015}" y1="{-min_y}" x2="{x + w*0.015}" y2="{-(min_y - h*0.02)}" stroke="#14302c" stroke-width="{w/300}" />'
+
+        well_x, well_y = min_x, min_y
+        well_svg = f'<circle cx="{well_x}" cy="{-well_y}" r="{w/60}" fill="none" stroke="#14302c" stroke-width="{w/300}" />'
+
+        fs = max(w, h) / 45
+        diagram_svg = f"""
+<svg viewBox="{view_box}" style="width:100%; height:340px; background:#fff;">
+  <rect x="{min_x}" y="{-max_y}" width="{w}" height="{h}" fill="none" stroke="#14302c" stroke-width="{w/250}" />
+  {sub_svg}
+  {well_svg}
+  <text x="{well_x}" y="{-well_y + h*0.05}" font-size="{fs}" text-anchor="middle">विहीर</text>
+  <text x="{min_x}" y="{-(max_y + pad*0.3)}" font-size="{fs*0.8}">{parcel.corners[0].latitude:.5f}, {parcel.corners[0].longitude:.5f}</text>
+  <text x="{max_x}" y="{-(max_y + pad*0.3)}" font-size="{fs*0.8}" text-anchor="end">{parcel.corners[1].latitude:.5f}, {parcel.corners[1].longitude:.5f}</text>
+  <text x="{min_x + w/2}" y="{-(max_y + pad*0.55)}" font-size="{fs}" text-anchor="middle">{side_lengths[0]:.3f} मी.</text>
+  <text x="{min_x + w/2}" y="{-(min_y - pad*0.3)}" font-size="{fs}" text-anchor="middle">{side_lengths[2]:.3f} मी.</text>
+  <text x="{max_x + pad*0.15}" y="{-(min_y + h/2)}" font-size="{fs}" text-anchor="middle" transform="rotate(90 {max_x + pad*0.15} {-(min_y + h/2)})">{side_lengths[1]:.3f} मी.</text>
+  <text x="{max_x + pad*0.5}" y="{-(max_y - pad*0.1)}" font-size="{fs*1.1}" font-weight="bold">N</text>
+</svg>"""
+        corners_info = f"क्षेत्र : {area_ha:g} हे."
+
+    control_valve_qty = _boq_qty(db, scheme_file.id, "Control Ball Valve")
+    flush_valve_qty = _boq_qty(db, scheme_file.id, "Flush Valve")
+
+    return f"""<div class="paper mr-doc">
+<h1>परिशिष्ट - ६</h1>
+<h2>संकल्प आराखडा व प्रमाणपत्र</h2>
+<p class="clause">
+लाभार्थीचे नाव श्री/सौ. {_blank(farmer.name if farmer else None)} गाव {_blank(ctx['village_name'])}
+तालुका {_blank(ctx['taluka_name'])} जि. {_blank(ctx['district_name'])} यांचे शेतातील गट नं. {_blank(gat_no)}
+क्षेत्र {area_str} हे. मध्ये सूक्ष्म सिंचन संच घटक बसविणे करिता मी {rep_name} या कंपनीचा
+तांत्रिक प्रतिनिधी म्हणून आपले समक्ष तसेच संबंधीत कृषी पर्यवेक्षक यांचे समक्ष सर्वेक्षण केले असून खालील प्रमाणे
+आराखडा तयार करण्यात आला असून आपणास सिंचन संच बसविणे करिता उपलब्ध करून देण्यात येत आहे.
+</p>
+<table style="border:none; margin-bottom:6px;"><tr>
+<td style="border:none;">प्रमाण {design.scale_cm_to_m if design else 10:g} सें.मी. = १० मी.</td>
+<td style="border:none; text-align:right;">{corners_info}</td>
+</tr></table>
+{diagram_svg}
+<div class="legend-cert">
+  <div class="legend">
+    <div style="font-weight:bold; margin-bottom:4px;">सूची</div>
+    <table class="legend-table" style="width:100%;">
+      <tr><td>विहीर</td><td>○</td></tr>
+      <tr><td>फिल्टर</td><td>□</td></tr>
+      <tr><td>मेन लाईन</td><td>-------</td></tr>
+      <tr><td>सबमेन</td><td>______</td></tr>
+      <tr><td>लॅटरल</td><td>←→</td></tr>
+      <tr><td>ड्रिपर संख्या</td><td>{design.estimated_drippers if design and design.estimated_drippers else '-'}</td></tr>
+      <tr><td>कंट्रोल व्हॉल्व</td><td>{control_valve_qty}</td></tr>
+      <tr><td>फ्लश व्हॉल्व</td><td>{flush_valve_qty}</td></tr>
+      <tr><td>दोन ओळीतील अंतर</td><td>{scheme_file.row_spacing_m or '-'}</td></tr>
+      <tr><td>दोन झाडांतील अंतर</td><td>{scheme_file.plant_spacing_m or '-'}</td></tr>
+      <tr><td>एकूण झाड संख्या</td><td>{design.estimated_plants if design and design.estimated_plants else '-'}</td></tr>
+    </table>
+  </div>
+  <div class="cert">
+    <div style="font-weight:bold; margin-bottom:4px; text-align:center;">प्रमाणपत्र</div>
+    वरीलप्रमाणे आराखडा शेतक-यांने दिलेला पाणी परिक्षण अहवाल तसेच पाणी उपलब्धता, डिझेल/ विद्युत मोटारीची क्षमता,
+    मातीचा प्रकार, घ्यावयाचे पीक, जमिनीचा चढउतार, पाण्याच्या सुविधेपासुन ठिबक/तुषार सिंचन संचाचे अंतर इ.
+    माहितीच्या आधारे व प्रत्यक्ष पाहणी करून तयार केलेले आहे. ठिबक सिंचन संच व्यवस्थित चालण्याच्या दृष्टीने वरील
+    आराखडा तांत्रिक व आर्थिकदृष्ट्या योग्य आहे.
+    <div style="margin-top:24px;">सही : <span class="blank wide"></span></div>
+    <div style="margin-top:16px;">प्रतिनिधीचे नाव : {rep_name}</div>
+    <div style="margin-top:16px;">कंपनीचे नाव / शिक्का : {company_line}</div>
+  </div>
+</div>
+</div>"""
+
+
+def render_annexure_5(scheme_file: SchemeFile, db: Session) -> str:
+    ctx = _context(scheme_file, db)
+    farmer, parcel, crop = ctx["farmer"], ctx["parcel"], ctx["crop"]
+    gat_no = parcel.survey_gat_no if parcel else "-"
+    area_ha = scheme_file.irrigation_area_ha
+    area_str = f"{area_ha:g}" if area_ha else ""
+
+    return f"""<div class="paper mr-doc">
+<h1>परिशिष्ट ५</h1>
+<h2>काम पूर्णत्वाचा दाखला</h2>
+<p style="text-align:center; font-weight:bold; font-size:12px;">
+वितरक/कंपनीचे तांत्रिक प्रतिनिधी व शेतकरी यांनी संयुक्तपणे द्यावयाचा सूक्ष्म सिंचन संचाचा पूर्णत्वाचा दाखला.</p>
+<p class="clause">
+आम्ही मार्गदर्शक सुचनेतील मापदंडानुसार व संमतीनुसार खालील सही करणार लिहून देतो की, <b>नानाजी देशमुख कृषि संजीवनी
+प्रकल्प</b> सन {_blank(ctx['fy_start_year'])} अंतर्गत लाभार्थी श्री/श्रीमती {_blank(farmer.name if farmer else None)}
+मौजे {_blank(ctx['village_name'])} ता. {_blank(ctx['taluka_name'])} जि. {_blank(ctx['district_name'])} यांचे शेतावर
+सर्वे नं./ गट नं. {_blank(gat_no)} मध्ये एकूण क्षेत्र {area_str} (हे.) वर पिकाचे नाव
+{_blank(crop.name_mr if crop else None)} आज दिनांक {_blank(scheme_file.completion_date)} ठिबक/तुषार सिंचन संच उभारणी
+पुर्वसंमती, योजनेच्या मार्गदर्शक सुचना व आराखड्यानुसार कार्यान्वित करुन दिला आहे.
+</p>
+<table style="border:none;"><tr>
+<td style="border:none;">दिनांक : <span class="blank"></span></td>
+<td style="border:none;">ठिकाण : {_blank(ctx['village_name'])}</td>
+</tr></table>
+<div class="sig-row">
+  <div class="sig"><div class="sig-line">(कंपनी तांत्रिक प्रतिनिधी/अभियंता नाव)</div></div>
+  <div class="sig"><div class="sig-line">(वितरकाचे नाव)</div></div>
+</div>
+<p class="clause" style="margin-top:30px;">
+मी श्री/श्रीमती {_blank(farmer.name if farmer else None)} मौजे {_blank(ctx['village_name'])} ठिबक सिंचन/तुषार सिंचन
+संच माझ्या शेतावरील वितरक यांनी उभारणी केली असुन मी स्वत: कार्यान्वित करुन खात्री केली आहे. तरी माझा प्रस्ताव
+अनुदानासाठी तात्काळ सादर करण्यात यावा.
+</p>
+<div class="sig-row" style="justify-content:center;">
+  <div class="sig" style="width:60%;"><div class="sig-line">(शेतकऱ्याचे नाव)<br/><b>{farmer.name if farmer else ''}</b></div></div>
+</div>
+</div>"""
+
+
+def render_annexure_7(scheme_file: SchemeFile, db: Session) -> str:
+    ctx = _context(scheme_file, db)
+    farmer, parcel, crop = ctx["farmer"], ctx["parcel"], ctx["crop"]
+    gat_no = parcel.survey_gat_no if parcel else "-"
+    area_ha = scheme_file.irrigation_area_ha
+    area_str = f"{area_ha:g}" if area_ha else ""
+    pump_capacity_str = f"{scheme_file.pump_capacity_hp:g}" if scheme_file.pump_capacity_hp else None
+    irrigation_source_mr = IRRIGATION_SOURCE_MR.get(scheme_file.irrigation_source or "", _blank(scheme_file.irrigation_source))
+    power_mr = "विद्युत मोटार" if (scheme_file.power_source or "").lower().startswith("electric") else _blank(scheme_file.power_source)
+
+    witnesses = ""
+    for i in (1, 2):
+        name = getattr(scheme_file, f"witness{i}_name", None)
+        village = getattr(scheme_file, f"witness{i}_village", None)
+        witnesses += (
+            f'<div class="witness-row">'
+            f'<span>नाव {_blank(name, "wide")}</span>'
+            f'<span>रा. {_blank(village)}</span>'
+            f'<span>सही <span class="blank"></span></span></div>'
+        )
+
+    return f"""<div class="paper mr-doc">
+<h1>परिशिष्ट -७</h1>
+<h2>(शेतकऱ्याने द्यावयाचे हमीपत्र)</h2>
+<p class="clause">
+मी {_blank(farmer.name if farmer else None)} रा. {_blank(ctx['village_name'])} ता. {_blank(ctx['taluka_name'])}
+जि. {_blank(ctx['district_name'])} दि. {_blank(scheme_file.application_date)} रोजी स.न. {_blank(gat_no)} मधील
+{area_str} हेक्टर क्षेत्रावर {_blank(crop.name_mr if crop else None)} पिकासाठी ठिबक/तुषार सिंचन
+संचाच्या अनुदानासाठी अर्ज केला आहे. योजनेचा लाभ घेणेकरीता माझी निवड झाली असुन मी खालील प्रमाणे हमीपत्र देत आहे.
+</p>
+<p style="font-weight:bold;">मी सत्य प्रतिज्ञेवर प्रमाणित करतो की,</p>
+<p class="clause">१) माझा शेतकरी ओळख क्रमांक {_blank(farmer.farmer_identity_number if farmer else None)} असुन शेतकरी
+ओळखक्रमांकाकरीता जोडलेली सर्व कागदपत्रे बरोबर आहेत, याची सर्व जबाबदारी माझी राहील. मी पुर्वसंमती मिळाले नंतर
+ठिबक/तुषार सिंचन संच उभारणी करुन खालील कागदपत्रे ऑनलाईन पद्धतीने सादर करेन. अ) कंपनी प्रतिनिधीने तयार केलेला सूक्ष्म
+सिंचन आराखडा व प्रमाणपत्र ब) बिलाची प्रत (देयक) क) कार्य पुर्णत्वाचा दाखला.</p>
+<p class="clause">२) सदर ठिबक/तुषार सिंचनासाठी आवश्यक असलेली सिंचनाची सुविधा — {irrigation_source_mr} — माझ्याकडे
+उपलब्ध आहे.</p>
+<p class="clause">३) ठिबक/तुषार सिंचनाच्या आवश्यक असलेली उर्जा साधने पुढीलप्रमाणे {_blank(pump_capacity_str)}
+एचपी पंप ({power_mr}) माझ्याकडे उपलब्ध असुन अधिकृत विद्युत जोडणीची सुविधा उपलब्ध आहे.</p>
+<p class="clause">४) ज्या क्षेत्रासाठी ठिबक/तुषार सिंचनाच्या साठी अर्ज केला आहे त्या क्षेत्रावर यापुर्वी ७ वर्षांमध्ये मी
+शासनाच्या कोणत्याही योजनेतुन ठिबक/तुषार संचाचा अनुदानाचा लाभ घेतला नाही.</p>
+<p class="clause">५) ज्या क्षेत्रासाठी ठिबक/तुषार सिंचन संचाच्या अनुदानाची मागणी केली आहे त्यासह एकूण ५ हे. क्षेत्रापेक्षा
+जास्त क्षेत्रासाठी तसेच माझ्या एकूण जमीन धारणेपैकी (७-अ नुसार) जास्त क्षेत्रासाठी ठिबक/तुषार सिंचन अनुदानाचा लाभ घेत
+नाही.</p>
+<p class="clause">६) संयुक्त ७-१२ मध्ये इतर खातेदारांचा काही वाद निर्माण झाल्यास त्याची सर्वस्वी जबाबदारी माझी
+राहील.</p>
+<p class="clause">७) मी कृषी आयुक्तालय पुणे येथे माझ्या जिल्ह्याकरीता नोंदनोणीकृत असलेल्या सूक्ष्म सिंचन उत्पादक
+कंपनीच्या अधिकृत वितरकाचे कोटेशन मला वितरक/उत्पादक प्रतिनिधी यांनी समजावून सांगितले असुन त्यामध्ये नमुद सर्व
+साहित्याचे दर मला मान्य आहेत व सदर साहित्य योग्य दर्जाचे असल्याची मी खात्री करून ते स्विकारेल.</p>
+<p class="clause">८) उत्पादक/वितरक यांचेकडुन संच उभारणी झाले नंतर त्यांचेकडुन मिळणाऱ्या मराठी भाषेतील संच देखभाल
+मार्गदर्शक पुस्तिका (Operational &amp; Maintenance Manual) मला उपलब्ध करुन देण्यात आलेनंतर व मार्गदर्शक
+पुस्तिकेमध्ये नमुद केलेल्या सुचनांचे पालन मी करेल.</p>
+<p class="clause">९) अनुदान ठिबक/तुषार सिंचनाच्या साठी प्राप्त झाले नंतर पुढील ७ वर्षापर्यंत सदर संच सुस्थितीत
+ठेवण्याची व वापरात ठेवण्याची माझी जबाबदारी असुन मी त्यांची कोणालाही भागीदार/विक्री करणार नाही.</p>
+<p class="clause">१०) ठिबक/तुषार सिंचन संचाच्या कंपनीच्या इंजिनियरने करुन द्यावयाच्या आराखड्यासाठी आवश्यक
+कागदपत्रे/माहिती, उदा. माती, पाणी परिक्षण अहवाल, विद्युत मोटार/डिझेल इंजिन क्षमता, सिंचन सुविधेपासुन ठिबक/तुषार
+सिंचन संचाचे अंतर, हेड, घ्यावयाचे पिक, पाणी उपलब्धता इ. सर्व तांत्रीक बाबींची माहिती त्यांना उपलब्ध करुन द्यायची
+जबाबदारी माझी असुन त्यांनी तयार केलेल्या आराखड्यामध्ये मी कोणताही बदल करणार नाही.</p>
+<p class="clause">११) उत्पादक कंपनी किंवा त्यांचे प्रतीनिधीसोबत विहित नमुन्यातील साध्या कागदावरील करारनामा मी करुन
+घेतला असुन तो माझ्याकडे ठेवला आहे.</p>
+<p class="clause">१२) अंमलबजावणी यंत्रणेच्या अधिकारी/अधिकाऱ्यांना सदरचा संच तपासणी करण्यामध्ये माझी मुभा आहे. मी संच
+तपासणीसाठी कोणत्याही प्रकारचा अडथळा अथवा हरकत करणार नाही. तपासणीसाठी अडथळा निर्माण केल्यास मी अनुदान मिळण्यास
+अपात्र राहीन व चुकीचा प्रस्ताव करुन अनुदान काढले असल्याचे आढळल्यास मिळालेले अनुदान वसुल करण्याची व पुढील कायदेशीर
+प्रक्रीयेस मी पात्र राहील याची मला जाणीव आहे.</p>
+<p class="clause">१३) प्रधानमंत्री राष्ट्रीय कृषी विकास योजना व इतर पुरक योजनेत सूक्ष्म सिंचन घटकाचा लाभ मिळणेसाठी
+सादर केलेली कागदपत्रे खरी आहेत. वरील सर्व माहिती सत्यप्रतिज्ञेवर प्रमाणून करून देत आहे. सदर माहिती खोटी आढळुन
+आल्यास, भारतीय दंड संहिता अन्वये आणि किंवा संबंधीत कायद्यानुसार माझ्यावर खटला भरला जाईल व त्यानुसार मी शिक्षेस पात्र
+राहील याची मला पुर्ण जाणीव आहे. तरी माझ्या अर्जाच्या अनुदानासाठी विचार करावा ही विनंती.</p>
+<table style="border:none; margin-top:20px;"><tr>
+<td style="border:none;">दिनांक : <span class="blank"></span></td>
+<td style="border:none; text-align:right;">सही : <span class="blank"></span></td>
+</tr><tr>
+<td style="border:none;">स्थळ : {_blank(ctx['village_name'])}</td>
+<td style="border:none; text-align:right;">शेतकऱ्याचे नाव : <b>{farmer.name if farmer else ''}</b></td>
+</tr></table>
+<p style="font-weight:bold; margin-top:16px;">साक्षीदार :</p>
+{witnesses}
+</div>"""
+
+
+def _boq_qty(db: Session, scheme_file_id: int, name: str) -> str:
+    item = (
+        db.query(BoqItem)
+        .filter(BoqItem.scheme_file_id == scheme_file_id, BoqItem.name == name)
+        .first()
+    )
+    if not item:
+        return "-"
+    return f"{item.quantity:g}"
+
+
+def render_tax_invoice_marathi(scheme_file: SchemeFile, db: Session) -> str:
+    ctx = _context(scheme_file, db)
+    farmer, parcel, crop = ctx["farmer"], ctx["parcel"], ctx["crop"]
+    invoice = (
+        db.query(Invoice)
+        .filter(Invoice.scheme_file_id == scheme_file.id)
+        .order_by(Invoice.id.desc())
+        .first()
+    )
+    quotation = None
+    if not invoice:
+        quotation = (
+            db.query(Quotation)
+            .filter(Quotation.scheme_file_id == scheme_file.id)
+            .order_by(Quotation.id.desc())
+            .first()
+        )
+
+    fixed_items = db.query(BoqItem).filter(BoqItem.scheme_file_id == scheme_file.id, BoqItem.section == "fixed_cost").order_by(BoqItem.sort_order).all()
+    fitting_items = db.query(BoqItem).filter(BoqItem.scheme_file_id == scheme_file.id, BoqItem.section == "pvc_fittings").order_by(BoqItem.sort_order).all()
+
+    def rows(items, start):
+        html = ""
+        total = 0
+        for i, item in enumerate(items, start):
+            total += item.amount_paise
+            html += (
+                f"<tr><td>{i}</td><td>{item.name}</td><td></td><td></td><td>{item.size_spec or ''}</td>"
+                f"<td>{item.quantity:g}</td><td>{item.unit}</td>"
+                f"<td>{rupees(item.govt_rate_paise or 0)}</td><td>{rupees(item.rate_paise)}</td>"
+                f"<td>{rupees(item.amount_paise)}</td></tr>"
+            )
+        return html, total
+
+    fixed_html, fixed_total = rows(fixed_items, 1)
+    fitting_html, fitting_total = rows(fitting_items, len(fixed_items) + 1)
+
+    subtotal = fixed_total + fitting_total
+    if invoice:
+        cgst, sgst, grand_total = invoice.cgst_paise, invoice.sgst_paise, invoice.total_paise
+    elif quotation:
+        cgst, sgst, grand_total = quotation.cgst_paise, quotation.sgst_paise, quotation.grand_total_paise
+    else:
+        cgst = sgst = 0
+        grand_total = subtotal
+
+    invoice_no = invoice.invoice_number if invoice else (quotation.quotation_number if quotation else "-")
+    gat_no = parcel.survey_gat_no if parcel else "-"
+    area_ha = scheme_file.irrigation_area_ha
+    area_str = f"{area_ha:g}" if area_ha else ""
+
+    return f"""<div class="paper mr-doc">
+<div style="text-align:center; margin-bottom:6px;">
+  <span style="border:1px solid #333; padding:3px 10px; font-size:10px; letter-spacing:1px;">AUTHORIZED DEALER</span>
+</div>
+<h1 style="letter-spacing:3px;">TAX INVOICE</h1>
+<div style="text-align:center; font-size:11px; color:#555; margin-bottom:8px;">{invoice_no}</div>
+<table>
+<tr><td colspan="4" style="font-weight:bold;">ग्राहकाचा तपशील</td></tr>
+<tr><td>देयक क्र.</td><td>1</td><td>नाव</td><td>{farmer.name if farmer else ''}</td></tr>
+<tr><td>मोबाईल</td><td colspan="3">{farmer.mobile if farmer else ''}</td></tr>
+<tr><td>पत्ता</td><td colspan="3">मु. {ctx['village_name'] or ''}, ता. {ctx['taluka_name'] or ''}, जि. {ctx['district_name'] or ''}</td></tr>
+<tr><td>गट क्रमांक</td><td>{gat_no}</td><td>क्षेत्र</td><td>{area_str} हे.</td></tr>
+<tr><td>पीक</td><td>{crop.name_mr if crop else ''}</td><td>अंतर</td><td>{scheme_file.row_spacing_m or ''} x {scheme_file.plant_spacing_m or ''} m</td></tr>
+<tr><td>प्रणाली</td><td colspan="3">{scheme_file.irrigation_set_type or ''}</td></tr>
+</table>
+<table>
+<thead><tr><th>अ.क्र.</th><th>बाबीचे नाव</th><th>बॅच नं.</th><th>सीएमएल नं.</th><th>साईज</th>
+<th>परिमाण</th><th>एकक</th><th>शासकीय दर</th><th>दर</th><th>रक्कम</th></tr></thead>
+<tbody>
+<tr><td colspan="10" class="section-title">स्थिर खर्च (Fixed Cost)</td></tr>
+{fixed_html}
+<tr><td colspan="9" style="text-align:right; font-weight:bold;">स्थिर खर्च एकूण</td><td style="font-weight:bold;">{rupees(fixed_total)}</td></tr>
+<tr><td colspan="10" class="section-title">पीव्हीसी फिटिंग व ॲक्सेसरीज</td></tr>
+{fitting_html}
+<tr><td colspan="9" style="text-align:right; font-weight:bold;">फिटिंग व ॲक्सेसरीज एकूण</td><td style="font-weight:bold;">{rupees(fitting_total)}</td></tr>
+</tbody>
+</table>
+<table class="totals">
+<tr><td colspan="4"></td><td>एकूण रक्कम</td><td class="right">{rupees(subtotal)}</td></tr>
+<tr><td colspan="4"></td><td>सी.जी.एस.टी. (२.५%)</td><td class="right">{rupees(cgst)}</td></tr>
+<tr><td colspan="4"></td><td>एस.जी.एस.टी. (२.५%)</td><td class="right">{rupees(sgst)}</td></tr>
+<tr><td colspan="4"></td><td><b>देय रक्कम</b></td><td class="right"><b>{rupees(grand_total)}</b></td></tr>
+</table>
+<div class="sig-row">
+  <div class="sig"><div class="sig-line">शेतकऱ्याची सही</div></div>
+  <div class="sig"><div class="sig-line">मालकाची सही</div></div>
+  <div class="sig"><div class="sig-line">सेल्स इंजिनिअर शिक्का</div></div>
+</div>
+</div>"""
+
+
+def render_all_papers(scheme_file: SchemeFile, db: Session) -> str:
+    body = (
+        render_annexure_6(scheme_file, db)
+        + render_annexure_5(scheme_file, db)
+        + render_annexure_7(scheme_file, db)
+        + render_tax_invoice_marathi(scheme_file, db)
+    )
+    return f"""<!doctype html><html><head><meta charset="utf-8">
+<title>Papers — {scheme_file.file_number}</title>
+<style>{PAPERS_CSS}</style></head><body>
+<div class="no-print"><button class="btn" onclick="window.print()">Print</button></div>
+{body}
+</body></html>"""
+
+
+def render_single(paper_type: str, scheme_file: SchemeFile, db: Session) -> str:
+    renderers = {
+        "annexure-5": render_annexure_5,
+        "annexure-6": render_annexure_6,
+        "annexure-7": render_annexure_7,
+        "tax-invoice": render_tax_invoice_marathi,
+    }
+    body = renderers[paper_type](scheme_file, db)
+    return f"""<!doctype html><html><head><meta charset="utf-8">
+<title>{paper_type} — {scheme_file.file_number}</title>
+<style>{PAPERS_CSS}</style></head><body>
+<div class="no-print"><button class="btn" onclick="window.print()">Print</button></div>
+{body}
+</body></html>"""

@@ -191,6 +191,11 @@ export default function QuotationDetail() {
               className="pk-btn secondary"
               onClick={async () => {
                 const r = await api.post<{ invoice_id: number }>(`/api/quotations/${quotation.id}/convert-to-invoice`);
+                // Open the full papers bundle right away -- within this same click
+                // so the browser doesn't treat it as an unrequested popup.
+                if (quotation.scheme_file_id) {
+                  window.open(api.printUrl(`/api/scheme-files/${quotation.scheme_file_id}/papers/all`), "_blank");
+                }
                 navigate(`/invoices/${r.invoice_id}`);
               }}
             >

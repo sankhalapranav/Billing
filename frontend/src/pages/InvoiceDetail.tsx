@@ -50,6 +50,15 @@ export default function InvoiceDetail() {
       <button className="pk-btn secondary" onClick={() => window.open(api.printUrl(`/api/invoices/${invoice.id}/print`), "_blank")}>
         Preview / Print
       </button>
+      {invoice.scheme_file_id && (
+        <button
+          className="pk-btn"
+          style={{ marginLeft: 8 }}
+          onClick={() => window.open(api.printUrl(`/api/scheme-files/${invoice.scheme_file_id}/papers/all`), "_blank")}
+        >
+          Print all scheme papers (Annexure 5, 6, 7 + Tax Invoice)
+        </button>
+      )}
     </div>
   );
 }

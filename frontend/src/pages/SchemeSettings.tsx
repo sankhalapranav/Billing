@@ -1,8 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 import type { GovtRecordLink, Scheme } from "../api/types";
 
 export default function SchemeSettings() {
+  const qc = useQueryClient();
   const schemes = useQuery({ queryKey: ["schemes"], queryFn: () => api.get<Scheme[]>("/api/schemes") });
   const pocra = (schemes.data || []).find((s) => s.code === "POCRA");
   const settings = useQuery({
@@ -16,6 +18,22 @@ export default function SchemeSettings() {
     enabled: !!pocra,
   });
   const govtLinks = useQuery({ queryKey: ["govt-links"], queryFn: () => api.get<GovtRecordLink[]>("/api/govt-record-links") });
+  const companies = useQuery({ queryKey: ["companies"], queryFn: () => api.get<any[]>("/api/manufacturing-companies") });
+  const [companyName, setCompanyName] = useState("");
+  const [companyRep, setCompanyRep] = useState("");
+
+  async function addCompany() {
+    if (!companyName.trim()) return;
+    await api.post("/api/manufacturing-companies", { name: companyName, technical_representative_name: companyRep || null });
+    setCompanyName("");
+    setCompanyRep("");
+    qc.invalidateQueries({ queryKey: ["companies"] });
+  }
+
+  async function saveRep(companyId: number, name: string, rep: string) {
+    await api.put(`/api/manufacturing-companies/${companyId}`, { name, technical_representative_name: rep || null });
+    qc.invalidateQueries({ queryKey: ["companies"] });
+  }
 
   return (
     <div>
@@ -30,6 +48,40 @@ export default function SchemeSettings() {
             <label>Financial Year</label>
             <input defaultValue={settings.data?.financial_year || ""} readOnly />
           </div>
+        </div>
+      </div>
+
+      <div className="pk-card">
+        <div className="pk-card-title">Manufacturing Companies</div>
+        <div style={{ fontSize: 11.5, color: "var(--pk-text-muted)", marginBottom: 10 }}>
+          The technical representative's name prints on Annexure 6 ("मी .......... या कंपनीचा तांत्रिक प्रतिनिधी") and
+          Annexure 5 — leave it blank to print an open line for hand-signing instead.
+        </div>
+        <table className="pk-table">
+          <thead>
+            <tr>
+              <th>Company</th>
+              <th>Technical Representative</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {(companies.data || []).map((c) => (
+              <CompanyRow key={c.id} company={c} onSave={saveRep} />
+            ))}
+          </tbody>
+        </table>
+        <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+          <input placeholder="Company name" value={companyName} onChange={(e) => setCompanyName(e.target.value)} style={{ flex: 1 }} />
+          <input
+            placeholder="Technical representative name"
+            value={companyRep}
+            onChange={(e) => setCompanyRep(e.target.value)}
+            style={{ flex: 1 }}
+          />
+          <button className="pk-btn secondary" type="button" onClick={addCompany}>
+            + Add company
+          </button>
         </div>
       </div>
 
@@ -92,5 +144,28 @@ export default function SchemeSettings() {
         </div>
       </div>
     </div>
+  );
+}
+
+function CompanyRow({
+  company,
+  onSave,
+}: {
+  company: { id: number; name: string; technical_representative_name: string | null };
+  onSave: (id: number, name: string, rep: string) => void;
+}) {
+  const [rep, setRep] = useState(company.technical_representative_name || "");
+  return (
+    <tr>
+      <td>{company.name}</td>
+      <td>
+        <input value={rep} onChange={(e) => setRep(e.target.value)} style={{ width: "100%" }} />
+      </td>
+      <td>
+        <button className="pk-btn secondary" type="button" onClick={() => onSave(company.id, company.name, rep)}>
+          Save
+        </button>
+      </td>
+    </tr>
   );
 }
