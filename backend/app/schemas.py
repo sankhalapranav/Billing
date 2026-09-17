@@ -320,6 +320,19 @@ class PurchaseOut(ORMModel):
     total_paise: int
 
 
+class StockOpeningBalanceIn(BaseModel):
+    product_id: int
+    financial_year: str
+    quantity: float
+
+
+class StockOpeningBalanceOut(BaseModel):
+    product_id: int
+    financial_year: str
+    quantity: float
+    is_explicit: bool
+
+
 # ---- Schemes ----
 class SchemeOut(ORMModel):
     id: int

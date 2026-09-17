@@ -62,3 +62,17 @@ class StockMovement(TimestampedBase):
     moved_at: Mapped[str] = mapped_column(String)
 
     product = relationship("Product")
+
+
+class StockOpeningBalance(TimestampedBase):
+    """The one figure of the year that is typed, per product — every month's
+    balance-register total after this is carried forward and computed, never
+    typed (see app/services/ledger.py)."""
+
+    __tablename__ = "stock_opening_balances"
+
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"))
+    financial_year: Mapped[str] = mapped_column(String)
+    quantity: Mapped[float] = mapped_column(Float, default=0.0)
+
+    product = relationship("Product")

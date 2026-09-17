@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import Product, ProductCategory, StockMovement
+from app.services import ledger
 
 router = APIRouter(prefix="/api/stock", tags=["stock"])
 
@@ -39,8 +40,14 @@ def low_stock(db: Session = Depends(get_db)):
     return [r for r in rows if r["balance"] < LOW_STOCK_THRESHOLD]
 
 
+@router.get("/book")
+def stock_book(company_id: int | None = None, financial_year: str | None = None, db: Session = Depends(get_db)):
+    fy = financial_year or ledger.current_financial_year()
+    return ledger.stock_book(db, fy, company_id)
+
+
 @router.get("/ledger")
-def ledger(product_id: int, financial_year: str | None = None, db: Session = Depends(get_db)):
+def stock_ledger(product_id: int, financial_year: str | None = None, db: Session = Depends(get_db)):
     q = db.query(StockMovement).filter(StockMovement.product_id == product_id)
     if financial_year:
         q = q.filter(StockMovement.financial_year == financial_year)

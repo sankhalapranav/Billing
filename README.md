@@ -138,6 +138,23 @@ integration anywhere in this codebase, and no fabricated GIS/parcel data.
   Quotation Settings' rate card.
 - **Reports** are minimal (CSV export per report) rather than the fuller
   PDF/Excel/date-range UI described in the spec.
+- **Purchase Register (Annexure 5A), Sales Register (Annexure D) and Stock
+  Book** are implemented with real opening-balance/carry-forward/running-
+  total arithmetic (`backend/app/services/ledger.py`), computed live from
+  `purchases`/`invoices` on every request rather than cached — see
+  `API_SPEC.md` "Ledger arithmetic" for the exact rules. They track
+  quantities **per catalog product**, not the government form's fixed
+  9-column BIS taxonomy (PVC pipe / Lateral / Emitter / Filter / Dripper /
+  Sprinkler parts / Rotating nozzle) verbatim — the seeded catalog doesn't
+  stock Dripper/Emitter/Sprinkler as separate SKUs yet (they're currently
+  design-engine-calculated counts, not purchasable line items), so mapping
+  to those exact BIS columns would mean inventing product/rate data that
+  isn't in this build. Once those items are added to the catalog, the same
+  registers pick them up automatically. "Authorised Company" scoping
+  covers Purchase (each bill already records which company it's from) and
+  the Stock Book; the Sales Register isn't company-scoped because neither
+  `invoices` nor `invoice_items` currently records which company's goods
+  were sold.
 - The map's satellite tiles need outbound internet access to
   `server.arcgisonline.com` (Esri) at runtime — this was verified against
   a live server and confirmed to fail only in this sandboxed build

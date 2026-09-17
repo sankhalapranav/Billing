@@ -36,8 +36,8 @@ Run:
 ```
 cd backend && python3 -m pytest tests/ -q
 ```
-Result at last run: **10 passed** (this file plus pipe-lookup and papers
-tests added later — see §4a).
+Result at last run: **15 passed** (this file plus pipe-lookup, papers, and
+ledger tests added later — see §4a and §4b).
 
 ## 2. Backend: module-level validation
 
@@ -157,6 +157,38 @@ blocked as a popup, since it's opened synchronously inside the click
 handler) with the same four documents present. Zero console errors were
 observed throughout. Screenshots from this run are not committed, for
 the same reason as section 4's.
+
+## 4b. Purchase Register (Annexure 5A), Sales Register (Annexure D), Stock Book
+
+`backend/tests/test_ledger.py`, run via `pytest` against the real FastAPI
+app, exercises `app/services/ledger.py` end to end (5 tests, each using a
+dedicated product created directly in the test DB so purchases/sales
+posted by one test can never leak into another's carry-forward math):
+
+| Test | Proves |
+|---|---|
+| `test_purchase_register_carries_opening_balance_month_to_month_and_marks_nil` | A month's Total = that month's opening + that month's bills; May (no bills) still shows a total, unchanged from April's closing, marked `is_nil` |
+| `test_correcting_an_earlier_bill_moves_every_later_balance` | Editing an already-posted purchase's quantity directly in the DB changes every later month's opening/closing the next time the register is fetched — nothing is cached |
+| `test_sales_register_total_is_cumulative_not_monthly_and_april_starts_nil` | TOTAL SALES is brought-forward + this month (year-to-date), not a monthly figure; April's brought-forward is always 0 |
+| `test_stock_book_is_fully_derived_and_reconciles_purchase_and_sales` | Stock Book balance = opening + cumulative purchases − cumulative sales, matching the Purchase and Sales registers built from the same underlying bills |
+| `test_opening_balance_auto_carries_from_previous_financial_year_when_not_typed` | A financial year with nothing typed for a product carries its opening balance from the previous year's own computed closing balance, not zero |
+
+Run: `cd backend && python3 -m pytest tests/ -q` → **15 passed**.
+
+Separately, a full browser flow (headless Chromium via Playwright, against
+real dev servers with a freshly seeded database) drove: recording a
+purchase bill on `/purchase` for a company/financial year, confirming the
+Balance register renders April's bill and every following month (May
+through March) as "Nil" with the total carried forward unchanged; setting
+an explicit opening balance and confirming the register's next fetch
+reflects it (500 + 75 = 575) without a page reload; visiting `/sales` and
+confirming the "TOTAL SALES" / "Grand total — the whole year" labels and
+nil-month rendering appear; visiting `/stock-register` and confirming the
+new Stock Book table renders "Opening 2026-27: 500", April's goods-in
+(75) producing a balance of 575, and that balance held unchanged through
+every later nil month — reconciling exactly with the Purchase Register's
+own numbers. Zero console errors were observed. Screenshots from this run
+are not committed, for the same reason as section 4's.
 
 ## 5. What was NOT tested
 

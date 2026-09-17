@@ -130,7 +130,15 @@ GST/subsidy math; exposed to the API/UI as rupees with 2 decimals.
   reference_type [purchase/invoice/adjustment], reference_id, quantity,
   balance_after, financial_year, moved_at). Derived/append-only — never
   hand-edited, matching the reference Stock Book's own rule ("nothing is
-  typed on this sheet").
+  typed on this sheet"). Used for the simple current-balance/low-stock
+  widgets; the Purchase/Sales/Stock Book registers below are computed
+  independently, live, from `purchases`/`invoices` on every request.
+- **stock_opening_balances** (id, product_id FK, financial_year, quantity).
+  The one figure of the year that is typed, per product — see
+  `app/services/ledger.py`. If a product has no explicit row for a
+  financial year, its opening balance is computed as the previous
+  financial year's own closing balance (recursively, capped at 25 years
+  back), or 0 if that year had no activity either.
 
 ## Indexes / constraints worth calling out
 
