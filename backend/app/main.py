@@ -7,6 +7,7 @@ from app.db import engine
 from app.models import Base
 from app.routers import (
     boq,
+    crops,
     designs,
     farmers,
     invoices,
@@ -40,6 +41,7 @@ app.add_middleware(
 
 
 app.include_router(locations.router)
+app.include_router(crops.router)
 app.include_router(farmers.router)
 app.include_router(land_parcels.router)
 app.include_router(land_parcels.govt_router)
