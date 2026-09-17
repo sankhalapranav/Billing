@@ -144,6 +144,16 @@ export function DesignPanel({
           <button className="pk-btn secondary" style={{ marginTop: 10 }} onClick={useCalculated} disabled={busy} type="button">
             {t("design.useCalculatedCounts")}
           </button>
+          {designId && (
+            <button
+              className="pk-btn secondary"
+              style={{ marginTop: 10, marginLeft: 8 }}
+              type="button"
+              onClick={() => window.open(api.printUrl(`/api/designs/${designId}/print`), "_blank")}
+            >
+              {t("common.preview")} / {t("common.print")}
+            </button>
+          )}
         </>
       )}
     </div>

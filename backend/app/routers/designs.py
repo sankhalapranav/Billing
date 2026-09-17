@@ -1,10 +1,11 @@
 import json
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Design, DesignLine, LandParcel, SchemeFile
+from app.models import Crop, Design, DesignLine, Farmer, LandParcel, SchemeFile
 from app.schemas import DesignIn, DesignOut
 from app.services import geometry
 from app.services.design_engine import generate_design
@@ -103,3 +104,87 @@ def generate(design_id: int, db: Session = Depends(get_db)):
 @router.post("/designs/{design_id}/recalculate")
 def recalculate(design_id: int, db: Session = Depends(get_db)):
     return generate(design_id, db)
+
+
+@router.get("/designs/{design_id}/print", response_class=HTMLResponse)
+def print_design(design_id: int, db: Session = Depends(get_db)):
+    design = db.get(Design, design_id)
+    if not design:
+        raise HTTPException(404, "Design not found")
+    sf = db.get(SchemeFile, design.scheme_file_id)
+    farmer = db.get(Farmer, sf.farmer_id) if sf else None
+    parcel = db.get(LandParcel, sf.land_parcel_id) if sf and sf.land_parcel_id else None
+    crop = db.get(Crop, sf.crop_id) if sf and sf.crop_id else None
+    lines = db.query(DesignLine).filter(DesignLine.design_id == design_id).all()
+    laterals = [ln for ln in lines if ln.line_type == "lateral"]
+    submains = [ln for ln in lines if ln.line_type == "submain"]
+
+    all_points = [pt for ln in lines for pt in json.loads(ln.geometry_json)]
+    if all_points:
+        xs = [p[0] for p in all_points]
+        ys = [p[1] for p in all_points]
+        min_x, max_x = min(xs), max(xs)
+        min_y, max_y = min(ys), max(ys)
+        pad = max(max_x - min_x, max_y - min_y) * 0.06 + 1
+        width = (max_x - min_x) + 2 * pad
+        height = (max_y - min_y) + 2 * pad
+        # The <g> below flips Y (scale(1,-1)) so the drawing reads top-to-north
+        # like the printed schematic; the viewBox must be flipped to match,
+        # i.e. its y-origin is -max_y, not min_y.
+        view_box = f"{min_x - pad} {-max_y - pad} {width} {height}"
+    else:
+        view_box = "0 0 100 100"
+
+    def polyline(points, color, dash=""):
+        pts = " ".join(f"{x},{y}" for x, y in points)
+        dash_attr = f' stroke-dasharray="{dash}"' if dash else ""
+        return f'<polyline points="{pts}" fill="none" stroke="{color}" stroke-width="0.6"{dash_attr} />'
+
+    lateral_svg = "".join(polyline(json.loads(ln.geometry_json), "#0a9f7c") for ln in laterals)
+    submain_svg = "".join(polyline(json.loads(ln.geometry_json), "#14302c", dash="2,1.5") for ln in submains)
+
+    corners_note = ""
+    if parcel:
+        corners_note = "".join(
+            f"<li>{c.corner}: {c.latitude:.6f}, {c.longitude:.6f}</li>" for c in parcel.corners
+        )
+
+    from app.services.print_templates import PRINT_CSS
+
+    html = f"""<!doctype html><html><head><meta charset="utf-8">
+<title>Design {design_id}</title><style>{PRINT_CSS}
+.drawing {{ border: 1px solid #999; margin: 10px 0; }}
+.legend span {{ display: inline-block; width: 14px; height: 3px; margin-right: 4px; vertical-align: middle; }}
+</style></head><body>
+<div class="no-print"><button class="btn" onclick="window.print()">Print</button></div>
+<div class="auspicious">॥ अर्हम् ॥</div>
+<h1>PUSHKAR IRRIGATION</h1>
+<h2 style="text-align:center;font-size:14px;">DRIP LAYOUT DESIGN — {sf.file_number if sf else ''}</h2>
+<table>
+<tr><td><b>Farmer</b><br>{farmer.name if farmer else ''}</td>
+<td><b>Village / Gat No.</b><br>{parcel.survey_gat_no if parcel else '-'}</td>
+<td><b>Area (7/12)</b><br>{parcel.area_712_ha if parcel else '-'} ha</td>
+<td><b>Crop</b><br>{crop.name_en if crop else '-'}</td>
+<td><b>Scale</b><br>1 cm = {design.scale_cm_to_m:g} m</td></tr>
+</table>
+<svg class="drawing" viewBox="{view_box}" style="width:100%; height:420px; background:#fbfcfc;">
+  <g transform="scale(1,-1)">
+    {lateral_svg}
+    {submain_svg}
+  </g>
+</svg>
+<div class="legend" style="font-size:11px;">
+  <span style="background:#0a9f7c;"></span> Lateral &nbsp;&nbsp;
+  <span style="background:#14302c;"></span> Submain (dashed)
+</div>
+<div style="font-size:11px; margin-top:8px;">
+  <b>Field corners (as marked on the map):</b>
+  <ul>{corners_note}</ul>
+  <p>Total lateral length: {sum(l.length_m for l in laterals):.1f} m ·
+     Laterals: {len(laterals)} · Submains: {len(submains)}</p>
+  <p style="color:#888;">North arrow, dimension callouts and a fixed print scale bar are drawn to the
+  design's own local metric frame — see DESIGN_ENGINE.md for how this geometry is derived from the
+  marked field corners.</p>
+</div>
+</body></html>"""
+    return html
