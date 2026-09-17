@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -20,6 +20,16 @@ import { BoqTable } from "../features/design/BoqTable";
 import { DocumentsPanel } from "../features/farmer-filing/DocumentsPanel";
 
 const STEPS = ["workflow.farmerField", "workflow.materialLayout", "workflow.reviewPapers"];
+
+// The dealer's area-based pipe/lateral/valve lookup table only covers two
+// lateral spacing categories (see backend/app/services/pipe_lookup.py).
+// Anything else falls back to "custom" and the automatic area lookup is
+// skipped -- the design-engine/map path still works for those.
+function lateralSpacingKey(row?: number | null, plant?: number | null): string | null {
+  if (row === 1.5 && plant === 0.6) return "1.50x0.60";
+  if (row === 1.2 && plant === 0.6) return "1.20x0.60";
+  return null;
+}
 
 function useLocations(districtId: number | null, talukaId: number | null) {
   const districts = useQuery({ queryKey: ["districts"], queryFn: () => api.get<District[]>("/api/locations/districts") });
@@ -53,6 +63,8 @@ export default function FarmerFilingWizard() {
   const [designId, setDesignId] = useState<number | null>(null);
   const [boqItems, setBoqItems] = useState<BoqItem[]>([]);
   const [checklist, setChecklist] = useState<string[]>([]);
+  const [autoBoqNote, setAutoBoqNote] = useState<string | null>(null);
+  const lastAutoBoqKey = useRef<string | null>(null);
 
   const { districts, talukas, villages } = useLocations(farmer.district_id ?? null, farmer.taluka_id ?? null);
   const crops = useQuery({ queryKey: ["crops"], queryFn: () => api.get<any[]>("/api/crops") });
@@ -146,6 +158,32 @@ export default function FarmerFilingWizard() {
       api.get<{ items: string[] }>(`/api/scheme-files/${schemeFile.id}/checklist`).then((r) => setChecklist(r.items));
     }
   }, [step, schemeFile.id]);
+
+  // "Not getting triggered automatically" fix: as soon as this file has an
+  // Area (ha) and a recognized lateral spacing, pull the dealer's own
+  // Area -> material lookup table (backend/app/services/pipe_lookup.py)
+  // and fill the pipe/lateral/valve rows -- no map corners or "Generate
+  // Design" click required. Re-fires whenever area or spacing changes,
+  // like a spreadsheet recalculating. PVC Fittings rows are left alone.
+  useEffect(() => {
+    const spacingKey = lateralSpacingKey(schemeFile.row_spacing_m, schemeFile.plant_spacing_m);
+    const area = schemeFile.irrigation_area_ha;
+    if (step !== 2 || !schemeFile.id || !area || !spacingKey) return;
+
+    const key = `${schemeFile.id}:${area}:${spacingKey}`;
+    if (lastAutoBoqKey.current === key) return;
+    lastAutoBoqKey.current = key;
+
+    api
+      .post<BoqItem[]>(`/api/scheme-files/${schemeFile.id}/boq/from-area-lookup?lateral_spacing=${spacingKey}`)
+      .then((items) => {
+        setBoqItems(items);
+        setAutoBoqNote(`Auto-filled from the ${spacingKey.replace("x", " x ")} m area table for ${area} ha.`);
+      })
+      .catch(() => {
+        /* e.g. area outside the table's 0.20-5.00 ha range -- leave BOQ as-is */
+      });
+  }, [step, schemeFile.id, schemeFile.irrigation_area_ha, schemeFile.row_spacing_m, schemeFile.plant_spacing_m]);
 
   async function saveBoq(items: BoqItem[]) {
     setBoqItems(items);
@@ -273,6 +311,21 @@ export default function FarmerFilingWizard() {
                       {c.name_en}
                     </option>
                   ))}
+                </select>
+              </div>
+              <div className="pk-field">
+                <label>{t("farmer.spacing")}</label>
+                <select
+                  value={lateralSpacingKey(schemeFile.row_spacing_m, schemeFile.plant_spacing_m) ?? "custom"}
+                  onChange={(e) => {
+                    if (e.target.value === "custom") return;
+                    const [row, plant] = e.target.value.split("x").map(Number);
+                    setSchemeFile({ ...schemeFile, row_spacing_m: row, plant_spacing_m: plant });
+                  }}
+                >
+                  <option value="1.50x0.60">1.50 x 0.60 m</option>
+                  <option value="1.20x0.60">1.20 x 0.60 m</option>
+                  <option value="custom">Custom</option>
                 </select>
               </div>
               <div className="pk-field">
@@ -493,6 +546,16 @@ export default function FarmerFilingWizard() {
           )}
 
           <div className="pk-card">
+            {autoBoqNote && (
+              <div style={{ fontSize: 11.5, color: "var(--pk-teal-dark)", marginBottom: 8 }}>{autoBoqNote}</div>
+            )}
+            {!lateralSpacingKey(schemeFile.row_spacing_m, schemeFile.plant_spacing_m) && (
+              <div style={{ fontSize: 11.5, color: "var(--pk-text-muted)", marginBottom: 8 }}>
+                Automatic pipe/lateral/valve fill only covers 1.50×0.60 m and 1.20×0.60 m spacing (the dealer's
+                reference table) — pick one of those under Spacing on Step 1, or use Generate Design below /
+                fill this list by hand for a custom spacing.
+              </div>
+            )}
             <BoqTable items={boqItems} onChange={saveBoq} />
           </div>
 

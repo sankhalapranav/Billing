@@ -1,5 +1,33 @@
 # Drip Design Engine — Pushkar Irrigation
 
+## Two independent sizing paths
+
+This app has **two separate ways** to get from a farmer's field to a
+priced material list, and they don't depend on each other:
+
+1. **Area-based lookup** (`services/pipe_lookup.py`) — the dealer's own
+   reference table (`app/data/drip_pipe_lookup.csv`, digitized and
+   verified cell-by-cell from their `drip_calculation.pdf`), indexed
+   purely by Area (ha) and a lateral-spacing choice (1.50×0.60 m or
+   1.20×0.60 m). Needs nothing else — no map, no corners, no "Generate
+   Design" click. This is what the Farmer Filing wizard's Material &
+   Layout step calls **automatically** the moment Area and a recognized
+   spacing are set (see `POST /scheme-files/{id}/boq/from-area-lookup`),
+   and it's what makes Main/Sub Main Line pipe sizing, lateral length, and
+   control/flush valve counts show up without the operator doing anything
+   else — matching how the shop already estimates jobs in Excel.
+2. **Polygon-based generation** (`services/design_engine.py`, described
+   below) — needs the field's corners marked on the map; produces an
+   actual laid-out drawing (laterals/submains as real line geometry) for
+   printing and for irregular fields where the area-only table doesn't
+   apply. Both paths agree on the total lateral length for a rectangular
+   field (see "Validated formulas" — `Area/row_spacing`), so they're
+   cross-checked against each other in `backend/tests/test_pipe_lookup.py`
+   and `test_reference_numbers.py`.
+
+Either path can populate the BOQ; the operator can also hand-edit any row
+afterward regardless of which path filled it in.
+
 All geometry runs server-side in `backend/app/services/geometry.py` and
 `design_engine.py` using Shapely + pyproj. The frontend Leaflet map only
 collects/displays points; it never computes area, length, or lateral

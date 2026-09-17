@@ -54,9 +54,16 @@ a structured, user-safe message (Section 37), never a raw traceback.
 - `GET /scheme-files/{id}/boq`
 - `PUT /scheme-files/{id}/boq` — full replace of line items (Fixed Cost +
   PVC Fittings sections), recomputes totals server-side
-- `POST /scheme-files/{id}/boq/use-calculated` — copies the design
-  engine's suggested quantities into the editable BOQ rows ("Use
-  calculated counts")
+- `POST /scheme-files/{id}/boq/from-area-lookup?lateral_spacing=1.20x0.60`
+  — fills the Fixed Cost pipe/lateral/valve rows straight from Area (ha)
+  via the dealer's own reference table (`services/pipe_lookup.py`); no
+  map/design required. `lateral_spacing` is `1.50x0.60` or `1.20x0.60`.
+  Called automatically by the frontend whenever Area + a recognized
+  spacing are set (DESIGN_ENGINE.md "Two independent sizing paths").
+- `POST /scheme-files/{id}/boq/use-calculated` — copies the polygon-based
+  design engine's suggested quantities into the editable BOQ rows ("Use
+  calculated counts") — requires the field to have been marked on the map
+  and a design generated first.
 
 ## Products / catalog
 - `GET /products?category=` / `POST /products` / `PUT /products/{id}`
