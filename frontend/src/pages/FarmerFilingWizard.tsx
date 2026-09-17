@@ -17,6 +17,7 @@ import type {
 import { FieldMap } from "../features/map/FieldMap";
 import { DesignPanel } from "../features/design/DesignPanel";
 import { BoqTable } from "../features/design/BoqTable";
+import { DocumentsPanel } from "../features/farmer-filing/DocumentsPanel";
 
 const STEPS = ["workflow.farmerField", "workflow.materialLayout", "workflow.reviewPapers"];
 
@@ -561,6 +562,12 @@ export default function FarmerFilingWizard() {
                   {c}
                 </div>
               ))}
+            </div>
+          )}
+
+          {farmer.id && (
+            <div className="pk-card">
+              <DocumentsPanel farmerId={farmer.id} />
             </div>
           )}
 
