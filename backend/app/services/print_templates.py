@@ -58,7 +58,8 @@ def render_quotation(quotation: Quotation, db: Session) -> str:
     )
 
     gat_no = parcel.survey_gat_no if parcel else "-"
-    area = f"{parcel.area_712_ha:g} ha" if parcel and parcel.area_712_ha else "-"
+    area_ha = (parcel.area_712_ha if parcel else None) or quotation.area_ha
+    area = f"{area_ha:g} ha" if area_ha else "-"
 
     return f"""<!doctype html><html><head><meta charset="utf-8">
 <title>Quotation {quotation.quotation_number}</title>
@@ -73,7 +74,7 @@ def render_quotation(quotation: Quotation, db: Session) -> str:
 <h2 style="text-align:center;font-size:14px;">QUOTATION — {quotation.quotation_number}</h2>
 <div class="subtitle" style="margin-bottom:8px;"><b>Scheme:</b> {scheme.name_en if scheme else 'Not set'}</div>
 <table>
-<tr><td><b>Farmer</b><br>{farmer.name if farmer else ''}<br>{farmer.mobile if farmer else ''}</td>
+<tr><td><b>Farmer</b><br>{farmer.name if farmer else ''}<br>{farmer.mobile if farmer else ''}{f'<br>{farmer.address}' if farmer and farmer.address else ''}</td>
 <td><b>Date</b><br>{quotation.date}</td>
 <td><b>Crop</b><br>{crop.name_en if crop else '-'}</td>
 <td><b>Gat/Survey No.</b><br>{gat_no}</td>

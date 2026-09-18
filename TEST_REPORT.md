@@ -729,6 +729,79 @@ passes and this change only adds one field to an existing response.
   next features" for what each still needs. Email specifically needs real
   SMTP credentials this build doesn't have.
 
+## 4j. Quick Quotation — generate a quotation directly from Area (ha)
+
+Follow-up: "In this only quotation I want to generate direct I should
+create the quotation. Ask for farmer name new not from the list, ask for
+village name, mobil number and area. List down the quotation accoriding
+to area." The "+ New Quotation" link (Dashboard, Quotations, Quotation
+Drafting) already routed to `QuotationDetail` in `isNew` mode, but that
+mode only ever offered a dropdown of *existing* farmers plus manual,
+one-by-one item entry — never what was actually asked for.
+
+Built: `GET /quotations/materials-by-area?area_ha=&lateral_spacing=`, a
+new read-only endpoint returning the dealer's own Area(ha) reference
+table (`services/pipe_lookup.py` — the exact table `boq.py`'s
+`from-area-lookup` already uses for scheme-file BOQs) as ready-to-save
+quotation line items, auto-linked to real catalog products/rates on an
+exact size+category match. That auto-linking logic was previously
+duplicated verbatim in `boq.py` as a private `_find_product` — pulled out
+into a shared `services/catalog_lookup.py::find_product`, used by both
+routers now (one implementation, not two copies that could drift).
+`Quotation` gained a nullable `area_ha` column (and `QuotationIn`/
+`QuotationOut` schema fields) so a Quick Quotation — which has no scheme
+file or land parcel to read an area from — still prints a real area
+instead of a blank dash; the print template falls back to it only when
+there's no linked land parcel, and the farmer's `address` (reused to hold
+the free-text village name, since a Quick Quotation deliberately skips
+the district/taluka/village cascading picker) now prints on the farmer
+block too.
+
+`QuotationDetail.tsx`'s `isNew` case now defaults to a "New Farmer (Quick
+Quotation)" mode: Farmer's Name / Village / Mobile Number / Area (ha) /
+Lateral Spacing fields plus a "Generate materials from area" button that
+calls the new endpoint and fills the existing (already-editable) items
+table — an "Existing Farmer" toggle switches back to the original
+pick-from-list + manual-entry flow unchanged, so nothing already relied
+upon was removed. Saving creates the farmer (`POST /farmers`, `address`
+set to the typed village) and the quotation together through the
+existing `POST /quotations` endpoint — no new farmer- or
+quotation-creation endpoint was needed for that half, only the material-
+list preview.
+
+`backend/tests/test_quick_quotation.py` (4 tests): materials-by-area
+links the same real products/rates as the BOQ path (63mm Pipe at
+₹90.00/unit, 63mm Control Ball Valve at ₹851.00, Lateral stays unlinked
+at rate 0 — same honest-match-only rule); an unknown spacing 400s; the
+route is confirmed to never be swallowed by `GET /{quotation_id}`
+(registration-order regression guard, since both live under
+`/api/quotations` and Starlette tries routes in registration order); and
+a full end-to-end run (farmer created fresh, materials fetched, quotation
+posted) asserts the farmer/quotation link, `area_ha` round-trips through
+a fresh `GET`, GST is genuinely added on top of the subtotal, and the
+printed paper shows the real area, village and farmer name.
+
+Run: `cd backend && python3 -m pytest tests/ -q` → **64 passed**. `tsc
+--noEmit` clean; i18n parity held (238 keys, en/mr exact match — 6 new
+keys added: `quotation.newFarmerMode`, `.existingFarmerMode`,
+`.quickQuotationHint`, `.lateralSpacing`, `.generateMaterials`,
+`.generating`). Verified end to end with Playwright against live
+servers, in English (the app defaults to Marathi; switched language
+first so English-text selectors would match — a script quirk, not a
+finding, since the same page in Marathi rendered every new label
+correctly too): logged in, opened `/quotations/new`, confirmed the "New
+Farmer" mode is the default and its fields render, filled
+name/village/mobile/area, clicked "Generate materials from area" and got
+5 real material rows (₹10,080.00 / ₹7,670.00 / ₹0.00 / ₹2,553.00 /
+₹0.00), clicked Save, landed on the new quotation's own page with a
+correct Grand Total / Farmer Payable breakdown. Cross-checked directly
+against the database and a fetched print view afterward: farmer row has
+`address="Kekatnibhora"`; quotation row has `area_ha=1.21`,
+`subtotal_paise=2030300`, `cgst_paise=50758`, `sgst_paise=50758`,
+`grand_total_paise=2131816` (`2030300+50758+50758`, confirmed by hand);
+the print HTML contains `Playwright Test Farmer`, `Kekatnibhora`, and
+`1.21 ha`.
+
 ## 5. What was NOT tested
 
 - **Real government portals were not scraped or called** — by design

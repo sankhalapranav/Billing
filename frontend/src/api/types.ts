@@ -160,6 +160,7 @@ export interface Quotation {
   crop_id: number | null;
   spacing_label: string | null;
   irrigation_set_type: string | null;
+  area_ha: number | null;
   cgst_pct: number;
   sgst_pct: number;
   subsidy_pct: number;

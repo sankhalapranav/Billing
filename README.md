@@ -121,6 +121,17 @@ confirmed in `REFERENCE_ANALYSIS.md`.
   against the reference recording's own printed numbers, a working A4
   print/PDF view (browser print, not a broken popup), and conversion to a
   Tax Invoice that posts real stock-out movements.
+- **Quick Quotation** — "+ New Quotation" defaults to a walk-in flow: type
+  a brand-new farmer's name/village/mobile directly (never picked from
+  the existing farmer list), enter Area (ha) and lateral spacing, and
+  "Generate materials from area" lists the same real, priced material
+  list the Area-based BOQ path would (pipe/lateral/valves, auto-linked to
+  real catalog products on an exact size match) — no map, design or
+  scheme file needed first. Saving creates the farmer and the quotation
+  together, with the usual subtotal → GST → grand total → subsidy-
+  deducted breakdown. The original pick-an-existing-farmer + manually-
+  typed-items flow is still there behind an "Existing Farmer" toggle, for
+  a quotation tied to a scheme file's own farmer.
 - Purchase entry that posts real stock-in movements against the shop's
   own priced catalog, with a batch number recorded per product line right
   when that stock arrives; a Stock Register view with a low-stock

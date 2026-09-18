@@ -9,6 +9,8 @@ function rupees(paise: number) {
   return (paise / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+const LATERAL_SPACING_OPTIONS = ["1.20x0.60", "1.50x0.60"];
+
 export default function QuotationDetail() {
   const { t } = useTranslation();
   const params = useParams();
@@ -21,6 +23,21 @@ export default function QuotationDetail() {
   const [cgst, setCgst] = useState(2.5);
   const [sgst, setSgst] = useState(2.5);
   const [subsidy, setSubsidy] = useState(0);
+
+  // Quick Quotation -- a brand-new farmer typed directly on this screen
+  // (never picked from the existing farmer list), with the material list
+  // generated straight from Area (ha) via the same dealer reference table
+  // BOQ's own "fill from Area" uses. Default mode for a new quotation;
+  // "Existing Farmer" below switches back to the original pick-from-list
+  // + manual-item flow for a quotation tied to a scheme file's own farmer.
+  const [farmerMode, setFarmerMode] = useState<"new" | "existing">("new");
+  const [newFarmerName, setNewFarmerName] = useState("");
+  const [newFarmerVillage, setNewFarmerVillage] = useState("");
+  const [newFarmerMobile, setNewFarmerMobile] = useState("");
+  const [areaHa, setAreaHa] = useState("");
+  const [lateralSpacing, setLateralSpacing] = useState("1.20x0.60");
+  const [generating, setGenerating] = useState(false);
+  const [generateError, setGenerateError] = useState<string | null>(null);
 
   const farmers = useQuery({ queryKey: ["farmers"], queryFn: () => api.get<Farmer[]>("/api/farmers") });
   const schemes = useQuery({ queryKey: ["schemes"], queryFn: () => api.get<any[]>("/api/schemes") });
@@ -60,13 +77,43 @@ export default function QuotationDetail() {
     setItems(items.map((it, idx) => (idx === i ? { ...it, ...patch } : it)));
   }
 
+  async function generateFromArea() {
+    setGenerateError(null);
+    const area = Number(areaHa);
+    if (!area || area <= 0) return;
+    setGenerating(true);
+    try {
+      const materials = await api.get<QuotationItem[]>(
+        `/api/quotations/materials-by-area?area_ha=${area}&lateral_spacing=${lateralSpacing}`
+      );
+      setItems(materials);
+    } catch (e: any) {
+      setGenerateError(e.message || "Could not generate the material list for this area.");
+    } finally {
+      setGenerating(false);
+    }
+  }
+
   async function save() {
-    if (!farmerId) return;
+    let effectiveFarmerId = farmerId;
+    if (isNew && farmerMode === "new") {
+      if (!newFarmerName.trim()) return;
+      const farmer = await api.post<Farmer>("/api/farmers", {
+        name: newFarmerName.trim(),
+        mobile: newFarmerMobile.trim() || null,
+        address: newFarmerVillage.trim() || null,
+      });
+      effectiveFarmerId = farmer.id;
+      setFarmerId(farmer.id);
+    }
+    if (!effectiveFarmerId) return;
     const payload = {
-      farmer_id: farmerId,
+      farmer_id: effectiveFarmerId,
       scheme_file_id: quotation?.scheme_file_id ?? null,
       scheme_id: schemeId,
       date: quotation?.date || new Date().toISOString().slice(0, 10),
+      area_ha: isNew && farmerMode === "new" ? Number(areaHa) || null : quotation?.area_ha ?? null,
+      spacing_label: isNew && farmerMode === "new" ? lateralSpacing : quotation?.spacing_label ?? null,
       cgst_pct: cgst,
       sgst_pct: sgst,
       subsidy_pct: subsidy,
@@ -86,18 +133,91 @@ export default function QuotationDetail() {
     <div>
       <div className="pk-card">
         <div className="pk-card-title">{quotation ? quotation.quotation_number : t("dashboard.newQuotation")}</div>
-        <div className="pk-field-grid">
-          <div className="pk-field">
-            <label>{t("farmer.name")}</label>
-            <select value={farmerId ?? ""} onChange={(e) => setFarmerId(Number(e.target.value))}>
-              <option value="">--</option>
-              {(farmers.data || []).map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.name} — {f.mobile}
-                </option>
-              ))}
-            </select>
+
+        {isNew && (
+          <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+            <button
+              type="button"
+              className={farmerMode === "new" ? "pk-btn" : "pk-btn secondary"}
+              onClick={() => setFarmerMode("new")}
+            >
+              {t("quotation.newFarmerMode")}
+            </button>
+            <button
+              type="button"
+              className={farmerMode === "existing" ? "pk-btn" : "pk-btn secondary"}
+              onClick={() => setFarmerMode("existing")}
+            >
+              {t("quotation.existingFarmerMode")}
+            </button>
           </div>
+        )}
+
+        {isNew && farmerMode === "new" ? (
+          <>
+            <div style={{ fontSize: 12, color: "var(--pk-text-muted)", marginBottom: 10 }}>
+              {t("quotation.quickQuotationHint")}
+            </div>
+            <div className="pk-field-grid">
+              <div className="pk-field">
+                <label>{t("farmer.name")}</label>
+                <input value={newFarmerName} onChange={(e) => setNewFarmerName(e.target.value)} autoFocus />
+              </div>
+              <div className="pk-field">
+                <label>{t("farmer.village")}</label>
+                <input value={newFarmerVillage} onChange={(e) => setNewFarmerVillage(e.target.value)} />
+              </div>
+              <div className="pk-field">
+                <label>{t("farmer.mobile")}</label>
+                <input value={newFarmerMobile} onChange={(e) => setNewFarmerMobile(e.target.value)} />
+              </div>
+              <div className="pk-field">
+                <label>{t("farmer.area")}</label>
+                <input type="number" value={areaHa} onChange={(e) => setAreaHa(e.target.value)} />
+              </div>
+              <div className="pk-field">
+                <label>{t("quotation.lateralSpacing")}</label>
+                <select value={lateralSpacing} onChange={(e) => setLateralSpacing(e.target.value)}>
+                  {LATERAL_SPACING_OPTIONS.map((s) => (
+                    <option key={s} value={s}>
+                      {s.replace("x", " x ")} m
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            {generateError && (
+              <div className="pk-checklist-item" style={{ background: "#fdeaea", color: "#a83a3a", marginTop: 8 }}>
+                {generateError}
+              </div>
+            )}
+            <button
+              type="button"
+              className="pk-btn secondary"
+              onClick={generateFromArea}
+              disabled={!areaHa || Number(areaHa) <= 0 || generating}
+              style={{ marginTop: 8 }}
+            >
+              {generating ? t("quotation.generating") : t("quotation.generateMaterials")}
+            </button>
+          </>
+        ) : (
+          <div className="pk-field-grid">
+            <div className="pk-field">
+              <label>{t("farmer.name")}</label>
+              <select value={farmerId ?? ""} onChange={(e) => setFarmerId(Number(e.target.value))} disabled={!isNew}>
+                <option value="">--</option>
+                {(farmers.data || []).map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name} — {f.mobile}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
+
+        <div className="pk-field-grid">
           <div className="pk-field">
             <label>{t("farmer.scheme")}</label>
             <select

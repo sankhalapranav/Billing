@@ -2,28 +2,14 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import BoqItem, Design, DesignLine, Product, ProductCategory, SchemeFile
+from app.models import BoqItem, Design, DesignLine, SchemeFile
 from app.schemas import BoqItemIn, BoqItemOut
 from app.services import pipe_lookup
 from app.services.boq_engine import suggest_boq_lines
+from app.services.catalog_lookup import find_product as _find_product
 from app.services.design_engine import DesignResult
 
 router = APIRouter(prefix="/api/scheme-files/{file_id}/boq", tags=["boq"])
-
-
-def _find_product(db: Session, category_name: str, size_spec: str) -> Product | None:
-    """Only ever an exact category+size_spec match against the real
-    catalog -- e.g. the area-lookup table's own "63mm X 4 KG" pipe row
-    against a seeded Pipe product of that same size_spec. Never a fuzzy
-    or partial match: a wrong auto-link (the wrong pipe class, say) is
-    worse than leaving the row unlinked for the operator to pick
-    themselves, same rule this app applies to every other auto-fill."""
-    return (
-        db.query(Product)
-        .join(ProductCategory, Product.category_id == ProductCategory.id)
-        .filter(ProductCategory.name == category_name, Product.size_spec == size_spec, Product.is_active.is_(True))
-        .first()
-    )
 
 
 @router.get("", response_model=list[BoqItemOut])

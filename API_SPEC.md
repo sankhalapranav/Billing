@@ -146,16 +146,36 @@ in "Auth" as public. See "Auth" for what that means in practice.
   `component_category` (nullable), used for the CML-auto-suggest above.
 
 ## Quotations
-- `POST /quotations` (from a scheme_file, or standalone) — takes both
-  `scheme_file_id` (nullable) and `scheme_id` (nullable). A quotation
-  created from a scheme file gets its scheme via that file and
-  `scheme_id` should be set to the same file's `scheme_id` for
-  consistency; a standalone quotation (no scheme file at all) can declare
-  its own `scheme_id` directly, so a walk-in quote can say "this is a
-  PoCRA quote" or "this is a PMKSY quote" without needing a full farmer
-  filing record. Picking a scheme with a `SchemeSettings` row also
+- `GET /quotations/materials-by-area?area_ha=&lateral_spacing=` — the
+  **Quick Quotation** flow's material list: the same dealer Area(ha)
+  reference table `boq.py`'s `from-area-lookup` uses
+  (`services/pipe_lookup.py`), returned as ready-to-save
+  `QuotationItemIn` rows instead of BOQ rows, since a Quick Quotation has
+  no scheme file to attach a BOQ to. `lateral_spacing` is `1.50x0.60` or
+  `1.20x0.60`. Pipe/Control Ball Valve/Flush Valve rows are auto-linked to
+  a real catalog product on an exact size+category match
+  (`services/catalog_lookup.py::find_product`, the same helper
+  `boq.py` uses — one shared implementation, not two copies); the Lateral
+  row is deliberately never auto-linked (a spacing label has no honest
+  correspondence to a lateral product's own dripper-class size). This is
+  a read-only preview — it writes nothing; the caller still has to
+  `POST /farmers` (for a brand-new walk-in farmer) and `POST /quotations`
+  itself. Registered ahead of `GET /{quotation_id}` in `routers/quotations.py`
+  so the literal path `materials-by-area` is never swallowed as a
+  (non-numeric) quotation id.
+- `POST /quotations` (from a scheme_file, standalone, or Quick
+  Quotation) — takes both `scheme_file_id` (nullable) and `scheme_id`
+  (nullable). A quotation created from a scheme file gets its scheme via
+  that file and `scheme_id` should be set to the same file's `scheme_id`
+  for consistency; a standalone quotation (no scheme file at all) can
+  declare its own `scheme_id` directly, so a walk-in quote can say "this
+  is a PoCRA quote" or "this is a PMKSY quote" without needing a full
+  farmer filing record. Picking a scheme with a `SchemeSettings` row also
   suggests that scheme's `cgst_pct`/`sgst_pct` as the quotation's
-  defaults (frontend-side convenience, not enforced server-side).
+  defaults (frontend-side convenience, not enforced server-side). Also
+  takes an optional `area_ha` — set by the Quick Quotation flow (there's
+  no land parcel to read an area from) so the printed paper still shows a
+  real area instead of a blank dash.
 - `GET /quotations?search=&status=&scheme_file_id=` — `scheme_file_id`
   fetches the quotation(s) generated for one specific filing (used by the
   Farmer Filing wizard's Step 3 to show the already-generated quotation's

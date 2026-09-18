@@ -166,13 +166,20 @@ GST/subsidy math; exposed to the API/UI as rupees with 2 decimals.
 - **quotations** (id, scheme_file_id FK nullable *[quotations can also be
   drafted standalone, see REFERENCE_ANALYSIS.md §4]*, scheme_id FK
   nullable, farmer_id FK, quotation_number [`DRP/2026-27/0001`], date,
-  crop_id FK, spacing_label, irrigation_set_type, cgst_pct, sgst_pct,
-  subsidy_pct, subtotal_paise, cgst_paise, sgst_paise, grand_total_paise,
-  subsidy_paise, farmer_payable_paise, status [open/billed/expired],
-  expires_at). `scheme_id` is set directly by the operator for a
-  standalone quotation (no scheme file yet); for one drafted from a
-  scheme file it's set to that file's own scheme, kept in sync rather
-  than derived through the join every time.
+  crop_id FK, spacing_label, irrigation_set_type, area_ha nullable,
+  cgst_pct, sgst_pct, subsidy_pct, subtotal_paise, cgst_paise, sgst_paise,
+  grand_total_paise, subsidy_paise, farmer_payable_paise, status
+  [open/billed/expired], expires_at). `scheme_id` is set directly by the
+  operator for a standalone quotation (no scheme file yet); for one
+  drafted from a scheme file it's set to that file's own scheme, kept in
+  sync rather than derived through the join every time. `area_ha` is set
+  by the **Quick Quotation** flow (`GET /quotations/materials-by-area` +
+  `POST /quotations` — a brand-new farmer typed directly, not picked from
+  the existing list, plus village/mobile/area/lateral-spacing, with no
+  scheme file or land parcel created at all) so the printed paper still
+  shows a real area instead of a blank dash; a quotation drafted from a
+  scheme file instead reads its area from that file's land parcel
+  (`land_parcels.area_712_ha`), same as before.
 - **quotation_items** (id, quotation_id FK, product_id FK, description,
   quantity, unit, rate_paise, amount_paise, sort_order).
 - **invoices** (id, quotation_id FK nullable, scheme_file_id FK nullable,

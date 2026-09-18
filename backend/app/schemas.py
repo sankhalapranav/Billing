@@ -268,6 +268,7 @@ class QuotationIn(BaseModel):
     crop_id: int | None = None
     spacing_label: str | None = None
     irrigation_set_type: str | None = None
+    area_ha: float | None = None
     cgst_pct: float = 2.5
     sgst_pct: float = 2.5
     subsidy_pct: float = 0.0
@@ -284,6 +285,7 @@ class QuotationOut(ORMModel):
     crop_id: int | None
     spacing_label: str | None
     irrigation_set_type: str | None
+    area_ha: float | None
     cgst_pct: float
     sgst_pct: float
     subsidy_pct: float

@@ -15,6 +15,10 @@ class Quotation(TimestampedBase):
     crop_id: Mapped[int | None] = mapped_column(ForeignKey("crops.id"), nullable=True)
     spacing_label: Mapped[str | None] = mapped_column(String, nullable=True)
     irrigation_set_type: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Set on a Quick Quotation (no scheme file / land parcel exists yet to
+    # read an area from) so the printed paper still has a real area to
+    # show, instead of a blank dash.
+    area_ha: Mapped[float | None] = mapped_column(Float, nullable=True)
     cgst_pct: Mapped[float] = mapped_column(Float, default=2.5)
     sgst_pct: Mapped[float] = mapped_column(Float, default=2.5)
     subsidy_pct: Mapped[float] = mapped_column(Float, default=0.0)

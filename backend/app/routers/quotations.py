@@ -7,7 +7,9 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import Farmer, Invoice, InvoiceItem, Quotation, QuotationItem, Settings
-from app.schemas import QuotationIn, QuotationOut
+from app.schemas import QuotationIn, QuotationItemIn, QuotationOut
+from app.services import pipe_lookup
+from app.services.catalog_lookup import find_product
 from app.services.numbering import financial_year_label, next_invoice_number, next_quotation_number
 from app.services.quotation_engine import LineItem, compute_totals
 
@@ -75,6 +77,83 @@ def create_quotation(payload: QuotationIn, db: Session = Depends(get_db)):
     db.refresh(quotation)
     _recompute_and_save(quotation, db)
     return quotation
+
+
+@router.get("/materials-by-area", response_model=list[QuotationItemIn])
+def materials_by_area(area_ha: float, lateral_spacing: str, db: Session = Depends(get_db)):
+    """The Quick Quotation flow's own material list -- the same dealer
+    Area(ha) reference table `boq.py::from_area_lookup` uses, but returned
+    as ready-to-save quotation line items directly, since a Quick
+    Quotation has no scheme file to attach a BOQ to. Registered before
+    GET /{quotation_id} so "materials-by-area" is never swallowed as a
+    (non-numeric, so 422) quotation id."""
+    try:
+        result = pipe_lookup.lookup(area_ha, lateral_spacing)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+    items: list[QuotationItemIn] = []
+    sort_order = 0
+    for size_mm, length_m in result.pipe_lengths_m.items():
+        if length_m <= 0:
+            continue
+        size_spec = f"{size_mm} X 4 KG"
+        product = find_product(db, "Pipe", size_spec)
+        items.append(
+            QuotationItemIn(
+                product_id=product.id if product else None,
+                description=f"Main / Sub Main Line - {size_spec}",
+                quantity=length_m,
+                unit="m",
+                rate_paise=product.default_rate_paise if product else 0,
+                sort_order=sort_order,
+            )
+        )
+        sort_order += 1
+
+    # Not auto-linked to a product, same reasoning as boq.py's own
+    # from-area-lookup: the table only names a lateral *spacing*
+    # (e.g. "1.20 x 0.60"), which has no honest correspondence to a
+    # lateral product's own dripper-class size in the catalog.
+    items.append(
+        QuotationItemIn(
+            description=f"Lateral - Spacing {result.lateral_spacing_label.replace('x', ' x ')} m",
+            quantity=result.lateral_length_m,
+            unit="m",
+            rate_paise=0,
+            sort_order=sort_order,
+        )
+    )
+    sort_order += 1
+
+    for valve in result.control_valves:
+        product = find_product(db, "Control Ball Valve", valve.size_mm)
+        items.append(
+            QuotationItemIn(
+                product_id=product.id if product else None,
+                description=f"Control Ball Valve - {valve.size_mm}",
+                quantity=valve.count,
+                unit="No.",
+                rate_paise=product.default_rate_paise if product else 0,
+                sort_order=sort_order,
+            )
+        )
+        sort_order += 1
+
+    if result.flush_valve:
+        product = find_product(db, "Flush Valve", result.flush_valve.size_mm)
+        items.append(
+            QuotationItemIn(
+                product_id=product.id if product else None,
+                description=f"Flush Valve - {result.flush_valve.size_mm}",
+                quantity=result.flush_valve.count,
+                unit="No.",
+                rate_paise=product.default_rate_paise if product else 0,
+                sort_order=sort_order,
+            )
+        )
+
+    return items
 
 
 @router.get("/{quotation_id}", response_model=QuotationOut)
