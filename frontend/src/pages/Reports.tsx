@@ -22,10 +22,10 @@ export default function Reports() {
   ];
 
   function setRange(key: string, field: "from" | "to", value: string) {
-    setRanges((prev) => ({
-      ...prev,
-      [key]: { from: "", to: "", ...prev[key], [field]: value },
-    }));
+    setRanges((prev) => {
+      const base = prev[key] || { from: "", to: "" };
+      return { ...prev, [key]: { ...base, [field]: value } };
+    });
   }
 
   function reportUrl(key: ReportKey, format: "csv" | "print") {

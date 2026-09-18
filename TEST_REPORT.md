@@ -1109,6 +1109,91 @@ May/June-dated quotations actually landed on today's real date; the
 screenshot check was corrected to look at the month they actually fell
 in rather than the month intended when seeding the test data.
 
+## 4n. Desktop app: one window, one process, data on the shop's own PC
+
+Follow-up: "Create an prodctionenvironment now. User should crete there
+account add there mnufacture detaails and bill." After clarifying twice
+(cloud server vs. desktop app, since the two answers given initially
+contradicted each other), the shop owner confirmed: a desktop
+application using the laptop's own storage, not a cloud server. Every
+feature involved (self-registration, manufacturing company details,
+billing) already existed from earlier work (§4k, and the original
+Manufacturing Company / Tax Invoice phases) — this was purely a
+packaging/deployment change, not a new feature.
+
+Previously the app only ran as two separate dev servers
+(`run_windows.bat`): the Vite dev server on :5173 (hardcoded
+`http://localhost:8000` API calls baked into the frontend) and the
+FastAPI backend on :8000, opened as two console windows plus a browser
+tab — functional, but not what "a desktop application" means to a
+non-technical user.
+
+Changes:
+- `frontend/src/api/client.ts`'s `BASE_URL` changed from the hardcoded
+  `http://localhost:8000` to `""` (relative/same-origin), and
+  `DocumentsPanel.tsx`'s one remaining hardcoded document-upload `fetch`
+  call likewise. `vite.config.ts` gained a dev-only proxy (`/api` →
+  `http://127.0.0.1:8000`) so `npm run dev` still reaches the backend
+  with these now-relative URLs — the built app and the dev server both
+  work off the same relative-URL frontend code.
+- `backend/app/main.py`: when `frontend/dist` exists (i.e. `npm run
+  build` has been run), the backend now mounts it at `/assets` and adds
+  a catch-all route that serves `index.html` for any non-`/api/` path
+  (a proper single-page-app fallback, so a hard refresh on e.g.
+  `/reports` still works rather than 404ing) — registered last, after
+  every `/api/...` router, so it never shadows a real API route; an
+  actually-unmatched `/api/...` path still 404s (checked in the auth
+  middleware first, in fact, same as before). When `frontend/dist`
+  doesn't exist (the normal pytest/dev workflow), none of this activates
+  — no behavior change for the existing test suite.
+- New `run_desktop.bat`: same Python/Node checks and venv setup as
+  `run_windows.bat`, but (a) points `PUSHKAR_DB_PATH` at
+  `%LOCALAPPDATA%\PushkarIrrigation\pushkar.db` — the signed-in Windows
+  user's own per-account data folder, not the project folder, so the
+  database survives the app being moved/reinstalled and still works if
+  the project folder itself is read-only; (b) always rebuilds the
+  frontend on launch (fast — under a second locally — so an update to
+  the code always takes effect, rather than silently continuing to serve
+  a stale build); (c) starts exactly one backend process on :8000,
+  minimized, titled so closing that window is the obvious way to stop
+  the app, and reuses it on a second launch rather than double-starting;
+  (d) opens the app in `msedge.exe --app=...` (falling back to Chrome,
+  then the system default browser) — Chromium's `--app=` flag opens a
+  window with no address bar or tabs, which is what makes this look and
+  behave like a real desktop app rather than a browser tab. `README.md`
+  documents right-click → *Send to → Desktop (create shortcut)* for a
+  real desktop icon, rather than scripting `.lnk` creation blind.
+- A pre-existing, unrelated TypeScript build error in `Reports.tsx`
+  (`setRange`'s object literal mixed explicit `from`/`to` keys with a
+  computed `[field]` key — TS2783, "specified more than once") was hit
+  while running `npm run build` for the first time since that file was
+  last touched (§4l), and fixed: `setRange` now spreads the row's
+  existing `{from, to}` first and only sets the computed key after,
+  rather than in the same literal as the explicit ones.
+
+`backend/tests/`: full suite re-run unchanged (**92 passed**) — the
+static-serving code only activates when `frontend/dist` exists, so it's
+inert during `pytest`.
+
+Verified directly, not just by reading the code: built the frontend for
+real (`npm run build`, catching and fixing the TS2783 error above),
+started the backend with `PUSHKAR_DB_PATH` pointed at a scratch file and
+no separate frontend server running at all, then `curl`ed it — `/` and
+an arbitrary deep path (`/reports`) both returned the same real
+`index.html` (200, `text/html`, byte-identical), a built JS asset under
+`/assets/...` returned 200 with the right content-type, `/favicon.svg`
+served correctly, and a genuinely unmatched `/api/...` path still
+rejected (401 from the auth-required-by-default check, same as before
+this change — never a false 200 of the SPA shell for an API path).
+
+What was **not** and could not be tested here: `run_desktop.bat` itself.
+This sandbox is Linux with no `cmd.exe`, so the batch file's own control
+flow (the port-check loop, the Edge/Chrome/fallback branching, the
+minimized-window launch) could only be reviewed by hand against the same
+patterns `run_windows.bat` already uses successfully, not executed. If
+it doesn't behave exactly as expected on a real Windows machine, that's
+the first place to look.
+
 ## 5. What was NOT tested
 
 - **Real government portals were not scraped or called** — by design

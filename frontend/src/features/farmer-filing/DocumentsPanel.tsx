@@ -24,7 +24,7 @@ export function DocumentsPanel({ farmerId }: { farmerId: number }) {
     try {
       const form = new FormData();
       form.append("file", file);
-      await fetch(`http://localhost:8000/api/farmers/${farmerId}/documents?doc_type=${docType}`, {
+      await fetch(`/api/farmers/${farmerId}/documents?doc_type=${docType}`, {
         method: "POST",
         body: form,
         credentials: "include",

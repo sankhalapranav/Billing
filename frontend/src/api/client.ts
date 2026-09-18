@@ -1,4 +1,7 @@
-const BASE_URL = "http://localhost:8000";
+// Relative: works both when the built frontend is served by the backend
+// itself on one port (desktop app / production) and in `npm run dev`,
+// where vite.config.ts proxies /api to the backend on :8000.
+const BASE_URL = "";
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(`${BASE_URL}${path}`, {

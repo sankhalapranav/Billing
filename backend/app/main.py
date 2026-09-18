@@ -1,8 +1,11 @@
+import os
 from contextlib import asynccontextmanager
+from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.db import SessionLocal, engine, run_light_migrations
 from app.models import Base
@@ -108,3 +111,31 @@ app.include_router(settings.router)
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
+
+
+# Desktop/production mode: one process serves both the API above and the
+# built frontend, so the shop opens a single window/port instead of two
+# dev servers. Only wired up when a build actually exists (`npm run
+# build` -> frontend/dist) -- absent in the normal pytest/dev workflow,
+# so this never affects those.
+FRONTEND_DIST = Path(
+    os.environ.get("PUSHKAR_FRONTEND_DIST", Path(__file__).resolve().parent.parent.parent / "frontend" / "dist")
+)
+
+if FRONTEND_DIST.is_dir():
+    assets_dir = FRONTEND_DIST / "assets"
+    if assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=assets_dir), name="frontend-assets")
+
+    @app.get("/{full_path:path}")
+    def spa(full_path: str):
+        # Registered last, so every /api/* route above already had first
+        # claim -- this only ever sees paths nothing else matched. A
+        # stray /api/... path still reaching here is a real 404, not the
+        # SPA shell.
+        if full_path.startswith("api/"):
+            raise HTTPException(status_code=404)
+        candidate = FRONTEND_DIST / full_path
+        if full_path and candidate.is_file():
+            return FileResponse(candidate)
+        return FileResponse(FRONTEND_DIST / "index.html")

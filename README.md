@@ -38,11 +38,38 @@ reference product's own branding/data.
 
 ## Running it
 
-### Windows (no command line needed)
+### Windows — desktop app (recommended for day-to-day shop use)
 
-Double-click `run_windows.bat`. It checks for Python and Node, creates a
-virtual environment, installs dependencies, seeds the database, and opens
-the app in your browser at `http://localhost:5173`.
+Double-click `run_desktop.bat`. It checks for Python and Node, creates a
+virtual environment, installs dependencies, builds the app, and opens it
+in its own window — no browser address bar or tabs, just the app, like
+any other desktop program. Behind the scenes it's still the same
+FastAPI + React stack, just built and served as one process on one port
+instead of two separate dev servers.
+
+Your data (the SQLite database) is saved on that computer under
+`%LOCALAPPDATA%\PushkarIrrigation\pushkar.db` — outside the project
+folder, in your own Windows account's own data area, so it survives the
+app being moved, updated, or reinstalled, and works even if the project
+folder itself ends up somewhere read-only. Nothing is sent anywhere
+over the internet; this is a local, offline desktop app.
+
+To stop the app, close the minimized **"Pushkar Irrigation - Server"**
+window (check the taskbar if you don't see it — it starts minimized on
+purpose so it doesn't clutter your desktop). Run `run_desktop.bat` again
+any time to reopen the app; it reuses the server if one's still running.
+
+Want a proper desktop icon? Right-click `run_desktop.bat` → **Send to →
+Desktop (create shortcut)**, then rename the shortcut to "Pushkar
+Irrigation" — double-clicking it does the same thing.
+
+### Windows — development mode (two servers, for making code changes)
+
+Double-click `run_windows.bat` instead if you're actively editing the
+code. It opens the frontend with hot-reload at `http://localhost:5173`
+and the backend at `http://localhost:8000` as two separate windows,
+which is more convenient while developing but isn't a single desktop
+app — use `run_desktop.bat` above for actually using the app day to day.
 
 ### Manually (macOS/Linux/Windows)
 
@@ -302,8 +329,12 @@ what each one does and how it was verified. Since then:
   "What's genuinely functional right now" above and `TEST_REPORT.md`
   §4m.
 
-See `TEST_REPORT.md` §4l–§4m for the full detail on this and the
-previous batch. What's left:
+- The app can now be run as an actual single-window desktop app
+  (`run_desktop.bat`) instead of two dev-mode browser tabs — see
+  "Running it" above and `TEST_REPORT.md` §4n.
+
+See `TEST_REPORT.md` §4l–§4n for the full detail on this and the
+previous batches. What's left:
 
 - **A verified PMKSY subsidy rate.** The tooling to add one now exists
   (Scheme Settings' "Add subsidy rate" form, scoped to any scheme); the
