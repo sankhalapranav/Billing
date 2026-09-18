@@ -38,30 +38,64 @@ reference product's own branding/data.
 
 ## Running it
 
-### Windows — desktop app (recommended for day-to-day shop use)
+### Windows — standalone `.exe` (no Python/Node needed to *run* it)
 
-Double-click `run_desktop.bat`. It checks for Python and Node, creates a
-virtual environment, installs dependencies, builds the app, and opens it
-in its own window — no browser address bar or tabs, just the app, like
-any other desktop program. Behind the scenes it's still the same
-FastAPI + React stack, just built and served as one process on one port
-instead of two separate dev servers.
+This is a single `PushkarIrrigation.exe` — copy it anywhere (Desktop, a
+USB stick, another PC) and double-click it. No installs, no command
+line, on the machine that runs it.
+
+Building that `.exe` is a separate, one-time (or per-update) step that
+**does** need Python and Node, done once on a dev machine:
+
+1. Double-click `build_exe.bat`. It builds the frontend, installs
+   PyInstaller, and packages everything — backend, frontend, Python
+   itself — into one file.
+2. Take the result, `dist_exe\PushkarIrrigation.exe`, and copy it
+   wherever it'll actually be used.
+
+Double-clicking the `.exe` opens the app in its own window (no browser
+address bar or tabs) and saves its data under that PC's own
+`%LOCALAPPDATA%\PushkarIrrigation\pushkar.db` — nothing is sent
+anywhere over the internet, this is entirely local and offline. Closing
+the window's own console stops the app; running it again reopens the
+same data. There's nothing to reinstall when the code changes — rerun
+`build_exe.bat` and replace the old `.exe` with the new one; the data
+file is untouched since it lives outside wherever the `.exe` itself
+sits.
+
+This build was exercised end-to-end in this project's own Linux
+environment (a Linux `.exe`-equivalent binary, not a Windows one —
+PyInstaller doesn't cross-compile) and worked: seeded database, served
+the real app, logged in, deep-linked routes. See `TEST_REPORT.md` §4o
+for what that confirmed versus what could only be reviewed by hand.
+Since this repo's own environment can't produce or run an actual
+Windows `.exe`, that final step — does `build_exe.bat` behave the same
+way on a real Windows PC — hasn't been directly confirmed; if it
+doesn't, `pyproj`/`shapely`'s native libraries (see the error message
+`build_exe.bat` prints on failure) are the most likely place to look.
+
+### Windows — desktop app without building an .exe
+
+Prefer not to build a `.exe`? Double-click `run_desktop.bat` instead —
+same single-window app experience, but it needs Python and Node
+installed and does a quick rebuild each time it's run (a few seconds),
+rather than being one portable file.
 
 Your data (the SQLite database) is saved on that computer under
 `%LOCALAPPDATA%\PushkarIrrigation\pushkar.db` — outside the project
 folder, in your own Windows account's own data area, so it survives the
 app being moved, updated, or reinstalled, and works even if the project
-folder itself ends up somewhere read-only. Nothing is sent anywhere
-over the internet; this is a local, offline desktop app.
+folder itself ends up somewhere read-only. This is the same data folder
+the `.exe` above uses, so either one picks up where the other left off.
 
 To stop the app, close the minimized **"Pushkar Irrigation - Server"**
 window (check the taskbar if you don't see it — it starts minimized on
 purpose so it doesn't clutter your desktop). Run `run_desktop.bat` again
 any time to reopen the app; it reuses the server if one's still running.
 
-Want a proper desktop icon? Right-click `run_desktop.bat` → **Send to →
-Desktop (create shortcut)**, then rename the shortcut to "Pushkar
-Irrigation" — double-clicking it does the same thing.
+Want a proper desktop icon for either option? Right-click the `.bat` or
+`.exe` → **Send to → Desktop (create shortcut)**, then rename the
+shortcut to "Pushkar Irrigation".
 
 ### Windows — development mode (two servers, for making code changes)
 
@@ -332,8 +366,11 @@ what each one does and how it was verified. Since then:
 - The app can now be run as an actual single-window desktop app
   (`run_desktop.bat`) instead of two dev-mode browser tabs — see
   "Running it" above and `TEST_REPORT.md` §4n.
+- It can also be packaged as one standalone `PushkarIrrigation.exe`
+  (`build_exe.bat`) that needs no Python or Node install to run —
+  see "Running it" above and `TEST_REPORT.md` §4o.
 
-See `TEST_REPORT.md` §4l–§4n for the full detail on this and the
+See `TEST_REPORT.md` §4l–§4o for the full detail on this and the
 previous batches. What's left:
 
 - **A verified PMKSY subsidy rate.** The tooling to add one now exists

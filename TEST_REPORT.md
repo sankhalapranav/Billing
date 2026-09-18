@@ -1194,6 +1194,85 @@ patterns `run_windows.bat` already uses successfully, not executed. If
 it doesn't behave exactly as expected on a real Windows machine, that's
 the first place to look.
 
+## 4o. Standalone `.exe` — no Python/Node needed to run it
+
+Follow-up: "crate direcly .exe file" — §4n's `run_desktop.bat` still
+needs Python and Node installed on the machine that runs it (it builds
+and starts the app from source each launch). This is a genuinely
+different, further step: package the whole thing — backend, frontend,
+Python interpreter itself — into one binary that needs neither.
+
+New `backend/desktop_app.py`: the PyInstaller entry point. Not used by
+the normal dev workflow (`run_windows.bat`/`run_desktop.bat`, plain
+`uvicorn app.main:app`) — those already work without it. It sets
+`PUSHKAR_DB_PATH` (to the same `%LOCALAPPDATA%\PushkarIrrigation`
+folder `run_desktop.bat` already uses — either one picks up the other's
+data) and `PUSHKAR_FRONTEND_DIST` (to a `frontend_dist/` folder bundled
+alongside the frozen executable) *before* importing `app.main`/`app.db`,
+since both read those as module-level constants at import time; runs
+`app.seed.run()` (idempotent — same "safe to re-run" seeding
+`run_windows.bat`/`run_desktop.bat` already do); starts `uvicorn.run()`
+on a background thread against a free local port (tries 8000, then
+8001–8020); waits for it to actually accept connections; opens it via
+Edge/Chrome `--app=` (a chrome-less window, probed the same way
+`run_desktop.bat` already does) falling back to `webbrowser.open()`
+(always works, just a normal tab, used on non-Windows and when neither
+browser is found).
+
+New `build_exe.bat`: a one-time (or per-update) build step, run on a
+Windows PC with Python and Node — builds the frontend, installs
+`pyinstaller` + `pyinstaller-hooks-contrib` into `backend/.venv`, and
+runs `pyinstaller --onefile` against `desktop_app.py` with
+`frontend/dist` bundled in as `frontend_dist/`. Output:
+`dist_exe\PushkarIrrigation.exe` — one file, copy it anywhere.
+`pyinstaller-hooks-contrib` matters specifically for `shapely`/`pyproj`
+(both ship native/compiled libraries; `pyproj` also needs its own PROJ
+data files bundled) — without it a naive PyInstaller build is the kind
+of thing that "works" until the map/geometry code path is actually
+exercised.
+
+Verified for real, not just written and reviewed: this repo's own
+environment is Linux, and PyInstaller does not cross-compile — it can
+only ever be confirmed to actually run *Windows* `.exe` on a Windows
+machine, which nothing in this environment can provide (no Windows, no
+Wine). What could be verified here, though: `pyinstaller` (with
+`pyinstaller-hooks-contrib`) installed cleanly, and running the exact
+`--onefile` command `build_exe.bat` uses — same flags, same
+`desktop_app.py` entry point, same `pyproj`/`shapely` dependency chain —
+against this platform's own executable format produced a real, working
+standalone binary: `PushkarIrrigation` (Linux ELF, ~51 MB, no venv or
+source tree needed alongside it). Ran it from a bare temp directory with
+no source checkout on `$PATH`:
+- Seeded a fresh database at a scratch data directory and started
+  serving, with no visible errors.
+- `GET /api/health` → `{"status": "ok"}`.
+- `GET /` and `GET /reports` (an arbitrary deep SPA route) both →
+  200 `text/html`, the real built frontend shell.
+- `POST /api/auth/login` with the seeded `admin`/`admin123` credentials
+  → 200, real session cookie, confirming `app.seed.run()` genuinely ran
+  inside the frozen binary before the server started accepting
+  requests.
+- The `pyproj`/`shapely` hooks specifically fired during the build
+  (`hook-shapely.py`, `hook-pyproj.py`, and the `pyi_rth_pyproj.py`
+  runtime hook all logged as processed) — the main risk this section
+  flags for the Windows build, and the one place a plain
+  `pip install pyinstaller` (no hooks-contrib) would likely have failed
+  or produced a binary that crashes specifically when the map/BOQ/design
+  code path touching those libraries actually runs.
+
+This is strong evidence the same command will produce a working
+`.exe` on a real Windows machine — same tool, same hooks, same entry
+point — but it is evidence, not confirmation; nothing in this
+environment could execute an actual `.exe`. If `build_exe.bat` behaves
+differently on a real Windows PC than this Linux smoke test predicts,
+that's the first place to look, and the batch file's own on-failure
+message points at the same `pyproj`/`shapely`/native-library risk as
+the most likely cause.
+
+`backend/tests/`: full suite re-run unchanged (**92 passed**) —
+`desktop_app.py` is a standalone entry point never imported by the test
+suite or the normal `app.main` module, so it has no way to affect it.
+
 ## 5. What was NOT tested
 
 - **Real government portals were not scraped or called** — by design

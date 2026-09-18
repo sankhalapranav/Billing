@@ -8,3 +8,8 @@ node_modules/
 dist/
 .env
 *.local
+
+# build_exe.bat output (a built .exe is a release artifact, not source)
+dist_exe/
+build/
+backend/frontend_dist
