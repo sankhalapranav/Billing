@@ -11,7 +11,11 @@ in "Auth" as public. See "Auth" for what that means in practice.
 - `POST /auth/login` `{username, password}` — sets an httpOnly session
   cookie (`session_token`, 30-day expiry, DB-backed via `user_sessions`,
   `SameSite=Lax`) and returns the user. Public (no existing session
-  needed).
+  needed). The cookie's `Secure` attribute is off by default (this app is
+  set up to run over plain HTTP on a local network; a `Secure` cookie is
+  silently dropped by the browser over HTTP, which would make login
+  impossible) — set `PUSHKAR_SECURE_COOKIES=1` once actually served over
+  HTTPS (`app/services/auth.py::SECURE_COOKIES`).
 - `POST /auth/logout` — clears the session, both the cookie and the
   `user_sessions` row. Public, so logging out never itself 401s once a
   session has already lapsed.
@@ -19,6 +23,19 @@ in "Auth" as public. See "Auth" for what that means in practice.
 - `PUT /auth/change-password` `{current_password, new_password}` — the
   only way to change a password; requires the current one and a new one
   ≥ 6 characters. Settings → Account in the UI.
+- `GET /auth/users` — list every account. **Owner-only**: 403 for an
+  `operator`.
+- `POST /auth/users` `{username, name, password, role}` (`role` defaults
+  to `"operator"`, must be `"owner"` or `"operator"`) — creates an
+  account. **Owner-only**; 400 on a duplicate username or a password
+  under 6 characters.
+- `PUT /auth/users/{id}/deactivate` — **owner-only**. 400 if `{id}` is the
+  caller's own account (can't lock yourself out), or if it's the last
+  remaining active `owner` account (can't lock everyone out). Kills that
+  user's existing sessions immediately, not just future logins.
+- `PUT /auth/users/{id}/activate` — **owner-only**. Re-enables login and
+  any brand-new session for that account (its old sessions were already
+  deleted at deactivation, so this doesn't resurrect them).
 - Every other route in this document requires the session cookie
   (`app/main.py`'s `require_session` middleware, checked before the
   request reaches any router) — a request without one gets a bare
@@ -65,13 +82,16 @@ in "Auth" as public. See "Auth" for what that means in practice.
   list
 - `POST /scheme-files/{id}/presanction` (multipart form:
   `presanction_number`, `presanction_date`, optional `file`) — records
-  pre-sanction, sets `status="presanction_received"`, and if a letter file
-  is attached, saves it as a `farmer_documents` row
-  (`doc_type="presanction_letter"`) scoped to this scheme file. The
-  response (`SchemeFileOut`) includes live-computed
+  pre-sanction, sets `status="presanction_received"`, stamps
+  `presanction_recorded_by_user_id` with whichever account is actually
+  signed in, and if a letter file is attached, saves it as a
+  `farmer_documents` row (`doc_type="presanction_letter"`) scoped to this
+  scheme file. The response (`SchemeFileOut`) includes live-computed
   `presanction_valid_until` (30 days from `presanction_date`) and
   `presanction_days_remaining` (negative once expired) — neither is
-  stored, both are recomputed on every read.
+  stored, both are recomputed on every read — plus a nested
+  `presanction_recorded_by: {id, name} | null` alongside the raw
+  `presanction_recorded_by_user_id`.
 
 ## Designs
 - `POST /scheme-files/{id}/design` — create/replace the design shell
@@ -95,7 +115,15 @@ in "Auth" as public. See "Auth" for what that means in practice.
   via the dealer's own reference table (`services/pipe_lookup.py`); no
   map/design required. `lateral_spacing` is `1.50x0.60` or `1.20x0.60`.
   Called automatically by the frontend whenever Area + a recognized
-  spacing are set (DESIGN_ENGINE.md "Two independent sizing paths").
+  spacing are set (DESIGN_ENGINE.md "Two independent sizing paths"). Pipe,
+  Control Ball Valve and Flush Valve rows are also auto-linked to a
+  catalog product here (`routers/boq.py::_find_product`) — an *exact*
+  size_spec + category-name match only, using the product's real
+  `default_rate_paise` for the row's rate rather than the lookup table's
+  own reference figure. The Lateral row is deliberately left unlinked: a
+  spacing label (e.g. `1.20x0.60`) has no honest correspondence to a
+  lateral product's own dripper-class dimensions, so this never guesses
+  one.
 - `POST /scheme-files/{id}/boq/use-calculated` — copies the polygon-based
   design engine's suggested quantities into the editable BOQ rows ("Use
   calculated counts") — requires the field to have been marked on the map

@@ -101,6 +101,11 @@ export function PresanctionPanel({
           Valid until {schemeFile.presanction_valid_until}
         </span>
       )}
+      {schemeFile.presanction_recorded_by && (
+        <span style={{ fontSize: 11, color: "var(--pk-text-muted)", marginLeft: 10 }}>
+          Recorded by {schemeFile.presanction_recorded_by.name}
+        </span>
+      )}
     </div>
   );
 }

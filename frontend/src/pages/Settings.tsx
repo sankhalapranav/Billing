@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
+import type { AppUser } from "../api/types";
 
 export default function Settings() {
   const { user } = useAuth();
@@ -128,6 +129,139 @@ export default function Settings() {
           {changingPassword ? "Saving..." : "Change password"}
         </button>
       </div>
+
+      {user?.role === "owner" && <UsersCard />}
+    </div>
+  );
+}
+
+function UsersCard() {
+  const { user: me } = useAuth();
+  const [users, setUsers] = useState<AppUser[] | null>(null);
+  const [username, setUsername] = useState("");
+  const [name, setName] = useState("");
+  const [password, setPassword] = useState("");
+  const [role, setRole] = useState("operator");
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function load() {
+    api.get<AppUser[]>("/api/auth/users").then(setUsers);
+  }
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  async function createUser() {
+    setError(null);
+    setCreating(true);
+    try {
+      await api.post("/api/auth/users", { username, name, password, role });
+      setUsername("");
+      setName("");
+      setPassword("");
+      setRole("operator");
+      load();
+    } catch (e: any) {
+      setError(e.message || "Could not create user.");
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function toggleActive(u: AppUser) {
+    setError(null);
+    try {
+      await api.put(`/api/auth/users/${u.id}/${u.is_active ? "deactivate" : "activate"}`);
+      load();
+    } catch (e: any) {
+      setError(e.message || "Could not update that account.");
+    }
+  }
+
+  return (
+    <div className="pk-card">
+      <div className="pk-card-title">Users</div>
+      <div style={{ fontSize: 12.5, color: "var(--pk-text-muted)", marginBottom: 10 }}>
+        Owner-only. Each account has its own login, so actions like recording a pre-sanction can be traced to who
+        actually did them.
+      </div>
+
+      {error && (
+        <div className="pk-checklist-item" style={{ background: "#fdeaea", color: "#a83a3a", marginBottom: 10 }}>
+          {error}
+        </div>
+      )}
+
+      {users && (
+        <table className="pk-table" style={{ marginBottom: 14 }}>
+          <thead>
+            <tr>
+              <th>Username</th>
+              <th>Name</th>
+              <th>Role</th>
+              <th>Status</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {users.map((u) => (
+              <tr key={u.id}>
+                <td>{u.username}</td>
+                <td>{u.name}</td>
+                <td>{u.role}</td>
+                <td>{u.is_active ? "Active" : "Deactivated"}</td>
+                <td>
+                  {u.id === me?.id ? (
+                    <span style={{ fontSize: 12, color: "var(--pk-text-muted)" }}>This is you</span>
+                  ) : (
+                    <button
+                      className="pk-btn secondary"
+                      type="button"
+                      onClick={() => toggleActive(u)}
+                      style={{ padding: "4px 10px", fontSize: 12.5 }}
+                    >
+                      {u.is_active ? "Deactivate" : "Activate"}
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      <div className="pk-field-grid">
+        <div className="pk-field">
+          <label>Username</label>
+          <input value={username} onChange={(e) => setUsername(e.target.value)} />
+        </div>
+        <div className="pk-field">
+          <label>Full Name</label>
+          <input value={name} onChange={(e) => setName(e.target.value)} />
+        </div>
+        <div className="pk-field">
+          <label>Password</label>
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        </div>
+        <div className="pk-field">
+          <label>Role</label>
+          <select value={role} onChange={(e) => setRole(e.target.value)}>
+            <option value="operator">Operator</option>
+            <option value="owner">Owner</option>
+          </select>
+        </div>
+      </div>
+      <button
+        className="pk-btn secondary"
+        type="button"
+        onClick={createUser}
+        disabled={!username || !name || password.length < 6 || creating}
+        style={{ marginTop: 10 }}
+      >
+        {creating ? "Adding..." : "Add user"}
+      </button>
     </div>
   );
 }

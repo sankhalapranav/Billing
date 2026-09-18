@@ -63,6 +63,30 @@ def test_presanction_days_remaining_goes_negative_after_expiry(client):
     assert updated["presanction_days_remaining"] == -10  # 40 days elapsed - 30 day validity
 
 
+def test_recording_presanction_tracks_which_user_did_it(client):
+    """Real per-user accountability: whichever signed-in account actually
+    called this endpoint gets attributed, not left as a shared/anonymous
+    action."""
+    sf = _build_scheme_file(client)
+    today = date.today().isoformat()
+
+    resp = client.post(
+        f"/api/scheme-files/{sf['id']}/presanction",
+        data={"presanction_number": "PS/2026/00777", "presanction_date": today},
+    )
+    updated = resp.json()
+
+    me = client.get("/api/auth/me").json()
+    assert updated["presanction_recorded_by_user_id"] == me["id"]
+    assert updated["presanction_recorded_by"]["id"] == me["id"]
+    assert updated["presanction_recorded_by"]["name"] == me["name"]
+
+    # A fresh GET carries the same attribution -- it's a stored fact, not
+    # something only returned by the recording call itself.
+    fetched = client.get(f"/api/scheme-files/{sf['id']}").json()
+    assert fetched["presanction_recorded_by_user_id"] == me["id"]
+
+
 def test_presanction_letter_upload_saves_against_this_scheme_file(client):
     sf = _build_scheme_file(client)
     today = date.today().isoformat()

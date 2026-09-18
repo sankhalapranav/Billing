@@ -7,7 +7,8 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Farmer, FarmerDocument, LandParcel, Scheme, SchemeFile, SchemeSubsidyRate
+from app.models import Farmer, FarmerDocument, LandParcel, Scheme, SchemeFile, SchemeSubsidyRate, User
+from app.routers.auth import current_user
 from app.schemas import SchemeFileIn, SchemeFileOut
 from app.services.numbering import next_scheme_file_number
 
@@ -125,6 +126,7 @@ def record_presanction(
     presanction_date: str = Form(...),
     file: UploadFile | None = None,
     db: Session = Depends(get_db),
+    user: User = Depends(current_user),
 ):
     """Records that the pre-sanction letter has actually arrived for this
     filing -- the real trigger for the department's approval, not just a
@@ -138,6 +140,7 @@ def record_presanction(
     sf.presanction_number = presanction_number
     sf.presanction_date = presanction_date
     sf.status = "presanction_received"
+    sf.presanction_recorded_by_user_id = user.id
     sf.last_saved_at = datetime.now(timezone.utc).isoformat()
 
     if file is not None:

@@ -30,6 +30,12 @@ class SchemeFile(TimestampedBase):
     application_date: Mapped[str | None] = mapped_column(String, nullable=True)
     presanction_number: Mapped[str | None] = mapped_column(String, nullable=True)
     presanction_date: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Which signed-in user actually recorded the pre-sanction -- real
+    # per-user accountability now that logins are real (README "Possible
+    # next features"), not just a shared account. Set once, at the moment
+    # POST /scheme-files/{id}/presanction is called; never reassigned by
+    # a later edit of the same filing.
+    presanction_recorded_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     bill_number: Mapped[str | None] = mapped_column(String, nullable=True)
     bill_date: Mapped[str | None] = mapped_column(String, nullable=True)
     completion_date: Mapped[str | None] = mapped_column(String, nullable=True)
@@ -52,6 +58,7 @@ class SchemeFile(TimestampedBase):
     boq_items = relationship(
         "BoqItem", back_populates="scheme_file", cascade="all, delete-orphan"
     )
+    presanction_recorded_by = relationship("User", foreign_keys=[presanction_recorded_by_user_id])
 
 
 class JointHolder(TimestampedBase):

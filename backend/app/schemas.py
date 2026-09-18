@@ -126,6 +126,15 @@ class SchemeFileIn(BaseModel):
 PRESANCTION_VALIDITY_DAYS = 30
 
 
+class UserBrief(ORMModel):
+    """Just enough to display who did something -- never the password
+    hash or even the username, so this is safe to nest into a response
+    any signed-in user can read (not just an owner)."""
+
+    id: int
+    name: str
+
+
 class SchemeFileOut(ORMModel):
     id: int
     farmer_id: int
@@ -155,6 +164,8 @@ class SchemeFileOut(ORMModel):
     witness2_name: str | None
     witness2_village: str | None
     last_saved_at: str | None
+    presanction_recorded_by_user_id: int | None = None
+    presanction_recorded_by: UserBrief | None = None
     # Never stored -- computed fresh on every read from presanction_date,
     # same "never trust a cached figure" rule as the rest of this app
     # (stock balances, area calculations, ...).
@@ -450,3 +461,11 @@ class UserOut(ORMModel):
     username: str
     name: str
     role: str
+    is_active: bool
+
+
+class UserCreateIn(BaseModel):
+    username: str
+    name: str
+    password: str
+    role: str = "operator"

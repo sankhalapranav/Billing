@@ -628,6 +628,107 @@ render and submit; a direct browser navigation to a backend print URL
 carries the session cookie. Screenshots from this run are not committed,
 for the same reason as section 4's.
 
+## 4i. Remaining items from §4h's own "Possible next features", worked through
+
+Follow-up: "what feature are remaining now list down?" then "start all" --
+the README list §4h itself had just rewritten down to 7 items. Three are
+genuinely built this round; the rest are covered below or explicitly not
+buildable.
+
+**Auto-link BOQ rows to a matching catalog product.**
+`POST /scheme-files/{id}/boq/from-area-lookup` (the "fill from Area (ha)"
+path, §4h item 1's sibling) now calls a new
+`routers/boq.py::_find_product(db, category_name, size_spec)` helper for
+the Pipe, Control Ball Valve and Flush Valve rows it generates — an exact
+`size_spec` + category-name string match against `products`, nothing
+fuzzy. A match sets `product_id` and uses the product's real
+`default_rate_paise` instead of the lookup table's own reference rate; no
+match leaves the row exactly as before (rate 0.00, typed by hand). The
+Lateral row is deliberately never auto-linked: `pipe_lookup.py`'s spacing
+label (`1.20x0.60`) describes plant spacing, which has no honest
+correspondence to a lateral *product's* own dripper-class dimensions —
+guessing one would be a fabricated match, not a real one, so it stays
+unlinked and manual, same as before. `backend/tests/test_boq_product_linking.py`
+(3 tests): a 63mm Pipe row links to the seeded 63mm Pipe product at its
+real ₹90.00/unit rate; a 63mm Control Ball Valve row links at ₹851.00;
+the Lateral row's `product_id` stays `None`.
+
+**HTTPS/secure cookies for real deployment.** The session cookie's
+`Secure` attribute was hardcoded off (necessary for local plain-HTTP use,
+per §4h item 6, but wrong once this runs behind real TLS). Made it a
+runtime toggle instead: `app/services/auth.py::SECURE_COOKIES` reads
+`PUSHKAR_SECURE_COOKIES` from the environment (`"1"`/`"true"`/`"yes"`),
+defaulting to off, and both `set_cookie`/`delete_cookie` calls in
+`routers/auth.py` use it. `backend/tests/test_auth.py::test_session_cookie_is_not_secure_by_default`
+asserts the unset-env-var default still omits `Secure` from the
+`Set-Cookie` header, so local HTTP logins can never silently break as a
+side effect of this change.
+
+**Multi-user accounts with real roles + per-user accountability.** `users`
+gained `role` (already existed, now enforced) and a new `is_active`
+column. `require_owner` (`routers/auth.py`) gates four new endpoints —
+`GET/POST /auth/users`, `PUT /auth/users/{id}/deactivate`,
+`PUT /auth/users/{id}/activate` — at 403 for anyone whose role isn't
+`"owner"`. Guards: an owner can't deactivate their own account or the
+last remaining active owner (both 400s, checked server-side, not just
+hidden in the UI); deactivating kills that user's *existing* sessions
+immediately (`get_user_for_token` now checks `is_active` on every
+request) as well as blocking future logins (`login` was only checking
+`is_active` via the session path before this — a real gap, since a
+just-deactivated account could still log in fresh until this was added).
+Settings gained an owner-only "Users" card (list, add, deactivate/
+activate); `SchemeFile` gained `presanction_recorded_by_user_id`, set by
+`POST /scheme-files/{id}/presanction` from whichever account is actually
+signed in, with a nested `presanction_recorded_by: {id, name}` in the API
+response (`schemas.py::UserBrief` — deliberately just id+name, so any
+signed-in user can see who recorded something without owner-level
+access) and a small "Recorded by ..." line added to the wizard's
+`PresanctionPanel`.
+`backend/tests/test_users.py` (7 tests): an operator gets 403 from every
+user-management endpoint; an owner can list/create users (response never
+carries `password`/`password_hash`); duplicate usernames 400; a
+deactivated account's live session dies immediately and a fresh login
+attempt 401s, both reversed by reactivation; an owner can't deactivate
+themselves; a second owner *can* deactivate the first, but the same guard
+then blocks emptying the owner role entirely; short passwords and unknown
+roles 400 on create. `backend/tests/test_presanction.py` gained
+`test_recording_presanction_tracks_which_user_did_it`, checking the FK,
+the nested `{id, name}`, and that a fresh `GET` (not just the recording
+call's own response) carries the same attribution.
+Caught one real bug building this: `POST /auth/login` never checked
+`is_active` at all — only sessions created *before* a deactivation were
+being killed (`get_user_for_token`), but a deactivated account could still
+log in and mint a brand-new session afterward. Caught by
+`test_deactivated_user_cannot_login_or_use_existing_session` (asserted a
+fresh login attempt after deactivation returns 401, not just that the old
+session dies) rather than assumed from the `get_user_for_token` fix alone.
+Fixed by adding the same `is_active` check to `login` directly.
+
+Run: `cd backend && python3 -m pytest tests/ -q` → **60 passed**. `tsc
+--noEmit` clean. Verified end to end with Playwright against live
+servers (fresh seeded DB, real login as `admin`): opened Settings, the
+owner-only Users card rendered, created an `e2eop1` operator account
+through the actual form, watched it appear in the table as Active,
+clicked Deactivate and confirmed the row flipped to "Deactivated" with
+its action button relabeled "Activate" — all against the real API, not
+mocked. `presanction_recorded_by` rendering in `PresanctionPanel` was
+verified by the passing backend test (the nested payload shape) plus
+direct inspection of the JSX, which is a single trivial conditional
+render already covered by `tsc --noEmit`; a full wizard-to-pre-sanction
+click-through was not re-run live in this round since the underlying
+component and endpoint were both already covered by earlier §4e/§4h E2E
+passes and this change only adds one field to an existing response.
+
+**Left for a future round, honestly:**
+- **A verified PMKSY subsidy rate** — `mahadbt.maharashtra.gov.in`
+  re-checked again this round, still `EGRESS_BLOCKED` in this build
+  environment. Not fabricated, per §4c/§4g/§4h.
+- **Full Marathi coverage for the "Still to Complete" checklist**,
+  **PDF/Excel/date-range UI for Reports**, and **Import/Export/Email for
+  the three registers** — not started this round; see README "Possible
+  next features" for what each still needs. Email specifically needs real
+  SMTP credentials this build doesn't have.
+
 ## 5. What was NOT tested
 
 - **Real government portals were not scraped or called** — by design
@@ -656,9 +757,6 @@ for the same reason as section 4's.
 
 ## 6. Known gaps carried forward (also listed in README)
 
-- BOQ line items don't auto-link to a specific catalog product for
-  automatic rate lookup; rates default to 0.00 and are filled by hand,
-  matching the reference recording's own demo behavior.
 - Frontend bundle is a single ~570 kB chunk; code-splitting (e.g. lazy-
   loading the Leaflet map bundle) would improve first load but wasn't
   needed to validate functionality.

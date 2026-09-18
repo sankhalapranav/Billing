@@ -76,8 +76,18 @@ export interface SchemeFile {
   witness2_name: string | null;
   witness2_village: string | null;
   last_saved_at: string | null;
+  presanction_recorded_by_user_id: number | null;
+  presanction_recorded_by: { id: number; name: string } | null;
   presanction_valid_until: string | null;
   presanction_days_remaining: number | null;
+}
+
+export interface AppUser {
+  id: number;
+  username: string;
+  name: string;
+  role: string;
+  is_active: boolean;
 }
 
 export interface Scheme {

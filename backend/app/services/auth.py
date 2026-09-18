@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import os
 import secrets
 from datetime import datetime, timedelta, timezone
 
@@ -22,6 +23,14 @@ from app.models import User, UserSession
 PBKDF2_ITERATIONS = 260_000
 SESSION_COOKIE_NAME = "session_token"
 SESSION_LIFETIME_DAYS = 30
+
+# Off by default -- this app is set up to run over plain HTTP on a local
+# network (see README "Running it"), and a cookie marked Secure is
+# silently dropped by the browser over HTTP, which would make login
+# impossible. Set PUSHKAR_SECURE_COOKIES=1 once this is actually served
+# over HTTPS (a real domain + TLS, e.g. behind a reverse proxy) so the
+# session cookie only ever travels encrypted.
+SECURE_COOKIES = os.environ.get("PUSHKAR_SECURE_COOKIES", "").lower() in ("1", "true", "yes")
 
 
 def hash_password(password: str) -> str:
@@ -57,7 +66,13 @@ def get_user_for_token(db: Session, token: str) -> User | None:
         db.delete(session)
         db.commit()
         return None
-    return db.get(User, session.user_id)
+    user = db.get(User, session.user_id)
+    # A deactivated account's existing sessions stop working immediately,
+    # not just future logins -- otherwise "deactivate" would only block
+    # the front door while every tab already open stays signed in.
+    if user and not user.is_active:
+        return None
+    return user
 
 
 def delete_session(db: Session, token: str) -> None:

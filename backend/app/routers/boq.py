@@ -2,13 +2,28 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import BoqItem, Design, DesignLine, SchemeFile
+from app.models import BoqItem, Design, DesignLine, Product, ProductCategory, SchemeFile
 from app.schemas import BoqItemIn, BoqItemOut
 from app.services import pipe_lookup
 from app.services.boq_engine import suggest_boq_lines
 from app.services.design_engine import DesignResult
 
 router = APIRouter(prefix="/api/scheme-files/{file_id}/boq", tags=["boq"])
+
+
+def _find_product(db: Session, category_name: str, size_spec: str) -> Product | None:
+    """Only ever an exact category+size_spec match against the real
+    catalog -- e.g. the area-lookup table's own "63mm X 4 KG" pipe row
+    against a seeded Pipe product of that same size_spec. Never a fuzzy
+    or partial match: a wrong auto-link (the wrong pipe class, say) is
+    worse than leaving the row unlinked for the operator to pick
+    themselves, same rule this app applies to every other auto-fill."""
+    return (
+        db.query(Product)
+        .join(ProductCategory, Product.category_id == ProductCategory.id)
+        .filter(ProductCategory.name == category_name, Product.size_spec == size_spec, Product.is_active.is_(True))
+        .first()
+    )
 
 
 @router.get("", response_model=list[BoqItemOut])
@@ -71,21 +86,31 @@ def from_area_lookup(file_id: int, lateral_spacing: str, db: Session = Depends(g
     for size_mm, length_m in result.pipe_lengths_m.items():
         if length_m <= 0:
             continue
+        size_spec = f"{size_mm} X 4 KG"
+        product = _find_product(db, "Pipe", size_spec)
+        rate_paise = product.default_rate_paise if product else 0
         row = BoqItem(
             scheme_file_id=file_id,
             name="Main / Sub Main Line",
-            size_spec=f"{size_mm} X 4 KG",
+            size_spec=size_spec,
             quantity=length_m,
             unit="m",
-            rate_paise=0,
-            amount_paise=0,
+            rate_paise=rate_paise,
+            amount_paise=round(length_m * rate_paise),
             section="fixed_cost",
             sort_order=sort_order,
+            product_id=product.id if product else None,
         )
         db.add(row)
         out.append(row)
         sort_order += 1
 
+    # Not auto-linked to a product: the lookup table only ever names a
+    # row/lateral *spacing* (e.g. "1.20 x 0.60"), which has no honest
+    # correspondence to a Lateral product's own dripper class/size in the
+    # catalog -- guessing which one the shop means would be worse than
+    # leaving it for the operator to pick via the BOQ table's own Product
+    # column.
     lateral_row = BoqItem(
         scheme_file_id=file_id,
         name="Lateral",
@@ -102,32 +127,38 @@ def from_area_lookup(file_id: int, lateral_spacing: str, db: Session = Depends(g
     sort_order += 1
 
     for valve in result.control_valves:
+        product = _find_product(db, "Control Ball Valve", valve.size_mm)
+        rate_paise = product.default_rate_paise if product else 0
         row = BoqItem(
             scheme_file_id=file_id,
             name="Control Ball Valve",
             size_spec=valve.size_mm,
             quantity=valve.count,
             unit="No.",
-            rate_paise=0,
-            amount_paise=0,
+            rate_paise=rate_paise,
+            amount_paise=round(valve.count * rate_paise),
             section="fixed_cost",
             sort_order=sort_order,
+            product_id=product.id if product else None,
         )
         db.add(row)
         out.append(row)
         sort_order += 1
 
     if result.flush_valve:
+        product = _find_product(db, "Flush Valve", result.flush_valve.size_mm)
+        rate_paise = product.default_rate_paise if product else 0
         row = BoqItem(
             scheme_file_id=file_id,
             name="Flush Valve",
             size_spec=result.flush_valve.size_mm,
             quantity=result.flush_valve.count,
             unit="No.",
-            rate_paise=0,
-            amount_paise=0,
+            rate_paise=rate_paise,
+            amount_paise=round(result.flush_valve.count * rate_paise),
             section="fixed_cost",
             sort_order=sort_order,
+            product_id=product.id if product else None,
         )
         db.add(row)
         out.append(row)

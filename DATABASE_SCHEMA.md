@@ -10,13 +10,18 @@ GST/subsidy math; exposed to the API/UI as rupees with 2 decimals.
 - **settings** — singleton-ish key/value shop config: shop_name, mobile,
   address, gstin, logo_path, default_cgst_pct, default_sgst_pct,
   fy_start_month, invoice_prefix (e.g. `DRP`), ui_language.
-- **users** (id, username unique, name, password_hash, role) — a real,
-  enforced login now (`app/services/auth.py`, `app/routers/auth.py`).
+- **users** (id, username unique, name, password_hash, role, is_active) —
+  a real, enforced login now (`app/services/auth.py`, `app/routers/auth.py`).
   `password_hash` is `salt$pbkdf2_hex` (PBKDF2-HMAC-SHA256, 260,000
   iterations, stdlib `hashlib` only, no bcrypt/passlib dependency). Seeded
   once with a starter `admin` account (README "Default login") — never
   reset on a later seed run, so a shop's own chosen password is never
-  silently overwritten.
+  silently overwritten. `role` is `"owner"` or `"operator"`; only an owner
+  can reach the user-management endpoints (`require_owner` dependency in
+  `app/routers/auth.py`). `is_active` defaults to `True`; a deactivated
+  account is rejected both at login and on every existing session
+  (`get_user_for_token` checks it on each request, not just at login), and
+  an owner can't deactivate themselves or the last remaining active owner.
 - **user_sessions** (id, token unique+indexed, user_id FK, expires_at) —
   the session cookie's value is this `token`; DB-backed rather than
   in-memory so a server restart doesn't silently sign everyone out.
@@ -84,20 +89,27 @@ GST/subsidy math; exposed to the API/UI as rupees with 2 decimals.
   subsidy_received], crop_id FK, irrigation_area_ha, row_spacing_m,
   plant_spacing_m, irrigation_set_type, irrigation_source, power_source,
   soil_type, pump_capacity_hp, manufacturing_company_id FK,
-  application_date, presanction_number, presanction_date, bill_number,
+  application_date, presanction_number, presanction_date,
+  presanction_recorded_by_user_id FK -> users.id *[nullable]*, bill_number,
   bill_date, completion_date, witness1_name, witness1_village,
   witness2_name, witness2_village, subsidy_rate_id FK *[snapshot pointer
   — the revision this file was claimed under]*, last_saved_at).
   `status` only ever moves to `presanction_received` via
   `POST /scheme-files/{id}/presanction` (app/routers/scheme_files.py),
-  which also stamps `presanction_number`/`presanction_date` and, if a
+  which also stamps `presanction_number`/`presanction_date`,
+  `presanction_recorded_by_user_id` (whichever account was actually
+  signed in when the call was made — real per-user accountability, set
+  once and never reassigned by a later edit of the same filing) and, if a
   file was attached, saves the actual pre-sanction letter as a
-  `farmer_documents` row against this specific file. Pre-sanction
-  validity (30 days from `presanction_date`) is never stored — the API
-  response computes `presanction_valid_until` and
-  `presanction_days_remaining` fresh on every read
-  (`app/schemas.py::SchemeFileOut`), the same "never trust a cached
-  figure" rule the rest of this app follows for balances/areas.
+  `farmer_documents` row against this specific file. The API nests a
+  `presanction_recorded_by: {id, name}` view alongside the raw FK
+  (`app/schemas.py::UserBrief`) — deliberately just id+name, never the
+  username/role/password_hash, so any signed-in user can see who recorded
+  it without needing owner-level access. Pre-sanction validity (30 days
+  from `presanction_date`) is never stored — the API response computes
+  `presanction_valid_until` and `presanction_days_remaining` fresh on
+  every read (`app/schemas.py::SchemeFileOut`), the same "never trust a
+  cached figure" rule the rest of this app follows for balances/areas.
 - **joint_holders** (id, scheme_file_id FK, name, share_note).
 
 ## Drip design

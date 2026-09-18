@@ -19,6 +19,19 @@ def test_unauthenticated_request_is_rejected(client):
     assert resp.status_code == 401
 
 
+def test_session_cookie_is_not_secure_by_default(client):
+    """This app is set up to run over plain HTTP locally (README "Running
+    it") -- a cookie marked Secure is silently dropped by the browser
+    over HTTP, which would make login impossible. PUSHKAR_SECURE_COOKIES
+    turns it on for a real HTTPS deployment; unset (the default here),
+    the cookie must not carry the Secure attribute."""
+    anon = _fresh_client()
+    resp = anon.post("/api/auth/login", json={"username": "admin", "password": "changeme123"})
+    set_cookie = resp.headers.get("set-cookie", "")
+    assert "session_token=" in set_cookie
+    assert "Secure" not in set_cookie
+
+
 def test_health_check_needs_no_session(client):
     anon = _fresh_client()
     resp = anon.get("/api/health")

@@ -77,6 +77,17 @@ after first sign-in under **Settings → Account**. It's only ever seeded
 if the `users` table is empty, so re-running the seed script later won't
 overwrite a password you've already changed.
 
+The seeded account has the **owner** role. Owners get a **Users** card
+under Settings to add more accounts (each with its own username and
+either the `owner` or `operator` role), deactivate one, or reactivate it
+— deactivating immediately kills that account's existing sessions too, not
+just future logins. An owner can't deactivate their own account or the
+last remaining active owner, so there's always at least one way in.
+`operator` accounts can't reach user management at all (403 from the
+API, not just a hidden button). Actions tied to a specific person — right
+now, who recorded a filing's pre-sanction — are attributed to whichever
+account was actually signed in when it happened.
+
 ### Running the backend tests
 
 ```bash
@@ -236,25 +247,19 @@ remaining quantity per batch, a subsidy-rate entry form, CML auto-suggest,
 print/PDF for the three registers, a login layer, a pre-sanction dashboard
 widget, full Marathi coverage for Purchase/Sales/Stock) has all been built
 — see `TEST_REPORT.md` §4h for what each one actually does and how it was
-verified. What's left, roughly in order of how much it'd help day to day:
+verified. Since then, BOQ rows now auto-link to a matching catalog product
+(exact size/category match only — see `routers/boq.py::_find_product`), the
+session cookie's `Secure` flag is now a deployment-time toggle
+(`PUSHKAR_SECURE_COOKIES=1`), and multi-user accounts with real
+owner/operator roles are built (owner-only user management in Settings;
+who recorded a pre-sanction is now tracked per filing) — see
+`TEST_REPORT.md` §4i. What's left, roughly in order of how much it'd help
+day to day:
 
 - **A verified PMKSY subsidy rate.** The tooling to add one now exists
   (Scheme Settings' "Add subsidy rate" form, scoped to any scheme); the
   actual government-confirmed percentages are still missing, deliberately
   — see "Known simplifications" above.
-- **Auto-link BOQ rows to a product automatically**, not just make it
-  possible — "Use calculated counts"/area-lookup could suggest a matching
-  catalog product per row by size/category instead of leaving that to the
-  operator, the same way CML No. is now suggested once a product is
-  picked.
-- **More than one account, with real roles.** Login is real now, but
-  there's still exactly one shared account — no per-user accountability
-  (who actually recorded this pre-sanction?) and no owner/operator
-  permission split.
-- **HTTPS/secure cookies for anything beyond local use.** The session
-  cookie is deliberately not marked `Secure` (this runs over plain HTTP
-  locally, matching how the rest of this app is deployed); putting it
-  behind a real domain with TLS would need that flag turned back on.
 - **Full Marathi coverage for the "Still to Complete" checklist** —
   server-generated strings (`scheme_files.py`), not covered by the i18n
   pass that already reached Purchase/Sales/Stock Book.
@@ -262,7 +267,9 @@ verified. What's left, roughly in order of how much it'd help day to day:
   CSV export.
 - **Import/Export/Email** for the Purchase/Sales/Stock registers — their
   buttons are rendered to match the reference layout but stay disabled;
-  Print/PDF on the same three pages is real (browser Print-to-PDF).
+  Print/PDF on the same three pages is real (browser Print-to-PDF). Email
+  specifically needs real SMTP credentials this build doesn't have — it
+  won't be faked into "working."
 
 ## Test farmer used throughout development
 
