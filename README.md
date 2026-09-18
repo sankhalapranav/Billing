@@ -77,16 +77,21 @@ doesn't, `pyproj`/`shapely`'s native libraries (see the error message
 ### Windows — a real installer (Start Menu, uninstaller, no manual copying)
 
 `build_exe.bat` (above) also builds `dist_exe\PushkarIrrigationSetup.exe`
-automatically, once [NSIS](https://nsis.sourceforge.io/Download) (free)
-is installed on the build machine — this is what makes it a real,
-installable Windows application rather than a file you copy around by
-hand: double-clicking `PushkarIrrigationSetup.exe` installs to
+automatically — **no separate install step needed for this either**: if
+NSIS (the tool that packages the installer) isn't already on the build
+machine, `build_exe.bat` fetches a small (~2 MB) portable copy of it
+into `tools\nsis` on its own, once, and uses that. Nothing to download
+or set up by hand. This is what makes it a real, installable Windows
+application rather than a file you copy around by hand: double-clicking
+`PushkarIrrigationSetup.exe` installs to
 `%LOCALAPPDATA%\Programs\PushkarIrrigation` (no administrator prompt),
 adds a Start Menu entry and a Desktop shortcut, and registers a proper
 uninstaller under **Settings → Apps → Installed apps**, exactly like
 any other Windows program. The portable `PushkarIrrigation.exe` is still
 built alongside it either way, for anyone who'd rather not install
-anything at all.
+anything at all. (If that one-time NSIS fetch itself can't reach the
+internet, `build_exe.bat` says so and still leaves you with a working
+portable `.exe` — it never fails the whole build over this.)
 
 Its icon is the same water-drop mark the web app itself uses
 (`frontend/public/favicon.svg`, converted to `installer/pushkar.ico`) —
@@ -97,9 +102,11 @@ The installer script itself (`installer/pushkar.nsi`) was compiled and
 smoke-tested in this project's own environment with `makensis` — a real
 payload of the same size as the actual app was embedded and the result
 confirmed to be a genuine Windows installer (PE executable, NSIS
-self-extracting format). What couldn't be confirmed here, for the same
-reason as the `.exe` itself: actually running that installer on a real
-Windows PC. See `TEST_REPORT.md` §4p.
+self-extracting format). The NSIS auto-fetch step was verified against
+the real download (same URL, same version, same internal folder layout
+`build_exe.bat` expects). What couldn't be confirmed here, for the same
+reason as the `.exe` itself: actually running `build_exe.bat` end to end
+on a real Windows PC. See `TEST_REPORT.md` §4q.
 
 ### Windows — desktop app without building an .exe
 
@@ -413,8 +420,10 @@ what each one does and how it was verified. Since then:
 - It can also be packaged as one standalone `PushkarIrrigation.exe`, or
   a real installer with a Start Menu entry and uninstaller
   (`PushkarIrrigationSetup.exe`, via `build_exe.bat`) that needs no
-  Python or Node install to run — see "Running it" above and
-  `TEST_REPORT.md` §4o–§4p.
+  Python or Node install to run — and `build_exe.bat` now fetches its
+  own NSIS build tool automatically too, so building the installer
+  needs no manual setup step either. See "Running it" above and
+  `TEST_REPORT.md` §4o–§4q.
 - All 36 Maharashtra districts are now seeded (current official names).
   Talukas/villages are still a starter set — see "Known simplifications"
   above for why a "complete" list wasn't fabricated — but the Farmer
@@ -422,7 +431,7 @@ what each one does and how it was verified. Since then:
   "+ Add ... not listed" control, so no real filing is ever blocked on
   the seeded list being incomplete. See `TEST_REPORT.md` §4p.
 
-See `TEST_REPORT.md` §4l–§4p for the full detail on this and the
+See `TEST_REPORT.md` §4l–§4q for the full detail on this and the
 previous batches. What's left:
 
 - **A verified PMKSY subsidy rate.** The tooling to add one now exists

@@ -13,3 +13,7 @@ dist/
 dist_exe/
 build/
 backend/frontend_dist
+
+# build_exe.bat's auto-downloaded portable NSIS copy (only fetched when
+# makensis isn't already on PATH -- see build_exe.bat)
+tools/

@@ -1397,6 +1397,54 @@ new components file needed styling from scratch — reused the same
 `.pk-field`/`.pk-btn` conventions, adding two small new CSS rules for a
 compact inline button and a text-link button that didn't exist yet).
 
+## 4q. build_exe.bat no longer needs NSIS pre-installed
+
+Follow-up: "without nsis irectly we cant install on windows direct .exe
+file extensions setup file" -- §4p's installer only worked if NSIS was
+already installed on the build machine; `build_exe.bat` just printed
+instructions and skipped the installer otherwise. That's still a manual
+extra step most people wouldn't want.
+
+`build_exe.bat` now bootstraps NSIS itself when `makensis` isn't found
+on PATH: downloads NSIS's own official portable `.zip` release (not its
+own installer -- an actual zip of files, meant to be extracted and used
+directly, no chicken-and-egg problem) from sourceforge.net into
+`tools\nsis`, and uses the `makensis.exe` inside it. Cached after the
+first run (skipped on every later build once `tools\nsis\nsis-3.09\
+makensis.exe` exists). If the download itself fails (no internet, or
+it's blocked), `build_exe.bat` says so plainly and still finishes with a
+working portable `.exe` -- this step never fails the overall build.
+
+Verified for real, as much as this environment allows: `curl`ed the
+exact URL `build_exe.bat` now uses
+(`https://sourceforge.net/projects/nsis/files/NSIS%203/3.09/nsis-3.09.zip/download`)
+and confirmed it 200s and returns a real 2,354,828-byte zip (this
+environment's egress proxy blocks most sites tried in §4p, but not this
+one). Unzipped it and confirmed the exact layout `build_exe.bat` expects
+after `Expand-Archive`: `nsis-3.09/makensis.exe` sits directly alongside
+`nsis-3.09/Include/`, `nsis-3.09/Stubs/` and `nsis-3.09/Plugins/` (the
+resources it needs at runtime), confirming this is the real, complete,
+standalone compiler and not a stub that depends on a separate install
+step -- and confirmed via `file` that it's a genuine
+"PE32 executable (console) Intel 80386, for MS Windows" binary, not a
+placeholder. A sibling `nsis-3.09/Bin/makensis.exe` also exists in the
+zip (a build byproduct, not the supported entry point) and was
+deliberately *not* the one wired up, precisely because the top-level one
+matches the official "extract and use directly" guidance and sits next
+to the resource folders it needs.
+
+What couldn't be tested here: actually running `build_exe.bat`'s
+PowerShell (`Invoke-WebRequest` / `Expand-Archive`) calls, since this
+environment has no PowerShell at all (`pwsh` isn't installed) -- these
+are both long-standing, extremely standard PowerShell 5.0+ cmdlets
+(bundled with Windows 10/11 by default, the same baseline this app
+already assumes for Edge `--app=` mode), so this is a low-risk gap
+relative to what's actually been confirmed, but it's still unconfirmed.
+A forced `Tls12` was added before the download call specifically to
+avoid a known real-world failure mode on older PowerShell/.NET defaults
+negotiating TLS with modern servers, even though it couldn't be
+exercised here either.
+
 ## 5. What was NOT tested
 
 - **Real government portals were not scraped or called** — by design

@@ -29,7 +29,7 @@ if errorlevel 1 (
   exit /b 1
 )
 
-echo [1/6] Building the frontend...
+echo [1/7] Building the frontend...
 pushd frontend
 if not exist node_modules (
   call npm install
@@ -43,7 +43,7 @@ if errorlevel 1 (
 )
 popd
 
-echo [2/6] Setting up the backend build environment...
+echo [2/7] Setting up the backend build environment...
 if not exist backend\.venv (
   python -m venv backend\.venv
 )
@@ -57,11 +57,11 @@ if errorlevel 1 (
   exit /b 1
 )
 
-echo [3/6] Cleaning up any previous build...
+echo [3/7] Cleaning up any previous build...
 if exist build\pyinstaller rmdir /s /q build\pyinstaller
 if exist dist_exe rmdir /s /q dist_exe
 
-echo [4/6] Building PushkarIrrigation.exe (this can take several minutes
+echo [4/7] Building PushkarIrrigation.exe (this can take several minutes
 echo       the first time)...
 pyinstaller --noconfirm --onefile --name PushkarIrrigation ^
   --distpath dist_exe ^
@@ -87,27 +87,56 @@ if errorlevel 1 (
   exit /b 1
 )
 
-echo [5/6] Portable .exe built:  dist_exe\PushkarIrrigation.exe
+echo [5/7] Portable .exe built:  dist_exe\PushkarIrrigation.exe
 echo.
 
+rem The installer needs NSIS's compiler (makensis) to package it -- rather
+rem than making that a separate manual install step, use it if it's
+rem already on PATH, otherwise fetch NSIS's own portable .zip build
+rem (~2 MB, no installer of its own to run, official sourceforge.net
+rem release) straight into tools\nsis and use that instead. Cached after
+rem the first run, so this only happens once per machine.
+set "NSIS_VERSION=3.09"
+set "MAKENSIS=makensis"
 where makensis >nul 2>nul
 if errorlevel 1 (
-  echo [6/6] Skipping installer -- NSIS ^(makensis^) was not found on PATH.
-  echo.
-  echo The portable .exe above already works on its own: copy it anywhere
-  echo and double-click it, no install needed. For a real Windows
-  echo installer instead ^(Start Menu entry, Desktop shortcut, an
-  echo uninstaller listed in "Apps ^& Features"^), install NSIS ^(free^)
-  echo from https://nsis.sourceforge.io/Download, make sure makensis.exe
-  echo ends up on PATH, then run this file again.
-  echo.
-  pause
-  exit /b 0
+  if exist "tools\nsis\nsis-%NSIS_VERSION%\makensis.exe" (
+    set "MAKENSIS=%CD%\tools\nsis\nsis-%NSIS_VERSION%\makensis.exe"
+  ) else (
+    echo [6/7] NSIS not found -- fetching a portable copy automatically
+    echo       ^(one-time, ~2 MB, no install needed^)...
+    if not exist tools mkdir tools
+    powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+      "try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -UseBasicParsing -Uri 'https://sourceforge.net/projects/nsis/files/NSIS%%203/%NSIS_VERSION%/nsis-%NSIS_VERSION%.zip/download' -OutFile 'tools\nsis.zip' } catch { exit 1 }"
+    if errorlevel 1 (
+      echo   Couldn't download NSIS automatically ^(no internet, or it's
+      echo   blocked^). Skipping the installer -- the portable .exe above
+      echo   already works fine on its own, nothing else needed for that.
+      echo   Fix your internet connection and run this file again for the
+      echo   installer too, or install NSIS yourself from
+      echo   https://nsis.sourceforge.io/Download and put makensis.exe on
+      echo   PATH.
+      echo.
+      pause
+      exit /b 0
+    )
+    powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+      "Expand-Archive -Path 'tools\nsis.zip' -DestinationPath 'tools\nsis' -Force"
+    del /q tools\nsis.zip 2>nul
+    if not exist "tools\nsis\nsis-%NSIS_VERSION%\makensis.exe" (
+      echo   Downloaded NSIS but makensis.exe wasn't where expected
+      echo   afterwards. Skipping the installer -- the portable .exe above
+      echo   still works fine on its own.
+      pause
+      exit /b 0
+    )
+    set "MAKENSIS=%CD%\tools\nsis\nsis-%NSIS_VERSION%\makensis.exe"
+  )
 )
 
-echo [6/6] Building the installer ^(PushkarIrrigationSetup.exe^)...
+echo [7/7] Building the installer ^(PushkarIrrigationSetup.exe^)...
 pushd installer
-makensis pushkar.nsi
+"%MAKENSIS%" pushkar.nsi
 if errorlevel 1 (
   echo [ERROR] Installer build failed. See the messages above.
   popd
