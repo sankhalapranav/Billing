@@ -323,6 +323,23 @@ export default function FarmerFilingWizard() {
             <div className="pk-card-title">{t("farmer.fieldCrop")}</div>
             <div className="pk-field-grid">
               <div className="pk-field">
+                <label>{t("farmer.scheme")}</label>
+                <select
+                  value={schemeFile.scheme_id ?? ""}
+                  onChange={(e) => setSchemeFile({ ...schemeFile, scheme_id: e.target.value ? Number(e.target.value) : undefined })}
+                >
+                  <option value="">--</option>
+                  {(schemes.data || [])
+                    .filter((s: any) => s.is_active)
+                    .map((s: any) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name_en}
+                        {!s.is_built ? " (not set up yet)" : ""}
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <div className="pk-field">
                 <label>{t("farmer.area")}</label>
                 <input
                   type="number"

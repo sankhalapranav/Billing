@@ -68,6 +68,7 @@
   "farmer.jointHoldingToggle": "Land held jointly with other account holders",
   "farmer.jointHoldingHint": "Turn this on when the gat number is in more than one name. The consent letter for the other account holders is then added to this file, and prints with the rest of the papers.",
   "farmer.fieldCrop": "Field and Crop",
+  "farmer.scheme": "Scheme",
   "farmer.area": "Drip Installation Area (ha)",
   "farmer.crop": "Crop",
   "farmer.spacing": "Spacing",

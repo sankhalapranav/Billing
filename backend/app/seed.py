@@ -179,19 +179,41 @@ def _seed_schemes(db: Session) -> None:
         defaults=dict(hsn_no="8424", financial_year="2026-27", jurisdiction_town="Jamner", cgst_pct=2.5, sgst_pct=2.5),
     )
 
-    _get_or_create(
+    # Marathi name transcribed verbatim (anusvara-doubling from the source
+    # PDF's font normalized, matching the convention already used for the
+    # Annexure papers) from a real MahaDBT-generated Annexure 5 for this
+    # scheme, not translated/guessed.
+    pmksy, _ = _get_or_create(
         db,
         Scheme,
         code="PMKSY",
         defaults=dict(
-            name_mr="प्रधानमंत्री कृषि सिंचन योजना — पर ड्रॉप मोअर क्रॉप",
+            name_mr="प्रधानमंत्री कृषि सिंचाई योजना — प्रति थेंब अधिक पीक",
             name_en="Pradhan Mantri Krishi Sinchayee Yojana — Per Drop More Crop",
             description_mr="सूक्ष्म सिंचन · केंद्र पुरस्कृत",
             description_en="Micro-irrigation · Centrally sponsored",
-            authority_note="Run on PoCRA's own pattern — the same papers and layout, with a rate list of its own.",
-            is_built=False,
+            authority_note=(
+                "Runs on PoCRA's own paper layout (Annexure 5/6/7 + tax invoice), confirmed "
+                "against a real filled MahaDBT set. Subsidy-rate categories/percentages "
+                "couldn't be sourced from an official page in this build environment "
+                "(government domains are network-blocked here) — no subsidy rate is seeded; "
+                "enter the current MahaDBT-approved % by hand on each quotation until a "
+                "verified rate is added under Scheme Settings."
+            ),
+            is_built=True,
             is_active=True,
         ),
+    )
+    # Backfill on a re-run too, so a database seeded before this scheme was
+    # enabled picks up the corrected name and is_built flag without needing
+    # to be deleted and recreated.
+    pmksy.name_mr = "प्रधानमंत्री कृषि सिंचाई योजना — प्रति थेंब अधिक पीक"
+    pmksy.is_built = True
+    _get_or_create(
+        db,
+        SchemeSettings,
+        scheme_id=pmksy.id,
+        defaults=dict(hsn_no="8424", financial_year="2026-27", jurisdiction_town="Jamner", cgst_pct=2.5, sgst_pct=2.5),
     )
     _get_or_create(
         db,

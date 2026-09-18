@@ -28,6 +28,7 @@ from app.models import (
     LandParcel,
     ManufacturingCompany,
     Quotation,
+    Scheme,
     SchemeFile,
 )
 from app.services import geometry
@@ -75,6 +76,7 @@ def _context(scheme_file: SchemeFile, db: Session) -> dict:
     farmer = db.get(Farmer, scheme_file.farmer_id)
     parcel = db.get(LandParcel, scheme_file.land_parcel_id) if scheme_file.land_parcel_id else None
     crop = db.get(Crop, scheme_file.crop_id) if scheme_file.crop_id else None
+    scheme = db.get(Scheme, scheme_file.scheme_id)
     company = (
         db.get(ManufacturingCompany, scheme_file.manufacturing_company_id)
         if scheme_file.manufacturing_company_id
@@ -109,6 +111,7 @@ def _context(scheme_file: SchemeFile, db: Session) -> dict:
         "crop": crop,
         "company": company,
         "design": design,
+        "scheme_name_mr": scheme.name_mr if scheme else None,
         "village_name": village_name or (farmer.address if farmer else None),
         "taluka_name": taluka_name,
         "district_name": district_name,
@@ -232,14 +235,17 @@ def render_annexure_5(scheme_file: SchemeFile, db: Session) -> str:
     area_ha = scheme_file.irrigation_area_ha
     area_str = f"{area_ha:g}" if area_ha else ""
 
+    scheme_name = ctx["scheme_name_mr"]
+    scheme_html = f"<b>{scheme_name}</b>" if scheme_name else _blank(None, "wide")
+
     return f"""<div class="paper mr-doc">
 <h1>परिशिष्ट ५</h1>
 <h2>काम पूर्णत्वाचा दाखला</h2>
 <p style="text-align:center; font-weight:bold; font-size:12px;">
 वितरक/कंपनीचे तांत्रिक प्रतिनिधी व शेतकरी यांनी संयुक्तपणे द्यावयाचा सूक्ष्म सिंचन संचाचा पूर्णत्वाचा दाखला.</p>
 <p class="clause">
-आम्ही मार्गदर्शक सुचनेतील मापदंडानुसार व संमतीनुसार खालील सही करणार लिहून देतो की, <b>नानाजी देशमुख कृषि संजीवनी
-प्रकल्प</b> सन {_blank(ctx['fy_start_year'])} अंतर्गत लाभार्थी श्री/श्रीमती {_blank(farmer.name if farmer else None)}
+आम्ही मार्गदर्शक सुचनेतील मापदंडानुसार व संमतीनुसार खालील सही करणार लिहून देतो की, {scheme_html}
+सन {_blank(ctx['fy_start_year'])} अंतर्गत लाभार्थी श्री/श्रीमती {_blank(farmer.name if farmer else None)}
 मौजे {_blank(ctx['village_name'])} ता. {_blank(ctx['taluka_name'])} जि. {_blank(ctx['district_name'])} यांचे शेतावर
 सर्वे नं./ गट नं. {_blank(gat_no)} मध्ये एकूण क्षेत्र {area_str} (हे.) वर पिकाचे नाव
 {_blank(crop.name_mr if crop else None)} आज दिनांक {_blank(scheme_file.completion_date)} ठिबक/तुषार सिंचन संच उभारणी

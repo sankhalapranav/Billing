@@ -36,8 +36,8 @@ Run:
 ```
 cd backend && python3 -m pytest tests/ -q
 ```
-Result at last run: **17 passed** (this file plus pipe-lookup, papers, and
-ledger tests added later — see §4a and §4b).
+Result at last run: **18 passed** (this file plus pipe-lookup, papers, and
+ledger tests added later — see §4a, §4b and §4c).
 
 ## 2. Backend: module-level validation
 
@@ -208,6 +208,49 @@ left three-panel table renders with the posted bill under goods-in, the
 "Opening stock 2026-27" row, and the footer note verbatim. Zero console
 errors were observed throughout. Screenshots from this run are not
 committed, for the same reason as section 4's.
+
+## 4c. PMKSY (Per Drop More Crop) enabled as a second scheme
+
+The shop owner supplied a real MahaDBT-generated Annexure 5/6/7 + tax
+invoice set for PMKSY (`DBT-scheme.pdf`), which surfaced a real bug: the
+papers renderer had PoCRA's scheme name hardcoded into Annexure 5's
+template text (`app/services/papers.py`), so every file printed "नानाजी
+देशमुख कृषि संजीवनी प्रकल्प" regardless of which scheme it was actually
+filed under. Fixed by resolving the file's own `Scheme` row and
+substituting its name dynamically. It also surfaced that the Farmer
+Filing wizard had no scheme picker at all — `scheme_id` silently always
+fell back to whichever scheme had `is_built = true`, so a second built
+scheme could never actually be selected. A "Scheme" field was added to
+Step 1 (Field and Crop card).
+
+`backend/tests/test_papers.py::test_annexure_5_uses_the_actual_scheme_not_a_hardcoded_one`
+builds a file under PMKSY and asserts Annexure 5 contains PMKSY's own
+name (transcribed verbatim, anusvara-normalized, from the reference PDF)
+and does **not** contain PoCRA's — a regression guard against the bug
+above reappearing. Run: `cd backend && python3 -m pytest tests/ -q` →
+**18 passed**.
+
+A full browser flow (headless Chromium via Playwright, against real dev
+servers with a freshly seeded database) confirmed: the Scheme Dashboard
+lists PMKSY without the "not set up yet" badge; the Farmer Filing
+wizard's new Scheme dropdown lists all three schemes, with RKVY correctly
+still marked "(not set up yet)"; picking PMKSY and completing a file
+through to Step 3 works end to end (design generation, BOQ, quotation);
+and the printed papers show PMKSY's real Marathi name, not PoCRA's. Zero
+console errors were observed. Screenshots from this run are not
+committed, for the same reason as section 4's.
+
+`SchemeSubsidyRate` was deliberately **not** seeded for PMKSY — the
+government pages that would confirm the current category-by-category
+subsidy percentages (`mahadbt.maharashtra.gov.in` and its Google-Translate
+mirror) are network-blocked from this build environment (`EGRESS_BLOCKED`
+via both direct fetch and the translate.goog proxy), and a rough web
+search summary ("45–55%, small farmers higher") isn't precise enough to
+hardcode as a calculation a farmer's actual subsidy depends on. The
+`scheme_files.py` router already handles a scheme with no active subsidy
+rate gracefully (`subsidy_rate_id` stays `null`), so this doesn't block
+using PMKSY — the operator just enters the subsidy % by hand on the
+quotation, same as the BOQ-rate gap already documented.
 
 ## 5. What was NOT tested
 

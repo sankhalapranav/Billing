@@ -130,7 +130,22 @@ integration anywhere in this codebase, and no fabricated GIS/parcel data.
   representative) prints as a blank line rather than a guess. All four
   documents are available individually or as one combined document from
   the Papers panel in Step 3, and the combined document also opens
-  automatically right after converting a quotation to an invoice.
+  automatically right after converting a quotation to an invoice. The
+  scheme name printed on Annexure 5 is read from whichever `Scheme` the
+  file is actually under (`scheme_files.scheme_id`), not hardcoded — a
+  file can be filed under any scheme the operator picks (new "Scheme"
+  field, Step 1) and the papers follow.
+- **PMKSY — Per Drop More Crop is enabled** alongside PoCRA (`is_built =
+  true`), on the same Annexure 5/6/7 + tax invoice paper layout, confirmed
+  against a real filled MahaDBT-generated set for this scheme
+  (`backend/app/seed.py::_seed_schemes`). No `SchemeSubsidyRate` is seeded
+  for it, though: the government domains that would confirm the current
+  category-by-category subsidy percentages are network-blocked from this
+  build environment, and a wrong subsidy figure is worse than none — the
+  operator enters it by hand on the quotation (`subsidy_pct`) until a
+  verified rate is added under Scheme Settings, same honest fallback as
+  BOQ rates below. RKVY remains unbuilt (`is_built = false`) for the same
+  reason — no verified paper layout for it was available to transcribe.
 - **BOQ rows don't yet auto-link to a specific catalog product/rate** —
   "Use calculated counts" fills quantities but rates start at 0.00,
   same as the reference recording's own demo (its rate/govt-rate columns

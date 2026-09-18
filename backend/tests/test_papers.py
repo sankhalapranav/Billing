@@ -14,14 +14,14 @@ def _normalize(html: str) -> str:
     return re.sub(r"\s+", " ", html)
 
 
-def _build_test_file(client):
+def _build_test_file(client, scheme_code="POCRA"):
     districts = client.get("/api/locations/districts").json()
     jalgaon = next(d for d in districts if d["name_en"] == "Jalgaon")
     talukas = client.get(f"/api/locations/talukas?district_id={jalgaon['id']}").json()
     jamner = next(t for t in talukas if t["name_en"] == "Jamner")
     villages = client.get(f"/api/locations/villages?taluka_id={jamner['id']}").json()
     village = next(v for v in villages if v["name_en"] == "kekatnibhora")
-    pocra = next(s for s in client.get("/api/schemes").json() if s["code"] == "POCRA")
+    scheme = next(s for s in client.get("/api/schemes").json() if s["code"] == scheme_code)
     cotton = next(c for c in client.get("/api/crops").json() if c["name_en"] == "Cotton")
 
     company = client.post(
@@ -63,7 +63,7 @@ def _build_test_file(client):
         json={
             "farmer_id": farmer["id"],
             "land_parcel_id": parcel["id"],
-            "scheme_id": pocra["id"],
+            "scheme_id": scheme["id"],
             "irrigation_area_ha": 1.21,
             "row_spacing_m": 1.2,
             "plant_spacing_m": 0.6,
@@ -104,6 +104,18 @@ def test_annexure_5_has_scheme_name_and_crop(client):
     assert "नानाजी देशमुख कृषि संजीवनी प्रकल्प" in html
     assert "pranav" in html
     assert "कापूस" in html  # crop name in Marathi
+
+
+def test_annexure_5_uses_the_actual_scheme_not_a_hardcoded_one(client):
+    """Regression guard: an earlier version hardcoded PoCRA's name into
+    Annexure 5's template text regardless of which scheme the file was
+    actually under. Papers must read the scheme dynamically from the file."""
+    sf = _build_test_file(client, scheme_code="PMKSY")
+    html = _normalize(client.get(f"/api/scheme-files/{sf['id']}/papers/annexure-5").text)
+    assert "परिशिष्ट ५" in html
+    assert "प्रधानमंत्री कृषि सिंचाई योजना — प्रति थेंब अधिक पीक" in html
+    assert "नानाजी देशमुख कृषि संजीवनी प्रकल्प" not in html
+    assert "pranav" in html
 
 
 def test_annexure_7_has_all_13_clauses_and_farmer_id(client):
