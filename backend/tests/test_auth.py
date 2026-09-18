@@ -26,7 +26,7 @@ def test_session_cookie_is_not_secure_by_default(client):
     turns it on for a real HTTPS deployment; unset (the default here),
     the cookie must not carry the Secure attribute."""
     anon = _fresh_client()
-    resp = anon.post("/api/auth/login", json={"username": "admin", "password": "changeme123"})
+    resp = anon.post("/api/auth/login", json={"username": "admin", "password": "admin123"})
     set_cookie = resp.headers.get("set-cookie", "")
     assert "session_token=" in set_cookie
     assert "Secure" not in set_cookie
@@ -48,7 +48,7 @@ def test_login_with_wrong_password_is_rejected(client):
 
 def test_login_then_me_then_logout(client):
     session = _fresh_client()
-    login = session.post("/api/auth/login", json={"username": "admin", "password": "changeme123"})
+    login = session.post("/api/auth/login", json={"username": "admin", "password": "admin123"})
     assert login.status_code == 200
     assert login.json()["username"] == "admin"
 
@@ -68,16 +68,16 @@ def test_login_then_me_then_logout(client):
 
 def test_change_password_requires_correct_current_password(client):
     session = _fresh_client()
-    session.post("/api/auth/login", json={"username": "admin", "password": "changeme123"})
+    session.post("/api/auth/login", json={"username": "admin", "password": "admin123"})
 
     wrong = session.put("/api/auth/change-password", json={"current_password": "not-it", "new_password": "newpass123"})
     assert wrong.status_code == 400
 
-    ok = session.put("/api/auth/change-password", json={"current_password": "changeme123", "new_password": "newpass123"})
+    ok = session.put("/api/auth/change-password", json={"current_password": "admin123", "new_password": "newpass123"})
     assert ok.status_code == 200
 
     # Old password no longer works from a fresh login attempt...
-    stale = _fresh_client().post("/api/auth/login", json={"username": "admin", "password": "changeme123"})
+    stale = _fresh_client().post("/api/auth/login", json={"username": "admin", "password": "admin123"})
     assert stale.status_code == 401
     # ...but the new one does.
     fresh = _fresh_client().post("/api/auth/login", json={"username": "admin", "password": "newpass123"})
@@ -85,4 +85,4 @@ def test_change_password_requires_correct_current_password(client):
 
     # Restore the well-known password so the rest of the suite (and any
     # other test file re-logging in) isn't affected by this test's change.
-    session.put("/api/auth/change-password", json={"current_password": "newpass123", "new_password": "changeme123"})
+    session.put("/api/auth/change-password", json={"current_password": "newpass123", "new_password": "admin123"})

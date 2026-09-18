@@ -31,6 +31,6 @@ def client():
     # middleware) -- log in once as the seeded admin account so every test
     # in the suite reuses the same authenticated client, matching how a
     # real browser session behaves after logging in once.
-    login = test_client.post("/api/auth/login", json={"username": "admin", "password": "changeme123"})
+    login = test_client.post("/api/auth/login", json={"username": "admin", "password": "admin123"})
     assert login.status_code == 200, login.text
     return test_client

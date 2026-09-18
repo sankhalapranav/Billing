@@ -69,13 +69,21 @@ The app now requires signing in. A starter account is seeded once:
 
 ```
 username: admin
-password: changeme123
+password: admin123
 ```
 
 This is a placeholder, not a real credential — change it immediately
 after first sign-in under **Settings → Account**. It's only ever seeded
 if the `users` table is empty, so re-running the seed script later won't
 overwrite a password you've already changed.
+
+Anyone else can create their own account straight from the Login screen
+— it has a **Sign Up** tab alongside Sign In (username, your name,
+password) that signs you in immediately once created. A self-registered
+account is always an **operator**; there's no way to request the owner
+role from that form. Only an existing owner can grant it, by creating the
+account themselves from Settings → Users (below) with `owner` picked
+explicitly.
 
 The seeded account has the **owner** role. Owners get a **Users** card
 under Settings to add more accounts (each with its own username and

@@ -18,7 +18,12 @@ GST/subsidy math; exposed to the API/UI as rupees with 2 decimals.
   reset on a later seed run, so a shop's own chosen password is never
   silently overwritten. `role` is `"owner"` or `"operator"`; only an owner
   can reach the user-management endpoints (`require_owner` dependency in
-  `app/routers/auth.py`). `is_active` defaults to `True`; a deactivated
+  `app/routers/auth.py`). A second way to get a row into this table:
+  public self-signup (`POST /auth/register`, no session required) from
+  the Login screen — always `role="operator"`, since that request schema
+  (`UserRegisterIn`) has no `role` field at all; granting the owner role
+  stays something only an existing owner can do, via `POST /auth/users`.
+  `is_active` defaults to `True`; a deactivated
   account is rejected both at login and on every existing session
   (`get_user_for_token` checks it on each request, not just at login), and
   an owner can't deactivate themselves or the last remaining active owner.

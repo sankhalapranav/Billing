@@ -31,7 +31,7 @@ from app.services.auth import SESSION_COOKIE_NAME, get_user_for_token
 # Paths reachable without a session -- everything else under /api/ requires
 # a valid session cookie (checked below). /api/auth/logout is included so
 # logging out never itself 401s when the session already lapsed.
-PUBLIC_API_PATHS = {"/api/health", "/api/auth/login", "/api/auth/logout"}
+PUBLIC_API_PATHS = {"/api/health", "/api/auth/login", "/api/auth/register", "/api/auth/logout"}
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):

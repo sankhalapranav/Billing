@@ -559,7 +559,7 @@ middleware (`require_session` in `app/main.py`) now protects every
 `/api/auth/logout`. Frontend gained a `Login` page, an `AuthProvider` +
 `RequireAuth` route guard, a logout button in the TopBar, and a
 change-password form under Settings → Account. A default `admin` /
-`changeme123` account is seeded once (never reset on a later seed run)
+`admin123` account is seeded once (never reset on a later seed run)
 — README says so prominently.
 Two real bugs were caught building this, one by a unit test and one only
 by live-browser E2E:
@@ -801,6 +801,75 @@ against the database and a fetched print view afterward: farmer row has
 `grand_total_paise=2131816` (`2030300+50758+50758`, confirmed by hand);
 the print HTML contains `Playwright Test Farmer`, `Kekatnibhora`, and
 `1.21 ha`.
+
+## 4k. Public self-signup from the Login screen + a login lockout fix
+
+Two follow-ups from the same conversation. First, a real bug report:
+"Login is not successfully username or password is incorrect" — traced
+to `run_light_migrations()` (app/db.py) adding `users.is_active` via a
+bare `ALTER TABLE ADD COLUMN` with no `DEFAULT`. SQLite refuses a NOT
+NULL column added without one to a table that already has rows, so every
+pre-existing account (including the seeded admin) got `is_active = NULL`
+the moment the multi-user feature's migration first ran against an
+existing database. `login()`'s `if not user.is_active` then treated that
+NULL as falsy and rejected a correct password. Fixed by backfilling any
+newly-added column's plain scalar default onto existing rows right after
+`ALTER TABLE ADD COLUMN` runs (skipping callable defaults like
+`datetime.utcnow`, which aren't meaningful to backfill statically) —
+self-heals on the next server restart, no manual SQL needed.
+`backend/tests/test_migrations.py` reproduces the exact bug against a
+raw old-schema `users` table (confirmed it fails with `assert None == 1`
+against the pre-fix code, then passes against the fix).
+
+Second: "in this login should like create new user. And keep one default
+for testing DB" — clarified as: an existing user logs in directly, a new
+user registers a fresh account themselves from the Login screen, and the
+seeded test account stays available (`admin` / `admin123` — changed from
+`changeme123` per this request, since the old value was still in every
+test/doc reference and this was the natural moment to make it match).
+Built `POST /auth/register` `{username, name, password}` — public (added
+to `PUBLIC_API_PATHS`, no session required), always creates an
+`operator` account (`UserRegisterIn` has no `role` field at all, so
+there's no way to request anything else, even if a request smuggles one
+in — see `test_register_cannot_grant_owner_role`), and starts a session
+immediately on success so registering signs you straight in. Granting
+the owner role stays exclusively an owner's own action via the existing
+`POST /auth/users`. `Login.tsx` gained a Sign In / Sign Up toggle;
+`AuthContext.tsx` gained a matching `register()` alongside `login()`.
+
+One real usability bug caught while writing the Playwright check for
+this, not by pytest: the Sign Up toggle button and the form's own submit
+button both read "Create Account" (case aside), so `page.click('button:
+has-text("Create account")')` resolved to two elements and clicked the
+wrong one, leaving the form unsubmitted with no visible error — a script
+bug, but one that reflects a real, if minor, UX ambiguity for anyone
+scanning the page (mouse users are fine since the buttons look
+different, but it is needless duplicate wording). Fixed by renaming the
+toggle to "Sign Up" so the two are never near-identical text.
+
+`backend/tests/test_register.py` (5 tests): registering creates the
+account, starts a real session (`GET /auth/me` immediately reflects it,
+no separate login call needed), and the same credentials also work
+through a fresh `POST /auth/login` afterward; a `role: "owner"` field in
+the request body is silently ignored (`role` comes back `"operator"`
+regardless); duplicate usernames 400, including trying to squat "admin"
+itself; a password under 6 characters 400s; registration needs no
+existing session (checked from a client that never logged in first, the
+same way `test_auth.py`'s unauthenticated tests are structured).
+
+Run: `cd backend && python3 -m pytest tests/ -q` → **70 passed**. `tsc
+--noEmit` clean; i18n parity untouched (`Login.tsx` was already
+plain-English before this, same as the rest of that file — not
+retrofitted to i18n here, matching its existing convention rather than
+scope-creeping a translation pass onto an unrelated fix). Verified end
+to end with Playwright against live servers on a freshly seeded
+database: logged in as `admin`/`admin123` (confirms the new default
+credential works, not just that the code compiles), logged out, switched
+to Sign Up, filled username/name/password for a brand-new account,
+submitted, and landed on the Dashboard already signed in as that new
+user (page body confirmed to contain the new account's name) — with zero
+JavaScript console errors beyond the two expected pre-login 401s already
+seen in every other auth-flow check in this report.
 
 ## 5. What was NOT tested
 

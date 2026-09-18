@@ -471,3 +471,14 @@ class UserCreateIn(BaseModel):
     name: str
     password: str
     role: str = "operator"
+
+
+class UserRegisterIn(BaseModel):
+    """Public self-registration -- deliberately has no `role` field, so a
+    self-registered account can never be anything but the default
+    operator. Granting the owner role stays an owner-only action
+    (POST /auth/users), never something the signup form itself can do."""
+
+    username: str
+    name: str
+    password: str

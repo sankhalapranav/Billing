@@ -60,7 +60,7 @@ def _seed_admin_user(db: Session) -> None:
         User(
             username="admin",
             name="Shop Owner",
-            password_hash=hash_password("changeme123"),
+            password_hash=hash_password("admin123"),
             role="owner",
         )
     )

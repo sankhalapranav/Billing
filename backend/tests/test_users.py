@@ -13,7 +13,7 @@ def _fresh_client() -> TestClient:
 
 def _login_as_admin() -> TestClient:
     session = _fresh_client()
-    login = session.post("/api/auth/login", json={"username": "admin", "password": "changeme123"})
+    login = session.post("/api/auth/login", json={"username": "admin", "password": "admin123"})
     assert login.status_code == 200, login.text
     return session
 

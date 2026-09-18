@@ -9,6 +9,7 @@ type AuthState = {
   user: AuthUser | null;
   loading: boolean;
   login: (username: string, password: string) => Promise<void>;
+  register: (username: string, name: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
 };
 
@@ -43,12 +44,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(me);
   }
 
+  async function register(username: string, name: string, password: string) {
+    // Always an "operator" account -- the request body has no role field
+    // to grant anything else, and the backend ignores one even if sent.
+    const me = await api.post<AuthUser>("/api/auth/register", { username, name, password });
+    setUser(me);
+  }
+
   async function logout() {
     await api.post("/api/auth/logout");
     setUser(null);
   }
 
-  return <AuthContext.Provider value={{ user, loading, login, logout }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, loading, login, register, logout }}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthState {

@@ -34,7 +34,7 @@ def test_migration_backfills_default_instead_of_leaving_null(tmp_path):
     )
     raw.execute(
         "INSERT INTO users (username, name, password_hash, role) VALUES (?, ?, ?, ?)",
-        ("admin", "Shop Owner", hash_password("changeme123"), "owner"),
+        ("admin", "Shop Owner", hash_password("admin123"), "owner"),
     )
     raw.commit()
     raw.close()

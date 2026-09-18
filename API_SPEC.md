@@ -16,6 +16,15 @@ in "Auth" as public. See "Auth" for what that means in practice.
   silently dropped by the browser over HTTP, which would make login
   impossible) — set `PUSHKAR_SECURE_COOKIES=1` once actually served over
   HTTPS (`app/services/auth.py::SECURE_COOKIES`).
+- `POST /auth/register` `{username, name, password}` — public self-signup
+  from the Login screen, no existing session needed. Always creates an
+  `operator` account: the payload has no `role` field at all (any `role`
+  sent is simply ignored by the schema, `UserRegisterIn`), so granting
+  the owner role stays an owner-only action via `POST /auth/users`. 400
+  on a duplicate username or a password under 6 characters. On success,
+  starts a session immediately — same cookie contract as `POST
+  /auth/login` — so registering signs you in without a separate login
+  step.
 - `POST /auth/logout` — clears the session, both the cookie and the
   `user_sessions` row. Public, so logging out never itself 401s once a
   session has already lapsed.

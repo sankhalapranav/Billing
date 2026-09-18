@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import User
-from app.schemas import ChangePasswordIn, LoginIn, UserCreateIn, UserOut
+from app.schemas import ChangePasswordIn, LoginIn, UserCreateIn, UserOut, UserRegisterIn
 from app.services.auth import (
     SECURE_COOKIES,
     SESSION_COOKIE_NAME,
@@ -35,13 +35,7 @@ def require_owner(user: User = Depends(current_user)) -> User:
     return user
 
 
-@router.post("/login", response_model=UserOut)
-def login(payload: LoginIn, response: Response, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.username == payload.username).first()
-    if not user or not verify_password(payload.password, user.password_hash):
-        raise HTTPException(401, "Incorrect username or password")
-    if not user.is_active:
-        raise HTTPException(401, "Incorrect username or password")
+def _start_session(response: Response, db: Session, user: User) -> None:
     session = create_session(db, user)
     response.set_cookie(
         SESSION_COOKIE_NAME,
@@ -52,6 +46,41 @@ def login(payload: LoginIn, response: Response, db: Session = Depends(get_db)):
         max_age=30 * 24 * 3600,
         path="/",
     )
+
+
+@router.post("/login", response_model=UserOut)
+def login(payload: LoginIn, response: Response, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.username == payload.username).first()
+    if not user or not verify_password(payload.password, user.password_hash):
+        raise HTTPException(401, "Incorrect username or password")
+    if not user.is_active:
+        raise HTTPException(401, "Incorrect username or password")
+    _start_session(response, db, user)
+    return user
+
+
+@router.post("/register", response_model=UserOut)
+def register(payload: UserRegisterIn, response: Response, db: Session = Depends(get_db)):
+    """Public self-signup -- anyone reaching the Login screen can create
+    their own account (no session required, see PUBLIC_API_PATHS in
+    app/main.py), but only ever as an `operator`: the `role` field simply
+    doesn't exist on UserRegisterIn, so there's no way to request
+    anything else here. Granting the owner role stays an owner-only
+    action via Settings -> Users (POST /auth/users)."""
+    if db.query(User).filter(User.username == payload.username).first():
+        raise HTTPException(400, "That username is already taken")
+    if len(payload.password) < 6:
+        raise HTTPException(400, "Password must be at least 6 characters")
+    user = User(
+        username=payload.username,
+        name=payload.name,
+        password_hash=hash_password(payload.password),
+        role="operator",
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    _start_session(response, db, user)
     return user
 
 

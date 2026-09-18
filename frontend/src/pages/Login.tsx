@@ -3,24 +3,35 @@ import { Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 
 export default function Login() {
-  const { login, user } = useAuth();
+  const { login, register, user } = useAuth();
   const navigate = useNavigate();
+  const [mode, setMode] = useState<"login" | "register">("login");
   const [username, setUsername] = useState("");
+  const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   if (user) return <Navigate to="/" replace />;
 
+  function switchMode(next: "login" | "register") {
+    setMode(next);
+    setError(null);
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     setBusy(true);
     try {
-      await login(username, password);
+      if (mode === "login") {
+        await login(username, password);
+      } else {
+        await register(username, name, password);
+      }
       navigate("/", { replace: true });
     } catch (err: any) {
-      setError(err.message || "Login failed");
+      setError(err.message || (mode === "login" ? "Login failed" : "Could not create your account"));
     } finally {
       setBusy(false);
     }
@@ -51,24 +62,73 @@ export default function Login() {
           <div className="pk-card-title" style={{ margin: 0 }}>
             Pushkar Irrigation
           </div>
-          <div style={{ fontSize: 12, color: "var(--pk-text-muted)" }}>Sign in to continue</div>
+          <div style={{ fontSize: 12, color: "var(--pk-text-muted)" }}>
+            {mode === "login" ? "Sign in to continue" : "Create your account"}
+          </div>
         </div>
+
+        <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
+          <button
+            type="button"
+            className={mode === "login" ? "pk-btn" : "pk-btn secondary"}
+            style={{ flex: 1 }}
+            onClick={() => switchMode("login")}
+          >
+            Sign In
+          </button>
+          <button
+            type="button"
+            className={mode === "register" ? "pk-btn" : "pk-btn secondary"}
+            style={{ flex: 1 }}
+            onClick={() => switchMode("register")}
+          >
+            Sign Up
+          </button>
+        </div>
+
         {error && (
           <div className="pk-checklist-item" style={{ background: "#fdeaea", color: "#a83a3a", marginBottom: 10 }}>
             {error}
           </div>
         )}
+
         <div className="pk-field">
           <label>Username</label>
           <input value={username} onChange={(e) => setUsername(e.target.value)} autoFocus />
         </div>
+        {mode === "register" && (
+          <div className="pk-field" style={{ marginTop: 10 }}>
+            <label>Your Name</label>
+            <input value={name} onChange={(e) => setName(e.target.value)} />
+          </div>
+        )}
         <div className="pk-field" style={{ marginTop: 10 }}>
           <label>Password</label>
           <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          {mode === "register" && (
+            <span style={{ fontSize: 11, color: "var(--pk-text-muted)" }}>At least 6 characters</span>
+          )}
         </div>
-        <button className="pk-btn" type="submit" disabled={busy || !username || !password} style={{ marginTop: 16, width: "100%" }}>
-          {busy ? "Signing in..." : "Sign in"}
+
+        <button
+          className="pk-btn"
+          type="submit"
+          disabled={
+            busy ||
+            !username ||
+            !password ||
+            (mode === "register" && (!name || password.length < 6))
+          }
+          style={{ marginTop: 16, width: "100%" }}
+        >
+          {busy ? (mode === "login" ? "Signing in..." : "Creating account...") : mode === "login" ? "Sign in" : "Create account"}
         </button>
+
+        {mode === "register" && (
+          <div style={{ fontSize: 11, color: "var(--pk-text-muted)", marginTop: 10, textAlign: "center" }}>
+            A new account created here is always a regular Operator account.
+          </div>
+        )}
       </form>
     </div>
   );
