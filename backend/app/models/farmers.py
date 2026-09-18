@@ -1,0 +1,65 @@
+from sqlalchemy import Boolean, Float, ForeignKey, String
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.models.base import TimestampedBase
+
+
+class Farmer(TimestampedBase):
+    __tablename__ = "farmers"
+
+    name: Mapped[str] = mapped_column(String)
+    mobile: Mapped[str | None] = mapped_column(String, nullable=True)
+    alt_mobile: Mapped[str | None] = mapped_column(String, nullable=True)
+    aadhaar_number: Mapped[str | None] = mapped_column(String, nullable=True)
+    farmer_identity_number: Mapped[str | None] = mapped_column(String, nullable=True)
+    category: Mapped[str] = mapped_column(String, default="General")
+    address: Mapped[str | None] = mapped_column(String, nullable=True)
+    district_id: Mapped[int | None] = mapped_column(ForeignKey("districts.id"), nullable=True)
+    taluka_id: Mapped[int | None] = mapped_column(ForeignKey("talukas.id"), nullable=True)
+    village_id: Mapped[int | None] = mapped_column(ForeignKey("villages.id"), nullable=True)
+
+    land_parcels: Mapped[list["LandParcel"]] = relationship(back_populates="farmer")
+    documents: Mapped[list["FarmerDocument"]] = relationship(back_populates="farmer")
+
+
+class LandParcel(TimestampedBase):
+    __tablename__ = "land_parcels"
+
+    farmer_id: Mapped[int] = mapped_column(ForeignKey("farmers.id"))
+    district_id: Mapped[int | None] = mapped_column(ForeignKey("districts.id"), nullable=True)
+    taluka_id: Mapped[int | None] = mapped_column(ForeignKey("talukas.id"), nullable=True)
+    village_id: Mapped[int | None] = mapped_column(ForeignKey("villages.id"), nullable=True)
+    survey_gat_no: Mapped[str | None] = mapped_column(String, nullable=True)
+    subdivision: Mapped[str | None] = mapped_column(String, nullable=True)
+    area_712_ha: Mapped[float | None] = mapped_column(Float, nullable=True)
+    area_map_ha: Mapped[float | None] = mapped_column(Float, nullable=True)
+    joint_holding: Mapped[bool] = mapped_column(Boolean, default=False)
+    seven_twelve_pdf_path: Mapped[str | None] = mapped_column(String, nullable=True)
+
+    farmer: Mapped[Farmer] = relationship(back_populates="land_parcels")
+    corners: Mapped[list["LandParcelCorner"]] = relationship(
+        back_populates="land_parcel", cascade="all, delete-orphan", order_by="LandParcelCorner.sequence"
+    )
+
+
+class LandParcelCorner(TimestampedBase):
+    __tablename__ = "land_parcel_corners"
+
+    land_parcel_id: Mapped[int] = mapped_column(ForeignKey("land_parcels.id"))
+    corner: Mapped[str] = mapped_column(String)  # NW / NE / SW / SE / vertex-N
+    latitude: Mapped[float] = mapped_column(Float)
+    longitude: Mapped[float] = mapped_column(Float)
+    sequence: Mapped[int] = mapped_column(default=0)
+
+    land_parcel: Mapped[LandParcel] = relationship(back_populates="corners")
+
+
+class FarmerDocument(TimestampedBase):
+    __tablename__ = "farmer_documents"
+
+    farmer_id: Mapped[int] = mapped_column(ForeignKey("farmers.id"))
+    doc_type: Mapped[str] = mapped_column(String)
+    file_path: Mapped[str] = mapped_column(String)
+    status: Mapped[str] = mapped_column(String, default="uploaded")
+
+    farmer: Mapped[Farmer] = relationship(back_populates="documents")

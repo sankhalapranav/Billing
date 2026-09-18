@@ -1,0 +1,185 @@
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.models import BoqItem, Design, DesignLine, SchemeFile
+from app.schemas import BoqItemIn, BoqItemOut
+from app.services import pipe_lookup
+from app.services.boq_engine import suggest_boq_lines
+from app.services.design_engine import DesignResult
+
+router = APIRouter(prefix="/api/scheme-files/{file_id}/boq", tags=["boq"])
+
+
+@router.get("", response_model=list[BoqItemOut])
+def get_boq(file_id: int, db: Session = Depends(get_db)):
+    return (
+        db.query(BoqItem)
+        .filter(BoqItem.scheme_file_id == file_id)
+        .order_by(BoqItem.section, BoqItem.sort_order)
+        .all()
+    )
+
+
+@router.put("", response_model=list[BoqItemOut])
+def replace_boq(file_id: int, items: list[BoqItemIn], db: Session = Depends(get_db)):
+    sf = db.get(SchemeFile, file_id)
+    if not sf:
+        raise HTTPException(404, "Scheme file not found")
+    db.query(BoqItem).filter(BoqItem.scheme_file_id == file_id).delete()
+    out = []
+    for item in items:
+        amount = round(item.quantity * item.rate_paise)
+        row = BoqItem(scheme_file_id=file_id, amount_paise=amount, **item.model_dump())
+        db.add(row)
+        out.append(row)
+    db.commit()
+    for row in out:
+        db.refresh(row)
+    return out
+
+
+@router.post("/from-area-lookup", response_model=list[BoqItemOut])
+def from_area_lookup(file_id: int, lateral_spacing: str, db: Session = Depends(get_db)):
+    """Auto-fill the Fixed Cost pipe/lateral/valve rows straight from the
+    dealer's own Area(ha) -> material reference table -- no field polygon
+    or map corners required. This is the "does it trigger automatically"
+    path: call it whenever Area and lateral spacing are known, e.g. right
+    after Step 1 is saved, or whenever either value changes."""
+    sf = db.get(SchemeFile, file_id)
+    if not sf:
+        raise HTTPException(404, "Scheme file not found")
+    if not sf.irrigation_area_ha:
+        raise HTTPException(400, "Set the Drip Installation Area (ha) first.")
+
+    try:
+        result = pipe_lookup.lookup(sf.irrigation_area_ha, lateral_spacing)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+    # Keep any PVC Fittings rows the operator already has; only replace the
+    # Fixed Cost pipe/lateral/valve rows this lookup is responsible for.
+    existing = db.query(BoqItem).filter(BoqItem.scheme_file_id == file_id).all()
+    kept = [i for i in existing if i.section != "fixed_cost"]
+    for item in existing:
+        if item.section == "fixed_cost":
+            db.delete(item)
+    db.flush()
+
+    out = list(kept)
+    sort_order = 0
+    for size_mm, length_m in result.pipe_lengths_m.items():
+        if length_m <= 0:
+            continue
+        row = BoqItem(
+            scheme_file_id=file_id,
+            name="Main / Sub Main Line",
+            size_spec=f"{size_mm} X 4 KG",
+            quantity=length_m,
+            unit="m",
+            rate_paise=0,
+            amount_paise=0,
+            section="fixed_cost",
+            sort_order=sort_order,
+        )
+        db.add(row)
+        out.append(row)
+        sort_order += 1
+
+    lateral_row = BoqItem(
+        scheme_file_id=file_id,
+        name="Lateral",
+        size_spec=f"Spacing {result.lateral_spacing_label.replace('x', ' x ')} m",
+        quantity=result.lateral_length_m,
+        unit="m",
+        rate_paise=0,
+        amount_paise=0,
+        section="fixed_cost",
+        sort_order=sort_order,
+    )
+    db.add(lateral_row)
+    out.append(lateral_row)
+    sort_order += 1
+
+    for valve in result.control_valves:
+        row = BoqItem(
+            scheme_file_id=file_id,
+            name="Control Ball Valve",
+            size_spec=valve.size_mm,
+            quantity=valve.count,
+            unit="No.",
+            rate_paise=0,
+            amount_paise=0,
+            section="fixed_cost",
+            sort_order=sort_order,
+        )
+        db.add(row)
+        out.append(row)
+        sort_order += 1
+
+    if result.flush_valve:
+        row = BoqItem(
+            scheme_file_id=file_id,
+            name="Flush Valve",
+            size_spec=result.flush_valve.size_mm,
+            quantity=result.flush_valve.count,
+            unit="No.",
+            rate_paise=0,
+            amount_paise=0,
+            section="fixed_cost",
+            sort_order=sort_order,
+        )
+        db.add(row)
+        out.append(row)
+
+    db.commit()
+    for row in out:
+        db.refresh(row)
+    return out
+
+
+@router.post("/use-calculated", response_model=list[BoqItemOut])
+def use_calculated(file_id: int, db: Session = Depends(get_db)):
+    sf = db.get(SchemeFile, file_id)
+    if not sf:
+        raise HTTPException(404, "Scheme file not found")
+    design = db.query(Design).filter(Design.scheme_file_id == file_id).first()
+    if not design:
+        raise HTTPException(400, "No design generated yet for this file.")
+    lines = db.query(DesignLine).filter(DesignLine.design_id == design.id).all()
+    laterals = [ln for ln in lines if ln.line_type == "lateral"]
+    submains = [ln for ln in lines if ln.line_type == "submain"]
+
+    result = DesignResult(
+        orientation_angle_deg=design.orientation_angle_deg,
+        total_lateral_length_m=sum(ln.length_m for ln in laterals),
+        takeoff_count=len(laterals),
+    )
+    suggestions = suggest_boq_lines(
+        result,
+        submain_length_m=sum(ln.length_m for ln in submains),
+        mainline_length_m=0.0,
+        control_valve_count=max(1, design.submain_count),
+        flush_valve_count=max(1, design.submain_count),
+    )
+
+    db.query(BoqItem).filter(BoqItem.scheme_file_id == file_id).delete()
+    out = []
+    for i, s in enumerate(suggestions):
+        row = BoqItem(
+            scheme_file_id=file_id,
+            design_id=design.id,
+            name=s.category_name,
+            quantity=s.quantity,
+            unit=s.unit,
+            rate_paise=0,
+            amount_paise=0,
+            section=s.section,
+            sort_order=i,
+        )
+        db.add(row)
+        out.append(row)
+    db.commit()
+    for row in out:
+        db.refresh(row)
+    return out

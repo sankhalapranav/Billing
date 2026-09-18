@@ -1,0 +1,735 @@
+import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useNavigate, useParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "../api/client";
+import type {
+  BoqItem,
+  Corner,
+  District,
+  Farmer,
+  GovtRecordLink,
+  LandParcel,
+  SchemeFile,
+  Taluka,
+  Village,
+} from "../api/types";
+import { FieldMap } from "../features/map/FieldMap";
+import { DesignPanel } from "../features/design/DesignPanel";
+import { BoqTable } from "../features/design/BoqTable";
+import { DocumentsPanel } from "../features/farmer-filing/DocumentsPanel";
+import { PapersPanel } from "../features/farmer-filing/PapersPanel";
+
+const STEPS = ["workflow.farmerField", "workflow.materialLayout", "workflow.reviewPapers"];
+
+// The dealer's area-based pipe/lateral/valve lookup table only covers two
+// lateral spacing categories (see backend/app/services/pipe_lookup.py).
+// Anything else falls back to "custom" and the automatic area lookup is
+// skipped -- the design-engine/map path still works for those.
+function lateralSpacingKey(row?: number | null, plant?: number | null): string | null {
+  if (row === 1.5 && plant === 0.6) return "1.50x0.60";
+  if (row === 1.2 && plant === 0.6) return "1.20x0.60";
+  return null;
+}
+
+// The 7/12 recorded area and the map-derived area (from the marked
+// corners) should be in the same ballpark for the same field. A wild
+// mismatch almost always means a corner was clicked on a zoomed-out map,
+// or two corners are swapped/duplicated -- never silently trust either
+// number in that case; tell the operator to recheck the pins.
+function areaMismatchWarning(area712?: number | null, areaMap?: number | null): string | null {
+  if (!area712 || !areaMap || area712 <= 0 || areaMap <= 0) return null;
+  const ratio = areaMap / area712;
+  if (ratio > 3 || ratio < 1 / 3) {
+    return `The map area (${areaMap} ha) doesn't match the 7/12 area (${area712} ha) — one or more corners look misplaced. Clear points and re-mark them, ideally after zooming in close on the plot.`;
+  }
+  return null;
+}
+
+function useLocations(districtId: number | null, talukaId: number | null) {
+  const districts = useQuery({ queryKey: ["districts"], queryFn: () => api.get<District[]>("/api/locations/districts") });
+  const talukas = useQuery({
+    queryKey: ["talukas", districtId],
+    queryFn: () => api.get<Taluka[]>(`/api/locations/talukas?district_id=${districtId}`),
+    enabled: !!districtId,
+  });
+  const villages = useQuery({
+    queryKey: ["villages", talukaId],
+    queryFn: () => api.get<Village[]>(`/api/locations/villages?taluka_id=${talukaId}`),
+    enabled: !!talukaId,
+  });
+  return { districts, talukas, villages };
+}
+
+export default function FarmerFilingWizard() {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const params = useParams();
+  const isNew = params.id === "new" || !params.id;
+
+  const [step, setStep] = useState(1);
+  const [farmer, setFarmer] = useState<Partial<Farmer>>({ name: "", mobile: "", category: "General" });
+  const [parcel, setParcel] = useState<Partial<LandParcel> & { corners: Corner[] }>({ corners: [] });
+  const [schemeFile, setSchemeFile] = useState<Partial<SchemeFile>>({ irrigation_set_type: "Drip irrigation (inline)" });
+  const [lastSaved, setLastSaved] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [showLandDetails, setShowLandDetails] = useState(false);
+  const [designId, setDesignId] = useState<number | null>(null);
+  const [boqItems, setBoqItems] = useState<BoqItem[]>([]);
+  const [checklist, setChecklist] = useState<string[]>([]);
+  const [autoBoqNote, setAutoBoqNote] = useState<string | null>(null);
+  const lastAutoBoqKey = useRef<string | null>(null);
+
+  const { districts, talukas, villages } = useLocations(farmer.district_id ?? null, farmer.taluka_id ?? null);
+  const crops = useQuery({ queryKey: ["crops"], queryFn: () => api.get<any[]>("/api/crops") });
+  const companies = useQuery({
+    queryKey: ["companies"],
+    queryFn: () => api.get<any[]>("/api/manufacturing-companies"),
+  });
+  const govtLinks = useQuery({ queryKey: ["govt-links"], queryFn: () => api.get<GovtRecordLink[]>("/api/govt-record-links") });
+  const schemes = useQuery({ queryKey: ["schemes"], queryFn: () => api.get<any[]>("/api/schemes") });
+
+  useEffect(() => {
+    if (!isNew && params.id) {
+      (async () => {
+        const sf = await api.get<SchemeFile>(`/api/scheme-files/${params.id}`);
+        setSchemeFile(sf);
+        setDesignId(null);
+        const f = await api.get<Farmer>(`/api/farmers/${sf.farmer_id}`);
+        setFarmer(f);
+        if (sf.land_parcel_id) {
+          const p = await api.get<LandParcel>(`/api/land-parcels/${sf.land_parcel_id}`);
+          setParcel(p);
+        }
+        const items = await api.get<BoqItem[]>(`/api/scheme-files/${sf.id}/boq`);
+        setBoqItems(items);
+        setLastSaved(sf.last_saved_at);
+      })();
+    }
+  }, [isNew, params.id]);
+
+  async function saveStep1() {
+    setSaving(true);
+    setError(null);
+    try {
+      let f: Farmer;
+      if (farmer.id) {
+        f = await api.put<Farmer>(`/api/farmers/${farmer.id}`, farmer);
+      } else {
+        f = await api.post<Farmer>("/api/farmers", farmer);
+      }
+      setFarmer(f);
+
+      let p: LandParcel = parcel as LandParcel;
+      if (parcel.district_id || parcel.survey_gat_no || parcel.area_712_ha) {
+        const payload = { ...parcel, farmer_id: f.id };
+        p = parcel.id
+          ? await api.put<LandParcel>(`/api/land-parcels/${parcel.id}`, payload)
+          : await api.post<LandParcel>("/api/land-parcels", payload);
+        if (parcel.corners?.length) {
+          p = await api.put<LandParcel>(`/api/land-parcels/${p.id}/corners`, parcel.corners);
+        }
+        setParcel(p);
+      }
+
+      const pocra = schemes.data?.find((s: any) => s.is_built) || schemes.data?.[0];
+      const sfPayload = {
+        ...schemeFile,
+        farmer_id: f.id,
+        land_parcel_id: p.id ?? null,
+        scheme_id: schemeFile.scheme_id ?? pocra?.id,
+      };
+      const sf = schemeFile.id
+        ? await api.put<SchemeFile>(`/api/scheme-files/${schemeFile.id}`, sfPayload)
+        : await api.post<SchemeFile>("/api/scheme-files", sfPayload);
+      setSchemeFile(sf);
+      setLastSaved(sf.last_saved_at);
+      if (isNew) navigate(`/farmer-filing/${sf.id}`, { replace: true });
+      setStep(2);
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function saveStep3() {
+    if (!schemeFile.id) return;
+    setSaving(true);
+    try {
+      const sf = await api.put<SchemeFile>(`/api/scheme-files/${schemeFile.id}`, schemeFile);
+      setSchemeFile(sf);
+      setLastSaved(sf.last_saved_at);
+      const cl = await api.get<{ items: string[] }>(`/api/scheme-files/${sf.id}/checklist`);
+      setChecklist(cl.items);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  useEffect(() => {
+    if (step === 3 && schemeFile.id) {
+      api.get<{ items: string[] }>(`/api/scheme-files/${schemeFile.id}/checklist`).then((r) => setChecklist(r.items));
+    }
+  }, [step, schemeFile.id]);
+
+  // "Not getting triggered automatically" fix: as soon as this file has an
+  // Area (ha) and a recognized lateral spacing, pull the dealer's own
+  // Area -> material lookup table (backend/app/services/pipe_lookup.py)
+  // and fill the pipe/lateral/valve rows -- no map corners or "Generate
+  // Design" click required. Re-fires whenever area or spacing changes,
+  // like a spreadsheet recalculating. PVC Fittings rows are left alone.
+  useEffect(() => {
+    const spacingKey = lateralSpacingKey(schemeFile.row_spacing_m, schemeFile.plant_spacing_m);
+    const area = schemeFile.irrigation_area_ha;
+    if (step !== 2 || !schemeFile.id || !area || !spacingKey) return;
+
+    const key = `${schemeFile.id}:${area}:${spacingKey}`;
+    if (lastAutoBoqKey.current === key) return;
+    lastAutoBoqKey.current = key;
+
+    api
+      .post<BoqItem[]>(`/api/scheme-files/${schemeFile.id}/boq/from-area-lookup?lateral_spacing=${spacingKey}`)
+      .then((items) => {
+        setBoqItems(items);
+        setAutoBoqNote(`Auto-filled from the ${spacingKey.replace("x", " x ")} m area table for ${area} ha.`);
+      })
+      .catch(() => {
+        /* e.g. area outside the table's 0.20-5.00 ha range -- leave BOQ as-is */
+      });
+  }, [step, schemeFile.id, schemeFile.irrigation_area_ha, schemeFile.row_spacing_m, schemeFile.plant_spacing_m]);
+
+  async function saveBoq(items: BoqItem[]) {
+    setBoqItems(items);
+    if (!schemeFile.id) return;
+    await api.put(`/api/scheme-files/${schemeFile.id}/boq`, items.map((i) => ({ ...i })));
+  }
+
+  async function createQuotationFromBoq() {
+    if (!schemeFile.id || !farmer.id) return;
+    const items = boqItems.map((i, idx) => ({
+      product_id: i.product_id,
+      description: i.name + (i.size_spec ? ` — ${i.size_spec}` : ""),
+      quantity: i.quantity,
+      unit: i.unit,
+      rate_paise: i.rate_paise,
+      sort_order: idx,
+    }));
+    const quote = await api.post<{ id: number }>("/api/quotations", {
+      farmer_id: farmer.id,
+      scheme_file_id: schemeFile.id,
+      scheme_id: schemeFile.scheme_id,
+      date: new Date().toISOString().slice(0, 10),
+      crop_id: schemeFile.crop_id,
+      cgst_pct: 2.5,
+      sgst_pct: 2.5,
+      subsidy_pct: 80,
+      items,
+    });
+    navigate(`/quotations/${quote.id}`);
+  }
+
+  return (
+    <div>
+      <div style={{ marginBottom: 10, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div>
+          <div style={{ fontWeight: 700, fontSize: 16 }}>
+            {farmer.name || t("dashboard.newFarmer")}{" "}
+            {schemeFile.file_number && <span style={{ color: "var(--pk-text-muted)", fontWeight: 400 }}>{schemeFile.file_number}</span>}
+          </div>
+          <div style={{ fontSize: 12, color: "var(--pk-text-muted)" }}>
+            {parcel.village_id ? `Village · ${t("farmer.surveyGatNo")} ${parcel.survey_gat_no || "-"}` : ""}
+          </div>
+        </div>
+        <div style={{ fontSize: 11, color: "var(--pk-text-muted)" }}>
+          {lastSaved ? `${t("common.lastSaved")}: ${new Date(lastSaved).toLocaleTimeString()}` : t("common.notSavedYet")}
+        </div>
+      </div>
+
+      <div className="pk-workflow-bar">
+        {STEPS.map((key, i) => (
+          <div key={key} className={"pk-workflow-step" + (step === i + 1 ? " active" : "")} onClick={() => schemeFile.id && setStep(i + 1)}>
+            <span className="n">{i + 1}</span>
+            {t(key)}
+          </div>
+        ))}
+      </div>
+
+      {error && <div className="pk-checklist-item" style={{ background: "#fdeaea", color: "#a83a3a" }}>{error}</div>}
+
+      {step === 1 && (
+        <div>
+          <div className="pk-card">
+            <div className="pk-card-title">{t("farmer.beneficiary")}</div>
+            <div className="pk-field-grid">
+              <div className="pk-field">
+                <label>{t("farmer.name")}</label>
+                <input value={farmer.name || ""} onChange={(e) => setFarmer({ ...farmer, name: e.target.value })} />
+              </div>
+              <div className="pk-field">
+                <label>{t("farmer.mobile")}</label>
+                <input value={farmer.mobile || ""} onChange={(e) => setFarmer({ ...farmer, mobile: e.target.value })} />
+              </div>
+              <div className="pk-field">
+                <label>{t("farmer.altMobile")}</label>
+                <input value={farmer.alt_mobile || ""} onChange={(e) => setFarmer({ ...farmer, alt_mobile: e.target.value })} />
+              </div>
+              <div className="pk-field">
+                <label>{t("farmer.category")}</label>
+                <select value={farmer.category || "General"} onChange={(e) => setFarmer({ ...farmer, category: e.target.value })}>
+                  <option>General</option>
+                  <option>SC</option>
+                  <option>ST</option>
+                  <option>OBC</option>
+                </select>
+              </div>
+              <div className="pk-field">
+                <label>{t("farmer.aadhaar")}</label>
+                <input
+                  value={farmer.aadhaar_number || ""}
+                  maxLength={12}
+                  onChange={(e) => setFarmer({ ...farmer, aadhaar_number: e.target.value })}
+                />
+              </div>
+              <div className="pk-field">
+                <label>{t("farmer.farmerId")}</label>
+                <input
+                  value={farmer.farmer_identity_number || ""}
+                  maxLength={11}
+                  onChange={(e) => setFarmer({ ...farmer, farmer_identity_number: e.target.value })}
+                />
+              </div>
+              <div className="pk-field">
+                <label>{t("farmer.address")}</label>
+                <input value={farmer.address || ""} onChange={(e) => setFarmer({ ...farmer, address: e.target.value })} />
+              </div>
+            </div>
+          </div>
+
+          <div className="pk-card">
+            <div className="pk-card-title">{t("farmer.jointHolding")}</div>
+            <label style={{ fontSize: 13 }}>
+              <input
+                type="checkbox"
+                checked={!!parcel.joint_holding}
+                onChange={(e) => setParcel({ ...parcel, joint_holding: e.target.checked })}
+              />{" "}
+              {t("farmer.jointHoldingToggle")}
+            </label>
+            <div style={{ fontSize: 11.5, color: "var(--pk-text-muted)", marginTop: 4 }}>{t("farmer.jointHoldingHint")}</div>
+          </div>
+
+          <div className="pk-card">
+            <div className="pk-card-title">{t("farmer.fieldCrop")}</div>
+            <div className="pk-field-grid">
+              <div className="pk-field">
+                <label>{t("farmer.scheme")}</label>
+                <select
+                  value={schemeFile.scheme_id ?? ""}
+                  onChange={(e) => setSchemeFile({ ...schemeFile, scheme_id: e.target.value ? Number(e.target.value) : undefined })}
+                >
+                  <option value="">--</option>
+                  {(schemes.data || [])
+                    .filter((s: any) => s.is_active)
+                    .map((s: any) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name_en}
+                        {!s.is_built ? " (not set up yet)" : ""}
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <div className="pk-field">
+                <label>{t("farmer.area")}</label>
+                <input
+                  type="number"
+                  value={schemeFile.irrigation_area_ha ?? ""}
+                  onChange={(e) => setSchemeFile({ ...schemeFile, irrigation_area_ha: Number(e.target.value) })}
+                />
+              </div>
+              <div className="pk-field">
+                <label>{t("farmer.crop")}</label>
+                <select
+                  value={schemeFile.crop_id ?? ""}
+                  onChange={(e) => {
+                    const crop = crops.data?.find((c) => c.id === Number(e.target.value));
+                    setSchemeFile({
+                      ...schemeFile,
+                      crop_id: Number(e.target.value),
+                      row_spacing_m: crop?.default_row_spacing_m ?? schemeFile.row_spacing_m,
+                      plant_spacing_m: crop?.default_plant_spacing_m ?? schemeFile.plant_spacing_m,
+                    });
+                  }}
+                >
+                  <option value="">--</option>
+                  {(crops.data || []).map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name_en}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="pk-field">
+                <label>{t("farmer.spacing")}</label>
+                <select
+                  value={lateralSpacingKey(schemeFile.row_spacing_m, schemeFile.plant_spacing_m) ?? "custom"}
+                  onChange={(e) => {
+                    if (e.target.value === "custom") return;
+                    const [row, plant] = e.target.value.split("x").map(Number);
+                    setSchemeFile({ ...schemeFile, row_spacing_m: row, plant_spacing_m: plant });
+                  }}
+                >
+                  <option value="1.50x0.60">1.50 x 0.60 m</option>
+                  <option value="1.20x0.60">1.20 x 0.60 m</option>
+                  <option value="custom">Custom</option>
+                </select>
+              </div>
+              <div className="pk-field">
+                <label>{t("farmer.rowSpacing")}</label>
+                <input
+                  type="number"
+                  value={schemeFile.row_spacing_m ?? ""}
+                  onChange={(e) => setSchemeFile({ ...schemeFile, row_spacing_m: Number(e.target.value) })}
+                />
+              </div>
+              <div className="pk-field">
+                <label>{t("farmer.plantSpacing")}</label>
+                <input
+                  type="number"
+                  value={schemeFile.plant_spacing_m ?? ""}
+                  onChange={(e) => setSchemeFile({ ...schemeFile, plant_spacing_m: Number(e.target.value) })}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="pk-card">
+            <div className="pk-card-title">{t("farmer.irrigationSet")}</div>
+            <div className="pk-field-grid">
+              <div className="pk-field">
+                <label>{t("farmer.setType")}</label>
+                <select
+                  value={schemeFile.irrigation_set_type || ""}
+                  onChange={(e) => setSchemeFile({ ...schemeFile, irrigation_set_type: e.target.value })}
+                >
+                  <option>Drip irrigation (inline)</option>
+                  <option>Drip irrigation (online)</option>
+                  <option>Sprinkler</option>
+                </select>
+              </div>
+              <div className="pk-field">
+                <label>{t("farmer.irrigationSource")}</label>
+                <select
+                  value={schemeFile.irrigation_source || ""}
+                  onChange={(e) => setSchemeFile({ ...schemeFile, irrigation_source: e.target.value })}
+                >
+                  <option value="">--</option>
+                  <option>Well</option>
+                  <option>Borewell</option>
+                  <option>Farm pond</option>
+                  <option>Canal</option>
+                  <option>Tank</option>
+                </select>
+              </div>
+              <div className="pk-field">
+                <label>{t("farmer.powerSource")}</label>
+                <select
+                  value={schemeFile.power_source || ""}
+                  onChange={(e) => setSchemeFile({ ...schemeFile, power_source: e.target.value })}
+                >
+                  <option value="">--</option>
+                  <option>Electric motor</option>
+                  <option>Diesel engine</option>
+                  <option>Solar pump</option>
+                </select>
+              </div>
+              <div className="pk-field">
+                <label>{t("farmer.soilType")}</label>
+                <select value={schemeFile.soil_type || ""} onChange={(e) => setSchemeFile({ ...schemeFile, soil_type: e.target.value })}>
+                  <option value="">--</option>
+                  <option>Light</option>
+                  <option>Medium</option>
+                  <option>Heavy</option>
+                </select>
+              </div>
+              <div className="pk-field">
+                <label>{t("farmer.pumpCapacity")}</label>
+                <input
+                  type="number"
+                  value={schemeFile.pump_capacity_hp ?? ""}
+                  onChange={(e) => setSchemeFile({ ...schemeFile, pump_capacity_hp: Number(e.target.value) })}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="pk-card">
+            <div
+              className="pk-card-title"
+              style={{ display: "flex", justifyContent: "space-between", cursor: "pointer" }}
+              onClick={() => setShowLandDetails(!showLandDetails)}
+            >
+              <span>{t("farmer.landDetails")}</span>
+              <span style={{ fontWeight: 400, color: "var(--pk-text-muted)", fontSize: 11 }}>{t("farmer.landDetailsHint")}</span>
+            </div>
+            {showLandDetails && (
+              <>
+                <div className="pk-field-grid">
+                  <div className="pk-field">
+                    <label>{t("farmer.district")}</label>
+                    <select
+                      value={farmer.district_id ?? ""}
+                      onChange={(e) => setFarmer({ ...farmer, district_id: Number(e.target.value), taluka_id: null, village_id: null })}
+                    >
+                      <option value="">--</option>
+                      {(districts.data || []).map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name_en}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="pk-field">
+                    <label>{t("farmer.taluka")}</label>
+                    <select
+                      value={farmer.taluka_id ?? ""}
+                      onChange={(e) => setFarmer({ ...farmer, taluka_id: Number(e.target.value), village_id: null })}
+                    >
+                      <option value="">--</option>
+                      {(talukas.data || []).map((tk) => (
+                        <option key={tk.id} value={tk.id}>
+                          {tk.name_en}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="pk-field">
+                    <label>{t("farmer.village")}</label>
+                    <select value={farmer.village_id ?? ""} onChange={(e) => setFarmer({ ...farmer, village_id: Number(e.target.value) })}>
+                      <option value="">--</option>
+                      {(villages.data || []).map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.name_en}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="pk-field">
+                    <label>{t("farmer.surveyGatNo")}</label>
+                    <input
+                      value={parcel.survey_gat_no || ""}
+                      onChange={(e) =>
+                        setParcel({
+                          ...parcel,
+                          survey_gat_no: e.target.value,
+                          district_id: farmer.district_id ?? null,
+                          taluka_id: farmer.taluka_id ?? null,
+                          village_id: farmer.village_id ?? null,
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="pk-field">
+                    <label>7/12 Area (ha)</label>
+                    <input
+                      type="number"
+                      value={parcel.area_712_ha ?? ""}
+                      onChange={(e) => setParcel({ ...parcel, area_712_ha: Number(e.target.value) })}
+                    />
+                  </div>
+                </div>
+
+                <div style={{ margin: "10px 0" }}>
+                  <button className="pk-btn secondary" type="button" onClick={() => setStep(2)}>
+                    {t("farmer.selectFarmOnMap")}
+                  </button>
+                </div>
+
+                <div className="pk-card-title">{t("farmer.govtRecords")}</div>
+                <div style={{ fontSize: 11.5, color: "var(--pk-text-muted)", marginBottom: 8 }}>{t("farmer.govtRecordsHint")}</div>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  {(govtLinks.data || []).map((l) => (
+                    <button key={l.id} className="pk-btn secondary" type="button" onClick={() => window.open(l.url, "_blank")}>
+                      {l.label_en}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+
+          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+            <button className="pk-btn" onClick={saveStep1} disabled={saving}>
+              {saving ? t("common.saving") : t("common.continue")}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {step === 2 && (
+        <div>
+          <div className="pk-card">
+            <FieldMap
+              corners={parcel.corners}
+              onChange={(corners) => setParcel({ ...parcel, corners })}
+              onClear={async () => {
+                if (!parcel.id) return;
+                const p = await api.put<LandParcel>(`/api/land-parcels/${parcel.id}/corners`, []);
+                setParcel(p);
+              }}
+            />
+            <div style={{ marginTop: 10 }}>
+              <button
+                className="pk-btn secondary"
+                type="button"
+                onClick={async () => {
+                  if (!parcel.id) return;
+                  const p = await api.put<LandParcel>(`/api/land-parcels/${parcel.id}/corners`, parcel.corners);
+                  setParcel(p);
+                }}
+              >
+                {t("common.save")}
+              </button>
+              {parcel.area_map_ha != null && parcel.corners.length >= 3 && (
+                <span style={{ marginLeft: 10, fontSize: 12.5 }}>
+                  7/12: <b>{parcel.area_712_ha ?? "-"} ha</b> · Map: <b>{parcel.area_map_ha} ha</b>
+                </span>
+              )}
+            </div>
+            {areaMismatchWarning(parcel.area_712_ha, parcel.area_map_ha) && (
+              <div className="pk-checklist-item" style={{ background: "#fdeaea", color: "#a83a3a", marginTop: 8 }}>
+                {areaMismatchWarning(parcel.area_712_ha, parcel.area_map_ha)}
+              </div>
+            )}
+          </div>
+
+          {schemeFile.id && (
+            <div className="pk-card">
+              <DesignPanel
+                schemeFileId={schemeFile.id}
+                designId={designId}
+                onDesignCreated={setDesignId}
+                onBoqChanged={setBoqItems}
+              />
+            </div>
+          )}
+
+          <div className="pk-card">
+            {autoBoqNote && (
+              <div style={{ fontSize: 11.5, color: "var(--pk-teal-dark)", marginBottom: 8 }}>{autoBoqNote}</div>
+            )}
+            {!lateralSpacingKey(schemeFile.row_spacing_m, schemeFile.plant_spacing_m) && (
+              <div style={{ fontSize: 11.5, color: "var(--pk-text-muted)", marginBottom: 8 }}>
+                Automatic pipe/lateral/valve fill only covers 1.50×0.60 m and 1.20×0.60 m spacing (the dealer's
+                reference table) — pick one of those under Spacing on Step 1, or use Generate Design below /
+                fill this list by hand for a custom spacing.
+              </div>
+            )}
+            <BoqTable items={boqItems} onChange={saveBoq} />
+          </div>
+
+          <div style={{ display: "flex", justifyContent: "space-between" }}>
+            <button className="pk-btn secondary" onClick={() => setStep(1)}>
+              {t("common.previous")}
+            </button>
+            <button className="pk-btn" onClick={() => setStep(3)}>
+              {t("common.continue")}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {step === 3 && (
+        <div>
+          <div className="pk-card">
+            <div className="pk-card-title">{t("review.companyDealer")}</div>
+            <div className="pk-field">
+              <label>{t("review.manufacturingCompany")}</label>
+              <select
+                value={schemeFile.manufacturing_company_id ?? ""}
+                onChange={(e) => setSchemeFile({ ...schemeFile, manufacturing_company_id: Number(e.target.value) })}
+              >
+                <option value="">--</option>
+                {(companies.data || []).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="pk-card">
+            <div className="pk-card-title">{t("review.numbersDates")}</div>
+            <div className="pk-field-grid">
+              {[
+                ["application_date", "Application Date", "date"],
+                ["presanction_number", "Pre-sanction Number", "text"],
+                ["presanction_date", "Pre-sanction Date", "date"],
+                ["bill_number", "Bill Number", "text"],
+                ["bill_date", "Bill Date", "date"],
+                ["completion_date", "Completion Date", "date"],
+                ["witness1_name", "Witness 1 — Name", "text"],
+                ["witness1_village", "Witness 1 — Village", "text"],
+                ["witness2_name", "Witness 2 — Name", "text"],
+                ["witness2_village", "Witness 2 — Village", "text"],
+              ].map(([key, label, type]) => (
+                <div className="pk-field" key={key}>
+                  <label>{label}</label>
+                  <input
+                    type={type}
+                    value={(schemeFile as any)[key] || ""}
+                    onChange={(e) => setSchemeFile({ ...schemeFile, [key]: e.target.value })}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {checklist.length > 0 && (
+            <div className="pk-card">
+              <div className="pk-card-title">{t("review.stillToComplete")}</div>
+              {checklist.map((c) => (
+                <div className="pk-checklist-item" key={c}>
+                  {c}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {farmer.id && (
+            <div className="pk-card">
+              <DocumentsPanel farmerId={farmer.id} />
+            </div>
+          )}
+
+          <div className="pk-card">
+            <div className="pk-card-title">{t("dashboard.newQuotation")}</div>
+            <button className="pk-btn" type="button" onClick={createQuotationFromBoq} disabled={!boqItems.length}>
+              {t("dashboard.newQuotation")} →
+            </button>
+            <div style={{ fontSize: 11.5, color: "var(--pk-text-muted)", marginTop: 8 }}>
+              Creates a quotation from this file's material list, priced at the rate card, ready to print.
+            </div>
+          </div>
+
+          {schemeFile.id && (
+            <div className="pk-card">
+              <PapersPanel schemeFileId={schemeFile.id} />
+            </div>
+          )}
+
+          <div style={{ display: "flex", justifyContent: "space-between" }}>
+            <button className="pk-btn secondary" onClick={() => setStep(2)}>
+              {t("common.previous")}
+            </button>
+            <button className="pk-btn" onClick={saveStep3} disabled={saving}>
+              {saving ? t("common.saving") : t("common.save")}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

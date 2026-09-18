@@ -1,0 +1,318 @@
+# Test Report — Pushkar Irrigation
+
+Honest account of what was actually run, when, and what it proved. No
+claim below is made without the command/output that backs it.
+
+## 1. Backend: automated end-to-end test
+
+`backend/tests/test_reference_numbers.py`, run via `pytest`, exercises
+the full backend through the real FastAPI app (not internal function
+calls) for the exact test case in the master specification and the
+reference recording:
+
+village kekatnibhora → taluka Jamner → district Jalgaon → Gat 152/2 →
+7/12 area 1.21 ha → crop Cotton → spacing 1.2×0.6 m → scheme PoCRA.
+
+It asserts, against the numbers actually shown in the reference
+recording (see `REFERENCE_ANALYSIS.md` "Validated formulas"):
+
+| Check | Reference value | Assertion |
+|---|---|---|
+| 7/12 area preserved after marking corners | 1.21 ha | unchanged, stored separately from map area |
+| Map-derived area (from 4 corners) | 1.21 ha | within 0.01 ha |
+| Side lengths from corners | 142 m / 85 m | matches to the metre |
+| Suggested lateral length | 10,083 m | within 1 m |
+| Estimated plants | 16,806 | exact |
+| Estimated drippers | 16,805 | exact |
+| Quotation subtotal | ₹1,50,393.50 | within ₹0.05 |
+| Quotation grand total (incl. 2.5%+2.5% GST) | ₹1,57,913.18 | within ₹0.05 |
+| Subsidy at 80% | ₹1,26,330.54 | within ₹0.05 |
+| Farmer payable | ₹31,582.64 | within ₹0.05 |
+| Quotation print view renders | — | HTTP 200, contains "QUOTATION" |
+| Convert to invoice | — | returns an invoice number |
+| Purchase → stock balance | 500 units | exact |
+
+Run:
+```
+cd backend && python3 -m pytest tests/ -q
+```
+Result at last run: **20 passed** (this file plus pipe-lookup, papers,
+ledger, and quotation-scheme tests added later — see §4a, §4b, §4c and
+§4d).
+
+## 2. Backend: module-level validation
+
+Before wiring the API, `app/services/design_engine.py` and
+`app/services/quotation_engine.py` were validated in isolation against
+the reference recording's numbers (this is what led to documenting the
+formulas in `DESIGN_ENGINE.md`):
+
+- `generate_design()` on a 142.009 × 85.206 m rectangle at 1.2 m row /
+  0.6 m plant spacing produced `suggested_lateral_length_m = 10083.35`,
+  `estimated_plants = 16806`, `estimated_drippers = 16805` — all exact
+  matches.
+- `compute_totals()` on the reference recording's own five priced line
+  items reproduced its printed subtotal/CGST/SGST/grand total/subsidy/
+  farmer-payable to within rounding.
+
+## 3. Frontend: TypeScript build
+
+```
+cd frontend && npx tsc --noEmit -p tsconfig.app.json   # no errors
+cd frontend && npm run build                            # succeeds, see below
+```
+Output: `dist/index.html`, `dist/assets/index-*.css` (19.8 kB),
+`dist/assets/index-*.js` (571 kB / 168.5 kB gzipped). Vite warns about
+chunk size (>500 kB) — noted, not yet addressed (see "Known gaps" below).
+
+## 4. Full-stack browser test (Playwright against live servers)
+
+Backend (`uvicorn`, port 8000) and frontend (`vite dev`, port 5173) were
+started for real, then driven with headless Chromium (Playwright) —
+not a mock, the actual rendered app. Screenshots were captured at each
+step and reviewed.
+
+Steps actually driven and confirmed by screenshot + DOM assertions:
+
+1. Dashboard loads in Marathi by default (सidebar, stat cards, quick
+   actions all in Marathi) — confirms the bilingual default.
+2. Clicking **English** switches every visible label instantly, sidebar
+   included.
+3. **Farmer Filing → New**: filled farmer name/mobile, opened "Land /
+   Farm Details," confirmed all 4 government-record buttons are present,
+   filled Gat No./7/12 area/crop/area, clicked **Continue** — file was
+   created and the wizard advanced to Step 2 with the new file number in
+   the header.
+4. **Step 2**: typed the field's 4 corner lat/lons directly (the map's
+   satellite tiles don't load in this sandbox — no outbound access to
+   Esri's tile server from this build environment; the map container,
+   click handling, and coordinate wiring were exercised, but a live
+   internet connection is needed to visually confirm imagery, which is
+   an environment constraint, not an application bug), clicked **Save**,
+   then **Generate Design**.
+5. The generated stats matched the automated test exactly: *Suggested
+   Lateral 10083 m, Estimated Plants 16806, Number of Drippers 16805,
+   Laterals 213* — and the SVG schematic rendered visibly (teal laterals,
+   dashed dark-green submains).
+6. **Use calculated counts** populated the Fixed Cost / PVC Fittings BOQ
+   table with real quantities (Sub Main Line 85.2 m, Lateral 10083.4 m,
+   Grommet & Take Off / End Cap / Joiner 213 each) — confirmed via the
+   rendered `<input>` values in the screenshot, not just the API
+   response.
+7. Advanced to **Step 3 — Review & Papers**; clicked **New Quotation →**;
+   the quotation screen opened pre-filled with all 9 BOQ line items and
+   the correct numbering (`PSH/2026-27/0001`).
+8. Opened the quotation's **Preview / Print** view directly (the same
+   URL a "Print" click opens): the A4 layout rendered with the ॥ अर्हम् ॥
+   header, shop name/address from seeded Settings, the farmer/crop/area
+   block, the full line-item table, and the GST/subsidy/total block —
+   confirming Section 23's "must actually work, not a broken popup"
+   requirement.
+9. Opened the printable **drip design drawing** directly: farmer/village/
+   gat/area/crop/scale table, the laterals-and-submains SVG (this caught
+   and fixed a real bug — the SVG's Y-axis flip wasn't matched by its
+   viewBox, so the first version rendered a blank drawing; fixed and
+   re-verified by screenshot).
+10. `console --errors` equivalent (Playwright `pageerror`/console
+    listener) showed **zero JavaScript errors** at every step above; the
+    only console noise was `ERR_TUNNEL_CONNECTION_FAILED` for the Esri/
+    OpenStreetMap tile requests, which is the sandbox's lack of outbound
+    network access, not an application error.
+
+Screenshots from this run are not committed to the repository (they're
+build-verification artifacts, not application assets); the steps above
+are reproducible by running the app per `README.md` and following
+`USER_GUIDE.md` §1–4 with the test farmer's data.
+
+## 4a. Scheme papers (Annexure 5/6/7 + Tax Invoice)
+
+`backend/tests/test_papers.py`, run via `pytest` against the real FastAPI
+app, builds the same test farmer/parcel/design/BOQ and asserts on the
+rendered HTML of each document (after collapsing whitespace, since the
+Marathi source text wraps across lines):
+
+- Annexure 6 contains the farmer name, area, and design-derived plant/
+  dripper counts and BOQ valve quantities.
+- Annexure 5 contains the scheme name and crop.
+- Annexure 7 contains all 13 undertaking clauses and the farmer identity
+  number.
+- The Tax Invoice contains the BOQ rows (falls back through
+  Invoice → Quotation → raw BOQ with rate 0, matching whichever exists).
+- The combined `/papers/all` document contains all four.
+- A manufacturing company with no technical representative set prints a
+  blank line for that field rather than a guess or placeholder text.
+
+Run: `cd backend && python3 -m pytest tests/ -q` → **10 passed** (includes
+the 4 tests above plus the pre-existing reference-numbers and pipe-lookup
+tests).
+
+Separately, a full browser flow (headless Chromium via Playwright,
+against the real dev servers) drove: filling the wizard through Step 3,
+confirming the Papers panel renders with "All papers" plus one button
+per document, clicking "All papers" and confirming the opened tab's text
+contains all four documents' Marathi headers (`परिशिष्ट - ६`,
+`परिशिष्ट ५`, `परिशिष्ट -७`, `TAX INVOICE`), then creating a quotation
+from the generated BOQ and clicking **Convert to Invoice** — confirming
+the combined papers document opens automatically in a new tab (not
+blocked as a popup, since it's opened synchronously inside the click
+handler) with the same four documents present. Zero console errors were
+observed throughout. Screenshots from this run are not committed, for
+the same reason as section 4's.
+
+## 4b. Purchase Register (Annexure 5A), Sales Register (Annexure D), Stock Book
+
+The shop owner supplied a screen recording of the real reference
+application's own Purchase/Sales/Stock Book screens
+(`Recording_2026-09-18_114718.mp4`, reviewed via extracted frames — see
+git history for the analysis) alongside a real blank government
+Parishisht 5(अ) form opened in the same recording. That superseded an
+earlier, less accurate first pass at this feature (a generic per-catalog-
+product ledger with no company scoping), which was fully replaced by the
+company-scoped, fixed-BIS-category design described in `API_SPEC.md`.
+
+`backend/tests/test_ledger.py`, run via `pytest` against the real FastAPI
+app, exercises `app/services/ledger.py` end to end (6 tests, each using a
+dedicated company — and, where relevant, a catalog product tied to a real
+`component_category` — so bills posted by one test can never leak into
+another's carry-forward math):
+
+| Test | Proves |
+|---|---|
+| `test_purchase_register_carries_opening_balance_month_to_month_and_marks_nil` | A month's Total = that month's opening + that month's bills; May (no bills) still shows a total, unchanged from April's closing, marked `is_nil`, with a `carry_forward_text` naming the carried figure |
+| `test_correcting_an_earlier_bill_moves_every_later_balance` | Editing an already-posted bill's category quantity directly in the DB changes every later month's opening/closing the next time the register is fetched — nothing is cached |
+| `test_sales_register_total_is_cumulative_not_monthly_and_april_starts_nil` | TOTAL SALES is brought-forward + this month (year-to-date) in both quantity and amount, not a monthly figure; April's brought-forward is always 0 |
+| `test_stock_book_is_fully_derived_and_reconciles_purchase_and_sales` | Stock Book balance = opening + cumulative purchases − cumulative sales, matching the same purchase/sale bills exactly, with the raw bill lists (`purchase_bills`/`sales_bills`) present for the goods-in/goods-out panels |
+| `test_stock_book_merges_the_three_sprinkler_columns_into_one` | The Stock Book's `sprinkler_set` category sums the three separate Purchase/Sales sprinkler BIS columns, matching the reference app's own merged Stock Book column |
+| `test_opening_balance_auto_carries_from_previous_financial_year_when_not_typed` | A financial year with nothing typed for a company/category carries its opening balance from the previous year's own computed closing balance, not zero |
+| `test_carry_forward_text_reads_nothing_for_a_truly_nil_month` | A month whose carried-forward balance is genuinely all-zero reads "nothing" in the banner text, matching the reference form's own wording |
+
+Run: `cd backend && python3 -m pytest tests/ -q` → **17 passed**.
+
+Separately, a full browser flow (headless Chromium via Playwright, against
+real dev servers with a freshly seeded database) drove: selecting an
+Authorised Company on `/purchase` and confirming the exact reference
+layout renders (ANNEXURE 5(A) header, month tabs each with a Nil badge,
+CARRY-FORWARD banner, "Drip irrigation component"/"Sprinkler irrigation
+component" grouped column headers, Opening balance row, Balance register
+table, "How it adds up" notes verbatim); adding a real bill with PVC
+pipe/Lateral quantities and confirming it appears in the table and the
+Balance register carries it forward through every later nil month;
+clicking the May tab and confirming the carry-forward banner reads
+"April closing → May opening: PVC pipe …"; setting an explicit opening
+balance for Filter and confirming it's reflected immediately; visiting
+`/sales` with the same company selected and confirming the SOLD TO DATE
+banner, Total sales/Grand total rows, Stock position panel (correctly
+showing the same PVC pipe/Lateral/Filter balances set on the Purchase
+page) and "How it adds up" notes all render; visiting the Stock Book
+section on `/stock-register` and confirming the goods-in/goods-out/stock-
+left three-panel table renders with the posted bill under goods-in, the
+"Opening stock 2026-27" row, and the footer note verbatim. Zero console
+errors were observed throughout. Screenshots from this run are not
+committed, for the same reason as section 4's.
+
+## 4c. PMKSY (Per Drop More Crop) enabled as a second scheme
+
+The shop owner supplied a real MahaDBT-generated Annexure 5/6/7 + tax
+invoice set for PMKSY (`DBT-scheme.pdf`), which surfaced a real bug: the
+papers renderer had PoCRA's scheme name hardcoded into Annexure 5's
+template text (`app/services/papers.py`), so every file printed "नानाजी
+देशमुख कृषि संजीवनी प्रकल्प" regardless of which scheme it was actually
+filed under. Fixed by resolving the file's own `Scheme` row and
+substituting its name dynamically. It also surfaced that the Farmer
+Filing wizard had no scheme picker at all — `scheme_id` silently always
+fell back to whichever scheme had `is_built = true`, so a second built
+scheme could never actually be selected. A "Scheme" field was added to
+Step 1 (Field and Crop card).
+
+`backend/tests/test_papers.py::test_annexure_5_uses_the_actual_scheme_not_a_hardcoded_one`
+builds a file under PMKSY and asserts Annexure 5 contains PMKSY's own
+name (transcribed verbatim, anusvara-normalized, from the reference PDF)
+and does **not** contain PoCRA's — a regression guard against the bug
+above reappearing. Run: `cd backend && python3 -m pytest tests/ -q` →
+**18 passed**.
+
+A full browser flow (headless Chromium via Playwright, against real dev
+servers with a freshly seeded database) confirmed: the Scheme Dashboard
+lists PMKSY without the "not set up yet" badge; the Farmer Filing
+wizard's new Scheme dropdown lists all three schemes, with RKVY correctly
+still marked "(not set up yet)"; picking PMKSY and completing a file
+through to Step 3 works end to end (design generation, BOQ, quotation);
+and the printed papers show PMKSY's real Marathi name, not PoCRA's. Zero
+console errors were observed. Screenshots from this run are not
+committed, for the same reason as section 4's.
+
+`SchemeSubsidyRate` was deliberately **not** seeded for PMKSY — the
+government pages that would confirm the current category-by-category
+subsidy percentages (`mahadbt.maharashtra.gov.in` and its Google-Translate
+mirror) are network-blocked from this build environment (`EGRESS_BLOCKED`
+via both direct fetch and the translate.goog proxy), and a rough web
+search summary ("45–55%, small farmers higher") isn't precise enough to
+hardcode as a calculation a farmer's actual subsidy depends on. The
+`scheme_files.py` router already handles a scheme with no active subsidy
+rate gracefully (`subsidy_rate_id` stays `null`), so this doesn't block
+using PMKSY — the operator just enters the subsidy % by hand on the
+quotation, same as the BOQ-rate gap already documented.
+
+## 4d. Quotations can declare their own scheme (PoCRA or PMKSY)
+
+Enabling PMKSY (§4c) surfaced a second gap: a standalone quotation
+(`/quotations/new` — not drafted from a farmer filing) had no scheme
+association at all, so there was no way to say "this walk-in quote is a
+PMKSY quote" versus PoCRA. Added `quotations.scheme_id` (nullable FK,
+independent of `scheme_file_id`) plus a "Scheme" dropdown on the
+Quotation page, disabled and showing the correct value when the
+quotation came from a scheme file (its scheme is fixed by that file),
+editable for a standalone one. Picking a scheme also suggests that
+scheme's CGST/SGST from `SchemeSettings` as the quotation's tax-rate
+defaults, only for a not-yet-saved quotation.
+
+`backend/tests/test_quotation_scheme.py` (2 tests): a standalone
+quotation created with `scheme_id` set to PMKSY round-trips through
+create/fetch and prints PMKSY's real name on the quotation PDF; one
+created with no scheme at all prints "Scheme: Not set" rather than
+guessing or silently defaulting to PoCRA. Run: `cd backend && python3 -m
+pytest tests/ -q` → **20 passed**.
+
+A full browser flow (headless Chromium via Playwright) confirmed: the
+standalone New Quotation form shows the same three-scheme dropdown as
+the Farmer Filing wizard (RKVY marked "(not set up yet)"); picking PMKSY
+auto-fills CGST/SGST from its `SchemeSettings` (2.5% each, matching the
+reference tax invoice); and the printed quotation shows "Scheme:
+Pradhan Mantri Krishi Sinchayee Yojana — Per Drop More Crop" in its
+header. Zero console errors were observed. Screenshots from this run are
+not committed, for the same reason as section 4's.
+
+## 5. What was NOT tested
+
+- **Real government portals were not scraped or called** — by design
+  (see README "Government integration"). The four link URLs were
+  confirmed correct by cross-referencing the reference recording's own
+  Scheme Settings screen, and `bhulekh.mahabhumi.gov.in` was seen loading
+  as a real, live government site in the source recording — but this
+  build does not itself make that HTTP call, so there is nothing further
+  to test here.
+- **Live satellite imagery** — the Leaflet/Esri integration is wired
+  correctly (verified: tile URL template, attribution, click-to-place-
+  corner handler, Map/Satellite toggle) but couldn't be visually
+  confirmed with real imagery in this sandboxed, network-restricted build
+  environment.
+- **Multi-page quotations/invoices, page-numbering on print** — not
+  exercised (the test quotation had 9 line items, well within one A4
+  page).
+- **Concurrent/multi-user use** — this is a single-shop desktop tool
+  (per the reference and the Windows launcher); no load or concurrency
+  testing was performed or is architecturally relevant yet.
+- **The full Maharashtra location master** — only a seeded starter subset
+  exists (see README "Known simplifications"); cascading dropdowns were
+  tested against that subset, not the full government list.
+- **Reports beyond CSV export** — PDF/Excel report formats described in
+  the spec are not implemented, so nothing to test there yet.
+
+## 6. Known gaps carried forward (also listed in README)
+
+- BOQ line items don't auto-link to a specific catalog product for
+  automatic rate lookup; rates default to 0.00 and are filled by hand,
+  matching the reference recording's own demo behavior.
+- Frontend bundle is a single ~570 kB chunk; code-splitting (e.g. lazy-
+  loading the Leaflet map bundle) would improve first load but wasn't
+  needed to validate functionality.

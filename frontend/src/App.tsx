@@ -1,0 +1,56 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { AppShell } from "./layout/AppShell";
+import Dashboard from "./pages/Dashboard";
+import FarmerFilingList from "./pages/FarmerFilingList";
+import FarmerFilingWizard from "./pages/FarmerFilingWizard";
+import QuotationDrafting from "./pages/QuotationDrafting";
+import Quotations from "./pages/Quotations";
+import QuotationDetail from "./pages/QuotationDetail";
+import QuotationSettings from "./pages/QuotationSettings";
+import InvoiceDetail from "./pages/InvoiceDetail";
+import SchemeDashboard from "./pages/SchemeDashboard";
+import SchemeSettings from "./pages/SchemeSettings";
+import Purchase from "./pages/Purchase";
+import Sales from "./pages/Sales";
+import StockRegister from "./pages/StockRegister";
+import Products from "./pages/Products";
+import Suppliers from "./pages/Suppliers";
+import Reports from "./pages/Reports";
+import Settings from "./pages/Settings";
+import DripLayout from "./pages/DripLayout";
+import SearchResults from "./pages/SearchResults";
+
+const queryClient = new QueryClient();
+
+export default function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <BrowserRouter>
+        <Routes>
+          <Route element={<AppShell />}>
+            <Route index element={<Dashboard />} />
+            <Route path="/quotation-drafting" element={<QuotationDrafting />} />
+            <Route path="/quotations" element={<Quotations />} />
+            <Route path="/quotations/:id" element={<QuotationDetail />} />
+            <Route path="/quotation-settings" element={<QuotationSettings />} />
+            <Route path="/invoices/:id" element={<InvoiceDetail />} />
+            <Route path="/scheme-dashboard" element={<SchemeDashboard />} />
+            <Route path="/purchase" element={<Purchase />} />
+            <Route path="/sales" element={<Sales />} />
+            <Route path="/stock-register" element={<StockRegister />} />
+            <Route path="/farmer-filing" element={<FarmerFilingList />} />
+            <Route path="/farmer-filing/:id" element={<FarmerFilingWizard />} />
+            <Route path="/drip-layout" element={<DripLayout />} />
+            <Route path="/scheme-settings" element={<SchemeSettings />} />
+            <Route path="/products" element={<Products />} />
+            <Route path="/suppliers" element={<Suppliers />} />
+            <Route path="/reports" element={<Reports />} />
+            <Route path="/settings" element={<Settings />} />
+            <Route path="/search" element={<SearchResults />} />
+          </Route>
+        </Routes>
+      </BrowserRouter>
+    </QueryClientProvider>
+  );
+}

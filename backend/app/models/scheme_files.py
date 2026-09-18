@@ -1,0 +1,64 @@
+from sqlalchemy import Float, ForeignKey, String
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.models.base import TimestampedBase
+
+
+class SchemeFile(TimestampedBase):
+    __tablename__ = "scheme_files"
+
+    farmer_id: Mapped[int] = mapped_column(ForeignKey("farmers.id"))
+    land_parcel_id: Mapped[int | None] = mapped_column(ForeignKey("land_parcels.id"), nullable=True)
+    scheme_id: Mapped[int] = mapped_column(ForeignKey("schemes.id"))
+    file_number: Mapped[str] = mapped_column(String, unique=True)
+    financial_year: Mapped[str] = mapped_column(String)
+    status: Mapped[str] = mapped_column(String, default="being_prepared")
+
+    crop_id: Mapped[int | None] = mapped_column(ForeignKey("crops.id"), nullable=True)
+    irrigation_area_ha: Mapped[float | None] = mapped_column(Float, nullable=True)
+    row_spacing_m: Mapped[float | None] = mapped_column(Float, nullable=True)
+    plant_spacing_m: Mapped[float | None] = mapped_column(Float, nullable=True)
+    irrigation_set_type: Mapped[str | None] = mapped_column(String, nullable=True)
+    irrigation_source: Mapped[str | None] = mapped_column(String, nullable=True)
+    power_source: Mapped[str | None] = mapped_column(String, nullable=True)
+    soil_type: Mapped[str | None] = mapped_column(String, nullable=True)
+    pump_capacity_hp: Mapped[float | None] = mapped_column(Float, nullable=True)
+    manufacturing_company_id: Mapped[int | None] = mapped_column(
+        ForeignKey("manufacturing_companies.id"), nullable=True
+    )
+
+    application_date: Mapped[str | None] = mapped_column(String, nullable=True)
+    presanction_number: Mapped[str | None] = mapped_column(String, nullable=True)
+    presanction_date: Mapped[str | None] = mapped_column(String, nullable=True)
+    bill_number: Mapped[str | None] = mapped_column(String, nullable=True)
+    bill_date: Mapped[str | None] = mapped_column(String, nullable=True)
+    completion_date: Mapped[str | None] = mapped_column(String, nullable=True)
+    witness1_name: Mapped[str | None] = mapped_column(String, nullable=True)
+    witness1_village: Mapped[str | None] = mapped_column(String, nullable=True)
+    witness2_name: Mapped[str | None] = mapped_column(String, nullable=True)
+    witness2_village: Mapped[str | None] = mapped_column(String, nullable=True)
+
+    subsidy_rate_id: Mapped[int | None] = mapped_column(
+        ForeignKey("scheme_subsidy_rates.id"), nullable=True
+    )
+    last_saved_at: Mapped[str | None] = mapped_column(String, nullable=True)
+
+    joint_holders: Mapped[list["JointHolder"]] = relationship(
+        back_populates="scheme_file", cascade="all, delete-orphan"
+    )
+    design = relationship(
+        "Design", back_populates="scheme_file", cascade="all, delete-orphan", uselist=False
+    )
+    boq_items = relationship(
+        "BoqItem", back_populates="scheme_file", cascade="all, delete-orphan"
+    )
+
+
+class JointHolder(TimestampedBase):
+    __tablename__ = "joint_holders"
+
+    scheme_file_id: Mapped[int] = mapped_column(ForeignKey("scheme_files.id"))
+    name: Mapped[str] = mapped_column(String)
+    share_note: Mapped[str | None] = mapped_column(String, nullable=True)
+
+    scheme_file: Mapped[SchemeFile] = relationship(back_populates="joint_holders")

@@ -1,0 +1,62 @@
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import HTMLResponse
+from sqlalchemy import or_
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.models import Farmer, Invoice
+from app.schemas import InvoiceOut
+
+router = APIRouter(prefix="/api/invoices", tags=["invoices"])
+
+
+@router.get("", response_model=list[InvoiceOut])
+def list_invoices(search: str | None = None, db: Session = Depends(get_db)):
+    q = db.query(Invoice)
+    if search:
+        like = f"%{search}%"
+        q = q.join(Farmer, Farmer.id == Invoice.farmer_id).filter(
+            or_(Farmer.name.ilike(like), Invoice.invoice_number.ilike(like))
+        )
+    return q.order_by(Invoice.id.desc()).all()
+
+
+@router.get("/{invoice_id}", response_model=InvoiceOut)
+def get_invoice(invoice_id: int, db: Session = Depends(get_db)):
+    invoice = db.get(Invoice, invoice_id)
+    if not invoice:
+        raise HTTPException(404, "Invoice not found")
+    return invoice
+
+
+@router.get("/{invoice_id}/print", response_class=HTMLResponse)
+def print_invoice(invoice_id: int, db: Session = Depends(get_db)):
+    invoice = db.get(Invoice, invoice_id)
+    if not invoice:
+        raise HTTPException(404, "Invoice not found")
+    farmer = db.get(Farmer, invoice.farmer_id)
+    from app.services.print_templates import PRINT_CSS, rupees
+
+    rows = "".join(
+        f"<tr><td>{i+1}</td><td>{it.description}</td><td>{it.quantity:g}</td><td>{it.unit}</td>"
+        f"<td class='right'>{rupees(it.rate_paise)}</td><td class='right'>{rupees(it.amount_paise)}</td></tr>"
+        for i, it in enumerate(invoice.items)
+    )
+    html = f"""<!doctype html><html><head><meta charset="utf-8">
+<title>Tax Invoice {invoice.invoice_number}</title><style>{PRINT_CSS}</style></head><body>
+<div class="no-print"><button class="btn" onclick="window.print()">Print</button></div>
+<div class="auspicious">॥ अर्हम् ॥</div>
+<h1>PUSHKAR IRRIGATION</h1>
+<h2 style="text-align:center;font-size:14px;">TAX INVOICE — {invoice.invoice_number}</h2>
+<table><tr><td><b>Farmer</b><br>{farmer.name if farmer else ''}<br>{farmer.mobile if farmer else ''}</td>
+<td><b>Date</b><br>{invoice.date}</td></tr></table>
+<table><thead><tr><th>#</th><th>Material</th><th>Qty</th><th>Unit</th><th>Rate</th><th>Amount</th></tr></thead>
+<tbody>{rows}</tbody></table>
+<table class="totals">
+<tr><td colspan="4"></td><td>Subtotal</td><td class="right">{rupees(invoice.subtotal_paise)}</td></tr>
+<tr><td colspan="4"></td><td>CGST</td><td class="right">{rupees(invoice.cgst_paise)}</td></tr>
+<tr><td colspan="4"></td><td>SGST</td><td class="right">{rupees(invoice.sgst_paise)}</td></tr>
+<tr><td colspan="4"></td><td><b>Total</b></td><td class="right"><b>{rupees(invoice.total_paise)}</b></td></tr>
+<tr><td colspan="4"></td><td>Balance</td><td class="right">{rupees(invoice.balance_paise)}</td></tr>
+</table></body></html>"""
+    return html

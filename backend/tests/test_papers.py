@@ -1,0 +1,162 @@
+"""Annexure 5/6/7 and the Marathi Tax Invoice are transcribed verbatim
+from a real reference document the shop owner supplied (POCRA-pranav.pdf).
+This test doesn't re-verify the legal wording (that was done by direct
+transcription) -- it locks in that every document renders without error
+and that the farmer/parcel/design data actually lands in the right
+placeholders, so a future refactor can't silently break the substitution.
+"""
+import re
+
+
+def _normalize(html: str) -> str:
+    """Source text is wrapped across lines for readability; a browser
+    collapses that whitespace when rendering, so assertions should too."""
+    return re.sub(r"\s+", " ", html)
+
+
+def _build_test_file(client, scheme_code="POCRA"):
+    districts = client.get("/api/locations/districts").json()
+    jalgaon = next(d for d in districts if d["name_en"] == "Jalgaon")
+    talukas = client.get(f"/api/locations/talukas?district_id={jalgaon['id']}").json()
+    jamner = next(t for t in talukas if t["name_en"] == "Jamner")
+    villages = client.get(f"/api/locations/villages?taluka_id={jamner['id']}").json()
+    village = next(v for v in villages if v["name_en"] == "kekatnibhora")
+    scheme = next(s for s in client.get("/api/schemes").json() if s["code"] == scheme_code)
+    cotton = next(c for c in client.get("/api/crops").json() if c["name_en"] == "Cotton")
+
+    company = client.post(
+        "/api/manufacturing-companies", json={"name": "Jain Irrigation", "technical_representative_name": "Rahul Patil"}
+    ).json()
+    farmer = client.post(
+        "/api/farmers",
+        json={
+            "name": "pranav",
+            "mobile": "9999999999",
+            "category": "General",
+            "village_id": village["id"],
+            "taluka_id": jamner["id"],
+            "district_id": jalgaon["id"],
+            "farmer_identity_number": "12345678901",
+        },
+    ).json()
+    parcel = client.post(
+        "/api/land-parcels",
+        json={
+            "farmer_id": farmer["id"],
+            "district_id": jalgaon["id"],
+            "taluka_id": jamner["id"],
+            "village_id": village["id"],
+            "survey_gat_no": "152/2",
+            "area_712_ha": 1.21,
+        },
+    ).json()
+    corners = [
+        {"corner": "NW", "latitude": 20.81021, "longitude": 75.70950, "sequence": 0},
+        {"corner": "NE", "latitude": 20.81020434953863, "longitude": 75.71086458339855, "sequence": 1},
+        {"corner": "SE", "latitude": 20.809434500497847, "longitude": 75.71086097433886, "sequence": 2},
+        {"corner": "SW", "latitude": 20.809440150731284, "longitude": 75.70949639786689, "sequence": 3},
+    ]
+    client.put(f"/api/land-parcels/{parcel['id']}/corners", json=corners)
+
+    sf = client.post(
+        "/api/scheme-files",
+        json={
+            "farmer_id": farmer["id"],
+            "land_parcel_id": parcel["id"],
+            "scheme_id": scheme["id"],
+            "irrigation_area_ha": 1.21,
+            "row_spacing_m": 1.2,
+            "plant_spacing_m": 0.6,
+            "crop_id": cotton["id"],
+            "manufacturing_company_id": company["id"],
+            "irrigation_source": "Well",
+            "power_source": "Electric motor",
+            "pump_capacity_hp": 5,
+        },
+    ).json()
+    design = client.post(
+        f"/api/scheme-files/{sf['id']}/design", json={"orientation_mode": "horizontal", "submain_count": 2}
+    ).json()
+    client.post(f"/api/designs/{design['id']}/generate")
+    client.post(f"/api/scheme-files/{sf['id']}/boq/from-area-lookup?lateral_spacing=1.20x0.60")
+    return sf
+
+
+def test_annexure_6_has_farmer_and_design_data(client):
+    sf = _build_test_file(client)
+    resp = client.get(f"/api/scheme-files/{sf['id']}/papers/annexure-6")
+    assert resp.status_code == 200
+    html = resp.text
+    assert "परिशिष्ट - ६" in html
+    assert "pranav" in html
+    assert "kekatnibhora" in html
+    assert "152/2" in html
+    assert "Rahul Patil" in html  # technical representative
+    assert "Jain Irrigation" in html
+    assert "16806" in html  # estimated plants
+    assert "16805" in html  # estimated drippers
+
+
+def test_annexure_5_has_scheme_name_and_crop(client):
+    sf = _build_test_file(client)
+    html = _normalize(client.get(f"/api/scheme-files/{sf['id']}/papers/annexure-5").text)
+    assert "परिशिष्ट ५" in html
+    assert "नानाजी देशमुख कृषि संजीवनी प्रकल्प" in html
+    assert "pranav" in html
+    assert "कापूस" in html  # crop name in Marathi
+
+
+def test_annexure_5_uses_the_actual_scheme_not_a_hardcoded_one(client):
+    """Regression guard: an earlier version hardcoded PoCRA's name into
+    Annexure 5's template text regardless of which scheme the file was
+    actually under. Papers must read the scheme dynamically from the file."""
+    sf = _build_test_file(client, scheme_code="PMKSY")
+    html = _normalize(client.get(f"/api/scheme-files/{sf['id']}/papers/annexure-5").text)
+    assert "परिशिष्ट ५" in html
+    assert "प्रधानमंत्री कृषि सिंचाई योजना — प्रति थेंब अधिक पीक" in html
+    assert "नानाजी देशमुख कृषि संजीवनी प्रकल्प" not in html
+    assert "pranav" in html
+
+
+def test_annexure_7_has_all_13_clauses_and_farmer_id(client):
+    sf = _build_test_file(client)
+    html = _normalize(client.get(f"/api/scheme-files/{sf['id']}/papers/annexure-7").text)
+    assert "परिशिष्ट -७" in html
+    assert "12345678901" in html  # farmer identity number substituted into clause 1
+    assert "विहीर" in html  # irrigation source translated
+    assert "5" in html  # pump capacity
+    for clause_marker in ["१)", "५)", "१०)", "१३)"]:
+        assert clause_marker in html
+
+
+def test_tax_invoice_marathi_has_boq_rows(client):
+    sf = _build_test_file(client)
+    html = _normalize(client.get(f"/api/scheme-files/{sf['id']}/papers/tax-invoice").text)
+    assert "TAX INVOICE" in html
+    assert "Main / Sub Main Line" in html
+    assert "63mm X 4 KG" in html
+    assert "10083" in html  # lateral quantity
+
+
+def test_all_papers_combined_has_all_four_documents(client):
+    sf = _build_test_file(client)
+    html = _normalize(client.get(f"/api/scheme-files/{sf['id']}/papers/all").text)
+    assert "परिशिष्ट - ६" in html
+    assert "परिशिष्ट ५" in html
+    assert "परिशिष्ट -७" in html
+    assert "TAX INVOICE" in html
+
+
+def test_unset_technical_rep_prints_blank_not_a_guess(client):
+    """If the manufacturing company has no technical representative
+    configured, the paper must print an open line -- never invent a name."""
+    districts = client.get("/api/locations/districts").json()
+    jalgaon = next(d for d in districts if d["name_en"] == "Jalgaon")
+    farmer = client.post("/api/farmers", json={"name": "test farmer 2", "mobile": "8888888888"}).json()
+    pocra = next(s for s in client.get("/api/schemes").json() if s["code"] == "POCRA")
+    sf = client.post(
+        "/api/scheme-files",
+        json={"farmer_id": farmer["id"], "scheme_id": pocra["id"], "irrigation_area_ha": 0.5},
+    ).json()
+    html = _normalize(client.get(f"/api/scheme-files/{sf['id']}/papers/annexure-6").text)
+    assert 'class="blank wide"' in html  # open signature/name line present

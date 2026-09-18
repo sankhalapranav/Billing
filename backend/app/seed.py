@@ -1,0 +1,317 @@
+"""Idempotent seed data: Pushkar Irrigation business info, Maharashtra
+location master (enough of it to run the test case end-to-end), product
+catalog (confirmed against REFERENCE_ANALYSIS.md §6/§7), schemes with
+versioned subsidy rates, and government record links.
+"""
+from __future__ import annotations
+
+from sqlalchemy.orm import Session
+
+from app.models import (
+    Crop,
+    District,
+    GovtRecordLink,
+    ManufacturingCompany,
+    Product,
+    ProductCategory,
+    Scheme,
+    SchemeSettings,
+    SchemeSubsidyRate,
+    Settings,
+    Taluka,
+    Village,
+)
+
+
+def _get_or_create(db: Session, model, defaults: dict | None = None, **kwargs):
+    instance = db.query(model).filter_by(**kwargs).first()
+    if instance:
+        return instance, False
+    params = {**kwargs, **(defaults or {})}
+    instance = model(**params)
+    db.add(instance)
+    db.flush()
+    return instance, True
+
+
+def seed(db: Session) -> None:
+    _seed_settings(db)
+    _seed_locations(db)
+    _seed_crops(db)
+    _seed_companies(db)
+    _seed_govt_links(db)
+    _seed_schemes(db)
+    _seed_catalog(db)
+    db.commit()
+
+
+def _seed_settings(db: Session) -> None:
+    if db.query(Settings).first():
+        return
+    db.add(
+        Settings(
+            shop_name="Pushkar Irrigation",
+            mobile="7058437413",
+            address="पाचोरा रोड, इंडियन पेट्रोल पंप समोर, जामनेर, जि. जळगाव – 424206",
+            gstin=None,
+            default_cgst_pct=6.0,
+            default_sgst_pct=6.0,
+            fy_start_month=4,
+            invoice_prefix="PSH",
+            ui_language="mr",
+        )
+    )
+
+
+def _seed_locations(db: Session) -> None:
+    """Enough of the Maharashtra hierarchy to run the master prompt's test
+    case (Jalgaon / Jamner / kekatnibhora) plus a handful of neighbouring
+    districts/talukas so the cascading dropdowns are not a single-item demo.
+    This is a starter set, not the full official LGD master — Settings ->
+    Government links to the official master for anything not seeded."""
+    districts = {
+        "Jalgaon": ("जळगाव", ["Jamner", "Bhusawal", "Erandol", "Chalisgaon"]),
+        "Pune": ("पुणे", ["Haveli", "Baramati", "Junnar"]),
+        "Nashik": ("नाशिक", ["Niphad", "Sinnar", "Dindori"]),
+    }
+    taluka_marathi = {
+        "Jamner": "जामनेर",
+        "Bhusawal": "भुसावळ",
+        "Erandol": "एरंडोल",
+        "Chalisgaon": "चाळीसगाव",
+        "Haveli": "हवेली",
+        "Baramati": "बारामती",
+        "Junnar": "जुन्नर",
+        "Niphad": "निफाड",
+        "Sinnar": "सिन्नर",
+        "Dindori": "दिंडोरी",
+    }
+    jamner_villages = [
+        ("kekatnibhora", "केकतनिंभोरा"),
+        ("Jamner", "जामनेर"),
+        ("Waghari", "वाघारी"),
+        ("Nimbhora Bk", "निंभोरा बु."),
+    ]
+
+    for d_en, (d_mr, talukas) in districts.items():
+        district, _ = _get_or_create(db, District, name_en=d_en, defaults={"name_mr": d_mr})
+        for t_en in talukas:
+            taluka, _ = _get_or_create(
+                db,
+                Taluka,
+                district_id=district.id,
+                name_en=t_en,
+                defaults={"name_mr": taluka_marathi.get(t_en, t_en)},
+            )
+            if t_en == "Jamner":
+                for v_en, v_mr in jamner_villages:
+                    _get_or_create(db, Village, taluka_id=taluka.id, name_en=v_en, defaults={"name_mr": v_mr})
+
+
+def _seed_crops(db: Session) -> None:
+    crops = [
+        ("Cotton", "कापूस", 1.2, 0.6),
+        ("Sugarcane", "ऊस", 1.5, 0.6),
+        ("Banana", "केळी", 1.8, 1.5),
+        ("Pomegranate", "डाळिंब", 4.5, 3.0),
+        ("Onion", "कांदा", 0.45, 0.1),
+        ("Soybean", "सोयाबीन", 0.45, 0.05),
+    ]
+    for name_en, name_mr, row, plant in crops:
+        _get_or_create(
+            db,
+            Crop,
+            name_en=name_en,
+            defaults={"name_mr": name_mr, "default_row_spacing_m": row, "default_plant_spacing_m": plant},
+        )
+
+
+def _seed_companies(db: Session) -> None:
+    for name in ["Jain Irrigation", "Finolex Plasson"]:
+        _get_or_create(db, ManufacturingCompany, name=name)
+
+
+def _seed_govt_links(db: Session) -> None:
+    links = [
+        ("Digital 7/12", "डिजिटल ७/१२", "https://digitalsatbara.mahabhumi.gov.in/dslr", 1),
+        ("View 7/12 Online — FREE", "७/१२ ऑनलाईन पहा — मोफत", "https://bhulekh.mahabhumi.gov.in/", 2),
+        ("Find Survey / CTS Number", "सर्वे / सिटीएस क्रमांक शोधा", "https://mahabhunakasha.mahabhumi.gov.in/", 3),
+        ("View Land Records", "जमीन अभिलेख पहा", "https://bhulekh.mahabhumi.gov.in/", 4),
+    ]
+    for label_en, label_mr, url, order in links:
+        _get_or_create(db, GovtRecordLink, url=url, label_en=label_en, defaults={"label_mr": label_mr, "sort_order": order})
+
+
+def _seed_schemes(db: Session) -> None:
+    pocra, _ = _get_or_create(
+        db,
+        Scheme,
+        code="POCRA",
+        defaults=dict(
+            name_mr="नानाजी देशमुख कृषि संजीवनी प्रकल्प",
+            name_en="Nanaji Deshmukh Krishi Sanjivani Prakalp",
+            description_mr="सूक्ष्म सिंचन घटक · महाराष्ट्र शासन · जागतिक बँक सहाय्यित",
+            description_en="Micro-irrigation component · Government of Maharashtra · World Bank assisted",
+            authority_note="Drip and sprinkler. 90 / 80 / 75 % subsidy across the project's 21 districts.",
+            reference_url="https://dbt.mahapocra.gov.in",
+            is_built=True,
+            is_active=True,
+        ),
+    )
+    _get_or_create(
+        db,
+        SchemeSubsidyRate,
+        scheme_id=pocra.id,
+        revision_label="2024-06",
+        defaults=dict(
+            sc_st_pct=90.0,
+            small_farmer_pct=80.0,
+            other_pct=75.0,
+            small_farmer_threshold_ha=2.0,
+            is_active=True,
+            effective_from="2024-06-01",
+        ),
+    )
+    _get_or_create(
+        db,
+        SchemeSettings,
+        scheme_id=pocra.id,
+        defaults=dict(hsn_no="8424", financial_year="2026-27", jurisdiction_town="Jamner", cgst_pct=2.5, sgst_pct=2.5),
+    )
+
+    # Marathi name transcribed verbatim (anusvara-doubling from the source
+    # PDF's font normalized, matching the convention already used for the
+    # Annexure papers) from a real MahaDBT-generated Annexure 5 for this
+    # scheme, not translated/guessed.
+    pmksy, _ = _get_or_create(
+        db,
+        Scheme,
+        code="PMKSY",
+        defaults=dict(
+            name_mr="प्रधानमंत्री कृषि सिंचाई योजना — प्रति थेंब अधिक पीक",
+            name_en="Pradhan Mantri Krishi Sinchayee Yojana — Per Drop More Crop",
+            description_mr="सूक्ष्म सिंचन · केंद्र पुरस्कृत",
+            description_en="Micro-irrigation · Centrally sponsored",
+            authority_note=(
+                "Runs on PoCRA's own paper layout (Annexure 5/6/7 + tax invoice), confirmed "
+                "against a real filled MahaDBT set. Subsidy-rate categories/percentages "
+                "couldn't be sourced from an official page in this build environment "
+                "(government domains are network-blocked here) — no subsidy rate is seeded; "
+                "enter the current MahaDBT-approved % by hand on each quotation until a "
+                "verified rate is added under Scheme Settings."
+            ),
+            is_built=True,
+            is_active=True,
+        ),
+    )
+    # Backfill on a re-run too, so a database seeded before this scheme was
+    # enabled picks up the corrected name and is_built flag without needing
+    # to be deleted and recreated.
+    pmksy.name_mr = "प्रधानमंत्री कृषि सिंचाई योजना — प्रति थेंब अधिक पीक"
+    pmksy.is_built = True
+    _get_or_create(
+        db,
+        SchemeSettings,
+        scheme_id=pmksy.id,
+        defaults=dict(hsn_no="8424", financial_year="2026-27", jurisdiction_town="Jamner", cgst_pct=2.5, sgst_pct=2.5),
+    )
+    _get_or_create(
+        db,
+        Scheme,
+        code="RKVY",
+        defaults=dict(
+            name_mr="राष्ट्रीय कृषि विकास योजना — पर ड्रॉप मोअर क्रॉप",
+            name_en="Rashtriya Krishi Vikas Yojana — Per Drop More Crop",
+            description_mr="सूक्ष्म सिंचन · केंद्र पुरस्कृत",
+            description_en="Micro-irrigation · Centrally sponsored",
+            authority_note="Per Drop More Crop has run under this name since 2022-23.",
+            is_built=False,
+            is_active=True,
+        ),
+    )
+
+
+def _seed_catalog(db: Session) -> None:
+    # (category name, section, [(size_spec, unit, default_rate_rupees), ...])
+    catalog: list[tuple[str, str, list[tuple[str, str, float]]]] = [
+        ("Pipe", "fixed_cost", [
+            ("90mm X 4 KG", "m", 0), ("75mm X 4 KG", "m", 130), ("63mm X 4 KG", "m", 90), ("50mm X 4 KG", "m", 0),
+        ]),
+        ("Lateral", "fixed_cost", [
+            ("12mm X 4 X 40cm X 2 Class", "m", 12.5), ("12mm X 4 X 50cm X 2 Class", "m", 12.5),
+            ("12mm X 4 X 60cm X 2 Class", "m", 12.5), ("12mm X 4 X 40cm X 3 Class", "m", 13.5),
+            ("12mm X 4 X 50cm X 3 Class", "m", 13.5), ("12mm X 4 X 60cm X 3 Class", "m", 13.5),
+            ("16mm X 4 X 40cm", "m", 0), ("16mm X 4 X 50cm", "m", 0), ("16mm X 4 X 60cm", "m", 0),
+        ]),
+        ("Filter", "fixed_cost", [
+            ("Plastic 2.5 inch", "No.", 4053), ("Plastic 3 inch", "No.", 0),
+            ("Metal 2.5 Inch", "No.", 0), ("Metal 3 inch", "No.", 0),
+        ]),
+        ("Sand Filter", "fixed_cost", [
+            ("Metal Body 40 Meter Cube", "No.", 0), ("Metal Body 50 Meter Cube", "No.", 0),
+            ("Plastic Body 40 Meter Cube", "No.", 0), ("Plastic Body 50 Meter Cube", "No.", 0),
+        ]),
+        ("Control Ball Valve", "fixed_cost", [
+            ("90mm", "No.", 0), ("75mm", "No.", 0), ("63mm", "No.", 851), ("50mm", "No.", 0),
+        ]),
+        ("Flush Valve", "fixed_cost", [("63mm", "No.", 0), ("75mm", "No.", 0)]),
+        ("HDPE Pipe", "fixed_cost", [("Custom", "m", 0)]),
+        ("Riser Pipe", "fixed_cost", [("Custom", "No.", 0)]),
+        ("Nozzle", "fixed_cost", [("Custom", "No.", 0)]),
+        ("Sprinkler Assembly", "fixed_cost", [("Custom", "No.", 0)]),
+        ("Grommet & Take Off", "pvc_fittings", [("12mm", "No.", 0), ("16mm", "No.", 0)]),
+        ("End Cap", "pvc_fittings", [("12mm", "No.", 0), ("16mm", "No.", 0)]),
+        ("Joiner", "pvc_fittings", [("12mm", "No.", 0), ("16mm", "No.", 0)]),
+        ("Elbow", "pvc_fittings", [("63mm", "No.", 0), ("75mm", "No.", 0)]),
+        ("Tee", "pvc_fittings", [("63mm", "No.", 0), ("75mm", "No.", 0)]),
+        ("Reducer", "pvc_fittings", [("63mm X 75mm", "No.", 0), ("75mm X 90mm", "No.", 0)]),
+        ("FTA", "pvc_fittings", [("75mm", "No.", 0)]),
+        ("Solvent Cement", "pvc_fittings", [("500ml", "No.", 0)]),
+    ]
+    # Honest catalog -> BIS-category mapping for Annexure 5(A)/D/Stock Book
+    # (app/services/bis_categories.py): only categories that correspond
+    # cleanly to a fixed component are mapped; everything else stays
+    # unmapped rather than guessed.
+    component_category_by_name = {
+        "Pipe": "pvc_pipe",
+        "Lateral": "lateral",
+        "Filter": "filter",
+        "Sand Filter": "filter",
+    }
+    for order, (cat_name, section, sizes) in enumerate(catalog):
+        category, _ = _get_or_create(
+            db,
+            ProductCategory,
+            name=cat_name,
+            section=section,
+            defaults={"sort_order": order, "component_category": component_category_by_name.get(cat_name)},
+        )
+        # Backfill on a re-run too, so an existing database picks up the
+        # mapping without needing to be deleted and recreated.
+        category.component_category = component_category_by_name.get(cat_name)
+        for s_order, (size_spec, unit, rate_rupees) in enumerate(sizes):
+            _get_or_create(
+                db,
+                Product,
+                category_id=category.id,
+                size_spec=size_spec,
+                defaults={"unit": unit, "default_rate_paise": round(rate_rupees * 100), "sort_order": s_order},
+            )
+
+
+def run() -> None:
+    from app.db import SessionLocal, engine, run_light_migrations
+    from app.models import Base
+
+    Base.metadata.create_all(engine)
+    run_light_migrations()
+    db = SessionLocal()
+    try:
+        seed(db)
+        print("Seed complete.")
+    finally:
+        db.close()
+
+
+if __name__ == "__main__":
+    run()

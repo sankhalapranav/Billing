@@ -1,0 +1,391 @@
+"""Pydantic request/response models. Kept in one module for this build's
+pace; grouped by resource with comments matching API_SPEC.md."""
+from __future__ import annotations
+
+from pydantic import BaseModel, ConfigDict
+
+
+class ORMModel(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+# ---- Locations ----
+class DistrictOut(ORMModel):
+    id: int
+    name_mr: str
+    name_en: str
+
+
+class TalukaOut(ORMModel):
+    id: int
+    district_id: int
+    name_mr: str
+    name_en: str
+
+
+class VillageOut(ORMModel):
+    id: int
+    taluka_id: int
+    name_mr: str
+    name_en: str
+
+
+# ---- Farmers ----
+class FarmerIn(BaseModel):
+    name: str
+    mobile: str | None = None
+    alt_mobile: str | None = None
+    aadhaar_number: str | None = None
+    farmer_identity_number: str | None = None
+    category: str = "General"
+    address: str | None = None
+    district_id: int | None = None
+    taluka_id: int | None = None
+    village_id: int | None = None
+
+
+class FarmerOut(FarmerIn, ORMModel):
+    id: int
+
+
+# ---- Land parcel ----
+class CornerIn(BaseModel):
+    corner: str
+    latitude: float
+    longitude: float
+    sequence: int = 0
+
+
+class CornerOut(CornerIn, ORMModel):
+    id: int
+
+
+class LandParcelIn(BaseModel):
+    farmer_id: int
+    district_id: int | None = None
+    taluka_id: int | None = None
+    village_id: int | None = None
+    survey_gat_no: str | None = None
+    subdivision: str | None = None
+    area_712_ha: float | None = None
+    joint_holding: bool = False
+
+
+class LandParcelOut(ORMModel):
+    id: int
+    farmer_id: int
+    district_id: int | None
+    taluka_id: int | None
+    village_id: int | None
+    survey_gat_no: str | None
+    subdivision: str | None
+    area_712_ha: float | None
+    area_map_ha: float | None
+    joint_holding: bool
+    seven_twelve_pdf_path: str | None
+    corners: list[CornerOut] = []
+
+
+class GovtRecordLinkOut(ORMModel):
+    id: int
+    label_mr: str
+    label_en: str
+    url: str
+    sort_order: int
+
+
+# ---- Scheme files ----
+class SchemeFileIn(BaseModel):
+    farmer_id: int
+    land_parcel_id: int | None = None
+    scheme_id: int
+    crop_id: int | None = None
+    irrigation_area_ha: float | None = None
+    row_spacing_m: float | None = None
+    plant_spacing_m: float | None = None
+    irrigation_set_type: str | None = None
+    irrigation_source: str | None = None
+    power_source: str | None = None
+    soil_type: str | None = None
+    pump_capacity_hp: float | None = None
+    manufacturing_company_id: int | None = None
+    application_date: str | None = None
+    presanction_number: str | None = None
+    presanction_date: str | None = None
+    bill_number: str | None = None
+    bill_date: str | None = None
+    completion_date: str | None = None
+    witness1_name: str | None = None
+    witness1_village: str | None = None
+    witness2_name: str | None = None
+    witness2_village: str | None = None
+
+
+class SchemeFileOut(ORMModel):
+    id: int
+    farmer_id: int
+    land_parcel_id: int | None
+    scheme_id: int
+    file_number: str
+    financial_year: str
+    status: str
+    crop_id: int | None
+    irrigation_area_ha: float | None
+    row_spacing_m: float | None
+    plant_spacing_m: float | None
+    irrigation_set_type: str | None
+    irrigation_source: str | None
+    power_source: str | None
+    soil_type: str | None
+    pump_capacity_hp: float | None
+    manufacturing_company_id: int | None
+    application_date: str | None
+    presanction_number: str | None
+    presanction_date: str | None
+    bill_number: str | None
+    bill_date: str | None
+    completion_date: str | None
+    witness1_name: str | None
+    witness1_village: str | None
+    witness2_name: str | None
+    witness2_village: str | None
+    last_saved_at: str | None
+
+
+# ---- Design ----
+class DesignIn(BaseModel):
+    orientation_mode: str = "auto"
+    orientation_angle_deg: float = 0.0
+    water_source_type: str = "well"
+    water_source_x_m: float = 0.0
+    water_source_y_m: float = 0.0
+    scale_cm_to_m: float = 10.0
+    submain_count: int = 1
+    submain_direction: str = "vertical"
+    lateral_max_length_m: float = 60.0
+
+
+class DesignOut(DesignIn, ORMModel):
+    id: int
+    scheme_file_id: int
+    status: str
+
+
+# ---- BOQ ----
+class BoqItemIn(BaseModel):
+    name: str
+    batch_no: str | None = None
+    cml_no: str | None = None
+    size_spec: str | None = None
+    quantity: float = 0.0
+    unit: str = "No."
+    govt_rate_paise: int | None = None
+    rate_paise: int = 0
+    section: str = "fixed_cost"
+    sort_order: int = 0
+    product_id: int | None = None
+
+
+class BoqItemOut(BoqItemIn, ORMModel):
+    id: int
+    amount_paise: int
+
+
+# ---- Products ----
+class ProductOut(ORMModel):
+    id: int
+    category_id: int
+    size_spec: str
+    unit: str
+    govt_rate_paise: int | None
+    default_rate_paise: int
+    sort_order: int
+    is_active: bool
+
+
+class ProductCategoryOut(ORMModel):
+    id: int
+    name: str
+    section: str
+    sort_order: int
+    products: list[ProductOut] = []
+
+
+# ---- Quotation ----
+class QuotationItemIn(BaseModel):
+    product_id: int | None = None
+    description: str
+    quantity: float
+    unit: str = "No."
+    rate_paise: int
+    sort_order: int = 0
+
+
+class QuotationItemOut(QuotationItemIn, ORMModel):
+    id: int
+    amount_paise: int
+
+
+class QuotationIn(BaseModel):
+    scheme_file_id: int | None = None
+    scheme_id: int | None = None
+    farmer_id: int
+    date: str
+    crop_id: int | None = None
+    spacing_label: str | None = None
+    irrigation_set_type: str | None = None
+    cgst_pct: float = 2.5
+    sgst_pct: float = 2.5
+    subsidy_pct: float = 0.0
+    items: list[QuotationItemIn] = []
+
+
+class QuotationOut(ORMModel):
+    id: int
+    scheme_file_id: int | None
+    scheme_id: int | None
+    farmer_id: int
+    quotation_number: str
+    date: str
+    crop_id: int | None
+    spacing_label: str | None
+    irrigation_set_type: str | None
+    cgst_pct: float
+    sgst_pct: float
+    subsidy_pct: float
+    subtotal_paise: int
+    cgst_paise: int
+    sgst_paise: int
+    grand_total_paise: int
+    subsidy_paise: int
+    farmer_payable_paise: int
+    status: str
+    items: list[QuotationItemOut] = []
+
+
+# ---- Invoice ----
+class InvoiceOut(ORMModel):
+    id: int
+    quotation_id: int | None
+    scheme_file_id: int | None
+    farmer_id: int
+    invoice_number: str
+    date: str
+    subtotal_paise: int
+    cgst_paise: int
+    sgst_paise: int
+    total_paise: int
+    paid_paise: int
+    balance_paise: int
+    status: str
+
+
+# ---- Suppliers / purchases ----
+class SupplierIn(BaseModel):
+    name: str
+    mobile: str | None = None
+    gstin: str | None = None
+    address: str | None = None
+    state: str | None = None
+    contact_person: str | None = None
+
+
+class SupplierOut(SupplierIn, ORMModel):
+    id: int
+
+
+class PurchaseItemIn(BaseModel):
+    product_id: int
+    quantity: float
+    rate_paise: int
+    gst_pct: float = 0.0
+
+
+class PurchaseIn(BaseModel):
+    supplier_id: int
+    manufacturing_company_id: int | None = None
+    bill_no: str
+    bill_date: str
+    financial_year: str
+    items: list[PurchaseItemIn] = []
+    # BIS-category quantities (app.services.bis_categories) for the
+    # Annexure 5(A) / Stock Book register -- separate from `items` above,
+    # which feeds the shop's own priced product/stock widgets.
+    component_quantities: dict[str, float] = {}
+
+
+class PurchaseOut(ORMModel):
+    id: int
+    supplier_id: int
+    manufacturing_company_id: int | None
+    bill_no: str
+    bill_date: str
+    financial_year: str
+    total_paise: int
+
+
+class OpeningBalancesIn(BaseModel):
+    company_id: int
+    financial_year: str
+    quantities: dict[str, float]
+
+
+class GstrFilingIn(BaseModel):
+    company_id: int
+    financial_year: str
+    month: int
+    gstr3b_filed_on: str | None = None
+    gstr1_filed_on: str | None = None
+
+
+# ---- Schemes ----
+class SchemeOut(ORMModel):
+    id: int
+    code: str
+    name_mr: str
+    name_en: str
+    description_mr: str | None
+    description_en: str | None
+    authority_note: str | None
+    reference_url: str | None
+    is_built: bool
+    is_active: bool
+
+
+class SubsidyRateOut(ORMModel):
+    id: int
+    scheme_id: int
+    revision_label: str
+    sc_st_pct: float
+    small_farmer_pct: float
+    other_pct: float
+    small_farmer_threshold_ha: float
+    is_active: bool
+    effective_from: str
+
+
+# ---- Settings ----
+class SettingsOut(ORMModel):
+    id: int
+    shop_name: str
+    mobile: str | None
+    address: str | None
+    gstin: str | None
+    logo_path: str | None
+    default_cgst_pct: float
+    default_sgst_pct: float
+    fy_start_month: int
+    invoice_prefix: str
+    ui_language: str
+
+
+class SettingsIn(BaseModel):
+    shop_name: str | None = None
+    mobile: str | None = None
+    address: str | None = None
+    gstin: str | None = None
+    default_cgst_pct: float | None = None
+    default_sgst_pct: float | None = None
+    fy_start_month: int | None = None
+    invoice_prefix: str | None = None
+    ui_language: str | None = None

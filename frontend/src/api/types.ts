@@ -1,0 +1,161 @@
+export interface District { id: number; name_mr: string; name_en: string }
+export interface Taluka { id: number; district_id: number; name_mr: string; name_en: string }
+export interface Village { id: number; taluka_id: number; name_mr: string; name_en: string }
+
+export interface Farmer {
+  id: number;
+  name: string;
+  mobile: string | null;
+  alt_mobile: string | null;
+  aadhaar_number: string | null;
+  farmer_identity_number: string | null;
+  category: string;
+  address: string | null;
+  district_id: number | null;
+  taluka_id: number | null;
+  village_id: number | null;
+}
+
+export interface Corner {
+  id?: number;
+  corner: string;
+  latitude: number;
+  longitude: number;
+  sequence: number;
+}
+
+export interface LandParcel {
+  id: number;
+  farmer_id: number;
+  district_id: number | null;
+  taluka_id: number | null;
+  village_id: number | null;
+  survey_gat_no: string | null;
+  subdivision: string | null;
+  area_712_ha: number | null;
+  area_map_ha: number | null;
+  joint_holding: boolean;
+  seven_twelve_pdf_path: string | null;
+  corners: Corner[];
+}
+
+export interface GovtRecordLink {
+  id: number;
+  label_mr: string;
+  label_en: string;
+  url: string;
+  sort_order: number;
+}
+
+export interface SchemeFile {
+  id: number;
+  farmer_id: number;
+  land_parcel_id: number | null;
+  scheme_id: number;
+  file_number: string;
+  financial_year: string;
+  status: string;
+  crop_id: number | null;
+  irrigation_area_ha: number | null;
+  row_spacing_m: number | null;
+  plant_spacing_m: number | null;
+  irrigation_set_type: string | null;
+  irrigation_source: string | null;
+  power_source: string | null;
+  soil_type: string | null;
+  pump_capacity_hp: number | null;
+  manufacturing_company_id: number | null;
+  application_date: string | null;
+  presanction_number: string | null;
+  presanction_date: string | null;
+  bill_number: string | null;
+  bill_date: string | null;
+  completion_date: string | null;
+  witness1_name: string | null;
+  witness1_village: string | null;
+  witness2_name: string | null;
+  witness2_village: string | null;
+  last_saved_at: string | null;
+}
+
+export interface Scheme {
+  id: number;
+  code: string;
+  name_mr: string;
+  name_en: string;
+  description_mr: string | null;
+  description_en: string | null;
+  authority_note: string | null;
+  reference_url: string | null;
+  is_built: boolean;
+  is_active: boolean;
+}
+
+export interface BoqItem {
+  id: number;
+  name: string;
+  batch_no: string | null;
+  cml_no: string | null;
+  size_spec: string | null;
+  quantity: number;
+  unit: string;
+  govt_rate_paise: number | null;
+  rate_paise: number;
+  amount_paise: number;
+  section: string;
+  sort_order: number;
+  product_id: number | null;
+}
+
+export interface Product {
+  id: number;
+  category_id: number;
+  size_spec: string;
+  unit: string;
+  govt_rate_paise: number | null;
+  default_rate_paise: number;
+  sort_order: number;
+  is_active: boolean;
+}
+
+export interface ProductCategory {
+  id: number;
+  name: string;
+  section: string;
+  sort_order: number;
+  products: Product[];
+}
+
+export interface Quotation {
+  id: number;
+  scheme_file_id: number | null;
+  scheme_id: number | null;
+  farmer_id: number;
+  quotation_number: string;
+  date: string;
+  crop_id: number | null;
+  spacing_label: string | null;
+  irrigation_set_type: string | null;
+  cgst_pct: number;
+  sgst_pct: number;
+  subsidy_pct: number;
+  subtotal_paise: number;
+  cgst_paise: number;
+  sgst_paise: number;
+  grand_total_paise: number;
+  subsidy_paise: number;
+  farmer_payable_paise: number;
+  status: string;
+  items: QuotationItem[];
+}
+
+export interface QuotationItem {
+  id?: number;
+  product_id: number | null;
+  description: string;
+  quantity: number;
+  unit: string;
+  rate_paise: number;
+  amount_paise?: number;
+  sort_order: number;
+}
