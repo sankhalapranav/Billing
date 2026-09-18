@@ -24,12 +24,13 @@ class Purchase(TimestampedBase):
     )
     bill_no: Mapped[str] = mapped_column(String)
     bill_date: Mapped[str] = mapped_column(String)
-    gstr3b_filed_on: Mapped[str | None] = mapped_column(String, nullable=True)
-    gstr1_filed_on: Mapped[str | None] = mapped_column(String, nullable=True)
     financial_year: Mapped[str] = mapped_column(String)
     total_paise: Mapped[int] = mapped_column(Integer, default=0)
 
     items: Mapped[list["PurchaseItem"]] = relationship(
+        back_populates="purchase", cascade="all, delete-orphan"
+    )
+    component_items: Mapped[list["PurchaseComponentItem"]] = relationship(
         back_populates="purchase", cascade="all, delete-orphan"
     )
     supplier = relationship("Supplier")
@@ -64,15 +65,44 @@ class StockMovement(TimestampedBase):
     product = relationship("Product")
 
 
-class StockOpeningBalance(TimestampedBase):
-    """The one figure of the year that is typed, per product — every month's
-    balance-register total after this is carried forward and computed, never
-    typed (see app/services/ledger.py)."""
+class PurchaseComponentItem(TimestampedBase):
+    """A bill's quantities against the nine fixed BIS micro-irrigation
+    component categories (see app/services/bis_categories.py) -- the
+    Annexure 5(A) / Stock Book side of a purchase, entirely separate from
+    the catalog-priced PurchaseItem rows used for the shop's own stock
+    widget."""
 
-    __tablename__ = "stock_opening_balances"
+    __tablename__ = "purchase_component_items"
 
-    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"))
-    financial_year: Mapped[str] = mapped_column(String)
+    purchase_id: Mapped[int] = mapped_column(ForeignKey("purchases.id"))
+    category_code: Mapped[str] = mapped_column(String)
     quantity: Mapped[float] = mapped_column(Float, default=0.0)
 
-    product = relationship("Product")
+    purchase: Mapped[Purchase] = relationship(back_populates="component_items")
+
+
+class ComponentOpeningBalance(TimestampedBase):
+    """The one figure of the year that is typed, per authorised company and
+    BIS component category — every later month's balance-register total is
+    carried forward and computed, never typed (see app/services/ledger.py)."""
+
+    __tablename__ = "component_opening_balances"
+
+    manufacturing_company_id: Mapped[int] = mapped_column(ForeignKey("manufacturing_companies.id"))
+    financial_year: Mapped[str] = mapped_column(String)
+    category_code: Mapped[str] = mapped_column(String)
+    quantity: Mapped[float] = mapped_column(Float, default=0.0)
+
+
+class GstrFiling(TimestampedBase):
+    """GSTR-3B / GSTR-1 filed-on dates, one row per authorised company per
+    month of a financial year -- matches the reference Purchase Register's
+    own per-month (not per-bill) filing fields."""
+
+    __tablename__ = "gstr_filings"
+
+    manufacturing_company_id: Mapped[int] = mapped_column(ForeignKey("manufacturing_companies.id"))
+    financial_year: Mapped[str] = mapped_column(String)
+    month: Mapped[int] = mapped_column(Integer)  # calendar month number, 1-12
+    gstr3b_filed_on: Mapped[str | None] = mapped_column(String, nullable=True)
+    gstr1_filed_on: Mapped[str | None] = mapped_column(String, nullable=True)

@@ -139,22 +139,27 @@ integration anywhere in this codebase, and no fabricated GIS/parcel data.
 - **Reports** are minimal (CSV export per report) rather than the fuller
   PDF/Excel/date-range UI described in the spec.
 - **Purchase Register (Annexure 5A), Sales Register (Annexure D) and Stock
-  Book** are implemented with real opening-balance/carry-forward/running-
-  total arithmetic (`backend/app/services/ledger.py`), computed live from
-  `purchases`/`invoices` on every request rather than cached — see
-  `API_SPEC.md` "Ledger arithmetic" for the exact rules. They track
-  quantities **per catalog product**, not the government form's fixed
-  9-column BIS taxonomy (PVC pipe / Lateral / Emitter / Filter / Dripper /
-  Sprinkler parts / Rotating nozzle) verbatim — the seeded catalog doesn't
-  stock Dripper/Emitter/Sprinkler as separate SKUs yet (they're currently
-  design-engine-calculated counts, not purchasable line items), so mapping
-  to those exact BIS columns would mean inventing product/rate data that
-  isn't in this build. Once those items are added to the catalog, the same
-  registers pick them up automatically. "Authorised Company" scoping
-  covers Purchase (each bill already records which company it's from) and
-  the Stock Book; the Sales Register isn't company-scoped because neither
-  `invoices` nor `invoice_items` currently records which company's goods
-  were sold.
+  Book** match the reference application's own three screens: one
+  Authorised Company's register at a time, tracked against the nine fixed
+  BIS component categories (PVC pipe / Lateral / Emitter online / Emitter
+  inline / Filter / Dripper / Sprinkler pipe I / Sprinkler pipe II /
+  Rotating nozzle — `backend/app/services/bis_categories.py`), with real
+  opening-balance/carry-forward/running-total arithmetic
+  (`backend/app/services/ledger.py`) computed live on every request rather
+  than cached — see `API_SPEC.md` "Ledger arithmetic" for the exact rules.
+  Purchase quantities are hand-entered per bill against these nine
+  categories directly (decoupled from the shop's own priced product
+  catalog, matching the reference form). Sales quantities are derived from
+  each sold `invoice_item`'s catalog product via a `component_category`
+  mapping (seed data maps "Pipe"→PVC pipe, "Lateral"→Lateral,
+  "Filter"/"Sand Filter"→Filter); categories with no honest catalog
+  correspondence yet (Dripper, Emitter, Sprinkler parts, Rotating nozzle —
+  this build's catalog doesn't stock them as distinct SKUs) report a real,
+  honest nil rather than a fabricated figure, and will populate
+  automatically once the catalog carries matching products. Import/
+  Export/Email/Print/PDF buttons are rendered to match the reference
+  layout but are disabled — no PDF/print generation was built for these
+  three registers in this pass.
 - The map's satellite tiles need outbound internet access to
   `server.arcgisonline.com` (Esri) at runtime — this was verified against
   a live server and confirmed to fail only in this sandboxed build

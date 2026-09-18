@@ -36,7 +36,7 @@ Run:
 ```
 cd backend && python3 -m pytest tests/ -q
 ```
-Result at last run: **15 passed** (this file plus pipe-lookup, papers, and
+Result at last run: **17 passed** (this file plus pipe-lookup, papers, and
 ledger tests added later — see §4a and §4b).
 
 ## 2. Backend: module-level validation
@@ -160,35 +160,54 @@ the same reason as section 4's.
 
 ## 4b. Purchase Register (Annexure 5A), Sales Register (Annexure D), Stock Book
 
+The shop owner supplied a screen recording of the real reference
+application's own Purchase/Sales/Stock Book screens
+(`Recording_2026-09-18_114718.mp4`, reviewed via extracted frames — see
+git history for the analysis) alongside a real blank government
+Parishisht 5(अ) form opened in the same recording. That superseded an
+earlier, less accurate first pass at this feature (a generic per-catalog-
+product ledger with no company scoping), which was fully replaced by the
+company-scoped, fixed-BIS-category design described in `API_SPEC.md`.
+
 `backend/tests/test_ledger.py`, run via `pytest` against the real FastAPI
-app, exercises `app/services/ledger.py` end to end (5 tests, each using a
-dedicated product created directly in the test DB so purchases/sales
-posted by one test can never leak into another's carry-forward math):
+app, exercises `app/services/ledger.py` end to end (6 tests, each using a
+dedicated company — and, where relevant, a catalog product tied to a real
+`component_category` — so bills posted by one test can never leak into
+another's carry-forward math):
 
 | Test | Proves |
 |---|---|
-| `test_purchase_register_carries_opening_balance_month_to_month_and_marks_nil` | A month's Total = that month's opening + that month's bills; May (no bills) still shows a total, unchanged from April's closing, marked `is_nil` |
-| `test_correcting_an_earlier_bill_moves_every_later_balance` | Editing an already-posted purchase's quantity directly in the DB changes every later month's opening/closing the next time the register is fetched — nothing is cached |
-| `test_sales_register_total_is_cumulative_not_monthly_and_april_starts_nil` | TOTAL SALES is brought-forward + this month (year-to-date), not a monthly figure; April's brought-forward is always 0 |
-| `test_stock_book_is_fully_derived_and_reconciles_purchase_and_sales` | Stock Book balance = opening + cumulative purchases − cumulative sales, matching the Purchase and Sales registers built from the same underlying bills |
-| `test_opening_balance_auto_carries_from_previous_financial_year_when_not_typed` | A financial year with nothing typed for a product carries its opening balance from the previous year's own computed closing balance, not zero |
+| `test_purchase_register_carries_opening_balance_month_to_month_and_marks_nil` | A month's Total = that month's opening + that month's bills; May (no bills) still shows a total, unchanged from April's closing, marked `is_nil`, with a `carry_forward_text` naming the carried figure |
+| `test_correcting_an_earlier_bill_moves_every_later_balance` | Editing an already-posted bill's category quantity directly in the DB changes every later month's opening/closing the next time the register is fetched — nothing is cached |
+| `test_sales_register_total_is_cumulative_not_monthly_and_april_starts_nil` | TOTAL SALES is brought-forward + this month (year-to-date) in both quantity and amount, not a monthly figure; April's brought-forward is always 0 |
+| `test_stock_book_is_fully_derived_and_reconciles_purchase_and_sales` | Stock Book balance = opening + cumulative purchases − cumulative sales, matching the same purchase/sale bills exactly, with the raw bill lists (`purchase_bills`/`sales_bills`) present for the goods-in/goods-out panels |
+| `test_stock_book_merges_the_three_sprinkler_columns_into_one` | The Stock Book's `sprinkler_set` category sums the three separate Purchase/Sales sprinkler BIS columns, matching the reference app's own merged Stock Book column |
+| `test_opening_balance_auto_carries_from_previous_financial_year_when_not_typed` | A financial year with nothing typed for a company/category carries its opening balance from the previous year's own computed closing balance, not zero |
+| `test_carry_forward_text_reads_nothing_for_a_truly_nil_month` | A month whose carried-forward balance is genuinely all-zero reads "nothing" in the banner text, matching the reference form's own wording |
 
-Run: `cd backend && python3 -m pytest tests/ -q` → **15 passed**.
+Run: `cd backend && python3 -m pytest tests/ -q` → **17 passed**.
 
 Separately, a full browser flow (headless Chromium via Playwright, against
-real dev servers with a freshly seeded database) drove: recording a
-purchase bill on `/purchase` for a company/financial year, confirming the
-Balance register renders April's bill and every following month (May
-through March) as "Nil" with the total carried forward unchanged; setting
-an explicit opening balance and confirming the register's next fetch
-reflects it (500 + 75 = 575) without a page reload; visiting `/sales` and
-confirming the "TOTAL SALES" / "Grand total — the whole year" labels and
-nil-month rendering appear; visiting `/stock-register` and confirming the
-new Stock Book table renders "Opening 2026-27: 500", April's goods-in
-(75) producing a balance of 575, and that balance held unchanged through
-every later nil month — reconciling exactly with the Purchase Register's
-own numbers. Zero console errors were observed. Screenshots from this run
-are not committed, for the same reason as section 4's.
+real dev servers with a freshly seeded database) drove: selecting an
+Authorised Company on `/purchase` and confirming the exact reference
+layout renders (ANNEXURE 5(A) header, month tabs each with a Nil badge,
+CARRY-FORWARD banner, "Drip irrigation component"/"Sprinkler irrigation
+component" grouped column headers, Opening balance row, Balance register
+table, "How it adds up" notes verbatim); adding a real bill with PVC
+pipe/Lateral quantities and confirming it appears in the table and the
+Balance register carries it forward through every later nil month;
+clicking the May tab and confirming the carry-forward banner reads
+"April closing → May opening: PVC pipe …"; setting an explicit opening
+balance for Filter and confirming it's reflected immediately; visiting
+`/sales` with the same company selected and confirming the SOLD TO DATE
+banner, Total sales/Grand total rows, Stock position panel (correctly
+showing the same PVC pipe/Lateral/Filter balances set on the Purchase
+page) and "How it adds up" notes all render; visiting the Stock Book
+section on `/stock-register` and confirming the goods-in/goods-out/stock-
+left three-panel table renders with the posted bill under goods-in, the
+"Opening stock 2026-27" row, and the footer note verbatim. Zero console
+errors were observed throughout. Screenshots from this run are not
+committed, for the same reason as section 4's.
 
 ## 5. What was NOT tested
 

@@ -246,10 +246,27 @@ def _seed_catalog(db: Session) -> None:
         ("FTA", "pvc_fittings", [("75mm", "No.", 0)]),
         ("Solvent Cement", "pvc_fittings", [("500ml", "No.", 0)]),
     ]
+    # Honest catalog -> BIS-category mapping for Annexure 5(A)/D/Stock Book
+    # (app/services/bis_categories.py): only categories that correspond
+    # cleanly to a fixed component are mapped; everything else stays
+    # unmapped rather than guessed.
+    component_category_by_name = {
+        "Pipe": "pvc_pipe",
+        "Lateral": "lateral",
+        "Filter": "filter",
+        "Sand Filter": "filter",
+    }
     for order, (cat_name, section, sizes) in enumerate(catalog):
         category, _ = _get_or_create(
-            db, ProductCategory, name=cat_name, section=section, defaults={"sort_order": order}
+            db,
+            ProductCategory,
+            name=cat_name,
+            section=section,
+            defaults={"sort_order": order, "component_category": component_category_by_name.get(cat_name)},
         )
+        # Backfill on a re-run too, so an existing database picks up the
+        # mapping without needing to be deleted and recreated.
+        category.component_category = component_category_by_name.get(cat_name)
         for s_order, (size_spec, unit, rate_rupees) in enumerate(sizes):
             _get_or_create(
                 db,

@@ -86,57 +86,104 @@ a structured, user-safe message (Section 37), never a raw traceback.
 ## Suppliers / purchases
 - `POST /suppliers` / `GET /suppliers?search=`
 - `POST /purchases` (creates purchase + items, posts `stock_movements`
-  type=in) / `GET /purchases?financial_year=&company_id=`
+  type=in) / `GET /purchases?financial_year=&company_id=`. `items` is the
+  shop's own priced catalog lines (feeds the simple stock widget);
+  `component_quantities` is a `{category_code: quantity}` map against the
+  nine fixed BIS categories below (feeds Annexure 5A/D/Stock Book) — the
+  two are entirely separate concerns on the same bill.
 - `GET /purchases/annexure-5a?company_id=&financial_year=` — the Purchase
-  Register: per product, opening balance (carried or typed) + each
-  month's bills + a running closing total, computed live from `purchases`
-  on every call (see "Ledger arithmetic" below) — never cached, so
-  correcting an old bill moves every later month's total automatically. A
-  month with no bills still returns a total (`is_nil: true`, closing
-  unchanged from the month before).
-- `GET /purchases/opening-balance?product_id=&financial_year=` — the
-  single typed-or-carried opening balance for one product/year
-  (`{quantity, is_explicit}`).
-- `PUT /purchases/opening-balance` `{product_id, financial_year, quantity}`
-  — types the one figure of the year that's ever hand-entered; every
-  later month is carried from the month before it, automatically.
+  Register (Annexure 5A): **one authorised company's** register, opening
+  balance (carried or typed) per BIS category + each month's bills + a
+  running closing total, computed live from `purchases`/
+  `purchase_component_items` on every call (see "Ledger arithmetic" below)
+  — never cached, so correcting an old bill moves every later month's
+  total automatically. A month with no bills still returns a total
+  (`is_nil: true`, closing unchanged from the month before, plus a
+  `carry_forward_text` matching the reference form's own banner wording).
+  `company_id` is required.
+- `GET /purchases/opening-balance?company_id=&financial_year=` — the
+  typed-or-carried opening balance per BIS category for one company/year
+  (`{quantities: {category_code: qty}, is_explicit}`).
+- `PUT /purchases/opening-balance` `{company_id, financial_year, quantities}`
+  — types the one figure of the year that's ever hand-entered per
+  category; every later month is carried from the month before it,
+  automatically.
+- `GET /purchases/gstr-filing?company_id=&financial_year=&month=` /
+  `PUT /purchases/gstr-filing` `{company_id, financial_year, month,
+  gstr3b_filed_on, gstr1_filed_on}` — one row per company per calendar
+  month of a financial year, matching the Purchase Register's own
+  per-month (not per-bill) filing fields.
 
 ## Sales
-- `GET /sales/annexure-d?financial_year=` — the Sales Register: per bill,
-  farmer/village/taluka/scheme/area plus per-product quantities, with a
-  running **TOTAL SALES** that's a year-to-date cumulative figure (brought
-  forward from the month before + this month's sales), not a monthly one.
-  April always brings forward nil. Derived from `invoices`/`scheme_files`,
-  never hand-entered.
+- `GET /sales/annexure-d?company_id=&financial_year=` — the Sales
+  Register (Annexure D): per bill, scheme/farmer/village/taluka/area plus
+  quantities against the same nine BIS categories (derived from
+  `invoice_items` via each product's `component_category`, never
+  hand-entered), with a running **TOTAL SALES** that's a year-to-date
+  cumulative figure (brought forward from the month before + this
+  month's sales), not a monthly one. April always brings forward nil.
+  `company_id` is optional here (filters via `scheme_files
+  .manufacturing_company_id`); omitting it reports across all companies.
 
 ## Stock
-- `GET /stock` (current balance per product, from `stock_movements`)
-- `GET /stock/book?company_id=&financial_year=` — the Stock Book: per
-  product per month, goods in (from the Purchase Register) minus goods out
-  (from the Sales Register) against the same opening balance, entirely
-  derived — nothing is typed on this endpoint. This is the one place the
+- `GET /stock` (current balance per product, from `stock_movements` —
+  unrelated to the Stock Book below, used by the simple stock/low-stock
+  widgets)
+- `GET /stock/book?company_id=&financial_year=` — the Stock Book: one
+  authorised company's goods-in bills (from the Purchase Register),
+  goods-out bills (from the Sales Register) and a derived closing balance
+  per category, entirely computed — nothing is typed on this endpoint.
+  The three sprinkler BIS categories collapse into one merged
+  `sprinkler_set` column here, matching the reference app's own Stock
+  Book (Purchase/Sales keep them separate). This is the one place the
   Purchase and Sales registers are checked against each other.
 - `GET /stock/ledger?product_id=&financial_year=` — raw append-only
   movement history for one product (current-stock/low-stock widgets)
 - `GET /stock/low` (below reorder threshold)
 
+## The nine fixed BIS component categories
+
+Defined once in `app/services/bis_categories.py`, copied verbatim (codes,
+BIS standard numbers, grouping) from the real government Parishisht
+5(अ)/ड forms and the reference application's own screens — never derived
+from this shop's own arbitrary product catalog:
+
+PVC pipe · Lateral (BIS 12786) · Emitter online (BIS 13487) · Emitter
+inline (BIS 13488) · Filter (BIS 12785) · Dripper — grouped as "Drip
+irrigation component" — and Sprinkler pipe polyethylene (BIS 14151
+Part-I) · Sprinkler pipe QCPP (BIS 14151 Part-II) · Rotating sprinkler
+nozzle (BIS 12232) — grouped as "Sprinkler irrigation component".
+
+A catalog `ProductCategory` maps to one of these via its
+`component_category` field only where the correspondence is honest (seed
+data maps "Pipe"→`pvc_pipe`, "Lateral"→`lateral`,
+"Filter"/"Sand Filter"→`filter`); everything else is left unmapped rather
+than guessed, so Sales quantities for Dripper/Emitter/Sprinkler stay
+honestly nil until the shop's own catalog actually stocks those items.
+
 ## Ledger arithmetic (Purchase Register / Sales Register / Stock Book)
 
 All three endpoints above are computed fresh on every request from
-`purchases`/`invoices` rows in `app/services/ledger.py` — nothing is
-materialized or cached, so editing an old purchase or invoice changes
-every later month's numbers automatically, with nothing to go stale:
+`purchases`/`purchase_component_items`/`invoice_items` rows in
+`app/services/ledger.py` — nothing is materialized or cached, so editing
+an old purchase or invoice changes every later month's numbers
+automatically, with nothing to go stale:
 
 - **Purchase**: a month's Total = that month's opening (the previous
   month's Total) + that month's own bills. Only one figure a year is ever
-  typed (`stock_opening_balances`); every later month's opening is just
-  carried forward.
+  typed per company/category (`component_opening_balances`); every later
+  month's opening is just carried forward.
 - **Sales**: TOTAL SALES is a running year-to-date figure, not a monthly
   one — brought forward from the month before, plus this month's sales.
   It starts at nil every April; nothing is typed here at all, it's derived
   from invoices.
 - **Stock Book**: never typed. Balance = opening stock + everything
   purchased so far this year − everything sold so far this year.
+- **Opening balance carry-forward across years**: if no explicit figure
+  was typed for a financial year, it's computed as the previous
+  financial year's own closing balance (recursively, capped at 25 years
+  back), or 0 if that year had no purchase/sale activity and no explicit
+  figure either.
 
 ## Schemes
 - `GET /schemes` / `GET /schemes/{id}/dashboard` — stats, pipeline stage

@@ -1,9 +1,10 @@
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { currentFinancialYear, financialYearOptions } from "../utils/fiscalYear";
 
 function qty(n: number) {
+  if (!n) return "—";
   return Number.isInteger(n) ? String(n) : n.toFixed(2);
 }
 
@@ -15,11 +16,13 @@ export default function StockRegister() {
   const [companyId, setCompanyId] = useState<number | "">("");
   const companies = useQuery({ queryKey: ["companies"], queryFn: () => api.get<any[]>("/api/manufacturing-companies") });
   const book = useQuery({
-    queryKey: ["stock-book", financialYear, companyId],
-    queryFn: () => api.get<any>(`/api/stock/book?financial_year=${financialYear}${companyId ? `&company_id=${companyId}` : ""}`),
+    queryKey: ["stock-book", companyId, financialYear],
+    queryFn: () => api.get<any>(`/api/stock/book?company_id=${companyId}&financial_year=${financialYear}`),
+    enabled: !!companyId,
   });
 
-  const products: { id: number; label: string; unit: string }[] = book.data?.products || [];
+  const categories: { code: string; label: string; unit: string }[] = book.data?.categories || [];
+  const hasActivity = book.data && (book.data.purchase_bills.length > 0 || book.data.sales_bills.length > 0);
 
   return (
     <div>
@@ -60,12 +63,25 @@ export default function StockRegister() {
       </div>
 
       <div className="pk-card">
-        <div className="pk-card-title">मालाचे आवक जावक विवरण — Stock Book</div>
-        <div className="pk-field-grid">
+        <div style={{ color: "var(--pk-teal)", fontWeight: 700, fontSize: 12.5, letterSpacing: 0.03 }}>
+          मालाचे आवक जावक विवरण · STOCK BOOK · FY {financialYear}
+        </div>
+        <div className="pk-card-title" style={{ marginTop: 2, display: "flex", justifyContent: "space-between" }}>
+          <span>Stock Book</span>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button className="pk-btn secondary" type="button" disabled title="Not available in this build">
+              Export
+            </button>
+            <button className="pk-btn secondary" type="button" disabled title="Not available in this build">
+              Email
+            </button>
+          </div>
+        </div>
+        <div className="pk-field-grid" style={{ marginTop: 14 }}>
           <div className="pk-field">
             <label>Authorised Company</label>
             <select value={companyId} onChange={(e) => setCompanyId(e.target.value ? Number(e.target.value) : "")}>
-              <option value="">All companies</option>
+              <option value="">Name a company in Scheme Settings first</option>
               {(companies.data || []).map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -84,66 +100,117 @@ export default function StockRegister() {
             </select>
           </div>
         </div>
-        <p style={{ fontSize: 12.5, color: "var(--pk-muted)" }}>
-          Nothing is typed on this sheet. The goods in are the receipts entered in Purchase, the goods out are the
-          bills billed on Sales, and the stock left is one running from the other — so the book cannot disagree with
-          the returns it is checked against.
-        </p>
 
-        {products.length === 0 ? (
-          <p style={{ color: "var(--pk-muted)" }}>Nothing has come in or gone out under this company this year.</p>
+        {!companyId ? (
+          <p style={{ color: "var(--pk-text-muted)", marginTop: 14 }}>Pick an Authorised Company above to see its Stock Book.</p>
         ) : (
-          <table className="pk-table">
-            <thead>
-              <tr>
-                <th>Month</th>
-                {products.map((p) => (
-                  <th key={p.id} colSpan={3}>
-                    {p.label}
+          <div style={{ overflowX: "auto", marginTop: 14 }}>
+            <table className="pk-table">
+              <thead>
+                <tr>
+                  <th colSpan={5 + categories.length} style={{ textAlign: "center", background: "#e8f7f2" }}>
+                    आवक माल — goods in
                   </th>
-                ))}
-              </tr>
-              <tr>
-                <th></th>
-                {products.map((p) => (
-                  <Fragment key={p.id}>
-                    <th>In</th>
-                    <th>Out</th>
-                    <th>Balance</th>
-                  </Fragment>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>
-                  <b>Opening {financialYear}</b>
-                </td>
-                {products.map((p) => (
-                  <td key={p.id} colSpan={3} style={{ textAlign: "center" }}>
-                    {qty(book.data.opening_balances[String(p.id)] ?? 0)} {p.unit}
-                  </td>
-                ))}
-              </tr>
-              {book.data.months.map((m: any) => (
-                <tr key={m.month}>
-                  <td>
-                    {m.name_en} {m.calendar_year}
-                  </td>
-                  {products.map((p) => (
-                    <Fragment key={p.id}>
-                      <td>{qty(m.goods_in[String(p.id)] ?? 0)}</td>
-                      <td>{qty(m.goods_out[String(p.id)] ?? 0)}</td>
-                      <td>
-                        <b>{qty(m.balance[String(p.id)] ?? 0)}</b>
-                      </td>
-                    </Fragment>
+                  <th colSpan={8 + categories.length} style={{ textAlign: "center", background: "#fdeeee" }}>
+                    जावक माल — goods out
+                  </th>
+                  <th colSpan={categories.length} style={{ textAlign: "center", background: "#e6eefb" }}>
+                    शिल्लक माल — stock left
+                  </th>
+                </tr>
+                <tr>
+                  <th>Sr. no.</th>
+                  <th>Company name</th>
+                  <th>GST no.</th>
+                  <th>Bill no.</th>
+                  <th>Bill date</th>
+                  {categories.map((c) => (
+                    <th key={`in-${c.code}`}>{c.label}</th>
+                  ))}
+                  <th>Sr. no.</th>
+                  <th>Farmer's name</th>
+                  <th>Village</th>
+                  <th>Taluka</th>
+                  <th>Area (ha)</th>
+                  <th>Bill no.</th>
+                  <th>Bill date</th>
+                  <th>Bill amount</th>
+                  {categories.map((c) => (
+                    <th key={`out-${c.code}`}>{c.label}</th>
+                  ))}
+                  {categories.map((c) => (
+                    <th key={`bal-${c.code}`}>{c.label}</th>
                   ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                <tr style={{ background: "#fdf1e4" }}>
+                  <td colSpan={5}>Opening stock {financialYear}</td>
+                  {categories.map((c) => (
+                    <td key={`open-in-${c.code}`}></td>
+                  ))}
+                  <td colSpan={8}></td>
+                  {categories.map((c) => (
+                    <td key={`open-out-${c.code}`}></td>
+                  ))}
+                  {categories.map((c) => (
+                    <td key={`open-bal-${c.code}`}>{qty(book.data.opening_balances[c.code] ?? 0)}</td>
+                  ))}
+                </tr>
+                {!hasActivity ? (
+                  <tr>
+                    <td colSpan={13 + categories.length * 3} style={{ textAlign: "center", fontStyle: "italic", color: "var(--pk-text-muted)" }}>
+                      Nothing has come in or gone out under this company this year.
+                    </td>
+                  </tr>
+                ) : (
+                  Array.from({ length: Math.max(book.data.purchase_bills.length, book.data.sales_bills.length) }).map((_, i) => {
+                    const inRow = book.data.purchase_bills[i];
+                    const outRow = book.data.sales_bills[i];
+                    return (
+                      <tr key={i}>
+                        <td>{inRow ? i + 1 : ""}</td>
+                        <td>{inRow?.company_name || ""}</td>
+                        <td>{inRow?.gstin || ""}</td>
+                        <td>{inRow?.bill_no || ""}</td>
+                        <td>{inRow?.bill_date || ""}</td>
+                        {categories.map((c) => (
+                          <td key={`in-${c.code}-${i}`}>{inRow ? qty(inRow.quantities[c.code] ?? 0) : ""}</td>
+                        ))}
+                        <td>{outRow ? i + 1 : ""}</td>
+                        <td>{outRow?.farmer_name || ""}</td>
+                        <td>{outRow?.village_en || ""}</td>
+                        <td>{outRow?.taluka_en || ""}</td>
+                        <td>{outRow?.area_ha ?? ""}</td>
+                        <td>{outRow?.invoice_number || ""}</td>
+                        <td>{outRow?.bill_date || ""}</td>
+                        <td>{outRow ? `₹${(outRow.bill_amount_paise / 100).toFixed(2)}` : ""}</td>
+                        {categories.map((c) => (
+                          <td key={`out-${c.code}-${i}`}>{outRow ? qty(outRow.quantities[c.code] ?? 0) : ""}</td>
+                        ))}
+                        {categories.map((c) => (
+                          <td key={`bal-${c.code}-${i}`}></td>
+                        ))}
+                      </tr>
+                    );
+                  })
+                )}
+                <tr style={{ background: "#e6eefb", fontWeight: 700 }}>
+                  <td colSpan={5 + categories.length + 8}>Balance — {financialYear}</td>
+                  {categories.map((c) => (
+                    <td key={`close-${c.code}`}>{qty(book.data.closing_balances[c.code] ?? 0)}</td>
+                  ))}
+                </tr>
+              </tbody>
+            </table>
+          </div>
         )}
+
+        <p style={{ fontSize: 12.5, color: "var(--pk-text-muted)", marginTop: 14 }}>
+          Nothing is typed on this sheet. The goods in are the receipts entered in Purchase, the goods out are the
+          folders billed on Sales, and the stock left is one running from the other — so the book cannot disagree
+          with the returns it is checked against.
+        </p>
       </div>
     </div>
   );

@@ -304,10 +304,12 @@ class PurchaseIn(BaseModel):
     manufacturing_company_id: int | None = None
     bill_no: str
     bill_date: str
-    gstr3b_filed_on: str | None = None
-    gstr1_filed_on: str | None = None
     financial_year: str
     items: list[PurchaseItemIn] = []
+    # BIS-category quantities (app.services.bis_categories) for the
+    # Annexure 5(A) / Stock Book register -- separate from `items` above,
+    # which feeds the shop's own priced product/stock widgets.
+    component_quantities: dict[str, float] = {}
 
 
 class PurchaseOut(ORMModel):
@@ -320,17 +322,18 @@ class PurchaseOut(ORMModel):
     total_paise: int
 
 
-class StockOpeningBalanceIn(BaseModel):
-    product_id: int
+class OpeningBalancesIn(BaseModel):
+    company_id: int
     financial_year: str
-    quantity: float
+    quantities: dict[str, float]
 
 
-class StockOpeningBalanceOut(BaseModel):
-    product_id: int
+class GstrFilingIn(BaseModel):
+    company_id: int
     financial_year: str
-    quantity: float
-    is_explicit: bool
+    month: int
+    gstr3b_filed_on: str | None = None
+    gstr1_filed_on: str | None = None
 
 
 # ---- Schemes ----

@@ -41,9 +41,9 @@ def low_stock(db: Session = Depends(get_db)):
 
 
 @router.get("/book")
-def stock_book(company_id: int | None = None, financial_year: str | None = None, db: Session = Depends(get_db)):
+def stock_book(company_id: int, financial_year: str | None = None, db: Session = Depends(get_db)):
     fy = financial_year or ledger.current_financial_year()
-    return ledger.stock_book(db, fy, company_id)
+    return ledger.stock_book(db, company_id, fy)
 
 
 @router.get("/ledger")

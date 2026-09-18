@@ -20,10 +20,12 @@ from app.models.design import Design, DesignComponent, DesignLine, DesignZone  #
 from app.models.catalog import BoqItem, Product, ProductCategory, ProductRate  # noqa: F401
 from app.models.billing import Invoice, InvoiceItem, Quotation, QuotationItem  # noqa: F401
 from app.models.stock import (  # noqa: F401
+    ComponentOpeningBalance,
+    GstrFiling,
     Purchase,
+    PurchaseComponentItem,
     PurchaseItem,
     StockMovement,
-    StockOpeningBalance,
     Supplier,
 )
 

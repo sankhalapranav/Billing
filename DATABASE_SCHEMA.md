@@ -122,23 +122,49 @@ GST/subsidy math; exposed to the API/UI as rupees with 2 decimals.
 
 - **suppliers** (id, name, mobile, gstin, address, state, contact_person).
 - **purchases** (id, supplier_id FK, manufacturing_company_id FK
-  nullable, bill_no, bill_date, gstr3b_filed_on nullable,
-  gstr1_filed_on nullable, financial_year, total_paise).
+  nullable, bill_no, bill_date, financial_year, total_paise).
 - **purchase_items** (id, purchase_id FK, product_id FK, quantity,
-  rate_paise, gst_pct, amount_paise).
+  rate_paise, gst_pct, amount_paise). The shop's own priced catalog
+  lines — feeds the simple current-stock/low-stock widgets via
+  `stock_movements`, entirely separate from the BIS-category register
+  below.
+- **purchase_component_items** (id, purchase_id FK, category_code,
+  quantity). A bill's quantities against the nine fixed BIS categories
+  (`app/services/bis_categories.py`) — the Annexure 5A/Stock Book side of
+  a purchase.
 - **stock_movements** (id, product_id FK, movement_type [in/out],
   reference_type [purchase/invoice/adjustment], reference_id, quantity,
   balance_after, financial_year, moved_at). Derived/append-only — never
-  hand-edited, matching the reference Stock Book's own rule ("nothing is
-  typed on this sheet"). Used for the simple current-balance/low-stock
+  hand-edited. Used only for the simple current-balance/low-stock
   widgets; the Purchase/Sales/Stock Book registers below are computed
-  independently, live, from `purchases`/`invoices` on every request.
-- **stock_opening_balances** (id, product_id FK, financial_year, quantity).
-  The one figure of the year that is typed, per product — see
-  `app/services/ledger.py`. If a product has no explicit row for a
-  financial year, its opening balance is computed as the previous
-  financial year's own closing balance (recursively, capped at 25 years
-  back), or 0 if that year had no activity either.
+  independently, live, from `purchases`/`purchase_component_items`/
+  `invoice_items` on every request.
+- **component_opening_balances** (id, manufacturing_company_id FK,
+  financial_year, category_code, quantity). The one figure of the year
+  that is typed, per authorised company and BIS category — see
+  `app/services/ledger.py`. If a company has no explicit row for a
+  financial year and category, its opening balance is computed as the
+  previous financial year's own closing balance (recursively, capped at
+  25 years back), or 0 if that year had no activity either.
+- **gstr_filings** (id, manufacturing_company_id FK, financial_year,
+  month, gstr3b_filed_on nullable, gstr1_filed_on nullable). One row per
+  company per calendar month of a financial year, matching the Purchase
+  Register's own per-month (not per-bill) filing fields.
+
+## Catalog → BIS category mapping
+
+- **product_categories.component_category** (nullable string): one of
+  the nine fixed BIS codes (`app/services/bis_categories.py`) this
+  catalog category corresponds to, when the correspondence is honest.
+  Seed data maps "Pipe"→`pvc_pipe`, "Lateral"→`lateral`,
+  "Filter"/"Sand Filter"→`filter`; every other catalog category (Control
+  Ball Valve, Flush Valve, HDPE Pipe, Nozzle, Sprinkler Assembly, all
+  `pvc_fittings`) is left unmapped rather than guessed, since this
+  build's catalog doesn't stock Dripper/Emitter/Sprinkler-pipe items as
+  distinct, purchasable SKUs. The Sales Register derives its per-category
+  quantities from this mapping via each `invoice_item`'s product; an
+  unmapped category simply contributes nothing, honestly, rather than a
+  fabricated figure.
 
 ## Indexes / constraints worth calling out
 

@@ -10,6 +10,11 @@ class ProductCategory(TimestampedBase):
     name: Mapped[str] = mapped_column(String)
     section: Mapped[str] = mapped_column(String, default="fixed_cost")  # fixed_cost / pvc_fittings
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    # One of app.services.bis_categories.BIS_CATEGORY_CODES, when this
+    # catalog category corresponds honestly to one of the nine fixed
+    # Annexure 5(A)/D component categories (e.g. "Pipe" -> "pvc_pipe").
+    # Left null rather than guessed for categories with no clean match.
+    component_category: Mapped[str | None] = mapped_column(String, nullable=True)
 
     products: Mapped[list["Product"]] = relationship(back_populates="category")
 
