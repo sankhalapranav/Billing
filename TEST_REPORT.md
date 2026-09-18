@@ -1445,6 +1445,47 @@ avoid a known real-world failure mode on older PowerShell/.NET defaults
 negotiating TLS with modern servers, even though it couldn't be
 exercised here either.
 
+## 4r. Real bug from a real Windows build: --add-data's relative path
+
+The shop owner actually ran `build_exe.bat` on real Windows (Python
+3.14.4, `D:\Code\git\Billing`) -- the first time any of this desktop-
+packaging work hit real Windows rather than this project's own Linux
+environment -- and it failed at step 4/7:
+`ERROR: Unable to find 'D:\Code\git\Billing\build\frontend\dist' when
+adding binary and data files.`
+
+This was a real bug in `build_exe.bat` itself, not a shapely/pyproj
+issue. `--add-data "frontend\dist;frontend_dist"` used a path relative
+to the current directory -- but PyInstaller resolves a relative
+`--add-data` source relative to `--specpath` (`build\`), not to
+wherever the script is run from, so it looked for
+`build\frontend\dist` instead of the real `frontend\dist` next to the
+script. Fixed: capture `%CD%` before `--specpath build` changes what
+"relative" means, and pass `%CD%\frontend\dist` (an absolute path) to
+`--add-data` instead.
+
+This exposes that §4o's "ran the exact command build_exe.bat uses"
+claim about testing the PyInstaller build in this project's own Linux
+environment wasn't quite accurate: the ad-hoc command actually run
+there used an absolute source path from the start (`$(pwd)/frontend/
+dist`), written slightly differently from what got committed into
+`build_exe.bat` itself (`frontend\dist`, relative) -- close enough to
+validate the overall pipeline (hooks, bundling, the frozen binary
+working end to end) but not identical, and that one-character-class
+difference is exactly what broke on real Windows. Re-verified after the
+fix: rebuilt the frontend, reran the corrected PyInstaller command
+(`--add-data "$(pwd)/frontend/dist:frontend_dist"`, matching what
+`build_exe.bat` now actually contains) -- built cleanly, and running the
+resulting binary from a bare directory with no source checkout served
+the real SPA (`GET /` -> 200 `text/html`), passed `/api/health`, and
+logged in as the seeded admin, same as §4o's original check.
+
+Take-away carried forward: a claim of "ran the exact command X uses" is
+only true if the string is copy-pasted from the actual file, not
+retyped close-enough from memory -- worth being more literal about
+that going forward, since this is exactly the kind of gap real-machine
+testing catches that a same-environment smoke test can miss.
+
 ## 5. What was NOT tested
 
 - **Real government portals were not scraped or called** — by design

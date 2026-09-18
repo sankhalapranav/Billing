@@ -63,12 +63,18 @@ if exist dist_exe rmdir /s /q dist_exe
 
 echo [4/7] Building PushkarIrrigation.exe (this can take several minutes
 echo       the first time)...
+rem --add-data's source is resolved relative to --specpath (build\), not
+rem to this script's own working directory -- "frontend\dist" alone
+rem would make PyInstaller look for build\frontend\dist and fail with
+rem "Unable to find ...". %CD% is captured here, before --specpath build
+rem changes what "relative" means, so this always points at the real
+rem frontend\dist next to this script, regardless of where it's run from.
 pyinstaller --noconfirm --onefile --name PushkarIrrigation ^
   --distpath dist_exe ^
   --workpath build\pyinstaller ^
   --specpath build ^
   --paths backend ^
-  --add-data "frontend\dist;frontend_dist" ^
+  --add-data "%CD%\frontend\dist;frontend_dist" ^
   --collect-all uvicorn ^
   --hidden-import app.main ^
   backend\desktop_app.py
