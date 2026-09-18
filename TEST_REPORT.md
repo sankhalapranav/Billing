@@ -368,6 +368,52 @@ generic, no dashboard code changes needed) now show a real
 Screenshots from this run are not committed, for the same reason as
 section 4's.
 
+## 4f. Farmer Filing Step 3 now shows the quotation-before-invoice order
+
+Follow-up feedback: "when we added farmer to list there should be
+quotation generated first, amount should be shown, total amount subsidy
+less, and then tax invoice" -- i.e. the real workflow order (generate the
+quotation, see its subtotal -> GST -> grand total -> subsidy-deducted
+farmer-payable amount, *then* move on to pre-sanction and the Tax
+Invoice) wasn't visible in the UI. The "New Quotation" card in Step 3 was
+just a bare button below Documents/near Papers, with no amount shown
+until you navigated away to the Quotation page, and clicking it twice
+created a second quotation for the same filing (no way to see whether
+one already existed).
+
+Fixed:
+- `GET /quotations` gained an optional `scheme_file_id` filter
+  (`app/routers/quotations.py`) so a filing's own quotation can be looked
+  up rather than guessed or duplicated.
+- The Quotation card moved to right after "Company and Dealer" (before
+  Pre-sanction), and now fetches this filing's quotation on entering Step
+  3. Once one exists, it shows the real, server-computed Subtotal / CGST
+  / SGST / Grand Total / Subsidy (shown as a deduction) / Farmer Payable
+  -- the exact `subtotal -> grand_total -> subsidy -> farmer_payable`
+  chain `services/quotation_engine.py` already computed -- plus
+  Open/Print actions, instead of a bare button. Re-entering the step
+  re-fetches and shows the same quotation rather than creating a
+  duplicate.
+- Before a quotation exists, the card shows a plain (GST/subsidy-free)
+  running subtotal from the current material list, and the "Generate
+  Quotation" button, with copy stating the order explicitly ("Generate
+  this first, then record pre-sanction below, then issue the Tax
+  Invoice").
+- The quotation summary's own footnote now says the Tax Invoice is
+  issued from this quotation after pre-sanction is recorded, pointing at
+  the Pre-sanction card directly below it.
+
+No new backend tests were needed -- `_recompute_and_save` /
+`compute_totals` (subsidy-deducted totals) already had coverage; this
+was purely a UI-ordering and duplicate-avoidance fix. Verified with a
+full Playwright run against live servers: Step 3's card order is Company
+& Dealer -> New Quotation -> Pre-sanction -> Numbers & Dates -> Still to
+Complete -> Documents -> Papers; generating a quotation shows all six
+amount rows immediately in place; leaving Step 3 and coming back shows
+the same quotation (no duplicate created). Zero console errors. Run:
+`cd backend && python3 -m pytest tests/ -q` -> **26 passed** (unchanged,
+no new tests needed for this pass).
+
 ## 5. What was NOT tested
 
 - **Real government portals were not scraped or called** — by design

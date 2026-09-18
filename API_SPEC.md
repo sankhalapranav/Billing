@@ -92,7 +92,11 @@ a structured, user-safe message (Section 37), never a raw traceback.
   filing record. Picking a scheme with a `SchemeSettings` row also
   suggests that scheme's `cgst_pct`/`sgst_pct` as the quotation's
   defaults (frontend-side convenience, not enforced server-side).
-- `GET /quotations?search=&status=` / `GET /quotations/{id}`
+- `GET /quotations?search=&status=&scheme_file_id=` — `scheme_file_id`
+  fetches the quotation(s) generated for one specific filing (used by the
+  Farmer Filing wizard's Step 3 to show the already-generated quotation's
+  amounts instead of creating a second one on every visit) / `GET
+  /quotations/{id}`
 - `PUT /quotations/{id}` — recomputes subtotal/CGST/SGST/subsidy/payable
   server-side on every save (client never trusted for totals)
 - `GET /quotations/{id}/print` — server-rendered print HTML; shows the

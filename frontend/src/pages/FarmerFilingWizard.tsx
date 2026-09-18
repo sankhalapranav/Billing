@@ -10,6 +10,7 @@ import type {
   Farmer,
   GovtRecordLink,
   LandParcel,
+  Quotation,
   SchemeFile,
   Taluka,
   Village,
@@ -80,6 +81,8 @@ export default function FarmerFilingWizard() {
   const [boqItems, setBoqItems] = useState<BoqItem[]>([]);
   const [checklist, setChecklist] = useState<string[]>([]);
   const [autoBoqNote, setAutoBoqNote] = useState<string | null>(null);
+  const [linkedQuotation, setLinkedQuotation] = useState<Quotation | null>(null);
+  const [creatingQuotation, setCreatingQuotation] = useState(false);
   const lastAutoBoqKey = useRef<string | null>(null);
 
   const { districts, talukas, villages } = useLocations(farmer.district_id ?? null, farmer.taluka_id ?? null);
@@ -175,6 +178,18 @@ export default function FarmerFilingWizard() {
     }
   }, [step, schemeFile.id]);
 
+  // A file's quotation is generated once and then just re-opened -- re-fetch
+  // whenever Step 3 is (re)entered so this doesn't create a duplicate quote
+  // on a second visit, and so the real subsidy-deducted amount (not a client
+  // guess) is what's shown before Tax Invoice becomes reachable.
+  useEffect(() => {
+    if (step === 3 && schemeFile.id) {
+      api
+        .get<Quotation[]>(`/api/quotations?scheme_file_id=${schemeFile.id}`)
+        .then((list) => setLinkedQuotation(list[0] || null));
+    }
+  }, [step, schemeFile.id]);
+
   // "Not getting triggered automatically" fix: as soon as this file has an
   // Area (ha) and a recognized lateral spacing, pull the dealer's own
   // Area -> material lookup table (backend/app/services/pipe_lookup.py)
@@ -209,27 +224,41 @@ export default function FarmerFilingWizard() {
 
   async function createQuotationFromBoq() {
     if (!schemeFile.id || !farmer.id) return;
-    const items = boqItems.map((i, idx) => ({
-      product_id: i.product_id,
-      description: i.name + (i.size_spec ? ` — ${i.size_spec}` : ""),
-      quantity: i.quantity,
-      unit: i.unit,
-      rate_paise: i.rate_paise,
-      sort_order: idx,
-    }));
-    const quote = await api.post<{ id: number }>("/api/quotations", {
-      farmer_id: farmer.id,
-      scheme_file_id: schemeFile.id,
-      scheme_id: schemeFile.scheme_id,
-      date: new Date().toISOString().slice(0, 10),
-      crop_id: schemeFile.crop_id,
-      cgst_pct: 2.5,
-      sgst_pct: 2.5,
-      subsidy_pct: 80,
-      items,
-    });
-    navigate(`/quotations/${quote.id}`);
+    setCreatingQuotation(true);
+    try {
+      const items = boqItems.map((i, idx) => ({
+        product_id: i.product_id,
+        description: i.name + (i.size_spec ? ` — ${i.size_spec}` : ""),
+        quantity: i.quantity,
+        unit: i.unit,
+        rate_paise: i.rate_paise,
+        sort_order: idx,
+      }));
+      const quote = await api.post<Quotation>("/api/quotations", {
+        farmer_id: farmer.id,
+        scheme_file_id: schemeFile.id,
+        scheme_id: schemeFile.scheme_id,
+        date: new Date().toISOString().slice(0, 10),
+        crop_id: schemeFile.crop_id,
+        cgst_pct: 2.5,
+        sgst_pct: 2.5,
+        subsidy_pct: 80,
+        items,
+      });
+      // Stay on this step and show the real, server-computed amount rather
+      // than navigating away -- the shop wants to see subtotal -> grand
+      // total -> subsidy-deducted farmer payable here, before Tax Invoice.
+      setLinkedQuotation(quote);
+    } finally {
+      setCreatingQuotation(false);
+    }
   }
+
+  function rupees(paise: number) {
+    return (paise / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  const boqPreviewSubtotal = boqItems.reduce((s, i) => s + i.quantity * i.rate_paise, 0);
 
   return (
     <div>
@@ -661,6 +690,88 @@ export default function FarmerFilingWizard() {
             </div>
           </div>
 
+          <div className="pk-card">
+            <div className="pk-card-title">{t("dashboard.newQuotation")}</div>
+            {linkedQuotation ? (
+              <>
+                <table className="pk-table" style={{ maxWidth: 420 }}>
+                  <tbody>
+                    <tr>
+                      <td>{t("quotation.subtotal")}</td>
+                      <td>₹{rupees(linkedQuotation.subtotal_paise)}</td>
+                    </tr>
+                    <tr>
+                      <td>
+                        {t("quotation.cgst")} ({linkedQuotation.cgst_pct}%)
+                      </td>
+                      <td>₹{rupees(linkedQuotation.cgst_paise)}</td>
+                    </tr>
+                    <tr>
+                      <td>
+                        {t("quotation.sgst")} ({linkedQuotation.sgst_pct}%)
+                      </td>
+                      <td>₹{rupees(linkedQuotation.sgst_paise)}</td>
+                    </tr>
+                    <tr>
+                      <td>
+                        <b>{t("quotation.grandTotal")}</b>
+                      </td>
+                      <td>
+                        <b>₹{rupees(linkedQuotation.grand_total_paise)}</b>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>
+                        {t("quotation.subsidy")} ({linkedQuotation.subsidy_pct}%)
+                      </td>
+                      <td>− ₹{rupees(linkedQuotation.subsidy_paise)}</td>
+                    </tr>
+                    <tr>
+                      <td style={{ color: "var(--pk-danger)" }}>
+                        <b>{t("quotation.farmerPayable")}</b>
+                      </td>
+                      <td style={{ color: "var(--pk-danger)" }}>
+                        <b>₹{rupees(linkedQuotation.farmer_payable_paise)}</b>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+                <div style={{ display: "flex", gap: 10, marginTop: 8 }}>
+                  <button className="pk-btn secondary" type="button" onClick={() => navigate(`/quotations/${linkedQuotation.id}`)}>
+                    {t("common.open")} {linkedQuotation.quotation_number}
+                  </button>
+                  <button
+                    className="pk-btn secondary"
+                    type="button"
+                    onClick={() => window.open(api.printUrl(`/api/quotations/${linkedQuotation.id}/print`), "_blank")}
+                  >
+                    {t("common.print")}
+                  </button>
+                </div>
+                <div style={{ fontSize: 11.5, color: "var(--pk-text-muted)", marginTop: 8 }}>
+                  Tax Invoice is issued from this quotation after pre-sanction below is recorded — open the quotation
+                  and use "Convert to Invoice" once it's approved.
+                </div>
+              </>
+            ) : (
+              <>
+                {boqPreviewSubtotal > 0 && (
+                  <div style={{ fontSize: 12, color: "var(--pk-text-muted)", marginBottom: 8 }}>
+                    Material list subtotal so far: ₹{rupees(boqPreviewSubtotal)} (before GST/subsidy — generate the
+                    quotation for the exact figures)
+                  </div>
+                )}
+                <button className="pk-btn" type="button" onClick={createQuotationFromBoq} disabled={!boqItems.length || creatingQuotation}>
+                  {creatingQuotation ? t("common.saving") : `${t("dashboard.newQuotation")} →`}
+                </button>
+                <div style={{ fontSize: 11.5, color: "var(--pk-text-muted)", marginTop: 8 }}>
+                  Creates a quotation from this file's material list, priced at the rate card, with GST and subsidy
+                  applied. Generate this first, then record pre-sanction below, then issue the Tax Invoice.
+                </div>
+              </>
+            )}
+          </div>
+
           {schemeFile.id && (
             <PresanctionPanel schemeFile={schemeFile as SchemeFile} onUpdated={(sf) => setSchemeFile(sf)} />
           )}
@@ -706,16 +817,6 @@ export default function FarmerFilingWizard() {
               <DocumentsPanel farmerId={farmer.id} />
             </div>
           )}
-
-          <div className="pk-card">
-            <div className="pk-card-title">{t("dashboard.newQuotation")}</div>
-            <button className="pk-btn" type="button" onClick={createQuotationFromBoq} disabled={!boqItems.length}>
-              {t("dashboard.newQuotation")} →
-            </button>
-            <div style={{ fontSize: 11.5, color: "var(--pk-text-muted)", marginTop: 8 }}>
-              Creates a quotation from this file's material list, priced at the rate card, ready to print.
-            </div>
-          </div>
 
           {schemeFile.id && (
             <div className="pk-card">

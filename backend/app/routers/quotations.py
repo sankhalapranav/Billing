@@ -30,10 +30,17 @@ def _recompute_and_save(quotation: Quotation, db: Session) -> None:
 
 
 @router.get("", response_model=list[QuotationOut])
-def list_quotations(search: str | None = None, status: str | None = None, db: Session = Depends(get_db)):
+def list_quotations(
+    search: str | None = None,
+    status: str | None = None,
+    scheme_file_id: int | None = None,
+    db: Session = Depends(get_db),
+):
     q = db.query(Quotation)
     if status:
         q = q.filter(Quotation.status == status)
+    if scheme_file_id:
+        q = q.filter(Quotation.scheme_file_id == scheme_file_id)
     if search:
         like = f"%{search}%"
         q = q.join(Farmer, Farmer.id == Quotation.farmer_id).filter(
