@@ -70,6 +70,27 @@ def create_purchase(payload: PurchaseIn, db: Session = Depends(get_db)):
     return purchase
 
 
+@router.get("/api/purchases/batches")
+def list_batches(product_id: int | None = None, db: Session = Depends(get_db)):
+    """Real, already-recorded batch numbers -- for the Tax Invoice's Batch
+    No. picker (app/services/papers.py). Never a free-invented value:
+    a batch only shows up here once it's actually been purchased in.
+    Optionally scoped to one product; BOQ rows don't yet link to a
+    catalog product (README "Known simplifications"), so most callers
+    leave this off and get every recorded batch, most recent bill first.
+    """
+    q = db.query(PurchaseItem.batch_no, Purchase.bill_date).join(Purchase, Purchase.id == PurchaseItem.purchase_id)
+    q = q.filter(PurchaseItem.batch_no.isnot(None), PurchaseItem.batch_no != "")
+    if product_id:
+        q = q.filter(PurchaseItem.product_id == product_id)
+    rows = q.order_by(Purchase.bill_date.desc()).all()
+    seen: list[str] = []
+    for batch_no, _bill_date in rows:
+        if batch_no not in seen:
+            seen.append(batch_no)
+    return [{"batch_no": b} for b in seen]
+
+
 @router.get("/api/purchases/annexure-5a")
 def annexure_5a(company_id: int, financial_year: str | None = None, db: Session = Depends(get_db)):
     fy = financial_year or ledger.current_financial_year()

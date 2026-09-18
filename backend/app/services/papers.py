@@ -363,7 +363,7 @@ def _boq_qty(db: Session, scheme_file_id: int, name: str) -> str:
 
 def render_tax_invoice_marathi(scheme_file: SchemeFile, db: Session) -> str:
     ctx = _context(scheme_file, db)
-    farmer, parcel, crop = ctx["farmer"], ctx["parcel"], ctx["crop"]
+    farmer, parcel, crop, company = ctx["farmer"], ctx["parcel"], ctx["crop"], ctx["company"]
     invoice = (
         db.query(Invoice)
         .filter(Invoice.scheme_file_id == scheme_file.id)
@@ -388,7 +388,8 @@ def render_tax_invoice_marathi(scheme_file: SchemeFile, db: Session) -> str:
         for i, item in enumerate(items, start):
             total += item.amount_paise
             html += (
-                f"<tr><td>{i}</td><td>{item.name}</td><td></td><td></td><td>{item.size_spec or ''}</td>"
+                f"<tr><td>{i}</td><td>{item.name}</td><td>{item.batch_no or ''}</td><td>{item.cml_no or ''}</td>"
+                f"<td>{item.size_spec or ''}</td>"
                 f"<td>{item.quantity:g}</td><td>{item.unit}</td>"
                 f"<td>{rupees(item.govt_rate_paise or 0)}</td><td>{rupees(item.rate_paise)}</td>"
                 f"<td>{rupees(item.amount_paise)}</td></tr>"
@@ -431,6 +432,7 @@ def render_tax_invoice_marathi(scheme_file: SchemeFile, db: Session) -> str:
     return f"""<div class="paper mr-doc">
 <div style="text-align:center; margin-bottom:6px;">
   <span style="border:1px solid #333; padding:3px 10px; font-size:10px; letter-spacing:1px;">AUTHORIZED DEALER</span>
+  {f'<div style="font-size:11px; font-weight:bold; margin-top:3px;">अधिकृत वितरक: {company.name}</div>' if company else ''}
 </div>
 <h1 style="letter-spacing:3px;">TAX INVOICE</h1>
 <div style="text-align:center; font-size:13px; font-weight:bold; margin-bottom:2px;">{settings.shop_name if settings else ''}</div>

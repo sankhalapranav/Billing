@@ -1,8 +1,43 @@
 import { useTranslation } from "react-i18next";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "../../api/client";
 import type { BoqItem } from "../../api/types";
 
 function rupees(paise: number) {
   return (paise / 100).toFixed(2);
+}
+
+// Batch No. is picked from real, already-recorded purchase batches -- never
+// typed freely -- so a Tax Invoice line can only ever cite a lot that
+// actually came into stock (app/routers/purchases.py::list_batches). BOQ
+// rows don't yet link to a catalog product (README "Known simplifications"),
+// so most rows fall back to every recorded batch rather than a scoped list.
+function BatchNoSelect({
+  productId,
+  value,
+  onChange,
+}: {
+  productId: number | null;
+  value: string | null;
+  onChange: (v: string | null) => void;
+}) {
+  const batches = useQuery({
+    queryKey: ["purchase-batches", productId],
+    queryFn: () => api.get<{ batch_no: string }[]>(`/api/purchases/batches${productId ? `?product_id=${productId}` : ""}`),
+  });
+  const options = batches.data || [];
+  const currentMissing = value && !options.some((b) => b.batch_no === value);
+  return (
+    <select value={value || ""} onChange={(e) => onChange(e.target.value || null)} style={{ width: 110 }}>
+      <option value="">--</option>
+      {currentMissing && <option value={value!}>{value}</option>}
+      {options.map((b) => (
+        <option key={b.batch_no} value={b.batch_no}>
+          {b.batch_no}
+        </option>
+      ))}
+    </select>
+  );
 }
 
 export function BoqTable({
@@ -62,6 +97,8 @@ export function BoqTable({
           <thead>
             <tr>
               <th>Item</th>
+              <th>Batch No.</th>
+              <th>CML No.</th>
               <th>Size</th>
               <th>Qty</th>
               <th>Unit</th>
@@ -77,6 +114,20 @@ export function BoqTable({
                 <tr key={row.id ?? index}>
                   <td>
                     <input value={row.name} onChange={(e) => updateItem(index, { name: e.target.value })} style={{ width: "100%" }} />
+                  </td>
+                  <td>
+                    <BatchNoSelect
+                      productId={row.product_id}
+                      value={row.batch_no}
+                      onChange={(v) => updateItem(index, { batch_no: v })}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      value={row.cml_no || ""}
+                      onChange={(e) => updateItem(index, { cml_no: e.target.value || null })}
+                      style={{ width: 90 }}
+                    />
                   </td>
                   <td>
                     <input

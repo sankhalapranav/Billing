@@ -96,8 +96,15 @@ confirmed in `REFERENCE_ANALYSIS.md`.
   against the reference recording's own printed numbers, a working A4
   print/PDF view (browser print, not a broken popup), and conversion to a
   Tax Invoice that posts real stock-out movements.
-- Purchase entry that posts real stock-in movements; a Stock Register
-  view with a low-stock warning.
+- Purchase entry that posts real stock-in movements against the shop's
+  own priced catalog, with a batch number recorded per product line right
+  when that stock arrives; a Stock Register view with a low-stock
+  warning.
+- Batch No. on a Tax Invoice line is picked from those real, already-
+  recorded purchase batches (never typed freely), alongside a CML No.
+  field; an "AUTHORIZED DEALER" badge on both the Tax Invoice and
+  Quotation shows the actual manufacturing company's name once one is
+  set.
 - Pre-sanction tracking against a scheme filing: recording a pre-sanction
   number/date (with an optional letter upload, saved against that
   specific filing in the farmer's documents) moves the file's status to
@@ -156,7 +163,12 @@ integration anywhere in this codebase, and no fabricated GIS/parcel data.
   "Use calculated counts" fills quantities but rates start at 0.00,
   same as the reference recording's own demo (its rate/govt-rate columns
   were empty placeholders too); the operator fills or edits them, same as
-  Quotation Settings' rate card.
+  Quotation Settings' rate card. The same gap means a BOQ row's Batch No.
+  picker (`GET /purchases/batches?product_id=`) usually can't scope to
+  the row's own product either, so it offers every recorded batch across
+  products rather than an empty, falsely-narrowed list — linking BOQ rows
+  to real catalog products would fix both at once (see "Possible next
+  features").
 - **Reports** are minimal (CSV export per report) rather than the fuller
   PDF/Excel/date-range UI described in the spec.
 - **Purchase Register (Annexure 5A), Sales Register (Annexure D) and Stock
@@ -185,6 +197,43 @@ integration anywhere in this codebase, and no fabricated GIS/parcel data.
   `server.arcgisonline.com` (Esri) at runtime — this was verified against
   a live server and confirmed to fail only in this sandboxed build
   environment (no outbound network), not in the application itself.
+
+## Possible next features
+
+Concrete gaps surfaced by real usage so far, roughly in order of how much
+they'd actually help day to day:
+
+- **Link BOQ rows to real catalog products.** Closes two gaps at once:
+  BOQ rates would stop starting at 0.00 (currently hand-typed every
+  time), and a row's Batch No. picker could scope to that product's own
+  purchases instead of showing every batch across the whole shop.
+- **Show remaining quantity per batch**, not just the batch number, on
+  the Batch No. picker and the Purchase page — right now a batch can be
+  picked (and over-picked) with no visibility into how much of it is
+  actually left, once purchases have real per-product quantities (this
+  batch of work is what made that tracking real for the first time).
+- **A verified PMKSY subsidy rate.** Deliberately left unseeded — a wrong
+  percentage is worse than none — pending a confirmed rate to enter under
+  Scheme Settings.
+- **Auto-fill CML No.** from the Manufacturing Company's own per-category
+  CML numbers (`cml_pipe`/`cml_lateral`/`cml_filter`, already on file)
+  instead of retyping it on every BOQ line — shelved for manual entry
+  this round at the shop owner's call, but the data to do it already
+  exists.
+- **PDF/print generation for the Purchase Register, Sales Register and
+  Stock Book** — their Import/Export/Email/PDF buttons are currently
+  rendered but disabled, unlike the papers/quotation/invoice prints which
+  already use the browser's own Print-to-PDF.
+- **A basic auth/login layer.** `users` is a reserved, unenforced table —
+  right now anyone with the URL can open and edit anything.
+- **Notifications for a pre-sanction nearing its 30-day expiry** — the
+  countdown badge is visible on the file itself, but nothing currently
+  surfaces it proactively (a dashboard widget, at minimum) before it
+  lapses.
+- **A full Marathi UI for `/purchase`, `/sales`, `/stock-register`, and
+  the papers/quotation "Still to Complete" checklist** — the Farmer
+  Filing wizard and most of the app are fully bilingual, but these
+  screens (and some checklist item text) are English-only.
 
 ## Test farmer used throughout development
 

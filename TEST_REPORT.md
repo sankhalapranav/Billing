@@ -36,9 +36,9 @@ Run:
 ```
 cd backend && python3 -m pytest tests/ -q
 ```
-Result at last run: **26 passed** (this file plus pipe-lookup, papers,
-ledger, quotation-scheme, and pre-sanction tests added later — see §4a,
-§4b, §4c, §4d and §4e).
+Result at last run: **34 passed** (this file plus pipe-lookup, papers,
+ledger, quotation-scheme, pre-sanction, and purchase-batch tests added
+later — see §4a, §4b, §4c, §4d, §4e and §4f).
 
 ## 2. Backend: module-level validation
 
@@ -413,6 +413,79 @@ amount rows immediately in place; leaving Step 3 and coming back shows
 the same quotation (no duplicate created). Zero console errors. Run:
 `cd backend && python3 -m pytest tests/ -q` -> **26 passed** (unchanged,
 no new tests needed for this pass).
+
+## 4g. Batch No. / CML No. on the Tax Invoice, batch capture at stock-in, and an "AUTHORIZED DEALER" badge
+
+Follow-up feedback, worked out against the reference Tax Invoice layout
+(REFERENCE_ANALYSIS.md §3, which lists बॅच नं. / सीएमएल नं. as real line-item
+columns and a header badge "AUTHORIZED DEALER"): the Tax Invoice's Batch
+No./CML No. columns already existed in the template and `BoqItem` already
+had `batch_no`/`cml_no` columns, but the renderer always printed them
+blank, there was no UI to set them, and the badge never showed which
+company was the actual authorized dealer. Separately, batch numbers need
+to originate somewhere real -- at the moment stock is purchased in -- not
+be invented per invoice, and Purchase.tsx's Add Bill form had no
+per-product line-item entry at all (only the 9 fixed BIS-category
+totals), so `purchase_items` -- and therefore `stock_movements` --  was
+never actually populated by any UI action, a latent gap surfaced while
+building this.
+
+Decisions (confirmed with the shop owner over four clarifying questions,
+since the request read two ways): Batch No. is picked from real,
+already-recorded purchase batches (a dropdown, never free text); CML No.
+is Tax-Invoice-only, not on the Quotation, and typed manually per line
+(not auto-filled from the Manufacturing Company's own per-category CML
+numbers, despite that data already existing); the AUTHORIZED DEALER badge
+shows the manufacturing company's name on both the Tax Invoice and the
+Quotation print.
+
+Added:
+- `purchase_items.batch_no` (nullable) plus a "Products & Batch Numbers"
+  section on the Purchase page's Add Bill form -- a real per-product
+  quantity/rate/GST%/batch-number entry, submitted as real `items` for
+  the first time, which also fixes the dormant stock-tracking gap above.
+- `GET /purchases/batches?product_id=` -- real recorded batch numbers,
+  most recent bill first, deduplicated; optionally scoped to a product
+  (usually left off today since BOQ rows don't yet link to a catalog
+  product -- see README).
+- The BOQ table (`BoqTable.tsx`) gained Batch No. (a dropdown backed by
+  the endpoint above) and CML No. (free text) columns; `render_tax_invoice_marathi`
+  (`app/services/papers.py`) now actually reads `item.batch_no`/
+  `item.cml_no` into those two previously-always-blank columns.
+- Both `render_tax_invoice_marathi` and the Quotation's
+  `render_quotation` (`app/services/print_templates.py`) now show
+  "AUTHORIZED DEALER" with `अधिकृत वितरक: {company name}` beneath it when
+  a manufacturing company is known (via `scheme_file.manufacturing_company_id`);
+  left off entirely, not shown blank, when it isn't -- e.g. a standalone
+  quotation with no scheme file. This also caught and removed a leftover
+  hardcoded "॥ अर्हम् ॥" line in the Quotation print header, missed in the
+  earlier UI-rebrand pass since that one only touched the React frontend,
+  not this server-rendered template.
+
+`backend/tests/test_purchase_batches.py` (4 tests): a purchase's
+`batch_no` round-trips; the batches endpoint is scoped to a product and
+ordered most-recent-bill-first when a `product_id` is given, and returns
+every recorded batch across products when it's omitted; a product with no
+purchases returns an empty list, never a guess. `backend/tests/test_papers.py`
+gained 2 tests: Batch No./CML No. show up on a Tax Invoice line once set
+on the BOQ row; the AUTHORIZED DEALER badge shows the seeded test
+company's name. `backend/tests/test_quotation_scheme.py` gained 2 tests:
+a quotation drafted from a scheme file with a company set shows the same
+badge; a standalone quotation shows no badge at all. Run:
+`cd backend && python3 -m pytest tests/ -q` → **34 passed**.
+
+A full Playwright run against live servers confirmed the whole chain end
+to end: a bill entered on the Purchase page with a product row and batch
+number "BATCH-E2E-777" immediately shows up in
+`GET /purchases/batches`; the BOQ table's Batch No. dropdown for a fresh
+Farmer Filing offers that same recorded batch; setting it plus a typed
+CML No. and opening the Tax Invoice print shows both values on the
+correct line, alongside the AUTHORIZED DEALER badge (shown plain, with no
+company line, for this run's file since no Manufacturing Company was
+selected in Step 3 -- confirmed as the correct graceful behavior, not a
+bug, and separately locked in by the pytest company-set case). Zero
+console errors. Screenshots from this run are not committed, for the same
+reason as section 4's.
 
 ## 5. What was NOT tested
 

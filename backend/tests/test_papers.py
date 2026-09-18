@@ -169,6 +169,38 @@ def test_tax_invoice_shows_shop_header_and_computes_gst_without_a_quotation(clie
     assert cgst_match and cgst_match.group(1) != "0.00"
 
 
+def test_tax_invoice_shows_batch_and_cml_numbers_when_set(client):
+    """Batch No. and CML No. columns already existed in the Tax Invoice
+    template but were always rendered blank -- BoqItem has had batch_no/
+    cml_no columns all along, they just weren't read here. Regression
+    guard now that both are wired: operator sets them (Batch No. via the
+    real-batches picker, CML No. typed) on a BOQ row and they must show up
+    on the printed line, not just in the editable BOQ table."""
+    from app.db import SessionLocal
+    from app.models import BoqItem
+
+    sf = _build_test_file(client)
+    db = SessionLocal()
+    try:
+        item = db.query(BoqItem).filter(BoqItem.scheme_file_id == sf["id"], BoqItem.section == "fixed_cost").first()
+        item.batch_no = "B-2026-014"
+        item.cml_no = "CML/MH/1234"
+        db.commit()
+    finally:
+        db.close()
+
+    html = _normalize(client.get(f"/api/scheme-files/{sf['id']}/papers/tax-invoice").text)
+    assert "B-2026-014" in html
+    assert "CML/MH/1234" in html
+
+
+def test_tax_invoice_shows_authorized_dealer_with_company_name(client):
+    sf = _build_test_file(client)
+    html = _normalize(client.get(f"/api/scheme-files/{sf['id']}/papers/tax-invoice").text)
+    assert "AUTHORIZED DEALER" in html
+    assert "अधिकृत वितरक: Jain Irrigation" in html
+
+
 def test_witness_and_date_fields_substitute_when_set(client):
     """witness1/2 name+village and application_date/completion_date already
     have wizard inputs (Step 3, Numbers & Dates) and are already read by

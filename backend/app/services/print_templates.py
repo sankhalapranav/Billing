@@ -7,13 +7,15 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from app.models import Crop, Farmer, LandParcel, Quotation, Scheme, SchemeFile, Settings
+from app.models import Crop, Farmer, LandParcel, ManufacturingCompany, Quotation, Scheme, SchemeFile, Settings
 
 PRINT_CSS = """
 @page { size: A4; margin: 14mm; }
 body { font-family: 'Noto Sans', Arial, sans-serif; font-size: 12px; color: #1a1a1a; }
 h1 { text-align: center; font-size: 18px; margin: 2px 0; }
-.auspicious { text-align: center; font-size: 14px; margin-bottom: 2px; }
+.dealer-badge { text-align: center; font-size: 10px; letter-spacing: 1px; margin-bottom: 4px; }
+.dealer-badge span { border: 1px solid #333; padding: 3px 10px; }
+.dealer-badge div { font-size: 11px; font-weight: bold; margin-top: 3px; letter-spacing: normal; }
 .subtitle { text-align: center; font-size: 12px; color: #444; margin-bottom: 12px; }
 table { width: 100%; border-collapse: collapse; margin-top: 8px; }
 th, td { border: 1px solid #999; padding: 4px 6px; font-size: 11px; text-align: left; }
@@ -42,6 +44,11 @@ def render_quotation(quotation: Quotation, db: Session) -> str:
     scheme_id = quotation.scheme_id or (scheme_file.scheme_id if scheme_file else None)
     scheme = db.get(Scheme, scheme_id) if scheme_id else None
     settings = db.query(Settings).first()
+    company = (
+        db.get(ManufacturingCompany, scheme_file.manufacturing_company_id)
+        if scheme_file and scheme_file.manufacturing_company_id
+        else None
+    )
 
     rows = "".join(
         f"<tr><td>{i+1}</td><td>{item.description}</td><td>{item.quantity:g}</td>"
@@ -60,7 +67,7 @@ def render_quotation(quotation: Quotation, db: Session) -> str:
   <button class="btn" onclick="window.print()">Print</button>
   <button class="btn" onclick="window.print()">Save PDF</button>
 </div>
-<div class="auspicious">॥ अर्हम् ॥</div>
+{f'''<div class="dealer-badge"><span>AUTHORIZED DEALER</span><div>अधिकृत वितरक: {company.name}</div></div>''' if company else ''}
 <h1>{settings.shop_name if settings else 'Pushkar Irrigation'}</h1>
 <div class="subtitle">{settings.address if settings else ''} · {settings.mobile if settings else ''}</div>
 <h2 style="text-align:center;font-size:14px;">QUOTATION — {quotation.quotation_number}</h2>

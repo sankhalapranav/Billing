@@ -113,7 +113,14 @@ GST/subsidy math; exposed to the API/UI as rupees with 2 decimals.
   shop-wide rate card (Quotation Settings).
 - **boq_items** (id, scheme_file_id FK, design_id FK, product_id FK,
   batch_no, cml_no, quantity, unit, rate_paise, amount_paise, section
-  [fixed_cost/pvc_fittings], sort_order).
+  [fixed_cost/pvc_fittings], sort_order). `batch_no` is picked in the BOQ
+  table from real, already-recorded `purchase_items.batch_no` values (see
+  `GET /purchases/batches` below) rather than typed — it's what shows up
+  in the Tax Invoice's बॅच नं. column once BOQ items become that
+  document's line items. `cml_no` is free text (सीएमएल नं. column), since
+  the shop doesn't yet always have a per-product CML on file. Quotations
+  deliberately don't carry either — a quotation is a pre-sale estimate,
+  no physical batch has been assigned yet.
 
 ## Quotations & invoices
 
@@ -141,10 +148,13 @@ GST/subsidy math; exposed to the API/UI as rupees with 2 decimals.
 - **purchases** (id, supplier_id FK, manufacturing_company_id FK
   nullable, bill_no, bill_date, financial_year, total_paise).
 - **purchase_items** (id, purchase_id FK, product_id FK, quantity,
-  rate_paise, gst_pct, amount_paise). The shop's own priced catalog
-  lines — feeds the simple current-stock/low-stock widgets via
-  `stock_movements`, entirely separate from the BIS-category register
-  below.
+  rate_paise, gst_pct, amount_paise, batch_no nullable). The shop's own
+  priced catalog lines — feeds the simple current-stock/low-stock widgets
+  via `stock_movements`, entirely separate from the BIS-category register
+  below. `batch_no` is where a physical lot's batch number is first
+  recorded, at the moment stock actually arrives (Purchase page's
+  "Products & Batch Numbers" section); `GET /purchases/batches` reads it
+  back out for the BOQ table's Batch No. picker.
 - **purchase_component_items** (id, purchase_id FK, category_code,
   quantity). A bill's quantities against the nine fixed BIS categories
   (`app/services/bis_categories.py`) — the Annexure 5A/Stock Book side of

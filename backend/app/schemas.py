@@ -321,6 +321,16 @@ class PurchaseItemIn(BaseModel):
     quantity: float
     rate_paise: int
     gst_pct: float = 0.0
+    # The physical lot this stock-in belongs to -- captured here, at the
+    # moment stock actually arrives, so it's a real recorded lot by the
+    # time a Tax Invoice line later needs to cite one (see
+    # GET /purchases/batches).
+    batch_no: str | None = None
+
+
+class PurchaseItemOut(PurchaseItemIn, ORMModel):
+    id: int
+    amount_paise: int
 
 
 class PurchaseIn(BaseModel):
@@ -344,6 +354,7 @@ class PurchaseOut(ORMModel):
     bill_date: str
     financial_year: str
     total_paise: int
+    items: list[PurchaseItemOut] = []
 
 
 class OpeningBalancesIn(BaseModel):

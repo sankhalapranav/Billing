@@ -76,6 +76,10 @@ a structured, user-safe message (Section 37), never a raw traceback.
   design engine's suggested quantities into the editable BOQ rows ("Use
   calculated counts") — requires the field to have been marked on the map
   and a design generated first.
+- Each BOQ row's `batch_no`/`cml_no` (see DATABASE_SCHEMA.md) print as
+  the बॅच नं./सीएमएल नं. columns on the Tax Invoice paper
+  (`GET /scheme-files/{id}/papers/tax-invoice`) — a Quotation's own line
+  items never carry either.
 
 ## Products / catalog
 - `GET /products?category=` / `POST /products` / `PUT /products/{id}`
@@ -102,7 +106,12 @@ a structured, user-safe message (Section 37), never a raw traceback.
 - `GET /quotations/{id}/print` — server-rendered print HTML; shows the
   quotation's scheme name (`quotation.scheme_id`, falling back to the
   linked scheme file's scheme for quotations created before this field
-  existed) or "Not set" if neither is present — never a guess.
+  existed) or "Not set" if neither is present — never a guess. Also shows
+  an "AUTHORIZED DEALER" badge with the manufacturing company's name when
+  the quotation came from a scheme file that has one set
+  (`scheme_file.manufacturing_company_id`); a standalone quotation has no
+  known company, so the badge is left off entirely rather than shown
+  blank.
 - `POST /quotations/{id}/convert-to-invoice`
 
 ## Invoices
@@ -115,10 +124,21 @@ a structured, user-safe message (Section 37), never a raw traceback.
 - `POST /suppliers` / `GET /suppliers?search=`
 - `POST /purchases` (creates purchase + items, posts `stock_movements`
   type=in) / `GET /purchases?financial_year=&company_id=`. `items` is the
-  shop's own priced catalog lines (feeds the simple stock widget);
+  shop's own priced catalog lines (feeds the simple stock widget), each
+  optionally carrying a `batch_no` — the moment a physical lot's batch
+  number gets recorded, right when it comes into stock, on the Purchase
+  page's "Products & Batch Numbers" section;
   `component_quantities` is a `{category_code: quantity}` map against the
   nine fixed BIS categories below (feeds Annexure 5A/D/Stock Book) — the
   two are entirely separate concerns on the same bill.
+- `GET /purchases/batches?product_id=` — real, already-recorded batch
+  numbers (`[{batch_no}]`), most recent bill first, deduplicated. Backs
+  the BOQ table's Batch No. picker (never a freely-typed value, so a Tax
+  Invoice line can only ever cite a lot that was actually purchased in).
+  `product_id` is optional and, since BOQ rows don't yet link to a
+  catalog product (see "BOQ / material list" above), usually omitted —
+  every recorded batch is then returned rather than an empty,
+  over-scoped list.
 - `GET /purchases/annexure-5a?company_id=&financial_year=` — the Purchase
   Register (Annexure 5A): **one authorised company's** register, opening
   balance (carried or typed) per BIS category + each month's bills + a

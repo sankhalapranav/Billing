@@ -2,8 +2,10 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { currentFinancialYear, financialYearOptions } from "../utils/fiscalYear";
+import type { ProductCategory } from "../api/types";
 
 type Category = { code: string; label: string; bis_note: string | null; unit: string; group: string };
+type StockInRow = { product_id: number | ""; quantity: string; rate_paise: string; gst_pct: string; batch_no: string };
 
 function qty(n: number) {
   if (!n) return "—";
@@ -22,6 +24,10 @@ export default function Purchase() {
 
   const companies = useQuery({ queryKey: ["companies"], queryFn: () => api.get<any[]>("/api/manufacturing-companies") });
   const suppliers = useQuery({ queryKey: ["suppliers"], queryFn: () => api.get<any[]>("/api/suppliers") });
+  const productCategories = useQuery({
+    queryKey: ["product-categories"],
+    queryFn: () => api.get<ProductCategory[]>("/api/products/categories"),
+  });
 
   const register = useQuery({
     queryKey: ["purchase-register", companyId, financialYear],
@@ -264,12 +270,14 @@ export default function Purchase() {
                   <AddBillForm
                     categories={categories}
                     suppliers={suppliers.data || []}
+                    productCategories={productCategories.data || []}
                     companyId={companyId as number}
                     financialYear={financialYear}
                     onSaved={() => {
                       setShowAddBill(false);
                       qc.invalidateQueries({ queryKey: ["purchase-register"] });
                       qc.invalidateQueries({ queryKey: ["stock-book"] });
+                      qc.invalidateQueries({ queryKey: ["purchase-batches"] });
                     }}
                   />
                 )}
@@ -300,12 +308,14 @@ export default function Purchase() {
 function AddBillForm({
   categories,
   suppliers,
+  productCategories,
   companyId,
   financialYear,
   onSaved,
 }: {
   categories: Category[];
   suppliers: any[];
+  productCategories: ProductCategory[];
   companyId: number;
   financialYear: string;
   onSaved: () => void;
@@ -314,6 +324,19 @@ function AddBillForm({
   const [billNo, setBillNo] = useState("");
   const [billDate, setBillDate] = useState(new Date().toISOString().slice(0, 10));
   const [quantities, setQuantities] = useState<Record<string, string>>({});
+  const [stockRows, setStockRows] = useState<StockInRow[]>([]);
+
+  function addStockRow() {
+    setStockRows([...stockRows, { product_id: "", quantity: "", rate_paise: "", gst_pct: "", batch_no: "" }]);
+  }
+
+  function updateStockRow(i: number, patch: Partial<StockInRow>) {
+    setStockRows(stockRows.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
+  }
+
+  function removeStockRow(i: number) {
+    setStockRows(stockRows.filter((_, idx) => idx !== i));
+  }
 
   async function save() {
     if (!supplierId || !billNo) return;
@@ -322,13 +345,22 @@ function AddBillForm({
       const v = Number(quantities[c.code] || 0);
       if (v) component_quantities[c.code] = v;
     }
+    const items = stockRows
+      .filter((r) => r.product_id && Number(r.quantity) > 0)
+      .map((r) => ({
+        product_id: Number(r.product_id),
+        quantity: Number(r.quantity),
+        rate_paise: Math.round(Number(r.rate_paise || 0) * 100),
+        gst_pct: Number(r.gst_pct || 0),
+        batch_no: r.batch_no || null,
+      }));
     await api.post("/api/purchases", {
       supplier_id: supplierId,
       manufacturing_company_id: companyId,
       bill_no: billNo,
       bill_date: billDate,
       financial_year: financialYear,
-      items: [],
+      items,
       component_quantities,
     });
     onSaved();
@@ -371,7 +403,95 @@ function AddBillForm({
           </div>
         ))}
       </div>
-      <button className="pk-btn" style={{ marginTop: 10 }} onClick={save}>
+
+      <div style={{ marginTop: 16 }}>
+        <div className="pk-card-title" style={{ marginBottom: 6 }}>
+          Products &amp; Batch Numbers
+        </div>
+        <div style={{ fontSize: 11.5, color: "var(--pk-text-muted)", marginBottom: 8 }}>
+          Optional — records this bill's stock-in against the shop's own priced catalog (for the Current Stock /
+          Low Stock widgets), and the batch number entered here becomes pickable later on a Tax Invoice line.
+        </div>
+        {stockRows.length > 0 && (
+          <table className="pk-table">
+            <thead>
+              <tr>
+                <th>Product</th>
+                <th>Qty</th>
+                <th>Rate</th>
+                <th>GST %</th>
+                <th>Batch No.</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {stockRows.map((row, i) => (
+                <tr key={i}>
+                  <td>
+                    <select
+                      value={row.product_id}
+                      onChange={(e) => updateStockRow(i, { product_id: e.target.value ? Number(e.target.value) : "" })}
+                    >
+                      <option value="">--</option>
+                      {productCategories.map((cat) => (
+                        <optgroup key={cat.id} label={cat.name}>
+                          {cat.products.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.size_spec}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
+                    </select>
+                  </td>
+                  <td>
+                    <input
+                      type="number"
+                      value={row.quantity}
+                      onChange={(e) => updateStockRow(i, { quantity: e.target.value })}
+                      style={{ width: 70 }}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      type="number"
+                      value={row.rate_paise}
+                      onChange={(e) => updateStockRow(i, { rate_paise: e.target.value })}
+                      style={{ width: 80 }}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      type="number"
+                      value={row.gst_pct}
+                      onChange={(e) => updateStockRow(i, { gst_pct: e.target.value })}
+                      style={{ width: 60 }}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      value={row.batch_no}
+                      onChange={(e) => updateStockRow(i, { batch_no: e.target.value })}
+                      style={{ width: 110 }}
+                      placeholder="e.g. B-2026-014"
+                    />
+                  </td>
+                  <td>
+                    <button className="pk-btn danger" type="button" onClick={() => removeStockRow(i)}>
+                      ×
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <button className="pk-btn secondary" type="button" onClick={addStockRow} style={{ marginTop: 6 }}>
+          + Add product
+        </button>
+      </div>
+
+      <button className="pk-btn" style={{ marginTop: 14 }} onClick={save}>
         Save bill
       </button>
     </div>
