@@ -1,7 +1,8 @@
-"""Idempotent seed data: Pushkar Irrigation business info, Maharashtra
-location master (enough of it to run the test case end-to-end), product
-catalog (confirmed against REFERENCE_ANALYSIS.md §6/§7), schemes with
-versioned subsidy rates, and government record links.
+"""Idempotent seed data: generic dealer-agnostic app defaults (no real
+shop identity -- see `_seed_settings`), Maharashtra location master
+(enough of it to run the test case end-to-end), product catalog
+(confirmed against REFERENCE_ANALYSIS.md §6/§7), schemes with versioned
+subsidy rates, and government record links.
 """
 from __future__ import annotations
 
@@ -67,18 +68,28 @@ def _seed_admin_user(db: Session) -> None:
 
 
 def _seed_settings(db: Session) -> None:
+    """Deliberately blank shop identity: this app is distributed to other
+    dealers, each running it for their own shop, not just the one it was
+    originally built for -- shipping a real business's name/mobile/address
+    as the seeded default would mean every new install starts out
+    printing someone else's shop details on its papers until the new
+    owner notices and changes them. `shop_name` empty is also what the
+    frontend's setup banner (`layout/SetupBanner.tsx`) checks to prompt a
+    first-run "fill in your shop details" nudge. Only the generic,
+    dealer-agnostic defaults (standard GST split, financial year
+    starting April, `ui_language`) are worth seeding for everyone."""
     if db.query(Settings).first():
         return
     db.add(
         Settings(
-            shop_name="Pushkar Irrigation",
-            mobile="7058437413",
-            address="पाचोरा रोड, इंडियन पेट्रोल पंप समोर, जामनेर, जि. जळगाव – 424206",
+            shop_name="",
+            mobile=None,
+            address=None,
             gstin=None,
             default_cgst_pct=6.0,
             default_sgst_pct=6.0,
             fy_start_month=4,
-            invoice_prefix="PSH",
+            invoice_prefix="INV",
             ui_language="mr",
         )
     )

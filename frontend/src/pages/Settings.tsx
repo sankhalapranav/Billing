@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import type { AppUser } from "../api/types";
 
 export default function Settings() {
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   const [settings, setSettings] = useState<any>(null);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -33,6 +35,10 @@ export default function Settings() {
   async function save() {
     const saved = await api.put("/api/settings", settings);
     setSettings(saved);
+    // The setup banner (layout/SetupBanner.tsx) has its own cached fetch
+    // of the same endpoint -- without this it wouldn't notice a just-
+    // saved shop_name until some unrelated refetch happened to occur.
+    queryClient.invalidateQueries({ queryKey: ["settings"] });
   }
 
   if (!settings) return <div>Loading...</div>;

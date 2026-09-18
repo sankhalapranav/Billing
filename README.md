@@ -54,14 +54,19 @@ Building that `.exe` is a separate, one-time (or per-update) step that
    wherever it'll actually be used.
 
 Double-clicking the `.exe` opens the app in its own window (no browser
-address bar or tabs) and saves its data under that PC's own
+address bar or tabs, no visible console/command-prompt window either)
+and saves its data under that PC's own
 `%LOCALAPPDATA%\PushkarIrrigation\pushkar.db` — nothing is sent
-anywhere over the internet, this is entirely local and offline. Closing
-the window's own console stops the app; running it again reopens the
-same data. There's nothing to reinstall when the code changes — rerun
-`build_exe.bat` and replace the old `.exe` with the new one; the data
-file is untouched since it lives outside wherever the `.exe` itself
-sits.
+anywhere over the internet, this is entirely local and offline.
+**Closing that window quits the app** — nothing else to do, the same as
+any other desktop program (a fallback console does appear if Edge and
+Chrome are both genuinely missing from the machine, since there's no
+window to tie "quit" to in that case — startup/error details always go
+to `%LOCALAPPDATA%\PushkarIrrigation\app.log` either way, not the
+screen). Running it again reopens the same data. There's nothing to
+reinstall when the code changes — rerun `build_exe.bat` and replace the
+old `.exe` with the new one; the data file is untouched since it lives
+outside wherever the `.exe` itself sits.
 
 This build was exercised end-to-end in this project's own Linux
 environment (a Linux `.exe`-equivalent binary, not a Windows one —
@@ -136,7 +141,11 @@ this machine's build path.
 Prefer not to build a `.exe`? Double-click `run_desktop.bat` instead —
 same single-window app experience, but it needs Python and Node
 installed and does a quick rebuild each time it's run (a few seconds),
-rather than being one portable file.
+rather than being one portable file. Unlike the `.exe` above, this path
+still shows a (minimized) server console window rather than quitting
+when the app window closes — it's the dev-facing option, so that
+trade-off is fine; use the `.exe`/installer for the polished,
+customer-facing experience.
 
 Your data (the SQLite database) is saved on that computer under
 `%LOCALAPPDATA%\PushkarIrrigation\pushkar.db` — outside the project
@@ -454,8 +463,18 @@ what each one does and how it was verified. Since then:
   Filing wizard's District/Taluka/Village fields each gained a live
   "+ Add ... not listed" control, so no real filing is ever blocked on
   the seeded list being incomplete. See `TEST_REPORT.md` §4p.
+- A fresh install no longer carries this project's own business
+  identity — `Settings.shop_name`/mobile/address seed blank now (this
+  app is distributed to other dealers, not just one shop), and a banner
+  prompts a new owner to fill theirs in until they do. The taluka/
+  village "+ Add" controls above also now open themselves with a plain-
+  language hint the moment a selected district/taluka's list comes back
+  empty, instead of sitting behind an easy-to-miss link. The `.exe`/
+  installer path no longer shows a console window at all — closing the
+  app's own window quits it, the same as any other desktop program. See
+  `TEST_REPORT.md` §4t.
 
-See `TEST_REPORT.md` §4l–§4s for the full detail on this and the
+See `TEST_REPORT.md` §4l–§4t for the full detail on this and the
 previous batches. What's left:
 
 - **A verified PMKSY subsidy rate.** The tooling to add one now exists

@@ -159,9 +159,15 @@ def test_tax_invoice_shows_shop_header_and_computes_gst_without_a_quotation(clie
     finally:
         db.close()
 
+    # Settings' shop identity is seeded blank on purpose (this app ships to
+    # other dealers, not just one business -- see seed.py's own docstring),
+    # so set it explicitly here to prove the paper reads live Settings
+    # rather than some hardcoded placeholder.
+    client.put("/api/settings", json={"shop_name": "Test Traders", "mobile": "9999900000"})
+
     html = _normalize(client.get(f"/api/scheme-files/{sf['id']}/papers/tax-invoice").text)
-    assert "Pushkar Irrigation" in html  # shop name
-    assert "7058437413" in html  # shop mobile (seeded Settings)
+    assert "Test Traders" in html  # shop name
+    assert "9999900000" in html  # shop mobile
     assert "सी.जी.एस.टी. (2.5%)" in html
     assert "एस.जी.एस.टी. (2.5%)" in html
 

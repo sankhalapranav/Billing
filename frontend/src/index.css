@@ -166,6 +166,19 @@ input, select, textarea {
 
 .pk-content { padding: 22px 26px 40px; }
 
+.pk-setup-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 26px;
+  background: #fff7e6;
+  border-bottom: 1px solid #f5d68a;
+  color: #7a5b0a;
+  font-size: 13px;
+}
+.pk-setup-banner .pk-btn-small { flex-shrink: 0; }
+
 .pk-card {
   background: var(--pk-card);
   border: 1px solid var(--pk-border);

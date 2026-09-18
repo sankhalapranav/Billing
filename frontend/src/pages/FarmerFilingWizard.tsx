@@ -553,8 +553,14 @@ export default function FarmerFilingWizard() {
                       ))}
                     </select>
                     <AddLocationInline
+                      key={farmer.district_id ?? "none"}
                       label={t("farmer.addNewTaluka")}
                       disabled={!farmer.district_id}
+                      emptyHint={
+                        farmer.district_id && !talukas.isFetching && (talukas.data || []).length === 0
+                          ? t("farmer.noTalukasYet")
+                          : undefined
+                      }
                       onAdd={async (nameEn, nameMr) => {
                         if (!farmer.district_id) return;
                         const tk = await api.post<Taluka>("/api/locations/talukas", {
@@ -578,8 +584,14 @@ export default function FarmerFilingWizard() {
                       ))}
                     </select>
                     <AddLocationInline
+                      key={farmer.taluka_id ?? "none"}
                       label={t("farmer.addNewVillage")}
                       disabled={!farmer.taluka_id}
+                      emptyHint={
+                        farmer.taluka_id && !villages.isFetching && (villages.data || []).length === 0
+                          ? t("farmer.noVillagesYet")
+                          : undefined
+                      }
                       onAdd={async (nameEn, nameMr) => {
                         if (!farmer.taluka_id) return;
                         const v = await api.post<Village>("/api/locations/villages", {

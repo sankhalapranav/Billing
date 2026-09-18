@@ -1594,6 +1594,134 @@ Explorer's file properties on the installed `.exe` shows no obvious
 source paths, and confirm uninstalling via "Apps & Features" removes it
 cleanly.
 
+## 4t. Fresh-install onboarding, friendlier location dropdowns, no console window
+
+Follow-up covering several distinct asks in one message: "I need fresh
+application where I need to set all the tings sop name, and all... I am
+giving this applcation to the customer who wnats use on his shp for
+illng"; "Talukas and villages are not lised. Apprpriate village shold
+ccome under the disrict selectd"; "I dont ant to run or applcation
+shuld be command prompt., This is not the good installtion shuld be
+user friendly." A fourth ask (restyle the UI to match a reference
+screenshot from a different, commercial application) is large and
+under-specified enough that it needed to be scoped with the shop owner
+directly rather than guessed at -- not implemented in this round.
+
+**Fresh install, no leftover business identity.** `app/seed.py`'s
+`_seed_settings` seeded this project's own real business details
+(shop name, mobile, address) as the default `Settings` row -- fine
+when this was a single build for one shop, wrong now that it's
+distributed to other dealers: every fresh install would start out
+printing *this* project's shop details on a different dealer's papers
+until they noticed and changed them. Blanked it (`shop_name=""`,
+`mobile=None`, `address=None`), kept only the genuinely
+dealer-agnostic defaults (standard GST split, FY starting April,
+`ui_language`), and changed `invoice_prefix` from `"PSH"` (Pushkar-
+specific) to the generic `"INV"`.
+
+New `frontend/src/layout/SetupBanner.tsx`: shown on every page except
+Settings itself whenever `Settings.shop_name` is blank, naming exactly
+what's missing and linking straight to Settings; disappears the moment
+a name is saved (`Settings.tsx` now invalidates the shared `["settings"]`
+query on save so the banner's own fetch picks it up immediately, no
+navigation or reload needed).
+
+`tests/test_papers.py`'s tax-invoice test previously relied on the
+seeded shop name/mobile appearing in the printed paper -- now blank by
+design, so that test would have silently stopped testing what it
+claimed to. Fixed by having the test set its own `shop_name`/`mobile`
+via `PUT /api/settings` first, which is a more robust test anyway (it
+no longer depends on global seed content at all, just proves the paper
+reads live Settings).
+
+**Location dropdowns: the empty state now says what to do**, instead of
+just looking broken. `frontend/src/features/farmer-filing/
+AddLocationInline.tsx` gained an `emptyHint` prop: when the parent
+component (`FarmerFilingWizard.tsx`) already knows a selected district's
+taluka list (or a selected taluka's village list) came back empty, the
+"+ Add" control now opens itself automatically with an explanatory line
+above it ("No talukas on file yet for this district — add the one your
+farmer is in:") instead of sitting collapsed behind an easy-to-miss
+text link. A `key={farmer.district_id}` /
+`key={farmer.taluka_id}` on each `AddLocationInline` forces a fresh
+mount whenever the selected parent changes, so switching from an empty
+district to a populated one collapses it back down correctly.
+
+One real bug caught while building this: the very first implementation
+computed `emptyHint` and used it only as `useState`'s *initial* value --
+but at the instant a new district is selected, the taluka list query
+hasn't resolved as empty yet (it's still loading), so that initial
+render's `emptyHint` was still falsy and the form never opened, even
+after the query came back empty moments later (`useState`'s initial
+value is a snapshot, not tracked going forward). Fixed with a
+`useEffect(() => { if (emptyHint) setOpen(true) }, [emptyHint])`
+alongside it. Caught by actually testing this live rather than trusting
+the code: the Playwright check below returned `false` for "hint
+auto-shown" on the first attempt, which is what prompted looking for
+the race in the first place.
+
+**No visible console window, and closing the app window quits it.**
+`desktop_app.py` previously left a plain console window on screen with
+status text and "close this window to stop the app" -- functional, but
+exactly what "not user-friendly... shouldn't be command prompt" is
+about. Now:
+- `_hide_console()`: on Windows, hides the console window immediately
+  on startup via `ctypes` (`GetConsoleWindow` + `ShowWindow(hwnd, 0)`).
+  Still built with a console subsystem, not `--windowed` -- PyInstaller
+  GUI-subsystem builds have their own known `print()`/stdout-buffering
+  gotchas, and keeping a console (just hidden) sidesteps that risk
+  entirely while still getting the "no visible window" result asked
+  for.
+- `_redirect_output_to_log_file()`: since nothing printed is visible
+  any more, it goes to `%LOCALAPPDATA%\PushkarIrrigation\app.log`
+  instead -- more useful for troubleshooting than a console window a
+  shop owner would have to screenshot mid-problem anyway.
+- The app-mode browser window is now launched with its own
+  `--user-data-dir` (isolated Edge/Chrome profile under the app's data
+  folder). Needed for the next part to be reliable: without it, if the
+  user already has Edge open for normal browsing, `--app=` can hand the
+  new window to that already-running process instead of the one this
+  code just launched, and the process this code actually holds a handle
+  to exits almost immediately -- taking down the whole app right after
+  opening it, while the window the user is actually looking at stays
+  open, untracked, under a different process.
+- `main()` now calls `.wait()` on that isolated browser process and
+  exits the whole app (`os._exit(0)`) the moment it returns -- closing
+  the app's window is now the entire "how do I quit this" story, same
+  as any other desktop program, no console or tray icon needed. Falls
+  back to the old "keep running, no auto-quit" behavior only if neither
+  Edge nor Chrome could be found at all (rare on a real Windows 10/11
+  machine) -- the log file says so explicitly in that case, since
+  there's no way to tell the user in-app at that point.
+
+`backend/tests/`: full suite re-run unchanged (**97 passed**) -- none of
+this touches request-handling code.
+
+Verified as far as this environment's constraints allow (documented
+since §4o): the frontend changes were checked live with Playwright
+against a real running server -- fresh-seed Dashboard shows the setup
+banner with the exact copy above, clicking through lands on Settings
+with the banner correctly absent there, saving a shop name makes the
+banner disappear on the very next page view with no reload; Thane
+(seeded with zero talukas) auto-opens the add-taluka form with the
+empty-state hint the instant it's selected, while Pune (seeded talukas)
+does not. The `desktop_app.py` changes were run both unfrozen and as a
+real PyInstaller build (same as §4o/§4s): console-hiding is a guarded
+no-op on this Linux environment (confirmed it doesn't error, not that
+the window actually hides -- there's no Windows console here to hide),
+log file correctly created with real startup/seed/serving output, and
+the server itself still serves the SPA/API/login correctly afterward.
+What could not be verified here, because it depends specifically on
+real Windows process/window behavior: whether hiding the console
+window actually looks right on screen, whether `--user-data-dir`
+genuinely produces an isolated process Python can `.wait()` on when a
+real Edge/Chrome is involved, and whether closing that window really
+does terminate the whole app rather than leaving an orphaned
+`PushkarIrrigation.exe` running invisibly in the background --
+checking Task Manager for exactly that after closing the app window is
+the single most important thing to verify on the next real Windows
+test, more so than anything else in this section.
+
 ## 5. What was NOT tested
 
 - **Real government portals were not scraped or called** — by design

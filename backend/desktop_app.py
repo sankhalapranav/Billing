@@ -77,13 +77,36 @@ def _wait_until_up(port: int, timeout_s: float = 30.0) -> bool:
     return False
 
 
-def _open_app_window(url: str) -> None:
+def _hide_console() -> None:
+    # Built with a console subsystem (not --windowed -- see build_exe.bat's
+    # comment on why), so there's always somewhere for stdout to go and no
+    # risk of the "windowed mode + print() crashes on some setups" gotcha
+    # that PyInstaller GUI apps can hit -- but a visible black command-
+    # prompt window is exactly the "not user-friendly, looks like a dev
+    # tool" complaint this exists to fix, so hide that window immediately
+    # once it's no longer needed for visible startup errors. Everything
+    # printed after this still exists (log file, below), just not on
+    # screen. Windows-only; silently does nothing elsewhere.
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+
+        hwnd = ctypes.windll.kernel32.GetConsoleWindow()
+        if hwnd:
+            ctypes.windll.user32.ShowWindow(hwnd, 0)  # SW_HIDE
+    except Exception:
+        pass
+
+
+def _open_app_window(url: str) -> subprocess.Popen | None:
     # A plain webbrowser.open() always works but opens a normal tab with
     # an address bar. Chromium's --app= flag opens a window with no
     # address bar/tabs instead, which is what makes this look and behave
     # like a real desktop app -- used when Edge or Chrome can be found at
     # their usual install locations, falling back to the default browser
-    # otherwise.
+    # otherwise. Returns the launched process (so the caller can treat
+    # closing that specific window as "quit the app") when one exists.
     if sys.platform == "win32":
         program_files = os.environ.get("PROGRAMFILES", r"C:\Program Files")
         program_files_x86 = os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)")
@@ -95,13 +118,42 @@ def _open_app_window(url: str) -> None:
         ]
         for exe in candidates:
             if exe.is_file():
-                subprocess.Popen([str(exe), f"--app={url}", "--window-size=1400,900"])
-                return
+                # --user-data-dir isolates this into its own dedicated
+                # browser process tree. Without it, if the user already
+                # has Edge/Chrome open for normal browsing, --app= can
+                # just hand the new window to that already-running
+                # process and our own Popen exits almost immediately --
+                # which would make the "wait for this process, then quit"
+                # logic below quit the whole app right after opening it,
+                # while the window the user actually sees stays open
+                # under a different, untracked process.
+                profile_dir = DATA_DIR / "browser-profile"
+                return subprocess.Popen(
+                    [str(exe), f"--app={url}", "--window-size=1400,900", f"--user-data-dir={profile_dir}"]
+                )
     webbrowser.open(url)
+    return None
+
+
+def _redirect_output_to_log_file() -> None:
+    # Console is hidden right after this (see _hide_console) -- nothing
+    # printed would be visible anyway, so send it somewhere a shop owner
+    # (or support) can actually open later if something goes wrong,
+    # instead of just discarding it.
+    log_path = DATA_DIR / "app.log"
+    try:
+        log_file = open(log_path, "a", buffering=1, encoding="utf-8")
+        sys.stdout = log_file
+        sys.stderr = log_file
+    except OSError:
+        pass
 
 
 def main() -> None:
-    print("Pushkar Irrigation - starting...")
+    _redirect_output_to_log_file()
+    _hide_console()
+
+    print(f"\n--- Pushkar Irrigation starting: {time.strftime('%Y-%m-%d %H:%M:%S')} ---")
     print(f"Data folder: {DATA_DIR}")
 
     seed_run()
@@ -117,13 +169,30 @@ def main() -> None:
 
     if not _wait_until_up(port):
         print("[ERROR] The server did not start in time.")
-        input("Press Enter to exit...")
         return
 
-    _open_app_window(url)
-
+    browser_proc = _open_app_window(url)
     print(f"Pushkar Irrigation is running at {url}")
-    print("Close this window to stop the app.")
+
+    if browser_proc is not None:
+        # The common case on a real Windows install (Edge is always
+        # present on Windows 10/11): block until the app's own window is
+        # closed, then quit the whole app with it -- closing the window
+        # is the entire "how do I stop this" story, same as any other
+        # desktop app, no console or tray icon needed.
+        print("Waiting for the app window to close...")
+        browser_proc.wait()
+        print("App window closed -- exiting.")
+        os._exit(0)
+
+    # Fallback only: neither Edge nor Chrome was found at their usual
+    # install locations, so webbrowser.open() was used instead, which
+    # doesn't hand back a process to wait on. There's no window-close
+    # signal to quit on in this case -- keep running (server threads are
+    # daemons) until the process is ended some other way (Task Manager).
+    print("No trackable browser window (Edge/Chrome not found at the usual")
+    print("install locations) -- can't auto-quit when a window closes.")
+    print("End this from Task Manager (PushkarIrrigation.exe) if needed.")
     try:
         while server_thread.is_alive():
             time.sleep(1)
