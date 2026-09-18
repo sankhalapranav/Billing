@@ -69,13 +69,29 @@ rem would make PyInstaller look for build\frontend\dist and fail with
 rem "Unable to find ...". %CD% is captured here, before --specpath build
 rem changes what "relative" means, so this always points at the real
 rem frontend\dist next to this script, regardless of where it's run from.
+rem
+rem --collect-submodules (not --collect-all) for uvicorn: uvicorn picks
+rem its HTTP/websocket implementation at runtime, so PyInstaller's static
+rem analysis needs telling to include every submodule explicitly or some
+rem of them go missing from the frozen build -- but --collect-all also
+rem pulls in uvicorn's own .py source as loose, readable files alongside
+rem the compiled app, not just its compiled bytecode. --collect-submodules
+rem gets the same "nothing missing at runtime" result while still
+rem compiling everything into the archive like the rest of the app.
+rem --exclude-module pytest/_pytest: numpy (pulled in for shapely/pyproj)
+rem has an internal, guarded self-test helper that references pytest;
+rem since this project's own requirements.txt lists pytest too (for its
+rem own test suite), PyInstaller sees it as importable and would otherwise
+rem bundle a slice of it into a customer-facing build for no reason.
 pyinstaller --noconfirm --onefile --name PushkarIrrigation ^
   --distpath dist_exe ^
   --workpath build\pyinstaller ^
   --specpath build ^
   --paths backend ^
   --add-data "%CD%\frontend\dist;frontend_dist" ^
-  --collect-all uvicorn ^
+  --collect-submodules uvicorn ^
+  --exclude-module pytest ^
+  --exclude-module _pytest ^
   --hidden-import app.main ^
   backend\desktop_app.py
 
@@ -140,7 +156,7 @@ if errorlevel 1 (
   )
 )
 
-echo [7/7] Building the installer ^(PushkarIrrigationSetup.exe^)...
+echo [7/7] Building the installer ^(Pushkar-Irrigation-Setup.exe^)...
 pushd installer
 "%MAKENSIS%" pushkar.nsi
 if errorlevel 1 (
@@ -154,15 +170,15 @@ popd
 echo.
 echo Done. Two things were built:
 echo.
-echo   dist_exe\PushkarIrrigation.exe        -- portable, no install needed
-echo   dist_exe\PushkarIrrigationSetup.exe   -- a real installer: Start Menu
-echo                                            entry, Desktop shortcut, and
-echo                                            an uninstaller listed in
-echo                                            "Apps ^& Features", same as
-echo                                            any other Windows program
+echo   dist_exe\PushkarIrrigation.exe         -- portable, no install needed
+echo   dist_exe\Pushkar-Irrigation-Setup.exe  -- a real installer: Start Menu
+echo                                             entry, Desktop shortcut, and
+echo                                             an uninstaller listed in
+echo                                             "Apps ^& Features", same as
+echo                                             any other Windows program
 echo.
 echo Either one saves its data at %%LOCALAPPDATA%%\PushkarIrrigation on
-echo whichever PC it's run on -- share PushkarIrrigationSetup.exe with the
+echo whichever PC it's run on -- share Pushkar-Irrigation-Setup.exe with the
 echo shop's PC for a normal install experience.
 echo.
 pause

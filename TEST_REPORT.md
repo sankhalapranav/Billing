@@ -1486,6 +1486,114 @@ retyped close-enough from memory -- worth being more literal about
 that going forward, since this is exactly the kind of gap real-machine
 testing catches that a same-environment smoke test can miss.
 
+## 4s. Production hardening: no source code reaches the customer, exact installer name
+
+Follow-up: "The customer must receive only the compiled/packaged
+application through a single NSIS `Pushkar-Irrigation-Setup.exe`. Do
+not include or expose the project's source code, development files,
+`.py` source files, React source, node_modules, `.env` secrets, API
+keys, Git files, or development configuration." Two parts: rename the
+installer to the exact filename asked for, and actually *prove* the
+existing pipeline doesn't leak anything it shouldn't -- rather than
+assume it, since nobody had audited the frozen binary's actual contents
+before.
+
+**Renamed** the NSIS `OutFile` (and every reference to it in
+`build_exe.bat`/README) from `PushkarIrrigationSetup.exe` to
+`Pushkar-Irrigation-Setup.exe`, matching exactly what was asked for.
+
+**Audited the frozen binary's actual contents**, not just its build log:
+built for real (frontend `vite build`, then the exact PyInstaller
+command `build_exe.bat` runs), then used PyInstaller's own
+`pyi-archive_viewer --list --recursive` to list every single file/module
+packed inside -- both the top-level CArchive and everything nested
+inside the compiled `PYZ.pyz` bytecode archive. Grepped that full
+listing for anything that shouldn't be there:
+- **No `.git`, no `README`/`CHANGELOG`, no `backend/tests/*.py`, no
+  `conftest.py`, no `.venv` paths, no `node_modules`, no `.env`.** None
+  of these were ever added to any `--add-data`/`--add-binary` in the
+  first place (only `frontend/dist`, the already-built/minified output,
+  ever is), so this confirms the build genuinely never touches them, not
+  just that nobody added them on purpose.
+- **This project's own backend code (`app.main`, every router/service/
+  model) is compiled bytecode inside `PYZ.pyz`**, not loose readable
+  `.py` files -- confirmed directly: a full-listing grep for any loose
+  `'....py'` entry (as opposed to something compiled into the PYZ blob)
+  returned zero matches after the fix below. Verified this is genuinely
+  unreadable-as-source by design: PyInstaller stores pure-Python modules
+  as marshaled bytecode inside the PYZ archive, the same mechanism
+  Python's own `.pyc` compilation uses, not as plaintext.
+- **A real problem, found and fixed**: `--collect-all uvicorn` (added
+  earlier so PyInstaller's static analysis wouldn't miss uvicorn's
+  runtime-selected protocol implementations) turned out to also pull in
+  uvicorn's own **source** `.py` files as loose, individually-readable
+  files inside the archive (`uvicorn/server.py`, `uvicorn/workers.py`,
+  every `protocols/*_impl.py`, etc. -- confirmed by listing them
+  directly). This is third-party open-source code, not this project's
+  own, but it's still literal `.py` source files shipped loose, which is
+  exactly what was asked not to do, and unnecessary bloat besides.
+  Switched to `--collect-submodules uvicorn` instead -- gets the same
+  "nothing missing at runtime" guarantee (every submodule still gets
+  bundled) but compiles them into the archive like the rest of the app,
+  instead of copying their source. Re-verified after the fix: zero loose
+  `.py` files of any kind anywhere in the rebuilt archive.
+- **A minor stray also found and fixed**: `numpy._pytesttester` (part of
+  numpy, pulled in transitively for `shapely`/`pyproj`'s geometry math)
+  does a *guarded* `import pytest` inside a method body only reached if
+  something calls `numpy.test()` -- which this app never does -- but
+  since `backend/requirements.txt` lists `pytest` too (for this
+  project's own test suite) and the build venv installs from that same
+  file, PyInstaller's static analysis saw pytest as importable and
+  pulled in a small `_pytest` stub (`_pytest`, `_pytest._version`,
+  `_pytest.outcomes` -- 4 entries). Added `--exclude-module pytest
+  --exclude-module _pytest`; confirmed safe first by reading
+  `numpy/_pytesttester.py`'s actual source -- the only `import pytest`
+  in that file is inside the `test()` method body, never at module
+  import time, so excluding it can't break anything this app's own code
+  path actually exercises. Re-verified: the real `_pytest` package is
+  gone from the rebuilt archive; only `numpy._pytesttester` itself
+  remains (numpy's own compiled module, not pytest).
+- **Checked for secrets/keys directly**: `strings` over the final
+  `Pushkar-Irrigation-Setup.exe` for `SECRET_KEY`, AWS-style access-key
+  patterns, and `api_key=`-style assignments, plus a repo-wide check for
+  any `.env` file at all (there is none, and it's already `.gitignore`d)
+  -- nothing found. This app has no secrets to leak in the first place:
+  session tokens are DB-backed random values generated at runtime
+  (`app/services/auth.py`), not a baked-in signing key.
+- **Checked for leaked absolute source paths**: `strings` over the final
+  installer for this sandbox's own path (`/home/user/Billing`) and the
+  shop owner's real Windows path from their build log
+  (`D:\Code\git\Billing`) -- neither appears anywhere in the compiled
+  binary.
+
+Rebuilt the NSIS installer with the corrected payload and the new
+filename, and re-ran the exact same standalone verification as §4o/§4r
+against it (not the intermediate PyInstaller output -- the actual
+`Pushkar-Irrigation-Setup.exe`'s embedded payload, extracted and run
+from a bare directory with no source checkout anywhere on the machine):
+`GET /` and `GET /reports` both 200 `text/html` (real SPA, deep-link
+fallback working), `POST /api/auth/login` with the seeded admin
+credentials returning a real session. `backend/tests/`: full suite
+re-run unchanged (**97 passed**) -- none of this touches application
+code, only the PyInstaller/NSIS build commands.
+
+**What this could not do, and why**: the request also asks to "verify
+that the installed application works independently on a clean Windows
+PC without the development environment." This project's own environment
+is Linux with no Windows and no Wine, so nothing here can run an actual
+`.exe`/installer, ever -- every verification above used PyInstaller's
+Linux-target build (a real ELF binary produced by the exact same
+command and inputs `build_exe.bat` uses on Windows) as the closest
+available proxy, the same limitation documented since §4o. A genuinely
+"clean Windows PC" test -- one that's never had Python, Node, or this
+project's own checkout on it -- has to be done by someone with an actual
+Windows machine. The checklist for that is in README's "Running it"
+section: install to a fresh user account or VM, confirm the app opens
+with no console errors mentioning a missing `.py`/module, confirm
+Explorer's file properties on the installed `.exe` shows no obvious
+source paths, and confirm uninstalling via "Apps & Features" removes it
+cleanly.
+
 ## 5. What was NOT tested
 
 - **Real government portals were not scraped or called** — by design

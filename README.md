@@ -76,14 +76,14 @@ doesn't, `pyproj`/`shapely`'s native libraries (see the error message
 
 ### Windows — a real installer (Start Menu, uninstaller, no manual copying)
 
-`build_exe.bat` (above) also builds `dist_exe\PushkarIrrigationSetup.exe`
+`build_exe.bat` (above) also builds `dist_exe\Pushkar-Irrigation-Setup.exe`
 automatically — **no separate install step needed for this either**: if
 NSIS (the tool that packages the installer) isn't already on the build
 machine, `build_exe.bat` fetches a small (~2 MB) portable copy of it
 into `tools\nsis` on its own, once, and uses that. Nothing to download
 or set up by hand. This is what makes it a real, installable Windows
 application rather than a file you copy around by hand: double-clicking
-`PushkarIrrigationSetup.exe` installs to
+`Pushkar-Irrigation-Setup.exe` installs to
 `%LOCALAPPDATA%\Programs\PushkarIrrigation` (no administrator prompt),
 adds a Start Menu entry and a Desktop shortcut, and registers a proper
 uninstaller under **Settings → Apps → Installed apps**, exactly like
@@ -107,6 +107,29 @@ the real download (same URL, same version, same internal folder layout
 `build_exe.bat` expects). What couldn't be confirmed here, for the same
 reason as the `.exe` itself: actually running `build_exe.bat` end to end
 on a real Windows PC. See `TEST_REPORT.md` §4q.
+
+**What actually ships to a customer**: only `Pushkar-Irrigation-Setup.exe`
+itself — `installer/pushkar.nsi` packages nothing but the compiled
+`PushkarIrrigation.exe` and the icon, nothing else. That compiled `.exe`
+in turn was directly audited (not just assumed clean): every file
+PyInstaller packs into it was listed and checked — no `.py` source files
+(this project's own backend code is compiled bytecode inside it, the
+same way any `.pyc` is; a third-party package's source briefly leaking
+in as loose files was found and fixed), no `node_modules`, no React
+source, no `.git`, no `.env`/secrets/API keys, no test files, no dev
+configuration. See `TEST_REPORT.md` §4s for exactly what was checked and
+how.
+
+**To verify it on an actual clean Windows PC** (something this project's
+own Linux environment cannot do — see §4s): install
+`Pushkar-Irrigation-Setup.exe` on a machine (or a fresh VM/user account)
+that has never had Python, Node, or this project's source checked out on
+it, then confirm: the app opens and works with no console message about
+a missing module or file; the Start Menu entry, Desktop shortcut, and
+an "Apps & Features" entry all appear; uninstalling removes it cleanly
+(optionally also removing its saved data, asked explicitly); and
+right-clicking the installed `.exe` → Properties shows nothing revealing
+this machine's build path.
 
 ### Windows — desktop app without building an .exe
 
@@ -419,11 +442,12 @@ what each one does and how it was verified. Since then:
   "Running it" above and `TEST_REPORT.md` §4n.
 - It can also be packaged as one standalone `PushkarIrrigation.exe`, or
   a real installer with a Start Menu entry and uninstaller
-  (`PushkarIrrigationSetup.exe`, via `build_exe.bat`) that needs no
+  (`Pushkar-Irrigation-Setup.exe`, via `build_exe.bat`) that needs no
   Python or Node install to run — and `build_exe.bat` now fetches its
   own NSIS build tool automatically too, so building the installer
-  needs no manual setup step either. See "Running it" above and
-  `TEST_REPORT.md` §4o–§4q.
+  needs no manual setup step either. The frozen build was also directly
+  audited to confirm no project source, dev files, or secrets reach a
+  customer. See "Running it" above and `TEST_REPORT.md` §4o–§4s.
 - All 36 Maharashtra districts are now seeded (current official names).
   Talukas/villages are still a starter set — see "Known simplifications"
   above for why a "complete" list wasn't fabricated — but the Farmer
@@ -431,7 +455,7 @@ what each one does and how it was verified. Since then:
   "+ Add ... not listed" control, so no real filing is ever blocked on
   the seeded list being incomplete. See `TEST_REPORT.md` §4p.
 
-See `TEST_REPORT.md` §4l–§4q for the full detail on this and the
+See `TEST_REPORT.md` §4l–§4s for the full detail on this and the
 previous batches. What's left:
 
 - **A verified PMKSY subsidy rate.** The tooling to add one now exists

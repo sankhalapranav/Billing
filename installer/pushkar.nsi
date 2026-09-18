@@ -19,7 +19,7 @@
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\PushkarIrrigation"
 
 Name "${APP_NAME}"
-OutFile "..\dist_exe\PushkarIrrigationSetup.exe"
+OutFile "..\dist_exe\Pushkar-Irrigation-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\PushkarIrrigation"
 RequestExecutionLevel user
 Icon "pushkar.ico"
