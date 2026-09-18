@@ -129,6 +129,7 @@ export interface ProductCategory {
 export interface Quotation {
   id: number;
   scheme_file_id: number | null;
+  scheme_id: number | null;
   farmer_id: number;
   quotation_number: string;
   date: string;

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from app.models import Crop, Farmer, LandParcel, Quotation, SchemeFile, Settings
+from app.models import Crop, Farmer, LandParcel, Quotation, Scheme, SchemeFile, Settings
 
 PRINT_CSS = """
 @page { size: A4; margin: 14mm; }
@@ -39,6 +39,8 @@ def render_quotation(quotation: Quotation, db: Session) -> str:
     crop = db.get(Crop, quotation.crop_id) if quotation.crop_id else None
     scheme_file = db.get(SchemeFile, quotation.scheme_file_id) if quotation.scheme_file_id else None
     parcel = db.get(LandParcel, scheme_file.land_parcel_id) if scheme_file and scheme_file.land_parcel_id else None
+    scheme_id = quotation.scheme_id or (scheme_file.scheme_id if scheme_file else None)
+    scheme = db.get(Scheme, scheme_id) if scheme_id else None
     settings = db.query(Settings).first()
 
     rows = "".join(
@@ -62,6 +64,7 @@ def render_quotation(quotation: Quotation, db: Session) -> str:
 <h1>{settings.shop_name if settings else 'Pushkar Irrigation'}</h1>
 <div class="subtitle">{settings.address if settings else ''} · {settings.mobile if settings else ''}</div>
 <h2 style="text-align:center;font-size:14px;">QUOTATION — {quotation.quotation_number}</h2>
+<div class="subtitle" style="margin-bottom:8px;"><b>Scheme:</b> {scheme.name_en if scheme else 'Not set'}</div>
 <table>
 <tr><td><b>Farmer</b><br>{farmer.name if farmer else ''}<br>{farmer.mobile if farmer else ''}</td>
 <td><b>Date</b><br>{quotation.date}</td>

@@ -228,6 +228,7 @@ class QuotationItemOut(QuotationItemIn, ORMModel):
 
 class QuotationIn(BaseModel):
     scheme_file_id: int | None = None
+    scheme_id: int | None = None
     farmer_id: int
     date: str
     crop_id: int | None = None
@@ -242,6 +243,7 @@ class QuotationIn(BaseModel):
 class QuotationOut(ORMModel):
     id: int
     scheme_file_id: int | None
+    scheme_id: int | None
     farmer_id: int
     quotation_number: str
     date: str

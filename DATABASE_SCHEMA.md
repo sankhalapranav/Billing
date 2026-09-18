@@ -105,11 +105,15 @@ GST/subsidy math; exposed to the API/UI as rupees with 2 decimals.
 ## Quotations & invoices
 
 - **quotations** (id, scheme_file_id FK nullable *[quotations can also be
-  drafted standalone, see REFERENCE_ANALYSIS.md §4]*, farmer_id FK,
-  quotation_number [`DRP/2026-27/0001`], date, crop_id FK, spacing_label,
-  irrigation_set_type, cgst_pct, sgst_pct, subsidy_pct, subtotal_paise,
-  cgst_paise, sgst_paise, grand_total_paise, subsidy_paise,
-  farmer_payable_paise, status [open/billed/expired], expires_at).
+  drafted standalone, see REFERENCE_ANALYSIS.md §4]*, scheme_id FK
+  nullable, farmer_id FK, quotation_number [`DRP/2026-27/0001`], date,
+  crop_id FK, spacing_label, irrigation_set_type, cgst_pct, sgst_pct,
+  subsidy_pct, subtotal_paise, cgst_paise, sgst_paise, grand_total_paise,
+  subsidy_paise, farmer_payable_paise, status [open/billed/expired],
+  expires_at). `scheme_id` is set directly by the operator for a
+  standalone quotation (no scheme file yet); for one drafted from a
+  scheme file it's set to that file's own scheme, kept in sync rather
+  than derived through the join every time.
 - **quotation_items** (id, quotation_id FK, product_id FK, description,
   quantity, unit, rate_paise, amount_paise, sort_order).
 - **invoices** (id, quotation_id FK nullable, scheme_file_id FK nullable,

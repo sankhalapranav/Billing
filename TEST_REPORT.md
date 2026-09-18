@@ -36,8 +36,9 @@ Run:
 ```
 cd backend && python3 -m pytest tests/ -q
 ```
-Result at last run: **18 passed** (this file plus pipe-lookup, papers, and
-ledger tests added later — see §4a, §4b and §4c).
+Result at last run: **20 passed** (this file plus pipe-lookup, papers,
+ledger, and quotation-scheme tests added later — see §4a, §4b, §4c and
+§4d).
 
 ## 2. Backend: module-level validation
 
@@ -251,6 +252,35 @@ hardcode as a calculation a farmer's actual subsidy depends on. The
 rate gracefully (`subsidy_rate_id` stays `null`), so this doesn't block
 using PMKSY — the operator just enters the subsidy % by hand on the
 quotation, same as the BOQ-rate gap already documented.
+
+## 4d. Quotations can declare their own scheme (PoCRA or PMKSY)
+
+Enabling PMKSY (§4c) surfaced a second gap: a standalone quotation
+(`/quotations/new` — not drafted from a farmer filing) had no scheme
+association at all, so there was no way to say "this walk-in quote is a
+PMKSY quote" versus PoCRA. Added `quotations.scheme_id` (nullable FK,
+independent of `scheme_file_id`) plus a "Scheme" dropdown on the
+Quotation page, disabled and showing the correct value when the
+quotation came from a scheme file (its scheme is fixed by that file),
+editable for a standalone one. Picking a scheme also suggests that
+scheme's CGST/SGST from `SchemeSettings` as the quotation's tax-rate
+defaults, only for a not-yet-saved quotation.
+
+`backend/tests/test_quotation_scheme.py` (2 tests): a standalone
+quotation created with `scheme_id` set to PMKSY round-trips through
+create/fetch and prints PMKSY's real name on the quotation PDF; one
+created with no scheme at all prints "Scheme: Not set" rather than
+guessing or silently defaulting to PoCRA. Run: `cd backend && python3 -m
+pytest tests/ -q` → **20 passed**.
+
+A full browser flow (headless Chromium via Playwright) confirmed: the
+standalone New Quotation form shows the same three-scheme dropdown as
+the Farmer Filing wizard (RKVY marked "(not set up yet)"); picking PMKSY
+auto-fills CGST/SGST from its `SchemeSettings` (2.5% each, matching the
+reference tax invoice); and the printed quotation shows "Scheme:
+Pradhan Mantri Krishi Sinchayee Yojana — Per Drop More Crop" in its
+header. Zero console errors were observed. Screenshots from this run are
+not committed, for the same reason as section 4's.
 
 ## 5. What was NOT tested
 

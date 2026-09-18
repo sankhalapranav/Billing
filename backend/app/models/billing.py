@@ -8,6 +8,7 @@ class Quotation(TimestampedBase):
     __tablename__ = "quotations"
 
     scheme_file_id: Mapped[int | None] = mapped_column(ForeignKey("scheme_files.id"), nullable=True)
+    scheme_id: Mapped[int | None] = mapped_column(ForeignKey("schemes.id"), nullable=True)
     farmer_id: Mapped[int] = mapped_column(ForeignKey("farmers.id"))
     quotation_number: Mapped[str] = mapped_column(String, unique=True)
     date: Mapped[str] = mapped_column(String)

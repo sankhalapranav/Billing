@@ -219,6 +219,7 @@ export default function FarmerFilingWizard() {
     const quote = await api.post<{ id: number }>("/api/quotations", {
       farmer_id: farmer.id,
       scheme_file_id: schemeFile.id,
+      scheme_id: schemeFile.scheme_id,
       date: new Date().toISOString().slice(0, 10),
       crop_id: schemeFile.crop_id,
       cgst_pct: 2.5,

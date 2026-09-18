@@ -70,11 +70,23 @@ a structured, user-safe message (Section 37), never a raw traceback.
 - `GET /products/categories`
 
 ## Quotations
-- `POST /quotations` (from a scheme_file, or standalone)
+- `POST /quotations` (from a scheme_file, or standalone) — takes both
+  `scheme_file_id` (nullable) and `scheme_id` (nullable). A quotation
+  created from a scheme file gets its scheme via that file and
+  `scheme_id` should be set to the same file's `scheme_id` for
+  consistency; a standalone quotation (no scheme file at all) can declare
+  its own `scheme_id` directly, so a walk-in quote can say "this is a
+  PoCRA quote" or "this is a PMKSY quote" without needing a full farmer
+  filing record. Picking a scheme with a `SchemeSettings` row also
+  suggests that scheme's `cgst_pct`/`sgst_pct` as the quotation's
+  defaults (frontend-side convenience, not enforced server-side).
 - `GET /quotations?search=&status=` / `GET /quotations/{id}`
 - `PUT /quotations/{id}` — recomputes subtotal/CGST/SGST/subsidy/payable
   server-side on every save (client never trusted for totals)
-- `GET /quotations/{id}/print` — server-rendered print HTML
+- `GET /quotations/{id}/print` — server-rendered print HTML; shows the
+  quotation's scheme name (`quotation.scheme_id`, falling back to the
+  linked scheme file's scheme for quotations created before this field
+  existed) or "Not set" if neither is present — never a guess.
 - `POST /quotations/{id}/convert-to-invoice`
 
 ## Invoices

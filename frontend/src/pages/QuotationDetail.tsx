@@ -17,11 +17,13 @@ export default function QuotationDetail() {
   const [quotation, setQuotation] = useState<Quotation | null>(null);
   const [items, setItems] = useState<QuotationItem[]>([]);
   const [farmerId, setFarmerId] = useState<number | null>(null);
+  const [schemeId, setSchemeId] = useState<number | null>(null);
   const [cgst, setCgst] = useState(2.5);
   const [sgst, setSgst] = useState(2.5);
   const [subsidy, setSubsidy] = useState(0);
 
   const farmers = useQuery({ queryKey: ["farmers"], queryFn: () => api.get<Farmer[]>("/api/farmers") });
+  const schemes = useQuery({ queryKey: ["schemes"], queryFn: () => api.get<any[]>("/api/schemes") });
 
   useEffect(() => {
     if (!isNew && params.id) {
@@ -29,12 +31,26 @@ export default function QuotationDetail() {
         setQuotation(q);
         setItems(q.items);
         setFarmerId(q.farmer_id);
+        setSchemeId(q.scheme_id);
         setCgst(q.cgst_pct);
         setSgst(q.sgst_pct);
         setSubsidy(q.subsidy_pct);
       });
     }
   }, [isNew, params.id]);
+
+  async function onSchemeChange(id: number | null) {
+    setSchemeId(id);
+    // New quotations only -- an existing one's tax rates were already
+    // chosen (or edited) once and shouldn't be silently overwritten.
+    if (!quotation && id) {
+      const settings = await api.get<any>(`/api/schemes/${id}/settings`).catch(() => null);
+      if (settings) {
+        setCgst(settings.cgst_pct);
+        setSgst(settings.sgst_pct);
+      }
+    }
+  }
 
   function addItem() {
     setItems([...items, { description: "", quantity: 0, unit: "No.", rate_paise: 0, product_id: null, sort_order: items.length }]);
@@ -49,6 +65,7 @@ export default function QuotationDetail() {
     const payload = {
       farmer_id: farmerId,
       scheme_file_id: quotation?.scheme_file_id ?? null,
+      scheme_id: schemeId,
       date: quotation?.date || new Date().toISOString().slice(0, 10),
       cgst_pct: cgst,
       sgst_pct: sgst,
@@ -80,6 +97,27 @@ export default function QuotationDetail() {
                 </option>
               ))}
             </select>
+          </div>
+          <div className="pk-field">
+            <label>{t("farmer.scheme")}</label>
+            <select
+              value={schemeId ?? ""}
+              disabled={!!quotation?.scheme_file_id}
+              onChange={(e) => onSchemeChange(e.target.value ? Number(e.target.value) : null)}
+            >
+              <option value="">--</option>
+              {(schemes.data || [])
+                .filter((s: any) => s.is_active)
+                .map((s: any) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name_en}
+                    {!s.is_built ? " (not set up yet)" : ""}
+                  </option>
+                ))}
+            </select>
+            {quotation?.scheme_file_id && (
+              <span style={{ fontSize: 11, color: "var(--pk-text-muted)" }}>Set by the scheme file this came from</span>
+            )}
           </div>
           <div className="pk-field">
             <label>{t("quotation.cgst")} %</label>
