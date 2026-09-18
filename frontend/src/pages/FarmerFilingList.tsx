@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import type { SchemeFile } from "../api/types";
+import { statusBadgeClass } from "../lib/statusBadge";
 
 export default function FarmerFilingList() {
   const { t } = useTranslation();
@@ -46,7 +47,7 @@ export default function FarmerFilingList() {
               <tr key={f.id}>
                 <td>{f.file_number}</td>
                 <td>
-                  <span className="pk-badge">{f.status.replace(/_/g, " ")}</span>
+                  <span className={"pk-badge " + statusBadgeClass(f.status)}>{f.status.replace(/_/g, " ")}</span>
                 </td>
                 <td>{f.irrigation_area_ha ?? "-"}</td>
                 <td>{f.financial_year}</td>

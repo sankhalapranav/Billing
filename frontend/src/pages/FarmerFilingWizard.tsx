@@ -278,12 +278,16 @@ export default function FarmerFilingWizard() {
       </div>
 
       <div className="pk-workflow-bar">
-        {STEPS.map((key, i) => (
-          <div key={key} className={"pk-workflow-step" + (step === i + 1 ? " active" : "")} onClick={() => schemeFile.id && setStep(i + 1)}>
-            <span className="n">{i + 1}</span>
-            {t(key)}
-          </div>
-        ))}
+        {STEPS.map((key, i) => {
+          const stepNo = i + 1;
+          const cls = "pk-workflow-step" + (step === stepNo ? " active" : "") + (stepNo < step ? " done" : "");
+          return (
+            <div key={key} className={cls} onClick={() => schemeFile.id && setStep(stepNo)}>
+              <span className="n">{stepNo < step ? "✓" : stepNo}</span>
+              {t(key)}
+            </div>
+          );
+        })}
       </div>
 
       {error && <div className="pk-checklist-item" style={{ background: "#fdeaea", color: "#a83a3a" }}>{error}</div>}

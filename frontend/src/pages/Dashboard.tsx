@@ -16,11 +16,11 @@ export default function Dashboard() {
   return (
     <div>
       <div className="pk-stat-grid">
-        <StatCard label={t("dashboard.totalFarmers")} value={farmers.data?.length ?? "-"} />
-        <StatCard label={t("dashboard.quotations")} value={quotations.data?.length ?? "-"} />
-        <StatCard label={t("dashboard.pendingQuotations")} value={pendingQuotations} />
-        <StatCard label={t("dashboard.currentStock")} value={stock.data?.length ?? "-"} />
-        <StatCard label={t("dashboard.lowStock")} value={lowStock} />
+        <StatCard label={t("dashboard.totalFarmers")} value={farmers.data?.length ?? "-"} accent="blue" />
+        <StatCard label={t("dashboard.quotations")} value={quotations.data?.length ?? "-"} accent="teal" />
+        <StatCard label={t("dashboard.pendingQuotations")} value={pendingQuotations} accent="amber" />
+        <StatCard label={t("dashboard.currentStock")} value={stock.data?.length ?? "-"} accent="violet" />
+        <StatCard label={t("dashboard.lowStock")} value={lowStock} accent="rose" />
       </div>
 
       <div className="pk-card">
@@ -66,9 +66,17 @@ export default function Dashboard() {
   );
 }
 
-function StatCard({ label, value }: { label: string; value: React.ReactNode }) {
+function StatCard({
+  label,
+  value,
+  accent,
+}: {
+  label: string;
+  value: React.ReactNode;
+  accent?: "blue" | "teal" | "amber" | "violet" | "rose";
+}) {
   return (
-    <div className="pk-stat-card">
+    <div className={"pk-stat-card" + (accent ? ` pk-stat-card--${accent}` : "")}>
       <div className="pk-stat-label">{label}</div>
       <div className="pk-stat-value">{value}</div>
     </div>
