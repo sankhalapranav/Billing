@@ -88,7 +88,11 @@ in "Auth" as public. See "Auth" for what that means in practice.
   step's JSON, sets `last_saved_at`)
 - `DELETE /scheme-files/{id}`
 - `GET /scheme-files/{id}/checklist` — the "Still to Complete" validation
-  list
+  list. Returns translation *keys* (`farmer_identity_number`,
+  `pump_capacity`, `manufacturing_company`, `field_corners`), not display
+  text — the frontend renders each one via `t("checklist." + key)`
+  (en.json/mr.json) so it's genuinely bilingual, not raw English sent
+  straight from the backend.
 - `POST /scheme-files/{id}/presanction` (multipart form:
   `presanction_number`, `presanction_date`, optional `file`) — records
   pre-sanction, sets `status="presanction_received"`, stamps
@@ -265,6 +269,27 @@ in "Auth" as public. See "Auth" for what that means in practice.
   library) of the same figures `annexure-5a` returns: a monthly closing-
   balance table plus every bill's own line. Wired to the Purchase page's
   "Print / PDF — whole year" button.
+- `GET /purchases/annexure-5a/csv?company_id=&financial_year=` — CSV
+  export of the same register: one row per bill (`bill_no`, `bill_date`,
+  `supplier`, then one column per BIS category code), built from the
+  exact same `purchase_register()` figures as the print view — a CSV can
+  never disagree with what's on screen.
+- `POST /purchases/annexure-5a/import?company_id=&supplier_id=&financial_year=`
+  (multipart form: `file`, a CSV) — bulk-adds historical bills at the
+  category-quantity level the register tracks (columns: `bill_no`,
+  `bill_date`, and any of the 9 BIS category codes — same shape the CSV
+  export produces, so export-then-edit-then-reimport round-trips
+  cleanly). Never priced items or stock movements — a CSV of old bills
+  has no honest per-line rate to invent; the priced "Add Bill" form is
+  still the only way to record those. Every row in one upload shares the
+  one `supplier_id` given for the whole batch, since the register itself
+  doesn't track supplier per bill. A `bill_no` already on file for that
+  company + financial year is skipped, never overwritten, so re-
+  uploading the same file (or one with a few new rows appended) is
+  always safe. Returns `{created, skipped_duplicates, total_rows}`. 400
+  on a malformed CSV (missing `bill_no`/`bill_date` columns, or a
+  non-numeric quantity cell, naming the exact row); 404 if `supplier_id`
+  doesn't exist.
 
 ## Sales
 - `GET /sales/annexure-d?company_id=&financial_year=` — the Sales
@@ -279,6 +304,13 @@ in "Auth" as public. See "Auth" for what that means in practice.
 - `GET /sales/annexure-d/print?company_id=&financial_year=` —
   server-rendered print HTML of the same register (monthly summary +
   every invoice's own line), same browser-print pattern as above.
+- `GET /sales/annexure-d/csv?company_id=&financial_year=` — CSV export
+  of the same register: one row per invoice (invoice number, date,
+  farmer, village, taluka, area, amount, then the 9 BIS category
+  quantities), from the exact same `sales_register()` figures as the
+  print view. No import counterpart — an invoice is only ever created
+  through the real quotation → convert-to-invoice flow (numbering, GST,
+  stock-out), never bulk-loaded from a spreadsheet.
 
 ## Stock
 - `GET /stock` (current balance per product, from `stock_movements` —
@@ -295,6 +327,12 @@ in "Auth" as public. See "Auth" for what that means in practice.
 - `GET /stock/book/print?company_id=&financial_year=` —
   server-rendered print HTML of the Stock Book (opening/closing balance
   rows plus every purchase and sale bill), same browser-print pattern.
+- `GET /stock/book/csv?company_id=&financial_year=` — CSV export of the
+  Stock Book's balance table: two rows (Opening balance, Closing
+  balance) with one column per category, from the exact same
+  `stock_book()` figures the print view uses. No import — a stock
+  balance is always a live-computed figure (opening + purchases - sales),
+  never something typed in directly.
 - `GET /stock/ledger?product_id=&financial_year=` — raw append-only
   movement history for one product (current-stock/low-stock widgets)
 - `GET /stock/low` (below reorder threshold)
@@ -370,14 +408,33 @@ automatically, with nothing to go stale:
   Scheme Settings' "Manufacturing Companies" card.
 
 ## Reports
-- `GET /reports/sales?from=&to=`
-- `GET /reports/purchase?from=&to=&supplier_id=`
-- `GET /reports/stock`
-- `GET /reports/farmers?village_id=`
-- `GET /reports/quotations?status=`
-- `GET /reports/scheme?scheme_id=`
-- `GET /reports/design-materials?design_id=`
-- Each accepts `?format=csv|xlsx|pdf`
+- `GET /reports/sales?date_from=&date_to=&format=` — one row per invoice
+  (invoice number, date, farmer name, total), `date_from`/`date_to` are
+  both inclusive ISO dates (`YYYY-MM-DD`) filtering `Invoice.date`.
+- `GET /reports/purchase?date_from=&date_to=&format=` — one row per
+  purchase bill (bill no, date, supplier name, total), filtering
+  `Purchase.bill_date`.
+- `GET /reports/quotations?status=&date_from=&date_to=&format=` — one
+  row per quotation (number, date, status, grand total), filtering
+  `Quotation.date`.
+- `GET /reports/stock?format=` — current balance per product (no date
+  range — it's a live snapshot, not a per-record history).
+- `GET /reports/farmers?village_id=&format=` — one row per farmer (no
+  date range — a farmer record has no "issued on" date the way a
+  bill/invoice/quotation does).
+- `GET /reports/scheme?scheme_id=` / `GET /reports/design-materials?design_id=`
+  — unchanged, no `format` support (not tabular in the same row-per-record
+  shape as the five above).
+- `format` is `json` (default), `csv` (download, `Content-Disposition:
+  attachment`) or `print` (server-rendered browser Print-to-PDF HTML,
+  same pattern as `papers.py`/`register_print.py` — never a server-side
+  PDF library; the `print` view's subtitle shows the date range only when
+  one was actually given). The Reports page's date pickers and Print/PDF
+  buttons are per-report — only Sales/Purchase/Quotations get a
+  date-range UI, all five get Print/PDF.
+- Not built: an `xlsx` format, and pagination on these endpoints — a
+  report is a single bounded pull (typically scoped by financial year or
+  a chosen date range already), not a browsing list.
 
 ## Settings
 - `GET /settings` / `PUT /settings`

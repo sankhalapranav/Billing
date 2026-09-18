@@ -871,6 +871,138 @@ user (page body confirmed to contain the new account's name) — with zero
 JavaScript console errors beyond the two expected pre-login 401s already
 seen in every other auth-flow check in this report.
 
+## 4l. The last three items from §4i's own "left for a future round" list
+
+Follow-up request naming all three remaining items directly: "Marathi
+coverage for Still to Complete checklist / PDF views + date-range UI for
+Reports / CSV Export/Import for Purchase/Sales/Stock registers / E2E
+verify + document remaining-features batch work on this."
+
+**Still to Complete checklist, now bilingual.**
+`GET /scheme-files/{id}/checklist` (`routers/scheme_files.py`) sent raw
+English strings straight from the backend — no amount of frontend i18n
+work could ever translate that. Changed to return translation *keys*
+(`farmer_identity_number`, `pump_capacity`, `manufacturing_company`,
+`field_corners`); `FarmerFilingWizard.tsx` now renders each one through
+`t(\`checklist.${c}\`)`, with the four new keys added to en.json/mr.json
+(reusing the exact same Marathi phrasing already used elsewhere for the
+same concepts — `farmer.farmerId`, `farmer.pumpCapacity`, `map.corners`
+— rather than retranslating from scratch). `backend/tests/test_checklist.py`
+(3 tests): a blank filing lists exactly the 4 expected keys (and asserts
+none of them look like raw English — no spaces, all lowercase); filling
+in fields drops the matching keys one at a time; a fully-complete filing
+returns an empty list.
+
+**Reports: date-range UI + Print/PDF for every report.**
+Reports.tsx previously offered only a disabled-looking CSV link per
+report and no way to bound it by date at all. `reports.py` gained
+`date_from`/`date_to` (inclusive ISO dates, same lexicographic-comparison
+convention `services/ledger.py` already uses) on Sales/Purchase/
+Quotations — the three report types with a real per-record date; Stock
+(a live snapshot) and Farmers (no "issued on" date) don't get one, by
+design, not by omission. Sales/Purchase/Quotations rows were also
+enriched with a real farmer/supplier name (previously just a raw,
+unjoined `farmer_id`) while this file was open anyway. Every report
+(including Stock/Farmers) gained a `format=print` browser Print-to-PDF
+view via a new, shared `services/reports_print.py::render_tabular_report`
+— one generic renderer taking `(title, rows, columns, date_from, date_to)`
+rather than five bespoke templates, since every report here is just
+"rows with an optional date range." `Reports.tsx` was rewritten: a
+From/To date picker per date-rangeable report, a CSV and a Print/PDF
+button on all five, and a "no date filter for this report" note on
+Stock/Farmers instead of pickers that would silently do nothing.
+`backend/tests/test_reports.py` (6 tests): date-range filtering is exact
+for all three report types (a bill/quotation/invoice outside the range
+never appears); the print view respects the same range and shows it in
+its subtitle; all five reports' print views render a `<table>`; an
+empty-range print view shows "No records for this range," not a blank
+table.
+
+**CSV Export/Import for Purchase/Sales/Stock registers.**
+The three registers' Import/Export/Email buttons had been rendered but
+disabled since the "8 features" batch (§4h), honestly flagged as not
+built rather than faked. Export is now real for all three: `GET
+/purchases/annexure-5a/csv`, `/sales/annexure-d/csv`, `/stock/book/csv`,
+all built from the exact same `services/ledger.py` figures the on-screen
+register and its own PDF view already use (new `services/register_csv.py`,
+parallel to `register_print.py`). Import is real for Purchase only —
+`POST /purchases/annexure-5a/import` bulk-adds historical bills at the
+category-quantity level the register tracks (`bill_no`, `bill_date`, any
+of the 9 BIS codes — the same columns the CSV export produces, so
+export → edit → reimport round-trips), explicitly never priced items or
+stock movements: a CSV of old bills has no honest per-line rate to
+invent, so the priced "Add Bill" form stays the only way to record
+those. Every row in one upload shares a single `supplier_id` chosen for
+the batch (the register doesn't track supplier per bill, so there's no
+honest way to guess one per CSV row); a `bill_no` already on file is
+skipped, never overwritten, making a re-upload always safe. Sales and
+Stock stay without an import path on purpose — an invoice only exists
+validly through the real quotation → convert-to-invoice flow (numbering,
+GST, stock-out all fire together) and a stock balance is always
+live-computed, so "importing" either would either bypass real business
+logic or import something that isn't actually data.
+`PurchaseComponentItem`-based auto-linking logic (`_find_product`, now
+`services/catalog_lookup.py`) was *not* touched by import — an imported
+bill's quantities feed the register the same way a manually-entered
+bill's do, nothing new needed there. `backend/tests/test_register_csv.py`
+(8 tests): Purchase CSV export matches what was actually purchased,
+including a real supplier name; Sales/Stock CSV exports have the right
+header/rows; import creates real bills readable back through the normal
+register endpoint with correct quantities; a duplicate `bill_no` is
+skipped and never overwrites the real, already-on-file quantities (even
+when the CSV's row for it is deliberately wrong, to prove it's ignored,
+not merged); malformed CSVs (missing columns, a non-numeric quantity
+cell naming the exact row) and an unknown `supplier_id` are rejected
+with a clear, specific error.
+
+One real bug caught only by the Playwright pass below, not by pytest:
+`ImportCsvForm`'s success callback closed the whole import panel
+immediately after a successful upload, via the same `onDone()` that also
+invalidated the register's cached queries — which meant the "N bill(s)
+added, M skipped" result message rendered for a single frame and then
+vanished as the form unmounted, before anyone could actually read it.
+Fixed by splitting the callback (renamed `onImported`) so it only
+invalidates queries; the form now stays open showing its result until
+the operator closes it themselves via the same toggle button that opened
+it. A second, unrelated bug the same pass caught: `Reports.tsx`'s
+`setRange` spread `{...prev[key], [field]: value}` without a base
+default, so setting only the "From" date on a report that had no range
+yet left `to` as `undefined` rather than `""`, tripping React's
+controlled-to-uncontrolled-input warning on the paired date field the
+moment a range object was first created for that report. Fixed by
+spreading over a `{from: "", to: ""}` base first.
+
+Run: `cd backend && python3 -m pytest tests/ -q` → **87 passed**. `tsc
+--noEmit` clean; i18n parity held (255 keys, en/mr exact match — 21 new
+keys: 4 `checklist.*`, 6 `reports.*`, 7 `purchase.import*` for the CSV
+import form, plus its 4 field labels). Verified end to end with
+Playwright against a freshly seeded database, logged in as
+`admin`/`admin123`:
+- Created a scheme file via the API with every checklist-triggering
+  field left blank, opened it in the wizard, jumped to Step 3, and
+  confirmed all four Marathi checklist items render correctly (the app's
+  own default language); switched to English and confirmed all four
+  re-render in English, with no raw `checklist.` key ever visible in
+  either language.
+- Opened Reports: confirmed exactly 6 date inputs (3 date-rangeable
+  reports × From/To) and 5 CSV + 5 Print/PDF buttons render; set a date
+  filter and confirmed the input holds its value (this is what caught
+  the `setRange` bug above, before the fix).
+- On Purchase: picked a company, opened Import, filled in a freshly
+  created test supplier and a real 2-row CSV file, submitted, and
+  watched the "N bill(s) added, M skipped" result actually stay visible
+  (this is what caught the `onDone`/panel-closing bug above, before the
+  fix) — confirmed re-running the same import against the same bill
+  numbers correctly reports them as skipped rather than duplicated.
+  Confirmed the Export button is present and enabled once a company is
+  selected.
+- Confirmed Sales' Export button is enabled with no company selected
+  (its register doesn't require one) and Stock's Export button is
+  enabled once a company is picked.
+- Zero JavaScript console errors throughout beyond the two expected
+  pre-login 401s already seen in every other auth-flow check in this
+  report (the initial `/api/auth/me` probe before a session exists).
+
 ## 5. What was NOT tested
 
 - **Real government portals were not scraped or called** — by design

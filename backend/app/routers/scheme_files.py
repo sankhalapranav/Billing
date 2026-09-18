@@ -101,6 +101,12 @@ def delete_scheme_file(file_id: int, db: Session = Depends(get_db)):
 
 @router.get("/{file_id}/checklist")
 def checklist(file_id: int, db: Session = Depends(get_db)):
+    """Returns translation *keys*, not display text -- the frontend looks
+    each one up via `t("checklist." + key)` so this list reads correctly
+    in whichever language the operator has selected. Sending English
+    strings straight from the backend, as this endpoint used to, could
+    never be translated no matter how complete the frontend's own i18n
+    coverage got."""
     sf = db.get(SchemeFile, file_id)
     if not sf:
         raise HTTPException(404, "Scheme file not found")
@@ -109,13 +115,13 @@ def checklist(file_id: int, db: Session = Depends(get_db)):
 
     items: list[str] = []
     if not (farmer and farmer.farmer_identity_number):
-        items.append("Farmer identity number (11 digits)")
+        items.append("farmer_identity_number")
     if not sf.pump_capacity_hp:
-        items.append("Pump capacity (HP)")
+        items.append("pump_capacity")
     if not sf.manufacturing_company_id:
-        items.append("Name of the manufacturing company")
+        items.append("manufacturing_company")
     if not parcel or len(parcel.corners) < 4:
-        items.append("Latitude and longitude of all four corners of the field")
+        items.append("field_corners")
     return {"items": items}
 
 

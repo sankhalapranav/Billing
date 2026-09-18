@@ -81,7 +81,14 @@ export default function StockRegister() {
             >
               {t("common.printPdf")}
             </button>
-            <button className="pk-btn secondary" type="button" disabled title={t("common.notAvailable")}>
+            <button
+              className="pk-btn secondary"
+              type="button"
+              disabled={!companyId}
+              onClick={() =>
+                window.open(api.printUrl(`/api/stock/book/csv?company_id=${companyId}&financial_year=${financialYear}`), "_blank")
+              }
+            >
               {t("common.export")}
             </button>
             <button className="pk-btn secondary" type="button" disabled title={t("common.notAvailable")}>

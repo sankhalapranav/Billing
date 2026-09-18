@@ -23,6 +23,7 @@ export default function Purchase() {
   const [selectedMonth, setSelectedMonth] = useState("April");
   const [showAddBill, setShowAddBill] = useState(false);
   const [showOpeningBalance, setShowOpeningBalance] = useState(false);
+  const [showImport, setShowImport] = useState(false);
 
   const companies = useQuery({ queryKey: ["companies"], queryFn: () => api.get<any[]>("/api/manufacturing-companies") });
   const suppliers = useQuery({ queryKey: ["suppliers"], queryFn: () => api.get<any[]>("/api/suppliers") });
@@ -70,10 +71,27 @@ export default function Purchase() {
             </div>
           </div>
           <div style={{ display: "flex", gap: 8 }}>
-            <button className="pk-btn secondary" type="button" disabled title={t("common.notAvailable")}>
+            <button
+              className="pk-btn secondary"
+              type="button"
+              disabled={!companyId}
+              title={!companyId ? t("common.nameCompanyFirst") : undefined}
+              onClick={() => setShowImport((v) => !v)}
+            >
               {t("common.import")}
             </button>
-            <button className="pk-btn secondary" type="button" disabled title={t("common.notAvailable")}>
+            <button
+              className="pk-btn secondary"
+              type="button"
+              disabled={!companyId}
+              title={!companyId ? t("common.nameCompanyFirst") : undefined}
+              onClick={() =>
+                window.open(
+                  api.printUrl(`/api/purchases/annexure-5a/csv?company_id=${companyId}&financial_year=${financialYear}`),
+                  "_blank"
+                )
+              }
+            >
               {t("common.export")}
             </button>
             <button className="pk-btn secondary" type="button" disabled title={t("common.notAvailable")}>
@@ -81,6 +99,24 @@ export default function Purchase() {
             </button>
           </div>
         </div>
+
+        {showImport && companyId && (
+          <ImportCsvForm
+            companyId={companyId as number}
+            financialYear={financialYear}
+            suppliers={suppliers.data || []}
+            onImported={() => {
+              // Deliberately does NOT close the form -- the operator
+              // needs to actually see the "N added, M skipped" result
+              // before deciding whether to import another file. The
+              // toggle button at the top closes it once they're done.
+              qc.invalidateQueries({ queryKey: ["purchase-register"] });
+              qc.invalidateQueries({ queryKey: ["stock-book"] });
+              qc.invalidateQueries({ queryKey: ["purchase-batches"] });
+            }}
+          />
+        )}
+
         <div className="pk-field-grid" style={{ marginTop: 14 }}>
           <div className="pk-field">
             <label>{t("common.authorisedCompany")}</label>
@@ -305,6 +341,97 @@ export default function Purchase() {
           )}
         </>
       )}
+    </div>
+  );
+}
+
+function ImportCsvForm({
+  companyId,
+  financialYear,
+  suppliers,
+  onImported,
+}: {
+  companyId: number;
+  financialYear: string;
+  suppliers: any[];
+  onImported: () => void;
+}) {
+  const { t } = useTranslation();
+  const [supplierId, setSupplierId] = useState<number | "">("");
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<{ created: number; skipped_duplicates: number } | null>(null);
+
+  async function submit() {
+    if (!supplierId || !file) return;
+    setBusy(true);
+    setError(null);
+    setResult(null);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const url = api.printUrl(
+        `/api/purchases/annexure-5a/import?company_id=${companyId}&supplier_id=${supplierId}&financial_year=${financialYear}`
+      );
+      const res = await fetch(url, { method: "POST", body: form, credentials: "include" });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        throw new Error(body?.detail || res.statusText);
+      }
+      const body = await res.json();
+      setResult(body);
+      setFile(null);
+      onImported();
+    } catch (e: any) {
+      setError(e.message || "Import failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="pk-card" style={{ background: "var(--pk-teal-light)", marginTop: 10 }}>
+      <div className="pk-card-title" style={{ margin: 0 }}>
+        {t("purchase.importTitle")}
+      </div>
+      <p style={{ fontSize: 12, color: "var(--pk-text-muted)", marginTop: 4 }}>{t("purchase.importHint")}</p>
+      {error && (
+        <div className="pk-checklist-item" style={{ background: "#fdeaea", color: "#a83a3a", marginBottom: 8 }}>
+          {error}
+        </div>
+      )}
+      {result && (
+        <div className="pk-checklist-item" style={{ background: "#fff", marginBottom: 8 }}>
+          {t("purchase.importResult", { created: result.created, skipped: result.skipped_duplicates })}
+        </div>
+      )}
+      <div className="pk-field-grid">
+        <div className="pk-field">
+          <label>{t("purchase.importSupplier")}</label>
+          <select value={supplierId} onChange={(e) => setSupplierId(Number(e.target.value))}>
+            <option value="">--</option>
+            {suppliers.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="pk-field">
+          <label>{t("purchase.importFile")}</label>
+          <input type="file" accept=".csv,text/csv" onChange={(e) => setFile(e.target.files?.[0] || null)} />
+        </div>
+      </div>
+      <button
+        className="pk-btn"
+        type="button"
+        onClick={submit}
+        disabled={!supplierId || !file || busy}
+        style={{ marginTop: 8 }}
+      >
+        {busy ? t("purchase.importing") : t("purchase.importSubmit")}
+      </button>
     </div>
   );
 }

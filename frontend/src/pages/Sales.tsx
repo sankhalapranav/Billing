@@ -59,7 +59,18 @@ export default function Sales() {
             <button className="pk-btn secondary" type="button" disabled title={t("common.notAvailable")}>
               {t("common.import")}
             </button>
-            <button className="pk-btn secondary" type="button" disabled title={t("common.notAvailable")}>
+            <button
+              className="pk-btn secondary"
+              type="button"
+              onClick={() =>
+                window.open(
+                  api.printUrl(
+                    `/api/sales/annexure-d/csv?financial_year=${financialYear}${companyId ? `&company_id=${companyId}` : ""}`
+                  ),
+                  "_blank"
+                )
+              }
+            >
               {t("common.export")}
             </button>
             <button className="pk-btn secondary" type="button" disabled title={t("common.notAvailable")}>

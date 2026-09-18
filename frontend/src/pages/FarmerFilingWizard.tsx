@@ -821,7 +821,7 @@ export default function FarmerFilingWizard() {
               <div className="pk-card-title">{t("review.stillToComplete")}</div>
               {checklist.map((c) => (
                 <div className="pk-checklist-item" key={c}>
-                  {c}
+                  {t(`checklist.${c}`)}
                 </div>
               ))}
             </div>

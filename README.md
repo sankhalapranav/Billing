@@ -264,31 +264,44 @@ integration anywhere in this codebase, and no fabricated GIS/parcel data.
 The previous version of this list (link BOQ rows to products, show
 remaining quantity per batch, a subsidy-rate entry form, CML auto-suggest,
 print/PDF for the three registers, a login layer, a pre-sanction dashboard
-widget, full Marathi coverage for Purchase/Sales/Stock) has all been built
-— see `TEST_REPORT.md` §4h for what each one actually does and how it was
-verified. Since then, BOQ rows now auto-link to a matching catalog product
-(exact size/category match only — see `routers/boq.py::_find_product`), the
-session cookie's `Secure` flag is now a deployment-time toggle
-(`PUSHKAR_SECURE_COOKIES=1`), and multi-user accounts with real
-owner/operator roles are built (owner-only user management in Settings;
-who recorded a pre-sanction is now tracked per filing) — see
-`TEST_REPORT.md` §4i. What's left, roughly in order of how much it'd help
-day to day:
+widget, full Marathi coverage for Purchase/Sales/Stock, BOQ auto-linking,
+configurable secure cookies, multi-user accounts, public self-signup,
+Quick Quotation) has all been built — see `TEST_REPORT.md` §4h–§4k for
+what each one does and how it was verified. Since then:
+
+- The "Still to Complete" checklist (Farmer Filing Step 3) is now fully
+  bilingual — the backend returns translation keys
+  (`checklist.farmer_identity_number`, etc.) instead of raw English text,
+  looked up client-side the same way every other label in the app is.
+- Reports gained a date-range picker (Sales/Purchase/Quotations — the
+  three report types with a real per-record date) and a Print/PDF view
+  for every report, including Stock and Farmers, which have no date
+  range to filter by.
+- Purchase/Sales/Stock's Export buttons are real now (CSV, built from the
+  exact same figures the on-screen register and its PDF view already
+  show). Purchase also gained a real Import: bulk-adding historical
+  Annexure 5(A) bills from a CSV at the category-quantity level the
+  register tracks — never priced items, since a CSV of old bills has no
+  honest per-line rate to invent. A bill number already on file is
+  skipped, never overwritten, so re-uploading the same file twice is
+  always safe. Sales/Stock stay import-only-via-the-real-flow (an invoice
+  through quotation → convert-to-invoice, a stock balance computed live)
+  — importable raw records for either would bypass the numbering/GST/
+  stock-movement logic that makes them trustworthy in the first place.
+
+See `TEST_REPORT.md` §4l for the full detail on this batch. What's left:
 
 - **A verified PMKSY subsidy rate.** The tooling to add one now exists
   (Scheme Settings' "Add subsidy rate" form, scoped to any scheme); the
   actual government-confirmed percentages are still missing, deliberately
   — see "Known simplifications" above.
-- **Full Marathi coverage for the "Still to Complete" checklist** —
-  server-generated strings (`scheme_files.py`), not covered by the i18n
-  pass that already reached Purchase/Sales/Stock Book.
-- **PDF/Excel/date-range UI for Reports**, beyond the current per-report
-  CSV export.
-- **Import/Export/Email** for the Purchase/Sales/Stock registers — their
-  buttons are rendered to match the reference layout but stay disabled;
-  Print/PDF on the same three pages is real (browser Print-to-PDF). Email
-  specifically needs real SMTP credentials this build doesn't have — it
+- **Email** for the Purchase/Sales/Stock registers — the button stays
+  disabled; it needs real SMTP credentials this build doesn't have, and
   won't be faked into "working."
+- **Excel** (`.xlsx`) export/import specifically, as opposed to CSV —
+  CSV opens in Excel/Sheets/LibreOffice directly, so this was judged not
+  worth a new dependency unless a real need for native `.xlsx` (formulas,
+  multiple sheets, formatting) comes up.
 
 ## Test farmer used throughout development
 
