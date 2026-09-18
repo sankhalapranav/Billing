@@ -32,6 +32,30 @@ class VillageOut(ORMModel):
     name_en: str
 
 
+# The seeded location master only covers a starter subset (see
+# app/seed.py's own docstring) -- a real shop will constantly hit
+# districts/talukas/villages that aren't in it, so filing a farmer can't
+# be blocked on that. These let a signed-in user add the one missing row
+# they actually need, right from the filing wizard; get-or-create by name
+# so re-adding the same one twice (e.g. two operators, same village) never
+# creates a duplicate.
+class DistrictCreateIn(BaseModel):
+    name_en: str
+    name_mr: str
+
+
+class TalukaCreateIn(BaseModel):
+    district_id: int
+    name_en: str
+    name_mr: str
+
+
+class VillageCreateIn(BaseModel):
+    taluka_id: int
+    name_en: str
+    name_mr: str
+
+
 # ---- Farmers ----
 class FarmerIn(BaseModel):
     name: str

@@ -1273,6 +1273,130 @@ the most likely cause.
 `desktop_app.py` is a standalone entry point never imported by the test
 suite or the normal `app.main` module, so it has no way to affect it.
 
+## 4p. A real Windows installer, and the location master's actual scope
+
+Follow-up: "I meant you should directlr create the package which needs
+to be install on windows like pllications insatlled on windows. UI
+shuld be same which we use on web. All thigs should be same for real
+time it would require network to get real map data and all. All
+state,district,taluka, and village shold e lis down now." -- garbled,
+but four distinct asks: (1) a real Windows *installer*, not just a
+portable `.exe`; (2) confirm the UI is the same as the web app; (3)
+confirm the map still needs real internet access; (4) the full
+state/district/taluka/village hierarchy.
+
+(2) and (3) needed no work: the desktop build (§4n/§4o) serves the exact
+same React frontend the web app uses, and the Leaflet/Esri satellite map
+was never changed and still needs outbound internet the same way it
+always has (see "Known simplifications").
+
+**(1) The installer.** `build_exe.bat` (§4o) only produced a portable
+`.exe` — nothing an ordinary user would recognise as "installing" an
+app (no Start Menu entry, no uninstaller). Added `installer/pushkar.nsi`,
+an NSIS script that wraps `dist_exe\PushkarIrrigation.exe` into
+`PushkarIrrigationSetup.exe`: installs per-user to
+`%LOCALAPPDATA%\Programs\PushkarIrrigation` (no admin prompt), creates a
+Start Menu entry and a Desktop shortcut, and registers a real uninstaller
+under `HKCU\...\Uninstall` (shows up in Settings → Apps, same as any
+other Windows program; offers to also delete the app's saved data on
+uninstall, asked explicitly rather than assumed either way).
+`installer/pushkar.ico` is the actual app icon — converted from
+`frontend/public/favicon.svg` (the same water-drop mark the web app's
+own browser tab uses) via `cairosvg` + Pillow to a proper 6-resolution
+`.ico` (16/32/48/64/128/256px), not a generic placeholder. `build_exe.bat`
+now runs `makensis` automatically after the PyInstaller build when NSIS
+is on PATH, and explains how to install NSIS (with a working portable
+`.exe` regardless) when it isn't.
+
+Verified for real: `nsis` installed cleanly via `apt-get` in this Linux
+environment (`makensis` is a genuine cross-platform tool -- unlike
+PyInstaller, it doesn't need to run on the target OS, since it's just
+packaging already-built files, not compiling a platform-specific Python
+runtime). Ran the exact `makensis pushkar.nsi` command `build_exe.bat`
+runs, twice: once with a placeholder payload (fast syntax/logic check),
+once against this environment's own real ~53 MB PyInstaller build from
+§4o (the full pipeline: `npm run build` → PyInstaller → NSIS, chained
+for real) — both produced a genuine Windows PE executable
+("MS Windows... Nullsoft Installer self-extracting archive" per `file`),
+the second one ~52.8 MB, meaning the actual app payload really was
+embedded, not a stub. What couldn't be tested here, for the same
+cross-compilation reason as the `.exe` itself: running that installer on
+a real Windows PC (does it actually walk through the install wizard,
+create the shortcuts, register the uninstaller). If it doesn't behave
+as expected, `installer/pushkar.nsi` is short (under 90 lines) and each
+`Section` maps directly to one part of the wizard.
+
+**(4) State/district/taluka/village.** This turned out to be the one
+place this request ran into a real constraint rather than just more
+work. `WebFetch` is blocked in this environment for every domain tried
+(Wikipedia, others) -- `EGRESS_BLOCKED` by the network policy, the same
+restriction "Government integration" already documents for live
+government sites. `WebSearch` (a different tool, backed by Anthropic's
+own search rather than this sandbox's network) does work, and confirmed
+Maharashtra's real current numbers: 36 districts, ~358 talukas, 6
+divisions -- but it only returns short AI-summarized snippets, not full
+page content, so it's fundamentally unable to reliably enumerate an
+exhaustive ~358-row taluka table or 40,000+ village list. Fabricating
+either from general/training knowledge and presenting it as "the full
+list" would be exactly the kind of invented government data this
+project has refused to do elsewhere (the PMKSY subsidy rate in §4h, the
+register PDFs' own typo-correction-not-fabrication rule in §4m) -- the
+risk of a wrong village name silently sitting in a real farmer's real
+government paperwork is real, not hypothetical.
+
+What was done instead, split by how confident the data actually is:
+- **Districts (36, low fabrication risk)**: Maharashtra's district list
+  is small, stable, and extremely well-documented -- seeded all 36 with
+  current official names in `app/seed.py::_seed_locations`, including
+  verifying (via `WebSearch`, not assumed from memory) the three recent
+  renames that would otherwise be the easiest thing to get wrong:
+  Aurangabad → Chhatrapati Sambhajinagar and Osmanabad → Dharashiv (both
+  2023, Centre-approved), Ahmednagar → Ahilyanagar (2024). District count
+  cross-checked programmatically (`len(districts) == 36`) against the
+  `WebSearch`-confirmed figure.
+- **Talukas (~358) and villages (40,000+): not bulk-seeded.** No
+  reliably fetchable, verifiable source exists in this environment for a
+  dataset this size. Bulk-seeding every launch would also be a real
+  seed-time-performance problem the current one-row-at-a-time
+  `_get_or_create` loop was never designed for, on top of the data-
+  integrity problem.
+- **The actual fix for the underlying need** (file a farmer from *any*
+  real location, not just the seeded subset) is architectural, not a
+  data dump: `POST /api/locations/{districts,talukas,villages}`
+  (`app/routers/locations.py`, get-or-create by name within the parent —
+  two operators adding "the same" village never creates a duplicate) plus
+  a **"+ Add ... not listed"** control next to each of the three
+  dropdowns in the Farmer Filing wizard
+  (`frontend/src/features/farmer-filing/AddLocationInline.tsx`) that
+  posts the new row, refetches, and auto-selects it. This is arguably
+  the more correct design regardless of how complete any static list
+  ever gets — India's revenue village boundaries/names genuinely do
+  change, and the shop's own real, current knowledge of their own real
+  farmers' villages is more trustworthy than any static snapshot would
+  be anyway.
+
+`backend/tests/test_locations.py` (5 new tests, **97 passed** total):
+all 36 districts present with the two renamed ones and Dharashiv/
+Ahilyanagar by name; creating a taluka for a district that had zero
+seeded (Thane) works and is listed afterward; creating "the same"
+village twice returns the same id both times, and the taluka's village
+list shows it exactly once; creating a taluka/village against a
+nonexistent parent id 404s.
+
+Verified live in a real browser, not just via the API: seeded a fresh
+database, logged in, opened Farmer Filing → New, switched to English,
+picked **Thane** as district (confirmed its taluka dropdown was
+genuinely empty -- just the placeholder option, no seeded data), used
+"+ Add a taluka not listed" to add **Kalyan** / कल्याण -- the taluka
+dropdown correctly refetched and auto-selected it -- then "+ Add a
+village not listed" under it to add **Titwala** / टिटवाळा, same result.
+Screenshotted the filled form: District "Thane", Taluka "Kalyan",
+Village "Titwala", both "+ Add" links still available for the next one,
+visually consistent with the rest of the wizard's existing fields (no
+new components file needed styling from scratch — reused the same
+`.pk-field`/`.pk-btn` conventions, adding two small new CSS rules for a
+compact inline button and a text-link button that didn't exist yet).
+
 ## 5. What was NOT tested
 
 - **Real government portals were not scraped or called** — by design

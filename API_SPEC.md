@@ -58,6 +58,16 @@ in "Auth" as public. See "Auth" for what that means in practice.
 - `GET /locations/districts`
 - `GET /locations/talukas?district_id=`
 - `GET /locations/villages?taluka_id=`
+- `POST /locations/districts` / `POST /locations/talukas` /
+  `POST /locations/villages` — `{name_en, name_mr}` (talukas/villages also
+  take `district_id`/`taluka_id`). Get-or-create by name within the
+  parent, so adding "the same" one twice never creates a duplicate. Exists
+  because the seeded location master only covers a starter subset (~358
+  Maharashtra talukas and 40,000+ villages exist; this build has no
+  verified source for the full list) — this is how the Farmer Filing
+  wizard's "+ Add ... not listed" control adds the one real district/
+  taluka/village actually needed for a filing, without being blocked on
+  the seed data.
 
 ## Farmers
 - `POST /farmers` / `GET /farmers?search=` / `GET /farmers/{id}` /

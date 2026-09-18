@@ -29,7 +29,7 @@ if errorlevel 1 (
   exit /b 1
 )
 
-echo [1/5] Building the frontend...
+echo [1/6] Building the frontend...
 pushd frontend
 if not exist node_modules (
   call npm install
@@ -43,7 +43,7 @@ if errorlevel 1 (
 )
 popd
 
-echo [2/5] Setting up the backend build environment...
+echo [2/6] Setting up the backend build environment...
 if not exist backend\.venv (
   python -m venv backend\.venv
 )
@@ -57,11 +57,11 @@ if errorlevel 1 (
   exit /b 1
 )
 
-echo [3/5] Cleaning up any previous build...
+echo [3/6] Cleaning up any previous build...
 if exist build\pyinstaller rmdir /s /q build\pyinstaller
 if exist dist_exe rmdir /s /q dist_exe
 
-echo [4/5] Building PushkarIrrigation.exe (this can take several minutes
+echo [4/6] Building PushkarIrrigation.exe (this can take several minutes
 echo       the first time)...
 pyinstaller --noconfirm --onefile --name PushkarIrrigation ^
   --distpath dist_exe ^
@@ -87,13 +87,47 @@ if errorlevel 1 (
   exit /b 1
 )
 
-echo [5/5] Done.
+echo [5/6] Portable .exe built:  dist_exe\PushkarIrrigation.exe
 echo.
-echo Your standalone app is at:  dist_exe\PushkarIrrigation.exe
+
+where makensis >nul 2>nul
+if errorlevel 1 (
+  echo [6/6] Skipping installer -- NSIS ^(makensis^) was not found on PATH.
+  echo.
+  echo The portable .exe above already works on its own: copy it anywhere
+  echo and double-click it, no install needed. For a real Windows
+  echo installer instead ^(Start Menu entry, Desktop shortcut, an
+  echo uninstaller listed in "Apps ^& Features"^), install NSIS ^(free^)
+  echo from https://nsis.sourceforge.io/Download, make sure makensis.exe
+  echo ends up on PATH, then run this file again.
+  echo.
+  pause
+  exit /b 0
+)
+
+echo [6/6] Building the installer ^(PushkarIrrigationSetup.exe^)...
+pushd installer
+makensis pushkar.nsi
+if errorlevel 1 (
+  echo [ERROR] Installer build failed. See the messages above.
+  popd
+  pause
+  exit /b 1
+)
+popd
+
 echo.
-echo Copy that one file anywhere -- Desktop, a USB stick, another PC -- and
-echo double-click it. No Python or Node install is needed on the machine
-echo that runs it. Its data is saved at %%LOCALAPPDATA%%\PushkarIrrigation
-echo on whichever PC it's run on.
+echo Done. Two things were built:
+echo.
+echo   dist_exe\PushkarIrrigation.exe        -- portable, no install needed
+echo   dist_exe\PushkarIrrigationSetup.exe   -- a real installer: Start Menu
+echo                                            entry, Desktop shortcut, and
+echo                                            an uninstaller listed in
+echo                                            "Apps ^& Features", same as
+echo                                            any other Windows program
+echo.
+echo Either one saves its data at %%LOCALAPPDATA%%\PushkarIrrigation on
+echo whichever PC it's run on -- share PushkarIrrigationSetup.exe with the
+echo shop's PC for a normal install experience.
 echo.
 pause

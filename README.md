@@ -74,6 +74,33 @@ way on a real Windows PC — hasn't been directly confirmed; if it
 doesn't, `pyproj`/`shapely`'s native libraries (see the error message
 `build_exe.bat` prints on failure) are the most likely place to look.
 
+### Windows — a real installer (Start Menu, uninstaller, no manual copying)
+
+`build_exe.bat` (above) also builds `dist_exe\PushkarIrrigationSetup.exe`
+automatically, once [NSIS](https://nsis.sourceforge.io/Download) (free)
+is installed on the build machine — this is what makes it a real,
+installable Windows application rather than a file you copy around by
+hand: double-clicking `PushkarIrrigationSetup.exe` installs to
+`%LOCALAPPDATA%\Programs\PushkarIrrigation` (no administrator prompt),
+adds a Start Menu entry and a Desktop shortcut, and registers a proper
+uninstaller under **Settings → Apps → Installed apps**, exactly like
+any other Windows program. The portable `PushkarIrrigation.exe` is still
+built alongside it either way, for anyone who'd rather not install
+anything at all.
+
+Its icon is the same water-drop mark the web app itself uses
+(`frontend/public/favicon.svg`, converted to `installer/pushkar.ico`) —
+the installed app looks and feels like the same product as the web UI,
+not a generic placeholder.
+
+The installer script itself (`installer/pushkar.nsi`) was compiled and
+smoke-tested in this project's own environment with `makensis` — a real
+payload of the same size as the actual app was embedded and the result
+confirmed to be a genuine Windows installer (PE executable, NSIS
+self-extracting format). What couldn't be confirmed here, for the same
+reason as the `.exe` itself: actually running that installer on a real
+Windows PC. See `TEST_REPORT.md` §4p.
+
 ### Windows — desktop app without building an .exe
 
 Prefer not to build a `.exe`? Double-click `run_desktop.bat` instead —
@@ -252,11 +279,28 @@ integration anywhere in this codebase, and no fabricated GIS/parcel data.
 
 ## Known simplifications (read before treating this as finished)
 
-- **Location master is a seeded starter set**, not the full official
-  Maharashtra LGD master (3 districts, ~10 talukas, a handful of villages
-  including the test case's kekatnibhora/Jamner/Jalgaon) — enough to
-  exercise every screen, not a complete replacement for the government
-  master. Extending it is a data-loading task, not a code change
+- **Location master: all 36 Maharashtra districts are seeded** (current
+  official names, including the 2023/2024 renames — Aurangabad →
+  Chhatrapati Sambhajinagar, Osmanabad → Dharashiv, Ahmednagar →
+  Ahilyanagar), but **talukas/villages are not** — Maharashtra has
+  ~358 talukas and 40,000+ villages, and this build has no verified,
+  fetchable source for that full list (the network-egress restriction
+  described in "Government integration" below blocks bulk data fetching
+  the same way it blocks live government sites — see `TEST_REPORT.md`
+  §4p for what was and wasn't reachable). Bulk-seeding a "complete" list
+  without a verified source would be exactly the kind of fabricated
+  government data this project has deliberately avoided elsewhere (the
+  PMKSY subsidy rate, the register PDFs) — a filing about a real farmer's
+  real government scheme paperwork is the wrong place to guess a village
+  name. A handful of talukas/villages remain seeded for the test case
+  (Jalgaon/Pune/Nashik districts, kekatnibhora/Jamner). Instead, the
+  Farmer Filing wizard's District/Taluka/Village dropdowns each have a
+  **"+ Add ... not listed"** control (`POST /api/locations/{districts,
+  talukas,villages}`) — anyone filing a farmer adds the one real taluka/
+  village they actually need, on the spot; it's saved for every filing
+  after that, and it's the shop's own real, correct data rather than a
+  guess. If a real bulk dataset (e.g. an LGD export) becomes available,
+  loading it is a data-loading task, not a code change
   (`backend/app/seed.py::_seed_locations`).
 - **Annexure 5, Annexure 6, Annexure 7 and the Tax Invoice** are all
   implemented as real print views (`backend/app/services/papers.py`),
@@ -366,11 +410,19 @@ what each one does and how it was verified. Since then:
 - The app can now be run as an actual single-window desktop app
   (`run_desktop.bat`) instead of two dev-mode browser tabs — see
   "Running it" above and `TEST_REPORT.md` §4n.
-- It can also be packaged as one standalone `PushkarIrrigation.exe`
-  (`build_exe.bat`) that needs no Python or Node install to run —
-  see "Running it" above and `TEST_REPORT.md` §4o.
+- It can also be packaged as one standalone `PushkarIrrigation.exe`, or
+  a real installer with a Start Menu entry and uninstaller
+  (`PushkarIrrigationSetup.exe`, via `build_exe.bat`) that needs no
+  Python or Node install to run — see "Running it" above and
+  `TEST_REPORT.md` §4o–§4p.
+- All 36 Maharashtra districts are now seeded (current official names).
+  Talukas/villages are still a starter set — see "Known simplifications"
+  above for why a "complete" list wasn't fabricated — but the Farmer
+  Filing wizard's District/Taluka/Village fields each gained a live
+  "+ Add ... not listed" control, so no real filing is ever blocked on
+  the seeded list being incomplete. See `TEST_REPORT.md` §4p.
 
-See `TEST_REPORT.md` §4l–§4o for the full detail on this and the
+See `TEST_REPORT.md` §4l–§4p for the full detail on this and the
 previous batches. What's left:
 
 - **A verified PMKSY subsidy rate.** The tooling to add one now exists

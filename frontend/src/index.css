@@ -277,6 +277,31 @@ input, select, textarea {
 .pk-btn.danger:hover { background: var(--pk-rose-light); filter: none; box-shadow: none; }
 .pk-btn:disabled { opacity: 0.5; cursor: default; filter: none; box-shadow: none; }
 
+.pk-btn-small {
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: none;
+  font-size: 12px;
+  font-weight: 700;
+  background: linear-gradient(90deg, var(--pk-teal), var(--pk-blue));
+  color: #fff;
+  white-space: nowrap;
+}
+.pk-btn-small:disabled { opacity: 0.5; cursor: default; }
+
+.pk-link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--pk-teal);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.pk-link-btn:hover { color: var(--pk-blue); }
+.pk-link-btn:disabled { opacity: 0.5; cursor: default; text-decoration: none; }
+
 .pk-workflow-bar { display: flex; align-items: center; margin-bottom: 18px; background: #fff;
   border: 1px solid var(--pk-border); border-radius: 12px; overflow: hidden; box-shadow: var(--pk-shadow-sm); }
 .pk-workflow-step { flex: 1; padding: 13px 16px; text-align: center; font-size: 13px; color: var(--pk-text-muted);

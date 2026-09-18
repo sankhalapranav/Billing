@@ -20,6 +20,7 @@ import type {
 import { FieldMap } from "../features/map/FieldMap";
 import { DesignPanel } from "../features/design/DesignPanel";
 import { BoqTable } from "../features/design/BoqTable";
+import { AddLocationInline } from "../features/farmer-filing/AddLocationInline";
 import { DocumentsPanel } from "../features/farmer-filing/DocumentsPanel";
 import { PapersPanel } from "../features/farmer-filing/PapersPanel";
 import { PresanctionPanel } from "../features/farmer-filing/PresanctionPanel";
@@ -529,6 +530,14 @@ export default function FarmerFilingWizard() {
                         </option>
                       ))}
                     </select>
+                    <AddLocationInline
+                      label={t("farmer.addNewDistrict")}
+                      onAdd={async (nameEn, nameMr) => {
+                        const d = await api.post<District>("/api/locations/districts", { name_en: nameEn, name_mr: nameMr });
+                        await districts.refetch();
+                        setFarmer((prev) => ({ ...prev, district_id: d.id, taluka_id: null, village_id: null }));
+                      }}
+                    />
                   </div>
                   <div className="pk-field">
                     <label>{t("farmer.taluka")}</label>
@@ -543,6 +552,20 @@ export default function FarmerFilingWizard() {
                         </option>
                       ))}
                     </select>
+                    <AddLocationInline
+                      label={t("farmer.addNewTaluka")}
+                      disabled={!farmer.district_id}
+                      onAdd={async (nameEn, nameMr) => {
+                        if (!farmer.district_id) return;
+                        const tk = await api.post<Taluka>("/api/locations/talukas", {
+                          district_id: farmer.district_id,
+                          name_en: nameEn,
+                          name_mr: nameMr,
+                        });
+                        await talukas.refetch();
+                        setFarmer((prev) => ({ ...prev, taluka_id: tk.id, village_id: null }));
+                      }}
+                    />
                   </div>
                   <div className="pk-field">
                     <label>{t("farmer.village")}</label>
@@ -554,6 +577,20 @@ export default function FarmerFilingWizard() {
                         </option>
                       ))}
                     </select>
+                    <AddLocationInline
+                      label={t("farmer.addNewVillage")}
+                      disabled={!farmer.taluka_id}
+                      onAdd={async (nameEn, nameMr) => {
+                        if (!farmer.taluka_id) return;
+                        const v = await api.post<Village>("/api/locations/villages", {
+                          taluka_id: farmer.taluka_id,
+                          name_en: nameEn,
+                          name_mr: nameMr,
+                        });
+                        await villages.refetch();
+                        setFarmer((prev) => ({ ...prev, village_id: v.id }));
+                      }}
+                    />
                   </div>
                   <div className="pk-field">
                     <label>{t("farmer.surveyGatNo")}</label>

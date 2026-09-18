@@ -1,9 +1,16 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import District, Taluka, Village
-from app.schemas import DistrictOut, TalukaOut, VillageOut
+from app.schemas import (
+    DistrictCreateIn,
+    DistrictOut,
+    TalukaCreateIn,
+    TalukaOut,
+    VillageCreateIn,
+    VillageOut,
+)
 
 router = APIRouter(prefix="/api/locations", tags=["locations"])
 
@@ -21,3 +28,51 @@ def list_talukas(district_id: int, db: Session = Depends(get_db)):
 @router.get("/villages", response_model=list[VillageOut])
 def list_villages(taluka_id: int, db: Session = Depends(get_db)):
     return db.query(Village).filter(Village.taluka_id == taluka_id).order_by(Village.name_en).all()
+
+
+@router.post("/districts", response_model=DistrictOut)
+def create_district(payload: DistrictCreateIn, db: Session = Depends(get_db)):
+    existing = db.query(District).filter(District.name_en == payload.name_en).first()
+    if existing:
+        return existing
+    district = District(name_en=payload.name_en, name_mr=payload.name_mr)
+    db.add(district)
+    db.commit()
+    db.refresh(district)
+    return district
+
+
+@router.post("/talukas", response_model=TalukaOut)
+def create_taluka(payload: TalukaCreateIn, db: Session = Depends(get_db)):
+    if not db.get(District, payload.district_id):
+        raise HTTPException(status_code=404, detail="District not found")
+    existing = (
+        db.query(Taluka)
+        .filter(Taluka.district_id == payload.district_id, Taluka.name_en == payload.name_en)
+        .first()
+    )
+    if existing:
+        return existing
+    taluka = Taluka(district_id=payload.district_id, name_en=payload.name_en, name_mr=payload.name_mr)
+    db.add(taluka)
+    db.commit()
+    db.refresh(taluka)
+    return taluka
+
+
+@router.post("/villages", response_model=VillageOut)
+def create_village(payload: VillageCreateIn, db: Session = Depends(get_db)):
+    if not db.get(Taluka, payload.taluka_id):
+        raise HTTPException(status_code=404, detail="Taluka not found")
+    existing = (
+        db.query(Village)
+        .filter(Village.taluka_id == payload.taluka_id, Village.name_en == payload.name_en)
+        .first()
+    )
+    if existing:
+        return existing
+    village = Village(taluka_id=payload.taluka_id, name_en=payload.name_en, name_mr=payload.name_mr)
+    db.add(village)
+    db.commit()
+    db.refresh(village)
+    return village

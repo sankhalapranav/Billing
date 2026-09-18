@@ -85,15 +85,68 @@ def _seed_settings(db: Session) -> None:
 
 
 def _seed_locations(db: Session) -> None:
-    """Enough of the Maharashtra hierarchy to run the master prompt's test
-    case (Jalgaon / Jamner / kekatnibhora) plus a handful of neighbouring
-    districts/talukas so the cascading dropdowns are not a single-item demo.
-    This is a starter set, not the full official LGD master — Settings ->
-    Government links to the official master for anything not seeded."""
+    """All 36 Maharashtra districts (state-level list is stable, well-
+    documented public information — current official names, including the
+    2023/2024 renames: Aurangabad -> Chhatrapati Sambhajinagar, Osmanabad
+    -> Dharashiv, Ahmednagar -> Ahilyanagar), each with talukas/villages
+    seeded only where this build actually has real, verified data for
+    them (the master prompt's own test case, Jalgaon / Jamner /
+    kekatnibhora, plus a few neighbouring talukas so the cascading
+    dropdowns aren't a single-item demo).
+
+    Talukas and villages are NOT bulk-seeded for every district: Maharashtra
+    has ~358 talukas and 40,000+ villages, and this build has no verified,
+    fetchable source for that full list (see TEST_REPORT.md §4p) — making
+    one up would be exactly the kind of fabricated government data this
+    project has deliberately avoided elsewhere (the PMKSY subsidy rate,
+    the register PDFs). Instead, `POST /api/locations/{talukas,villages}`
+    (and the "+ Add" control next to those dropdowns in the Farmer Filing
+    wizard) lets anyone actually filing a farmer add the one real taluka/
+    village they need on the spot — it's saved for every filing after
+    that, and it's the shop's own real, correct data, not a guess."""
     districts = {
-        "Jalgaon": ("जळगाव", ["Jamner", "Bhusawal", "Erandol", "Chalisgaon"]),
+        # Konkan division
+        "Mumbai City": ("मुंबई शहर", []),
+        "Mumbai Suburban": ("मुंबई उपनगर", []),
+        "Thane": ("ठाणे", []),
+        "Palghar": ("पालघर", []),
+        "Raigad": ("रायगड", []),
+        "Ratnagiri": ("रत्नागिरी", []),
+        "Sindhudurg": ("सिंधुदुर्ग", []),
+        # Pune division
         "Pune": ("पुणे", ["Haveli", "Baramati", "Junnar"]),
+        "Satara": ("सातारा", []),
+        "Sangli": ("सांगली", []),
+        "Solapur": ("सोलापूर", []),
+        "Kolhapur": ("कोल्हापूर", []),
+        # Nashik division
         "Nashik": ("नाशिक", ["Niphad", "Sinnar", "Dindori"]),
+        "Dhule": ("धुळे", []),
+        "Nandurbar": ("नंदुरबार", []),
+        "Jalgaon": ("जळगाव", ["Jamner", "Bhusawal", "Erandol", "Chalisgaon"]),
+        "Ahilyanagar": ("अहिल्यानगर", []),
+        # Chhatrapati Sambhajinagar (Aurangabad) division / Marathwada
+        "Chhatrapati Sambhajinagar": ("छत्रपती संभाजीनगर", []),
+        "Jalna": ("जालना", []),
+        "Beed": ("बीड", []),
+        "Latur": ("लातूर", []),
+        "Dharashiv": ("धाराशिव", []),
+        "Nanded": ("नांदेड", []),
+        "Parbhani": ("परभणी", []),
+        "Hingoli": ("हिंगोली", []),
+        # Amravati division
+        "Amravati": ("अमरावती", []),
+        "Akola": ("अकोला", []),
+        "Washim": ("वाशिम", []),
+        "Buldhana": ("बुलढाणा", []),
+        "Yavatmal": ("यवतमाळ", []),
+        # Nagpur division
+        "Nagpur": ("नागपूर", []),
+        "Wardha": ("वर्धा", []),
+        "Chandrapur": ("चंद्रपूर", []),
+        "Gadchiroli": ("गडचिरोली", []),
+        "Gondia": ("गोंदिया", []),
+        "Bhandara": ("भंडारा", []),
     }
     taluka_marathi = {
         "Jamner": "जामनेर",
