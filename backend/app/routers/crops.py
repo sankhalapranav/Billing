@@ -11,6 +11,24 @@ router = APIRouter(prefix="/api", tags=["crops"])
 class ManufacturingCompanyIn(BaseModel):
     name: str
     technical_representative_name: str | None = None
+    cml_pipe: str | None = None
+    cml_lateral: str | None = None
+    cml_filter: str | None = None
+    gstin: str | None = None
+    address: str | None = None
+
+
+def _company_dict(c: ManufacturingCompany) -> dict:
+    return {
+        "id": c.id,
+        "name": c.name,
+        "technical_representative_name": c.technical_representative_name,
+        "cml_pipe": c.cml_pipe,
+        "cml_lateral": c.cml_lateral,
+        "cml_filter": c.cml_filter,
+        "gstin": c.gstin,
+        "address": c.address,
+    }
 
 
 @router.get("/crops")
@@ -31,10 +49,7 @@ def list_crops(db: Session = Depends(get_db)):
 @router.get("/manufacturing-companies")
 def list_companies(db: Session = Depends(get_db)):
     companies = db.query(ManufacturingCompany).order_by(ManufacturingCompany.name).all()
-    return [
-        {"id": c.id, "name": c.name, "technical_representative_name": c.technical_representative_name}
-        for c in companies
-    ]
+    return [_company_dict(c) for c in companies]
 
 
 @router.post("/manufacturing-companies")
@@ -43,7 +58,7 @@ def create_company(payload: ManufacturingCompanyIn, db: Session = Depends(get_db
     db.add(company)
     db.commit()
     db.refresh(company)
-    return {"id": company.id, "name": company.name, "technical_representative_name": company.technical_representative_name}
+    return _company_dict(company)
 
 
 @router.put("/manufacturing-companies/{company_id}")
@@ -55,4 +70,4 @@ def update_company(company_id: int, payload: ManufacturingCompanyIn, db: Session
         setattr(company, k, v)
     db.commit()
     db.refresh(company)
-    return {"id": company.id, "name": company.name, "technical_representative_name": company.technical_representative_name}
+    return _company_dict(company)

@@ -36,9 +36,9 @@ Run:
 ```
 cd backend && python3 -m pytest tests/ -q
 ```
-Result at last run: **20 passed** (this file plus pipe-lookup, papers,
-ledger, and quotation-scheme tests added later — see §4a, §4b, §4c and
-§4d).
+Result at last run: **48 passed** (this file plus pipe-lookup, papers,
+ledger, quotation-scheme, pre-sanction, purchase-batch, subsidy-rate,
+manufacturing-company and auth tests added later — see §4a through §4h).
 
 ## 2. Backend: module-level validation
 
@@ -282,6 +282,833 @@ Pradhan Mantri Krishi Sinchayee Yojana — Per Drop More Crop" in its
 header. Zero console errors were observed. Screenshots from this run are
 not committed, for the same reason as section 4's.
 
+## 4e. Papers fixes (FY format, Tax Invoice GST/header) + pre-sanction workflow
+
+The shop owner tested the live app themselves and supplied its actual
+generated output (`Papers___PMKSY_2026_001.pdf`), which surfaced four real
+defects plus a missing workflow step:
+
+- **Financial year printed as just "2026"** instead of "2026-27".
+  `_context()` in `app/services/papers.py` was deriving a single
+  `fy_start_year` and formatting from that; fixed to pass through the
+  scheme file's own `financial_year` string (already stored correctly as
+  `"2026-27"`) unchanged.
+- **CGST/SGST printed as 0.00 on the Tax Invoice** even when the BOQ
+  subtotal was nonzero. `render_tax_invoice_marathi` computed the subtotal
+  from the file's own `BoqItem` rows but only pulled `cgst`/`sgst` from an
+  `Invoice` or `Quotation` row if one already existed — printing a
+  hardcoded 0 otherwise. This happens whenever the Tax Invoice paper is
+  printed directly from the BOQ, before a Quotation→Invoice conversion.
+  Fixed to fall back to the scheme's own `SchemeSettings.cgst_pct`/
+  `sgst_pct` against the real subtotal in that case, with the GST
+  percentage labels themselves now rendered dynamically
+  (`सी.जी.एस.टी. ({pct}%)`) instead of a hardcoded "2.5%" that could
+  silently mismatch the actual number below it.
+- **Tax Invoice was missing the shop's own header** — shop name, GSTIN,
+  and mobile number, so the printed invoice didn't identify who issued
+  it. Added a header block sourced from `Settings` (`shop_name`, `gstin`,
+  `mobile`), plus an invoice date resolved from `Invoice.date` →
+  `Quotation.date` → `scheme_file.bill_date`, whichever is set.
+- **Witness name and date fields "not showing"** — investigated and
+  confirmed this was **not** a code bug: `witness1_name`,
+  `witness1_village`, `witness2_name`, `witness2_village`,
+  `application_date`, and `completion_date` were already modeled, already
+  had inputs in Step 3's "Numbers & Dates" card, and were already read
+  correctly by the Annexure 5/7 templates. The blank output in the
+  supplied PDF was simply because that test filing had never had these
+  fields filled in. Added
+  `backend/tests/test_papers.py::test_witness_and_date_fields_substitute_when_set`
+  as a regression guard (asserts all six fields appear correctly in
+  Annexure 5/7 once set) rather than making speculative changes.
+
+The missing workflow step: the real process is Tax Invoice generation
+happens *after* pre-sanction is approved, and once a pre-sanction letter
+arrives it needs to be kept against that farmer's specific filing, the
+filing's status needs to reflect it, and the office needs to see how many
+of the 30 valid days are left before it lapses. None of this was tracked
+anywhere. Added:
+
+- `farmer_documents.scheme_file_id` (nullable FK) so a document can be
+  scoped to one specific filing rather than only ever the farmer in
+  general — a farmer can have more than one filing over the years.
+- `POST /scheme-files/{id}/presanction` (multipart: number, date,
+  optional letter file) — stamps `presanction_number`/`presanction_date`,
+  sets `status="presanction_received"` (an existing `STATUS_STAGES` value
+  that was never actually reachable before), and saves an attached letter
+  as a `farmer_documents` row against this filing.
+- `SchemeFileOut.presanction_valid_until` /
+  `.presanction_days_remaining` — computed live on every read (30 days
+  from `presanction_date`, going negative once expired), never stored,
+  matching this app's existing rule against caching figures that can
+  drift (balances, areas).
+- A `PresanctionPanel` card in the Farmer Filing wizard's Step 3, showing
+  a color-coded countdown badge (teal → amber at ≤7 days → red once
+  expired) and the recording form.
+- A soft warning (not a hard block, since the intent wasn't fully certain
+  either way) on Convert-to-Invoice when no pre-sanction is on file yet.
+
+`backend/tests/test_presanction.py` (4 tests): no countdown before
+pre-sanction is recorded; recording it sets status and a 30-day countdown;
+the countdown goes negative past day 30; an uploaded letter is saved
+against the correct scheme file and stays separate from another filing by
+the same farmer. `backend/tests/test_papers.py` gained 2 more tests: the
+FY-string passthrough (covered incidentally by existing paper tests) and
+`test_tax_invoice_shows_shop_header_and_computes_gst_without_a_quotation`
+(asserts shop name/mobile appear, GST labels are dynamic, and the CGST
+value is not "0.00" for a BOQ with a real nonzero rate). Run:
+`cd backend && python3 -m pytest tests/ -q` → **26 passed**.
+
+A full browser flow (headless Chromium via Playwright) confirmed: the
+Step 3 Pre-sanction card shows "Record pre-sanction" before anything is
+saved; entering a number and today's date and submitting flips it to a
+"Pre-sanction approved · 30 days remaining" badge and relabels the button
+"Update pre-sanction"; the Scheme Dashboard's stage counts (already
+generic, no dashboard code changes needed) now show a real
+`presanction_received` count. Zero console errors were observed.
+Screenshots from this run are not committed, for the same reason as
+section 4's.
+
+## 4f. Farmer Filing Step 3 now shows the quotation-before-invoice order
+
+Follow-up feedback: "when we added farmer to list there should be
+quotation generated first, amount should be shown, total amount subsidy
+less, and then tax invoice" -- i.e. the real workflow order (generate the
+quotation, see its subtotal -> GST -> grand total -> subsidy-deducted
+farmer-payable amount, *then* move on to pre-sanction and the Tax
+Invoice) wasn't visible in the UI. The "New Quotation" card in Step 3 was
+just a bare button below Documents/near Papers, with no amount shown
+until you navigated away to the Quotation page, and clicking it twice
+created a second quotation for the same filing (no way to see whether
+one already existed).
+
+Fixed:
+- `GET /quotations` gained an optional `scheme_file_id` filter
+  (`app/routers/quotations.py`) so a filing's own quotation can be looked
+  up rather than guessed or duplicated.
+- The Quotation card moved to right after "Company and Dealer" (before
+  Pre-sanction), and now fetches this filing's quotation on entering Step
+  3. Once one exists, it shows the real, server-computed Subtotal / CGST
+  / SGST / Grand Total / Subsidy (shown as a deduction) / Farmer Payable
+  -- the exact `subtotal -> grand_total -> subsidy -> farmer_payable`
+  chain `services/quotation_engine.py` already computed -- plus
+  Open/Print actions, instead of a bare button. Re-entering the step
+  re-fetches and shows the same quotation rather than creating a
+  duplicate.
+- Before a quotation exists, the card shows a plain (GST/subsidy-free)
+  running subtotal from the current material list, and the "Generate
+  Quotation" button, with copy stating the order explicitly ("Generate
+  this first, then record pre-sanction below, then issue the Tax
+  Invoice").
+- The quotation summary's own footnote now says the Tax Invoice is
+  issued from this quotation after pre-sanction is recorded, pointing at
+  the Pre-sanction card directly below it.
+
+No new backend tests were needed -- `_recompute_and_save` /
+`compute_totals` (subsidy-deducted totals) already had coverage; this
+was purely a UI-ordering and duplicate-avoidance fix. Verified with a
+full Playwright run against live servers: Step 3's card order is Company
+& Dealer -> New Quotation -> Pre-sanction -> Numbers & Dates -> Still to
+Complete -> Documents -> Papers; generating a quotation shows all six
+amount rows immediately in place; leaving Step 3 and coming back shows
+the same quotation (no duplicate created). Zero console errors. Run:
+`cd backend && python3 -m pytest tests/ -q` -> **26 passed** (unchanged,
+no new tests needed for this pass).
+
+## 4g. Batch No. / CML No. on the Tax Invoice, batch capture at stock-in, and an "AUTHORIZED DEALER" badge
+
+Follow-up feedback, worked out against the reference Tax Invoice layout
+(REFERENCE_ANALYSIS.md §3, which lists बॅच नं. / सीएमएल नं. as real line-item
+columns and a header badge "AUTHORIZED DEALER"): the Tax Invoice's Batch
+No./CML No. columns already existed in the template and `BoqItem` already
+had `batch_no`/`cml_no` columns, but the renderer always printed them
+blank, there was no UI to set them, and the badge never showed which
+company was the actual authorized dealer. Separately, batch numbers need
+to originate somewhere real -- at the moment stock is purchased in -- not
+be invented per invoice, and Purchase.tsx's Add Bill form had no
+per-product line-item entry at all (only the 9 fixed BIS-category
+totals), so `purchase_items` -- and therefore `stock_movements` --  was
+never actually populated by any UI action, a latent gap surfaced while
+building this.
+
+Decisions (confirmed with the shop owner over four clarifying questions,
+since the request read two ways): Batch No. is picked from real,
+already-recorded purchase batches (a dropdown, never free text); CML No.
+is Tax-Invoice-only, not on the Quotation, and typed manually per line
+(not auto-filled from the Manufacturing Company's own per-category CML
+numbers, despite that data already existing); the AUTHORIZED DEALER badge
+shows the manufacturing company's name on both the Tax Invoice and the
+Quotation print.
+
+Added:
+- `purchase_items.batch_no` (nullable) plus a "Products & Batch Numbers"
+  section on the Purchase page's Add Bill form -- a real per-product
+  quantity/rate/GST%/batch-number entry, submitted as real `items` for
+  the first time, which also fixes the dormant stock-tracking gap above.
+- `GET /purchases/batches?product_id=` -- real recorded batch numbers,
+  most recent bill first, deduplicated; optionally scoped to a product
+  (usually left off today since BOQ rows don't yet link to a catalog
+  product -- see README).
+- The BOQ table (`BoqTable.tsx`) gained Batch No. (a dropdown backed by
+  the endpoint above) and CML No. (free text) columns; `render_tax_invoice_marathi`
+  (`app/services/papers.py`) now actually reads `item.batch_no`/
+  `item.cml_no` into those two previously-always-blank columns.
+- Both `render_tax_invoice_marathi` and the Quotation's
+  `render_quotation` (`app/services/print_templates.py`) now show
+  "AUTHORIZED DEALER" with `अधिकृत वितरक: {company name}` beneath it when
+  a manufacturing company is known (via `scheme_file.manufacturing_company_id`);
+  left off entirely, not shown blank, when it isn't -- e.g. a standalone
+  quotation with no scheme file. This also caught and removed a leftover
+  hardcoded "॥ अर्हम् ॥" line in the Quotation print header, missed in the
+  earlier UI-rebrand pass since that one only touched the React frontend,
+  not this server-rendered template.
+
+`backend/tests/test_purchase_batches.py` (4 tests): a purchase's
+`batch_no` round-trips; the batches endpoint is scoped to a product and
+ordered most-recent-bill-first when a `product_id` is given, and returns
+every recorded batch across products when it's omitted; a product with no
+purchases returns an empty list, never a guess. `backend/tests/test_papers.py`
+gained 2 tests: Batch No./CML No. show up on a Tax Invoice line once set
+on the BOQ row; the AUTHORIZED DEALER badge shows the seeded test
+company's name. `backend/tests/test_quotation_scheme.py` gained 2 tests:
+a quotation drafted from a scheme file with a company set shows the same
+badge; a standalone quotation shows no badge at all. Run:
+`cd backend && python3 -m pytest tests/ -q` → **34 passed**.
+
+A full Playwright run against live servers confirmed the whole chain end
+to end: a bill entered on the Purchase page with a product row and batch
+number "BATCH-E2E-777" immediately shows up in
+`GET /purchases/batches`; the BOQ table's Batch No. dropdown for a fresh
+Farmer Filing offers that same recorded batch; setting it plus a typed
+CML No. and opening the Tax Invoice print shows both values on the
+correct line, alongside the AUTHORIZED DEALER badge (shown plain, with no
+company line, for this run's file since no Manufacturing Company was
+selected in Step 3 -- confirmed as the correct graceful behavior, not a
+bug, and separately locked in by the pytest company-set case). Zero
+console errors. Screenshots from this run are not committed, for the same
+reason as section 4's.
+
+## 4h. The 8 "possible next features" from §4g, all developed
+
+Follow-up: "develop all the new feature 8 listed in this session now" --
+the README "Possible next features" list §4g itself had just written.
+Worked through in order, each with its own tests:
+
+**1. Link BOQ rows to real catalog products.** `BoqTable.tsx` gained a
+Product column (sourced from `GET /products/categories`); picking one
+sets `product_id` and fills `unit`/`rate_paise`/`size_spec` from the
+product, closing the "BOQ rows don't auto-link to a catalog product/rate"
+gap named in §4g's own "Known simplifications" entry. A row can still be
+left unlinked and typed freely.
+
+**2. Remaining quantity per batch.** `GET /purchases/batches` now also
+reports `total_quantity` (from `purchase_items`) and `allocated_quantity`
+(summed live from every `boq_items` row across every filing currently
+citing that batch), so `remaining_quantity` is a real, derived figure —
+never stored, and allowed to go negative as an honest discrepancy signal
+rather than clamped at zero. The BOQ table's batch dropdown shows it as
+"BATCH-123 (6 left)".
+`backend/tests/test_purchase_batches.py::test_batches_report_remaining_quantity_from_real_boq_allocation`
+purchases 10 units into a batch, allocates 4 on a BOQ row, and checks the
+endpoint reports exactly 10/4/6.
+
+**3. A verified PMKSY subsidy rate.** Re-checked network access first —
+`mahadbt.maharashtra.gov.in` is still `EGRESS_BLOCKED` in this build
+environment, so no rate was fabricated, honoring the same rule §4c and
+§4g already established. What *was* a real, buildable gap: Scheme
+Settings had no UI to add a subsidy rate for **any** scheme (the backend
+endpoint existed but nothing called it, and the page was hardcoded to
+PoCRA only) — so even a shop owner who had the real MahaDBT percentage in
+hand had no way to enter it. Fixed: Scheme Settings gained a scheme
+picker (no longer PoCRA-only) and a real "Add subsidy rate" form, and
+`POST /schemes/{id}/subsidy-rates` gained a validated `SubsidyRateIn`
+schema (previously a raw untyped `dict`) plus a 404 for an unknown
+scheme. `backend/tests/test_subsidy_rates.py` (3 tests): adding a rate
+retires the previous active one (rates are still never edited); an
+unknown scheme 404s; a missing required field 422s.
+
+**4. Auto-fill CML No. from Manufacturing Company.** `cml_pipe`/
+`cml_lateral`/`cml_filter` were columns on `ManufacturingCompany` from
+early in the project but the create/update endpoints never accepted them
+— a real, silent dead end, since there was no way to ever set them.
+Fixed the endpoints (`crops.py`) and gave Scheme Settings' Manufacturing
+Companies table three more columns. Picking a product on a BOQ row whose
+catalog category maps to `pvc_pipe`/`lateral`/`filter` now suggests that
+company's matching CML into the row's CML No. field, only when it's
+still empty (never overwriting a manual edit).
+`backend/tests/test_manufacturing_company_cml.py` (2 tests): the three
+CML fields plus GSTIN round-trip through create/update/list; a product
+category exposes its `component_category`.
+
+**5. Print/PDF views for Purchase/Sales/Stock registers.** New
+`app/services/register_print.py` (A4-landscape browser-print HTML, same
+"browser's own Print/Save-as-PDF, never a server PDF library" pattern as
+`papers.py`), wired to three new endpoints
+(`/purchases/annexure-5a/print`, `/sales/annexure-d/print`,
+`/stock/book/print`) and the previously-disabled Print/PDF buttons on
+all three pages. `backend/tests/test_ledger.py` gained 3 render-smoke
+tests (each asserts 200 + the real bill/invoice number appears in the
+HTML).
+
+**6. Basic login/auth layer.** Real accounts now, not the merely
+documented-but-never-implemented `users` table: `users`
+(username/password_hash — PBKDF2-HMAC-SHA256, 260k iterations, stdlib
+`hashlib` only, no new dependency) and `user_sessions` (DB-backed
+session tokens, so a restart doesn't sign everyone out). A FastAPI
+middleware (`require_session` in `app/main.py`) now protects every
+`/api/*` route except `/api/health`, `/api/auth/login` and
+`/api/auth/logout`. Frontend gained a `Login` page, an `AuthProvider` +
+`RequireAuth` route guard, a logout button in the TopBar, and a
+change-password form under Settings → Account. A default `admin` /
+`admin123` account is seeded once (never reset on a later seed run)
+— README says so prominently.
+Two real bugs were caught building this, one by a unit test and one only
+by live-browser E2E:
+- `PUT /auth/change-password` originally mutated the `User` object the
+  auth middleware had attached to `request.state` — but that object
+  belonged to the *middleware's own*, already-closed DB session, so
+  committing the endpoint's own (different) session silently persisted
+  nothing. `backend/tests/test_auth.py::test_change_password_requires_correct_current_password`
+  caught this immediately (logging in with the "changed" password still
+  worked) by actually attempting a fresh login with the old password
+  afterward, rather than just checking the endpoint returned 200. Fixed
+  by re-fetching the user by id inside the endpoint's own session.
+- The auth middleware was registered *after* `CORSMiddleware`, which in
+  Starlette makes the later-added middleware the outer layer — so every
+  cross-origin request from the Vite dev server hit the auth check
+  before CORS ever added its headers, and the browser's own preflight
+  OPTIONS request got a 401 with no `Access-Control-Allow-Origin` header
+  and failed as an opaque CORS error, not the intended 401. All 43
+  backend tests passed throughout, because `TestClient` talks ASGI-to-
+  ASGI and never issues a real preflight — this was only caught by
+  driving an actual Chromium browser against the live dev servers via
+  Playwright and reading the console errors. Fixed by registering the
+  auth middleware before `CORSMiddleware` instead, making CORS the
+  outermost layer.
+`backend/tests/test_auth.py` (5 tests): unauthenticated requests 401;
+`/api/health` stays public; a wrong password is rejected and grants no
+session; login → `/auth/me` → an ordinary route → logout → the same
+route 401s again; change-password rejects a wrong current password and
+genuinely persists a correct change. `backend/tests/conftest.py`'s
+shared `client` fixture now logs in once at session start, exactly like
+a real browser session, so the other 43 tests didn't need touching.
+
+**7. Pre-sanction expiry dashboard widget.** Dashboard gained a
+"Pre-sanction expiring soon" card, querying
+`GET /scheme-files?status=presanction_received` and filtering to
+`presanction_days_remaining <= 7` (including already-expired, negative
+values), sorted soonest-first, linking each straight to its filing.
+Reuses the `presanction_days_remaining` field `SchemeFileOut` already
+computed live (§4e) — no new backend endpoint needed.
+
+**8. Full Marathi coverage for Purchase/Sales/Stock pages.** These three
+pages were the last major English-only surfaces (the Farmer Filing
+wizard and most of the rest of the app were already bilingual). Replaced
+every hardcoded UI string — labels, buttons, table headers, the
+paragraph-length "How it adds up" explanations on both registers — with
+`t()` calls and new `purchase.*`/`sales.*`/`stock.*`/expanded `common.*`
+i18n keys (232 keys total now, en/mr in exact parity, checked by
+`json.load` + set-difference before every commit in this batch). Three
+header lines that mix Devanagari and English by design (e.g. "आवक माल —
+goods in") were deliberately left as-is — they already match the
+reference form's own bilingual convention, and translating just the
+English half would reduce fidelity rather than improve it. The
+"Still to Complete" checklist text stays English-only (server-generated
+strings, not covered by this pass) — noted honestly rather than claimed
+done.
+
+Run: `cd backend && python3 -m pytest tests/ -q` → **48 passed**. `tsc
+--noEmit` and `npm run build` both clean throughout. Verified end to end
+with Playwright against live servers: the full login → wrong-password
+→ correct-login → protected-page-navigation → reload-keeps-session →
+logout → protected-page-redirects-to-login chain; a purchase's batch
+appears with its real remaining quantity in the BOQ picker; the Scheme
+Settings subsidy-rate form and Manufacturing Companies CML columns
+render and submit; a direct browser navigation to a backend print URL
+(the `window.open` pattern every Preview/Print button uses) correctly
+carries the session cookie. Screenshots from this run are not committed,
+for the same reason as section 4's.
+
+## 4i. Remaining items from §4h's own "Possible next features", worked through
+
+Follow-up: "what feature are remaining now list down?" then "start all" --
+the README list §4h itself had just rewritten down to 7 items. Three are
+genuinely built this round; the rest are covered below or explicitly not
+buildable.
+
+**Auto-link BOQ rows to a matching catalog product.**
+`POST /scheme-files/{id}/boq/from-area-lookup` (the "fill from Area (ha)"
+path, §4h item 1's sibling) now calls a new
+`routers/boq.py::_find_product(db, category_name, size_spec)` helper for
+the Pipe, Control Ball Valve and Flush Valve rows it generates — an exact
+`size_spec` + category-name string match against `products`, nothing
+fuzzy. A match sets `product_id` and uses the product's real
+`default_rate_paise` instead of the lookup table's own reference rate; no
+match leaves the row exactly as before (rate 0.00, typed by hand). The
+Lateral row is deliberately never auto-linked: `pipe_lookup.py`'s spacing
+label (`1.20x0.60`) describes plant spacing, which has no honest
+correspondence to a lateral *product's* own dripper-class dimensions —
+guessing one would be a fabricated match, not a real one, so it stays
+unlinked and manual, same as before. `backend/tests/test_boq_product_linking.py`
+(3 tests): a 63mm Pipe row links to the seeded 63mm Pipe product at its
+real ₹90.00/unit rate; a 63mm Control Ball Valve row links at ₹851.00;
+the Lateral row's `product_id` stays `None`.
+
+**HTTPS/secure cookies for real deployment.** The session cookie's
+`Secure` attribute was hardcoded off (necessary for local plain-HTTP use,
+per §4h item 6, but wrong once this runs behind real TLS). Made it a
+runtime toggle instead: `app/services/auth.py::SECURE_COOKIES` reads
+`PUSHKAR_SECURE_COOKIES` from the environment (`"1"`/`"true"`/`"yes"`),
+defaulting to off, and both `set_cookie`/`delete_cookie` calls in
+`routers/auth.py` use it. `backend/tests/test_auth.py::test_session_cookie_is_not_secure_by_default`
+asserts the unset-env-var default still omits `Secure` from the
+`Set-Cookie` header, so local HTTP logins can never silently break as a
+side effect of this change.
+
+**Multi-user accounts with real roles + per-user accountability.** `users`
+gained `role` (already existed, now enforced) and a new `is_active`
+column. `require_owner` (`routers/auth.py`) gates four new endpoints —
+`GET/POST /auth/users`, `PUT /auth/users/{id}/deactivate`,
+`PUT /auth/users/{id}/activate` — at 403 for anyone whose role isn't
+`"owner"`. Guards: an owner can't deactivate their own account or the
+last remaining active owner (both 400s, checked server-side, not just
+hidden in the UI); deactivating kills that user's *existing* sessions
+immediately (`get_user_for_token` now checks `is_active` on every
+request) as well as blocking future logins (`login` was only checking
+`is_active` via the session path before this — a real gap, since a
+just-deactivated account could still log in fresh until this was added).
+Settings gained an owner-only "Users" card (list, add, deactivate/
+activate); `SchemeFile` gained `presanction_recorded_by_user_id`, set by
+`POST /scheme-files/{id}/presanction` from whichever account is actually
+signed in, with a nested `presanction_recorded_by: {id, name}` in the API
+response (`schemas.py::UserBrief` — deliberately just id+name, so any
+signed-in user can see who recorded something without owner-level
+access) and a small "Recorded by ..." line added to the wizard's
+`PresanctionPanel`.
+`backend/tests/test_users.py` (7 tests): an operator gets 403 from every
+user-management endpoint; an owner can list/create users (response never
+carries `password`/`password_hash`); duplicate usernames 400; a
+deactivated account's live session dies immediately and a fresh login
+attempt 401s, both reversed by reactivation; an owner can't deactivate
+themselves; a second owner *can* deactivate the first, but the same guard
+then blocks emptying the owner role entirely; short passwords and unknown
+roles 400 on create. `backend/tests/test_presanction.py` gained
+`test_recording_presanction_tracks_which_user_did_it`, checking the FK,
+the nested `{id, name}`, and that a fresh `GET` (not just the recording
+call's own response) carries the same attribution.
+Caught one real bug building this: `POST /auth/login` never checked
+`is_active` at all — only sessions created *before* a deactivation were
+being killed (`get_user_for_token`), but a deactivated account could still
+log in and mint a brand-new session afterward. Caught by
+`test_deactivated_user_cannot_login_or_use_existing_session` (asserted a
+fresh login attempt after deactivation returns 401, not just that the old
+session dies) rather than assumed from the `get_user_for_token` fix alone.
+Fixed by adding the same `is_active` check to `login` directly.
+
+Run: `cd backend && python3 -m pytest tests/ -q` → **60 passed**. `tsc
+--noEmit` clean. Verified end to end with Playwright against live
+servers (fresh seeded DB, real login as `admin`): opened Settings, the
+owner-only Users card rendered, created an `e2eop1` operator account
+through the actual form, watched it appear in the table as Active,
+clicked Deactivate and confirmed the row flipped to "Deactivated" with
+its action button relabeled "Activate" — all against the real API, not
+mocked. `presanction_recorded_by` rendering in `PresanctionPanel` was
+verified by the passing backend test (the nested payload shape) plus
+direct inspection of the JSX, which is a single trivial conditional
+render already covered by `tsc --noEmit`; a full wizard-to-pre-sanction
+click-through was not re-run live in this round since the underlying
+component and endpoint were both already covered by earlier §4e/§4h E2E
+passes and this change only adds one field to an existing response.
+
+**Left for a future round, honestly:**
+- **A verified PMKSY subsidy rate** — `mahadbt.maharashtra.gov.in`
+  re-checked again this round, still `EGRESS_BLOCKED` in this build
+  environment. Not fabricated, per §4c/§4g/§4h.
+- **Full Marathi coverage for the "Still to Complete" checklist**,
+  **PDF/Excel/date-range UI for Reports**, and **Import/Export/Email for
+  the three registers** — not started this round; see README "Possible
+  next features" for what each still needs. Email specifically needs real
+  SMTP credentials this build doesn't have.
+
+## 4j. Quick Quotation — generate a quotation directly from Area (ha)
+
+Follow-up: "In this only quotation I want to generate direct I should
+create the quotation. Ask for farmer name new not from the list, ask for
+village name, mobil number and area. List down the quotation accoriding
+to area." The "+ New Quotation" link (Dashboard, Quotations, Quotation
+Drafting) already routed to `QuotationDetail` in `isNew` mode, but that
+mode only ever offered a dropdown of *existing* farmers plus manual,
+one-by-one item entry — never what was actually asked for.
+
+Built: `GET /quotations/materials-by-area?area_ha=&lateral_spacing=`, a
+new read-only endpoint returning the dealer's own Area(ha) reference
+table (`services/pipe_lookup.py` — the exact table `boq.py`'s
+`from-area-lookup` already uses for scheme-file BOQs) as ready-to-save
+quotation line items, auto-linked to real catalog products/rates on an
+exact size+category match. That auto-linking logic was previously
+duplicated verbatim in `boq.py` as a private `_find_product` — pulled out
+into a shared `services/catalog_lookup.py::find_product`, used by both
+routers now (one implementation, not two copies that could drift).
+`Quotation` gained a nullable `area_ha` column (and `QuotationIn`/
+`QuotationOut` schema fields) so a Quick Quotation — which has no scheme
+file or land parcel to read an area from — still prints a real area
+instead of a blank dash; the print template falls back to it only when
+there's no linked land parcel, and the farmer's `address` (reused to hold
+the free-text village name, since a Quick Quotation deliberately skips
+the district/taluka/village cascading picker) now prints on the farmer
+block too.
+
+`QuotationDetail.tsx`'s `isNew` case now defaults to a "New Farmer (Quick
+Quotation)" mode: Farmer's Name / Village / Mobile Number / Area (ha) /
+Lateral Spacing fields plus a "Generate materials from area" button that
+calls the new endpoint and fills the existing (already-editable) items
+table — an "Existing Farmer" toggle switches back to the original
+pick-from-list + manual-entry flow unchanged, so nothing already relied
+upon was removed. Saving creates the farmer (`POST /farmers`, `address`
+set to the typed village) and the quotation together through the
+existing `POST /quotations` endpoint — no new farmer- or
+quotation-creation endpoint was needed for that half, only the material-
+list preview.
+
+`backend/tests/test_quick_quotation.py` (4 tests): materials-by-area
+links the same real products/rates as the BOQ path (63mm Pipe at
+₹90.00/unit, 63mm Control Ball Valve at ₹851.00, Lateral stays unlinked
+at rate 0 — same honest-match-only rule); an unknown spacing 400s; the
+route is confirmed to never be swallowed by `GET /{quotation_id}`
+(registration-order regression guard, since both live under
+`/api/quotations` and Starlette tries routes in registration order); and
+a full end-to-end run (farmer created fresh, materials fetched, quotation
+posted) asserts the farmer/quotation link, `area_ha` round-trips through
+a fresh `GET`, GST is genuinely added on top of the subtotal, and the
+printed paper shows the real area, village and farmer name.
+
+Run: `cd backend && python3 -m pytest tests/ -q` → **64 passed**. `tsc
+--noEmit` clean; i18n parity held (238 keys, en/mr exact match — 6 new
+keys added: `quotation.newFarmerMode`, `.existingFarmerMode`,
+`.quickQuotationHint`, `.lateralSpacing`, `.generateMaterials`,
+`.generating`). Verified end to end with Playwright against live
+servers, in English (the app defaults to Marathi; switched language
+first so English-text selectors would match — a script quirk, not a
+finding, since the same page in Marathi rendered every new label
+correctly too): logged in, opened `/quotations/new`, confirmed the "New
+Farmer" mode is the default and its fields render, filled
+name/village/mobile/area, clicked "Generate materials from area" and got
+5 real material rows (₹10,080.00 / ₹7,670.00 / ₹0.00 / ₹2,553.00 /
+₹0.00), clicked Save, landed on the new quotation's own page with a
+correct Grand Total / Farmer Payable breakdown. Cross-checked directly
+against the database and a fetched print view afterward: farmer row has
+`address="Kekatnibhora"`; quotation row has `area_ha=1.21`,
+`subtotal_paise=2030300`, `cgst_paise=50758`, `sgst_paise=50758`,
+`grand_total_paise=2131816` (`2030300+50758+50758`, confirmed by hand);
+the print HTML contains `Playwright Test Farmer`, `Kekatnibhora`, and
+`1.21 ha`.
+
+## 4k. Public self-signup from the Login screen + a login lockout fix
+
+Two follow-ups from the same conversation. First, a real bug report:
+"Login is not successfully username or password is incorrect" — traced
+to `run_light_migrations()` (app/db.py) adding `users.is_active` via a
+bare `ALTER TABLE ADD COLUMN` with no `DEFAULT`. SQLite refuses a NOT
+NULL column added without one to a table that already has rows, so every
+pre-existing account (including the seeded admin) got `is_active = NULL`
+the moment the multi-user feature's migration first ran against an
+existing database. `login()`'s `if not user.is_active` then treated that
+NULL as falsy and rejected a correct password. Fixed by backfilling any
+newly-added column's plain scalar default onto existing rows right after
+`ALTER TABLE ADD COLUMN` runs (skipping callable defaults like
+`datetime.utcnow`, which aren't meaningful to backfill statically) —
+self-heals on the next server restart, no manual SQL needed.
+`backend/tests/test_migrations.py` reproduces the exact bug against a
+raw old-schema `users` table (confirmed it fails with `assert None == 1`
+against the pre-fix code, then passes against the fix).
+
+Second: "in this login should like create new user. And keep one default
+for testing DB" — clarified as: an existing user logs in directly, a new
+user registers a fresh account themselves from the Login screen, and the
+seeded test account stays available (`admin` / `admin123` — changed from
+`changeme123` per this request, since the old value was still in every
+test/doc reference and this was the natural moment to make it match).
+Built `POST /auth/register` `{username, name, password}` — public (added
+to `PUBLIC_API_PATHS`, no session required), always creates an
+`operator` account (`UserRegisterIn` has no `role` field at all, so
+there's no way to request anything else, even if a request smuggles one
+in — see `test_register_cannot_grant_owner_role`), and starts a session
+immediately on success so registering signs you straight in. Granting
+the owner role stays exclusively an owner's own action via the existing
+`POST /auth/users`. `Login.tsx` gained a Sign In / Sign Up toggle;
+`AuthContext.tsx` gained a matching `register()` alongside `login()`.
+
+One real usability bug caught while writing the Playwright check for
+this, not by pytest: the Sign Up toggle button and the form's own submit
+button both read "Create Account" (case aside), so `page.click('button:
+has-text("Create account")')` resolved to two elements and clicked the
+wrong one, leaving the form unsubmitted with no visible error — a script
+bug, but one that reflects a real, if minor, UX ambiguity for anyone
+scanning the page (mouse users are fine since the buttons look
+different, but it is needless duplicate wording). Fixed by renaming the
+toggle to "Sign Up" so the two are never near-identical text.
+
+`backend/tests/test_register.py` (5 tests): registering creates the
+account, starts a real session (`GET /auth/me` immediately reflects it,
+no separate login call needed), and the same credentials also work
+through a fresh `POST /auth/login` afterward; a `role: "owner"` field in
+the request body is silently ignored (`role` comes back `"operator"`
+regardless); duplicate usernames 400, including trying to squat "admin"
+itself; a password under 6 characters 400s; registration needs no
+existing session (checked from a client that never logged in first, the
+same way `test_auth.py`'s unauthenticated tests are structured).
+
+Run: `cd backend && python3 -m pytest tests/ -q` → **70 passed**. `tsc
+--noEmit` clean; i18n parity untouched (`Login.tsx` was already
+plain-English before this, same as the rest of that file — not
+retrofitted to i18n here, matching its existing convention rather than
+scope-creeping a translation pass onto an unrelated fix). Verified end
+to end with Playwright against live servers on a freshly seeded
+database: logged in as `admin`/`admin123` (confirms the new default
+credential works, not just that the code compiles), logged out, switched
+to Sign Up, filled username/name/password for a brand-new account,
+submitted, and landed on the Dashboard already signed in as that new
+user (page body confirmed to contain the new account's name) — with zero
+JavaScript console errors beyond the two expected pre-login 401s already
+seen in every other auth-flow check in this report.
+
+## 4l. The last three items from §4i's own "left for a future round" list
+
+Follow-up request naming all three remaining items directly: "Marathi
+coverage for Still to Complete checklist / PDF views + date-range UI for
+Reports / CSV Export/Import for Purchase/Sales/Stock registers / E2E
+verify + document remaining-features batch work on this."
+
+**Still to Complete checklist, now bilingual.**
+`GET /scheme-files/{id}/checklist` (`routers/scheme_files.py`) sent raw
+English strings straight from the backend — no amount of frontend i18n
+work could ever translate that. Changed to return translation *keys*
+(`farmer_identity_number`, `pump_capacity`, `manufacturing_company`,
+`field_corners`); `FarmerFilingWizard.tsx` now renders each one through
+`t(\`checklist.${c}\`)`, with the four new keys added to en.json/mr.json
+(reusing the exact same Marathi phrasing already used elsewhere for the
+same concepts — `farmer.farmerId`, `farmer.pumpCapacity`, `map.corners`
+— rather than retranslating from scratch). `backend/tests/test_checklist.py`
+(3 tests): a blank filing lists exactly the 4 expected keys (and asserts
+none of them look like raw English — no spaces, all lowercase); filling
+in fields drops the matching keys one at a time; a fully-complete filing
+returns an empty list.
+
+**Reports: date-range UI + Print/PDF for every report.**
+Reports.tsx previously offered only a disabled-looking CSV link per
+report and no way to bound it by date at all. `reports.py` gained
+`date_from`/`date_to` (inclusive ISO dates, same lexicographic-comparison
+convention `services/ledger.py` already uses) on Sales/Purchase/
+Quotations — the three report types with a real per-record date; Stock
+(a live snapshot) and Farmers (no "issued on" date) don't get one, by
+design, not by omission. Sales/Purchase/Quotations rows were also
+enriched with a real farmer/supplier name (previously just a raw,
+unjoined `farmer_id`) while this file was open anyway. Every report
+(including Stock/Farmers) gained a `format=print` browser Print-to-PDF
+view via a new, shared `services/reports_print.py::render_tabular_report`
+— one generic renderer taking `(title, rows, columns, date_from, date_to)`
+rather than five bespoke templates, since every report here is just
+"rows with an optional date range." `Reports.tsx` was rewritten: a
+From/To date picker per date-rangeable report, a CSV and a Print/PDF
+button on all five, and a "no date filter for this report" note on
+Stock/Farmers instead of pickers that would silently do nothing.
+`backend/tests/test_reports.py` (6 tests): date-range filtering is exact
+for all three report types (a bill/quotation/invoice outside the range
+never appears); the print view respects the same range and shows it in
+its subtitle; all five reports' print views render a `<table>`; an
+empty-range print view shows "No records for this range," not a blank
+table.
+
+**CSV Export/Import for Purchase/Sales/Stock registers.**
+The three registers' Import/Export/Email buttons had been rendered but
+disabled since the "8 features" batch (§4h), honestly flagged as not
+built rather than faked. Export is now real for all three: `GET
+/purchases/annexure-5a/csv`, `/sales/annexure-d/csv`, `/stock/book/csv`,
+all built from the exact same `services/ledger.py` figures the on-screen
+register and its own PDF view already use (new `services/register_csv.py`,
+parallel to `register_print.py`). Import is real for Purchase only —
+`POST /purchases/annexure-5a/import` bulk-adds historical bills at the
+category-quantity level the register tracks (`bill_no`, `bill_date`, any
+of the 9 BIS codes — the same columns the CSV export produces, so
+export → edit → reimport round-trips), explicitly never priced items or
+stock movements: a CSV of old bills has no honest per-line rate to
+invent, so the priced "Add Bill" form stays the only way to record
+those. Every row in one upload shares a single `supplier_id` chosen for
+the batch (the register doesn't track supplier per bill, so there's no
+honest way to guess one per CSV row); a `bill_no` already on file is
+skipped, never overwritten, making a re-upload always safe. Sales and
+Stock stay without an import path on purpose — an invoice only exists
+validly through the real quotation → convert-to-invoice flow (numbering,
+GST, stock-out all fire together) and a stock balance is always
+live-computed, so "importing" either would either bypass real business
+logic or import something that isn't actually data.
+`PurchaseComponentItem`-based auto-linking logic (`_find_product`, now
+`services/catalog_lookup.py`) was *not* touched by import — an imported
+bill's quantities feed the register the same way a manually-entered
+bill's do, nothing new needed there. `backend/tests/test_register_csv.py`
+(8 tests): Purchase CSV export matches what was actually purchased,
+including a real supplier name; Sales/Stock CSV exports have the right
+header/rows; import creates real bills readable back through the normal
+register endpoint with correct quantities; a duplicate `bill_no` is
+skipped and never overwrites the real, already-on-file quantities (even
+when the CSV's row for it is deliberately wrong, to prove it's ignored,
+not merged); malformed CSVs (missing columns, a non-numeric quantity
+cell naming the exact row) and an unknown `supplier_id` are rejected
+with a clear, specific error.
+
+One real bug caught only by the Playwright pass below, not by pytest:
+`ImportCsvForm`'s success callback closed the whole import panel
+immediately after a successful upload, via the same `onDone()` that also
+invalidated the register's cached queries — which meant the "N bill(s)
+added, M skipped" result message rendered for a single frame and then
+vanished as the form unmounted, before anyone could actually read it.
+Fixed by splitting the callback (renamed `onImported`) so it only
+invalidates queries; the form now stays open showing its result until
+the operator closes it themselves via the same toggle button that opened
+it. A second, unrelated bug the same pass caught: `Reports.tsx`'s
+`setRange` spread `{...prev[key], [field]: value}` without a base
+default, so setting only the "From" date on a report that had no range
+yet left `to` as `undefined` rather than `""`, tripping React's
+controlled-to-uncontrolled-input warning on the paired date field the
+moment a range object was first created for that report. Fixed by
+spreading over a `{from: "", to: ""}` base first.
+
+Run: `cd backend && python3 -m pytest tests/ -q` → **87 passed**. `tsc
+--noEmit` clean; i18n parity held (255 keys, en/mr exact match — 21 new
+keys: 4 `checklist.*`, 6 `reports.*`, 7 `purchase.import*` for the CSV
+import form, plus its 4 field labels). Verified end to end with
+Playwright against a freshly seeded database, logged in as
+`admin`/`admin123`:
+- Created a scheme file via the API with every checklist-triggering
+  field left blank, opened it in the wizard, jumped to Step 3, and
+  confirmed all four Marathi checklist items render correctly (the app's
+  own default language); switched to English and confirmed all four
+  re-render in English, with no raw `checklist.` key ever visible in
+  either language.
+- Opened Reports: confirmed exactly 6 date inputs (3 date-rangeable
+  reports × From/To) and 5 CSV + 5 Print/PDF buttons render; set a date
+  filter and confirmed the input holds its value (this is what caught
+  the `setRange` bug above, before the fix).
+- On Purchase: picked a company, opened Import, filled in a freshly
+  created test supplier and a real 2-row CSV file, submitted, and
+  watched the "N bill(s) added, M skipped" result actually stay visible
+  (this is what caught the `onDone`/panel-closing bug above, before the
+  fix) — confirmed re-running the same import against the same bill
+  numbers correctly reports them as skipped rather than duplicated.
+  Confirmed the Export button is present and enabled once a company is
+  selected.
+- Confirmed Sales' Export button is enabled with no company selected
+  (its register doesn't require one) and Stock's Export button is
+  enabled once a company is picked.
+- Zero JavaScript console errors throughout beyond the two expected
+  pre-login 401s already seen in every other auth-flow check in this
+  report (the initial `/api/auth/me` probe before a session exists).
+
+## 4m. Purchase/Sales register PDFs rebuilt to match a real government Marathi form
+
+Follow-up: "whatever pdf I have uploaded same PDF our applicaion generate
+recording stocks, purhase and sale in mrathi in elih like annexure 51 and
+all" -- garbled, but the shop owner had earlier uploaded a real, filled
+government Parishisht ड (Annexure D / Sales Register) PDF, generated by a
+different application ("KrushiSoft-Drip"), for FY 2026-27's April. Read
+it directly (title "परिशिष्ट ड", तालुका/जिल्हा/वितरकाचे नाव header
+fields, "एप्रिल निरंकर" since April had zero sales that year, a table
+with eleven Devanagari-numbered rows even though all were blank, a
+"TOTAL SALES 0" row) and compared it against this app's own
+`register_print.py`, which was English-labelled and one page for the
+whole year, not one per month.
+
+Before rebuilding three templates from a guess at "close enough,"
+confirmed scope with the shop owner: replicate the reference's exact
+one-page-per-month layout (rather than keep one page per year with only
+the labels translated). Answer: match the exact layout.
+
+Rebuilt `services/register_print.py`'s `render_purchase_register` and
+`render_sales_register` to lay out one page per financial-year month
+(`page-break-after: always` between `<section class="month-page">`
+blocks) with:
+- The government form's own title (परिशिष्ट ड / परिशिष्ट ५ (अ)) and
+  तालुका/जिल्हा/वितरकाचे नाव header line -- तालुका/जिल्हा stay blank (a
+  register spans many farmers across different villages/talukas, so
+  there's no single honest value for a top-level field), वितरकाचे नाव
+  is filled from `Settings.shop_name` (a real, always-correct value for
+  this specific field, unlike तालुका/जिल्हा).
+- A "{month} निरंकर" banner exactly reproducing the reference's own
+  nil-month wording, driven by the `is_nil` flag `ledger.py` already
+  computed.
+- Devanagari row numbers (नवीन `_mr_num()` helper, `services/register_print.py`)
+  padded to a minimum of eleven rows per page, matching the reference's
+  own row count on a page with nothing to show, but never truncating
+  real data past eleven.
+- The nine BIS category columns using each category's real Marathi name
+  and BIS standard number (`bis_categories.py` gained `label_mr`/
+  `unit_mr` fields, e.g. `"Lateral BIS 12786"`/`"मी."`) -- correcting two
+  typos in the reference PDF's own column headers ("Emiiter", "Nozzal")
+  rather than reproducing them, since an exact character-for-character
+  copy of a typo isn't what "matching the form" means.
+- Sales specifically gained "सूक्ष्म सिंचनाखालील क्षेत्र" reading
+  `SchemeFile.irrigation_area_ha` -- a genuine correctness fix caught
+  while rebuilding this: `ledger.py::_sales_row()` was previously filling
+  this column from the 7/12 parcel area (`LandParcel.area_712_ha`), a
+  deliberately different figure this app always keeps separate
+  elsewhere (see DATABASE_SCHEMA.md); "area under micro-irrigation" on
+  the real form means the scheme file's own committed irrigation area,
+  not the land record's own area. `_sales_row()` also gained
+  `village_mr`/`taluka_mr` (it only ever fetched `.name_en` before, even
+  though `Village`/`Taluka` have always carried a `name_mr` too) so the
+  Marathi print view shows real Marathi village/taluka names, not
+  English ones inside a Marathi document.
+- A "TOTAL SALES" row per Sales page (the real year-to-date running
+  total for that month, `total_sales_amount_paise`, matching the
+  reference's own semantics) and a "महिना अखेर शिल्लक" (month-end
+  closing balance) row per Purchase page.
+
+Stock Book was translated to Marathi labels ("साठा नोंदवही", "आवक माल —
+खरेदी", "जावक माल — विक्री") but deliberately kept as a single page, not
+paginated per month -- there's no government Parishisht form for the
+Stock Book specifically (REFERENCE_ANALYSIS.md section 9 only names
+Purchase/Sales as government returns) and its on-screen page has no
+month-tab structure to mirror either.
+
+`backend/tests/test_register_print_marathi.py` (5 tests): the Sales
+print view has exactly 12 `month-page` sections with the real Marathi
+column headers and an April nil banner on a fresh company; a real
+invoice's row number renders in Devanagari and padding still reaches
+row ११; a real farmer/scheme name shows verbatim rather than the
+reference's own column-header legend text; the Purchase print view has
+12 pages, a real bill shows on April's page (no nil banner) while May
+(no bills) does; the Stock Book uses the new Marathi labels. Three
+pre-existing tests in `test_ledger.py` that asserted the old English
+titles ("PURCHASE REGISTER", "SALES REGISTER", "STOCK BOOK") were
+updated to assert the real Marathi ones instead, not deleted.
+
+Run: `cd backend && python3 -m pytest tests/ -q` → **92 passed**.
+Verified visually, not just structurally: seeded a fresh database,
+created a real purchase bill and two real invoices (one with an
+unmapped generic line item, one with a real Filter product) through the
+actual API, fetched each print view's live HTML with a real session
+cookie, and screenshotted it with Playwright (not a mock) --
+- Purchase's April page: title, header fields (वितरकाचे नाव filled from
+  seeded Settings, तालुका/जिल्हा correctly blank, कंपनीचे नाव "Jain
+  Irrigation"), the real bill in row १ with padding through row ११, and
+  "महिना अखेर शिल्लक" correctly carrying the bill's own quantities.
+- Sales' page for the invoices' real month: both invoices' rows with the
+  real farmer name, the real scheme's Marathi name
+  ("नानाजी देशमुख कृषि संजीवनी प्रकल्प"), the real irrigation area, and
+  a "TOTAL SALES" figure (₹12,766.94) that hand-checked correctly as the
+  sum of both invoices' totals (₹4,255.64 + ₹8,511.30).
+- Stock Book: opening balance nil, closing balance showing the real
+  purchased-minus-sold arithmetic (2 filters purchased, 2 sold, closing
+  correctly shown as "-" for zero) -- confirmed the one place Purchase
+  and Sales are checked against each other still agrees after this
+  rewrite.
+One thing this pass caught was a mistake in the verification script, not
+the app: `POST .../convert-to-invoice` always stamps `Invoice.date` as
+today (by design -- an invoice's date is when it was actually issued,
+never backdated through the API), so two invoices built against
+May/June-dated quotations actually landed on today's real date; the
+screenshot check was corrected to look at the month they actually fell
+in rather than the month intended when seeding the test data.
+
 ## 5. What was NOT tested
 
 - **Real government portals were not scraped or called** — by design
@@ -310,9 +1137,6 @@ not committed, for the same reason as section 4's.
 
 ## 6. Known gaps carried forward (also listed in README)
 
-- BOQ line items don't auto-link to a specific catalog product for
-  automatic rate lookup; rates default to 0.00 and are filled by hand,
-  matching the reference recording's own demo behavior.
 - Frontend bundle is a single ~570 kB chunk; code-splitting (e.g. lazy-
   loading the Leaflet map bundle) would improve first load but wasn't
   needed to validate functionality.

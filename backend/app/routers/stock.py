@@ -1,9 +1,12 @@
 from fastapi import APIRouter, Depends
+from fastapi.responses import HTMLResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import Product, ProductCategory, StockMovement
 from app.services import ledger
+from app.services.register_csv import render_stock_register_csv
+from app.services.register_print import render_stock_book
 
 router = APIRouter(prefix="/api/stock", tags=["stock"])
 
@@ -44,6 +47,23 @@ def low_stock(db: Session = Depends(get_db)):
 def stock_book(company_id: int, financial_year: str | None = None, db: Session = Depends(get_db)):
     fy = financial_year or ledger.current_financial_year()
     return ledger.stock_book(db, company_id, fy)
+
+
+@router.get("/book/print", response_class=HTMLResponse)
+def stock_book_print(company_id: int, financial_year: str | None = None, db: Session = Depends(get_db)):
+    fy = financial_year or ledger.current_financial_year()
+    return render_stock_book(ledger.stock_book(db, company_id, fy))
+
+
+@router.get("/book/csv")
+def stock_book_csv(company_id: int, financial_year: str | None = None, db: Session = Depends(get_db)):
+    fy = financial_year or ledger.current_financial_year()
+    csv_text = render_stock_register_csv(ledger.stock_book(db, company_id, fy))
+    return StreamingResponse(
+        iter([csv_text]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f"attachment; filename=stock_book_{fy}.csv"},
+    )
 
 
 @router.get("/ledger")

@@ -1,15 +1,21 @@
+import shutil
 from datetime import datetime, timezone
+from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Farmer, LandParcel, Scheme, SchemeFile, SchemeSubsidyRate
+from app.models import Farmer, FarmerDocument, LandParcel, Scheme, SchemeFile, SchemeSubsidyRate, User
+from app.routers.auth import current_user
 from app.schemas import SchemeFileIn, SchemeFileOut
 from app.services.numbering import next_scheme_file_number
 
 router = APIRouter(prefix="/api/scheme-files", tags=["scheme-files"])
+
+UPLOAD_DIR = Path(__file__).resolve().parent.parent.parent / "uploads"
+UPLOAD_DIR.mkdir(exist_ok=True)
 
 
 @router.get("", response_model=list[SchemeFileOut])
@@ -95,6 +101,12 @@ def delete_scheme_file(file_id: int, db: Session = Depends(get_db)):
 
 @router.get("/{file_id}/checklist")
 def checklist(file_id: int, db: Session = Depends(get_db)):
+    """Returns translation *keys*, not display text -- the frontend looks
+    each one up via `t("checklist." + key)` so this list reads correctly
+    in whichever language the operator has selected. Sending English
+    strings straight from the backend, as this endpoint used to, could
+    never be translated no matter how complete the frontend's own i18n
+    coverage got."""
     sf = db.get(SchemeFile, file_id)
     if not sf:
         raise HTTPException(404, "Scheme file not found")
@@ -103,11 +115,54 @@ def checklist(file_id: int, db: Session = Depends(get_db)):
 
     items: list[str] = []
     if not (farmer and farmer.farmer_identity_number):
-        items.append("Farmer identity number (11 digits)")
+        items.append("farmer_identity_number")
     if not sf.pump_capacity_hp:
-        items.append("Pump capacity (HP)")
+        items.append("pump_capacity")
     if not sf.manufacturing_company_id:
-        items.append("Name of the manufacturing company")
+        items.append("manufacturing_company")
     if not parcel or len(parcel.corners) < 4:
-        items.append("Latitude and longitude of all four corners of the field")
+        items.append("field_corners")
     return {"items": items}
+
+
+@router.post("/{file_id}/presanction", response_model=SchemeFileOut)
+def record_presanction(
+    file_id: int,
+    presanction_number: str = Form(...),
+    presanction_date: str = Form(...),
+    file: UploadFile | None = None,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    """Records that the pre-sanction letter has actually arrived for this
+    filing -- the real trigger for the department's approval, not just a
+    typed date. Moves the file into the "presanction_received" pipeline
+    stage (already a recognised STATUS_STAGES value in schemes.py, but
+    nothing set it before this endpoint existed)."""
+    sf = db.get(SchemeFile, file_id)
+    if not sf:
+        raise HTTPException(404, "Scheme file not found")
+
+    sf.presanction_number = presanction_number
+    sf.presanction_date = presanction_date
+    sf.status = "presanction_received"
+    sf.presanction_recorded_by_user_id = user.id
+    sf.last_saved_at = datetime.now(timezone.utc).isoformat()
+
+    if file is not None:
+        dest = UPLOAD_DIR / f"scheme_file_{file_id}_presanction_letter_{file.filename}"
+        with dest.open("wb") as f:
+            shutil.copyfileobj(file.file, f)
+        db.add(
+            FarmerDocument(
+                farmer_id=sf.farmer_id,
+                scheme_file_id=file_id,
+                doc_type="presanction_letter",
+                file_path=str(dest),
+                status="uploaded",
+            )
+        )
+
+    db.commit()
+    db.refresh(sf)
+    return sf

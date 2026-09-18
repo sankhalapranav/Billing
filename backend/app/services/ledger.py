@@ -59,6 +59,12 @@ MONTH_NAMES_EN = {
     4: "April", 5: "May", 6: "June", 7: "July", 8: "August", 9: "September",
     10: "October", 11: "November", 12: "December", 1: "January", 2: "February", 3: "March",
 }
+# Matches the real government Parishisht 5(अ)/ड forms' own month headers
+# (e.g. "महिना :- एप्रिल", "एप्रिल निरंकर").
+MONTH_NAMES_MR = {
+    4: "एप्रिल", 5: "मे", 6: "जून", 7: "जुलै", 8: "ऑगस्ट", 9: "सप्टेंबर",
+    10: "ऑक्टोबर", 11: "नोव्हेंबर", 12: "डिसेंबर", 1: "जानेवारी", 2: "फेब्रुवारी", 3: "मार्च",
+}
 
 _MAX_FY_LOOKBACK = 25
 NON_SUBSIDIZED_LABEL_EN = "Non-subsidized sale"
@@ -68,7 +74,18 @@ _CATEGORY_LOOKUP = {c.code: c for c in BIS_CATEGORIES}
 
 
 def _category_list() -> list[dict]:
-    return [{"code": c.code, "label": c.label, "bis_note": c.bis_note, "unit": c.unit, "group": c.group} for c in BIS_CATEGORIES]
+    return [
+        {
+            "code": c.code,
+            "label": c.label,
+            "bis_note": c.bis_note,
+            "unit": c.unit,
+            "group": c.group,
+            "label_mr": c.label_mr,
+            "unit_mr": c.unit_mr,
+        }
+        for c in BIS_CATEGORIES
+    ]
 
 
 def _zero_by_category() -> dict[str, float]:
@@ -297,9 +314,17 @@ def _sales_row(db: Session, inv: Invoice) -> dict:
     taluka = None
     scheme_name_en = NON_SUBSIDIZED_LABEL_EN
     scheme_name_mr = NON_SUBSIDIZED_LABEL_MR
+    # The area actually under micro-irrigation (SchemeFile.irrigation_area_ha)
+    # is a deliberately different figure from the parcel's own 7/12-recorded
+    # area (area_712_ha) -- this app never conflates the two (see README
+    # "7/12 recorded area kept strictly separate from the map-derived
+    # area"), and "सूक्ष्म सिंचनाखालील क्षेत्र" on the real Parishisht ड form
+    # means the former, not the latter.
+    irrigation_area_ha = None
     if inv.scheme_file_id:
         sf = db.get(SchemeFile, inv.scheme_file_id)
         if sf:
+            irrigation_area_ha = sf.irrigation_area_ha
             scheme = db.get(Scheme, sf.scheme_id)
             if scheme:
                 scheme_name_en = scheme.name_en
@@ -327,8 +352,11 @@ def _sales_row(db: Session, inv: Invoice) -> dict:
         "scheme_name_mr": scheme_name_mr,
         "farmer_name": farmer.name if farmer else "",
         "village_en": village.name_en if village else "",
+        "village_mr": village.name_mr if village else "",
         "taluka_en": taluka.name_en if taluka else "",
+        "taluka_mr": taluka.name_mr if taluka else "",
         "area_ha": parcel.area_712_ha if parcel else None,
+        "irrigation_area_ha": irrigation_area_ha,
         "bill_date": inv.date,
         "bill_amount_paise": inv.total_paise,
         "quantities": quantities,
@@ -448,7 +476,10 @@ def stock_book(db: Session, company_id: int, financial_year: str, _depth: int = 
         "financial_year": financial_year,
         "company_id": company_id,
         "company_name": company.name if company else None,
-        "categories": [{"code": c.code, "label": c.label, "unit": c.unit} for c in STOCK_BOOK_CATEGORIES],
+        "categories": [
+            {"code": c.code, "label": c.label, "unit": c.unit, "label_mr": c.label_mr, "unit_mr": c.unit_mr}
+            for c in STOCK_BOOK_CATEGORIES
+        ],
         "opening_balances": opening,
         "purchase_bills": purchase_bills,
         "sales_bills": sales_bills,

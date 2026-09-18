@@ -10,8 +10,34 @@ GST/subsidy math; exposed to the API/UI as rupees with 2 decimals.
 - **settings** — singleton-ish key/value shop config: shop_name, mobile,
   address, gstin, logo_path, default_cgst_pct, default_sgst_pct,
   fy_start_month, invoice_prefix (e.g. `DRP`), ui_language.
-- **users** — reserved for a future auth phase (id, name, role) — not
-  enforced anywhere yet.
+- **users** (id, username unique, name, password_hash, role, is_active) —
+  a real, enforced login now (`app/services/auth.py`, `app/routers/auth.py`).
+  `password_hash` is `salt$pbkdf2_hex` (PBKDF2-HMAC-SHA256, 260,000
+  iterations, stdlib `hashlib` only, no bcrypt/passlib dependency). Seeded
+  once with a starter `admin` account (README "Default login") — never
+  reset on a later seed run, so a shop's own chosen password is never
+  silently overwritten. `role` is `"owner"` or `"operator"`; only an owner
+  can reach the user-management endpoints (`require_owner` dependency in
+  `app/routers/auth.py`). A second way to get a row into this table:
+  public self-signup (`POST /auth/register`, no session required) from
+  the Login screen — always `role="operator"`, since that request schema
+  (`UserRegisterIn`) has no `role` field at all; granting the owner role
+  stays something only an existing owner can do, via `POST /auth/users`.
+  `is_active` defaults to `True`; a deactivated
+  account is rejected both at login and on every existing session
+  (`get_user_for_token` checks it on each request, not just at login), and
+  an owner can't deactivate themselves or the last remaining active owner.
+- **user_sessions** (id, token unique+indexed, user_id FK, expires_at) —
+  the session cookie's value is this `token`; DB-backed rather than
+  in-memory so a server restart doesn't silently sign everyone out.
+  Checked (and expired rows pruned) on every request by
+  `app/main.py`'s `require_session` middleware, which protects every
+  `/api/*` route except `/api/health`, `/api/auth/login` and
+  `/api/auth/logout`.
+- **manufacturing_companies.cml_pipe/cml_lateral/cml_filter/gstin/address**
+  were columns on the model from early on but the create/update endpoints
+  never actually accepted them, so they could never be set — fixed
+  alongside the CML-auto-suggest feature below.
 - **districts** (id, name_mr, name_en, lgd_code, state) — seeded for
   Maharashtra.
 - **talukas** (id, district_id FK, name_mr, name_en, lgd_code).
@@ -53,9 +79,12 @@ GST/subsidy math; exposed to the API/UI as rupees with 2 decimals.
   [NW/NE/SW/SE or a generic vertex_index for >4-point polygons], latitude,
   longitude, sequence). Stores exactly what the operator clicked — never
   a government-fetched vertex (Section 9/11: no fabricated geometry).
-- **farmer_documents** (id, farmer_id FK, doc_type [aadhaar/712/8a/
-  passbook/farmer_id/caste_cert/scheme_doc/quotation/invoice/design],
-  file_path, uploaded_at, status).
+- **farmer_documents** (id, farmer_id FK, scheme_file_id FK nullable
+  *[which specific filing this document belongs to — a farmer can file
+  more than one over the years; null means it's a farmer-level document
+  like Aadhaar/7-12, not tied to one filing]*, doc_type [aadhaar/712/8a/
+  passbook/farmer_id/caste_cert/scheme_doc/quotation/invoice/design/
+  presanction_letter], file_path, uploaded_at, status).
 
 ## Scheme files (the "farmer filing" case file)
 
@@ -65,10 +94,27 @@ GST/subsidy math; exposed to the API/UI as rupees with 2 decimals.
   subsidy_received], crop_id FK, irrigation_area_ha, row_spacing_m,
   plant_spacing_m, irrigation_set_type, irrigation_source, power_source,
   soil_type, pump_capacity_hp, manufacturing_company_id FK,
-  application_date, presanction_number, presanction_date, bill_number,
+  application_date, presanction_number, presanction_date,
+  presanction_recorded_by_user_id FK -> users.id *[nullable]*, bill_number,
   bill_date, completion_date, witness1_name, witness1_village,
   witness2_name, witness2_village, subsidy_rate_id FK *[snapshot pointer
   — the revision this file was claimed under]*, last_saved_at).
+  `status` only ever moves to `presanction_received` via
+  `POST /scheme-files/{id}/presanction` (app/routers/scheme_files.py),
+  which also stamps `presanction_number`/`presanction_date`,
+  `presanction_recorded_by_user_id` (whichever account was actually
+  signed in when the call was made — real per-user accountability, set
+  once and never reassigned by a later edit of the same filing) and, if a
+  file was attached, saves the actual pre-sanction letter as a
+  `farmer_documents` row against this specific file. The API nests a
+  `presanction_recorded_by: {id, name}` view alongside the raw FK
+  (`app/schemas.py::UserBrief`) — deliberately just id+name, never the
+  username/role/password_hash, so any signed-in user can see who recorded
+  it without needing owner-level access. Pre-sanction validity (30 days
+  from `presanction_date`) is never stored — the API response computes
+  `presanction_valid_until` and `presanction_days_remaining` fresh on
+  every read (`app/schemas.py::SchemeFileOut`), the same "never trust a
+  cached figure" rule the rest of this app follows for balances/areas.
 - **joint_holders** (id, scheme_file_id FK, name, share_note).
 
 ## Drip design
@@ -100,20 +146,45 @@ GST/subsidy math; exposed to the API/UI as rupees with 2 decimals.
   shop-wide rate card (Quotation Settings).
 - **boq_items** (id, scheme_file_id FK, design_id FK, product_id FK,
   batch_no, cml_no, quantity, unit, rate_paise, amount_paise, section
-  [fixed_cost/pvc_fittings], sort_order).
+  [fixed_cost/pvc_fittings], sort_order). `batch_no` is picked in the BOQ
+  table from real, already-recorded `purchase_items.batch_no` values (see
+  `GET /purchases/batches` below) rather than typed — it's what shows up
+  in the Tax Invoice's बॅच नं. column once BOQ items become that
+  document's line items. `cml_no` is free text (सीएमएल नं. column), though
+  it now suggests itself from the linked product's Manufacturing Company
+  CML (see "Catalog → BIS category mapping" below) rather than always
+  being typed cold. Quotations deliberately don't carry either — a
+  quotation is a pre-sale estimate, no physical batch has been assigned
+  yet. `product_id` links a row to the real catalog (Products page) when
+  the operator picks one from the BOQ table's Product column, which also
+  fills `unit`/`rate_paise`/`size_spec` from that product; a row can also
+  stay unlinked (`product_id` null) and be typed freely, same as before.
+  `GET /purchases/batches?product_id=` reports each real batch's
+  `total_quantity` (from `purchase_items`) and `allocated_quantity`
+  (summed live from every `boq_items` row across every filing currently
+  citing that batch) so `remaining_quantity` is always derived, never
+  stored -- it can go negative, shown as a real discrepancy rather than
+  clamped, if more has been allocated than was ever purchased.
 
 ## Quotations & invoices
 
 - **quotations** (id, scheme_file_id FK nullable *[quotations can also be
   drafted standalone, see REFERENCE_ANALYSIS.md §4]*, scheme_id FK
   nullable, farmer_id FK, quotation_number [`DRP/2026-27/0001`], date,
-  crop_id FK, spacing_label, irrigation_set_type, cgst_pct, sgst_pct,
-  subsidy_pct, subtotal_paise, cgst_paise, sgst_paise, grand_total_paise,
-  subsidy_paise, farmer_payable_paise, status [open/billed/expired],
-  expires_at). `scheme_id` is set directly by the operator for a
-  standalone quotation (no scheme file yet); for one drafted from a
-  scheme file it's set to that file's own scheme, kept in sync rather
-  than derived through the join every time.
+  crop_id FK, spacing_label, irrigation_set_type, area_ha nullable,
+  cgst_pct, sgst_pct, subsidy_pct, subtotal_paise, cgst_paise, sgst_paise,
+  grand_total_paise, subsidy_paise, farmer_payable_paise, status
+  [open/billed/expired], expires_at). `scheme_id` is set directly by the
+  operator for a standalone quotation (no scheme file yet); for one
+  drafted from a scheme file it's set to that file's own scheme, kept in
+  sync rather than derived through the join every time. `area_ha` is set
+  by the **Quick Quotation** flow (`GET /quotations/materials-by-area` +
+  `POST /quotations` — a brand-new farmer typed directly, not picked from
+  the existing list, plus village/mobile/area/lateral-spacing, with no
+  scheme file or land parcel created at all) so the printed paper still
+  shows a real area instead of a blank dash; a quotation drafted from a
+  scheme file instead reads its area from that file's land parcel
+  (`land_parcels.area_712_ha`), same as before.
 - **quotation_items** (id, quotation_id FK, product_id FK, description,
   quantity, unit, rate_paise, amount_paise, sort_order).
 - **invoices** (id, quotation_id FK nullable, scheme_file_id FK nullable,
@@ -128,10 +199,13 @@ GST/subsidy math; exposed to the API/UI as rupees with 2 decimals.
 - **purchases** (id, supplier_id FK, manufacturing_company_id FK
   nullable, bill_no, bill_date, financial_year, total_paise).
 - **purchase_items** (id, purchase_id FK, product_id FK, quantity,
-  rate_paise, gst_pct, amount_paise). The shop's own priced catalog
-  lines — feeds the simple current-stock/low-stock widgets via
-  `stock_movements`, entirely separate from the BIS-category register
-  below.
+  rate_paise, gst_pct, amount_paise, batch_no nullable). The shop's own
+  priced catalog lines — feeds the simple current-stock/low-stock widgets
+  via `stock_movements`, entirely separate from the BIS-category register
+  below. `batch_no` is where a physical lot's batch number is first
+  recorded, at the moment stock actually arrives (Purchase page's
+  "Products & Batch Numbers" section); `GET /purchases/batches` reads it
+  back out for the BOQ table's Batch No. picker.
 - **purchase_component_items** (id, purchase_id FK, category_code,
   quantity). A bill's quantities against the nine fixed BIS categories
   (`app/services/bis_categories.py`) — the Annexure 5A/Stock Book side of
@@ -168,7 +242,11 @@ GST/subsidy math; exposed to the API/UI as rupees with 2 decimals.
   distinct, purchasable SKUs. The Sales Register derives its per-category
   quantities from this mapping via each `invoice_item`'s product; an
   unmapped category simply contributes nothing, honestly, rather than a
-  fabricated figure.
+  fabricated figure. This same mapping now also drives the BOQ table's
+  CML No. auto-suggestion: a row linked to a product in a mapped category
+  (`pvc_pipe`/`lateral`/`filter`) suggests that scheme file's
+  Manufacturing Company's matching `cml_*` value into the row's CML No.
+  field, only when it's still empty.
 
 ## Indexes / constraints worth calling out
 
@@ -177,6 +255,8 @@ GST/subsidy math; exposed to the API/UI as rupees with 2 decimals.
 - `scheme_files.file_number` unique.
 - `quotations.quotation_number` / `invoices.invoice_number` unique.
 - `stock_movements(product_id, moved_at)` indexed for ledger queries.
+- `users.username` unique; `user_sessions.token` unique+indexed (looked
+  up on every request).
 - All `*_id` FKs `ON DELETE RESTRICT` except child line-item tables
   (`*_items`, `design_lines`, `design_components`, `land_parcel_corners`)
   which cascade with their parent.

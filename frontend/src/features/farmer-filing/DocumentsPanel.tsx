@@ -27,6 +27,7 @@ export function DocumentsPanel({ farmerId }: { farmerId: number }) {
       await fetch(`http://localhost:8000/api/farmers/${farmerId}/documents?doc_type=${docType}`, {
         method: "POST",
         body: form,
+        credentials: "include",
       });
       setFile(null);
       await refresh();

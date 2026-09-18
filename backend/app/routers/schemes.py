@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import LandParcel, Scheme, SchemeFile, SchemeSettings, SchemeSubsidyRate, Village
-from app.schemas import SchemeOut, SubsidyRateOut
+from app.schemas import SchemeOut, SubsidyRateIn, SubsidyRateOut
 
 router = APIRouter(prefix="/api/schemes", tags=["schemes"])
 
@@ -74,10 +74,12 @@ def list_subsidy_rates(scheme_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/{scheme_id}/subsidy-rates", response_model=SubsidyRateOut)
-def add_subsidy_rate(scheme_id: int, payload: dict, db: Session = Depends(get_db)):
+def add_subsidy_rate(scheme_id: int, payload: SubsidyRateIn, db: Session = Depends(get_db)):
+    if not db.get(Scheme, scheme_id):
+        raise HTTPException(404, "Scheme not found")
     # Rates are added, never edited — old files keep the revision they were claimed under.
     db.query(SchemeSubsidyRate).filter(SchemeSubsidyRate.scheme_id == scheme_id).update({"is_active": False})
-    rate = SchemeSubsidyRate(scheme_id=scheme_id, is_active=True, **payload)
+    rate = SchemeSubsidyRate(scheme_id=scheme_id, is_active=True, **payload.model_dump())
     db.add(rate)
     db.commit()
     db.refresh(rate)

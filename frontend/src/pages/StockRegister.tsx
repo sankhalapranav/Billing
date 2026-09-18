@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { currentFinancialYear, financialYearOptions } from "../utils/fiscalYear";
@@ -9,6 +10,7 @@ function qty(n: number) {
 }
 
 export default function StockRegister() {
+  const { t } = useTranslation();
   const stock = useQuery({ queryKey: ["stock"], queryFn: () => api.get<any[]>("/api/stock") });
   const low = useQuery({ queryKey: ["stock-low"], queryFn: () => api.get<any[]>("/api/stock/low") });
 
@@ -29,7 +31,7 @@ export default function StockRegister() {
       {low.data && low.data.length > 0 && (
         <div className="pk-card" style={{ borderColor: "#f3caca" }}>
           <div className="pk-card-title" style={{ color: "var(--pk-danger)" }}>
-            Low stock
+            {t("stock.lowStock")}
           </div>
           {low.data.map((r) => (
             <div key={r.product_id} className="pk-checklist-item" style={{ background: "#fdeaea", color: "#a83a3a" }}>
@@ -39,14 +41,14 @@ export default function StockRegister() {
         </div>
       )}
       <div className="pk-card">
-        <div className="pk-card-title">Current stock</div>
+        <div className="pk-card-title">{t("stock.currentStock")}</div>
         <table className="pk-table">
           <thead>
             <tr>
-              <th>Category</th>
-              <th>Size</th>
-              <th>Balance</th>
-              <th>Unit</th>
+              <th>{t("stock.category")}</th>
+              <th>{t("stock.size")}</th>
+              <th>{t("stock.balance")}</th>
+              <th>{t("stock.unit")}</th>
             </tr>
           </thead>
           <tbody>
@@ -67,21 +69,38 @@ export default function StockRegister() {
           मालाचे आवक जावक विवरण · STOCK BOOK · FY {financialYear}
         </div>
         <div className="pk-card-title" style={{ marginTop: 2, display: "flex", justifyContent: "space-between" }}>
-          <span>Stock Book</span>
+          <span>{t("stock.bookTitle")}</span>
           <div style={{ display: "flex", gap: 8 }}>
-            <button className="pk-btn secondary" type="button" disabled title="Not available in this build">
-              Export
+            <button
+              className="pk-btn secondary"
+              type="button"
+              disabled={!companyId}
+              onClick={() =>
+                window.open(api.printUrl(`/api/stock/book/print?company_id=${companyId}&financial_year=${financialYear}`), "_blank")
+              }
+            >
+              {t("common.printPdf")}
             </button>
-            <button className="pk-btn secondary" type="button" disabled title="Not available in this build">
-              Email
+            <button
+              className="pk-btn secondary"
+              type="button"
+              disabled={!companyId}
+              onClick={() =>
+                window.open(api.printUrl(`/api/stock/book/csv?company_id=${companyId}&financial_year=${financialYear}`), "_blank")
+              }
+            >
+              {t("common.export")}
+            </button>
+            <button className="pk-btn secondary" type="button" disabled title={t("common.notAvailable")}>
+              {t("common.email")}
             </button>
           </div>
         </div>
         <div className="pk-field-grid" style={{ marginTop: 14 }}>
           <div className="pk-field">
-            <label>Authorised Company</label>
+            <label>{t("common.authorisedCompany")}</label>
             <select value={companyId} onChange={(e) => setCompanyId(e.target.value ? Number(e.target.value) : "")}>
-              <option value="">Name a company in Scheme Settings first</option>
+              <option value="">{t("common.nameCompanyFirst")}</option>
               {(companies.data || []).map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -90,7 +109,7 @@ export default function StockRegister() {
             </select>
           </div>
           <div className="pk-field">
-            <label>Financial Year</label>
+            <label>{t("common.financialYear")}</label>
             <select value={financialYear} onChange={(e) => setFinancialYear(e.target.value)}>
               {financialYearOptions().map((fy) => (
                 <option key={fy} value={fy}>
@@ -102,7 +121,7 @@ export default function StockRegister() {
         </div>
 
         {!companyId ? (
-          <p style={{ color: "var(--pk-text-muted)", marginTop: 14 }}>Pick an Authorised Company above to see its Stock Book.</p>
+          <p style={{ color: "var(--pk-text-muted)", marginTop: 14 }}>{t("stock.pickCompanyPrompt")}</p>
         ) : (
           <div style={{ overflowX: "auto", marginTop: 14 }}>
             <table className="pk-table">
@@ -119,22 +138,22 @@ export default function StockRegister() {
                   </th>
                 </tr>
                 <tr>
-                  <th>Sr. no.</th>
-                  <th>Company name</th>
-                  <th>GST no.</th>
-                  <th>Bill no.</th>
-                  <th>Bill date</th>
+                  <th>{t("common.srNo")}</th>
+                  <th>{t("common.companyName")}</th>
+                  <th>{t("common.gstNo")}</th>
+                  <th>{t("common.billNo")}</th>
+                  <th>{t("common.billDate")}</th>
                   {categories.map((c) => (
                     <th key={`in-${c.code}`}>{c.label}</th>
                   ))}
-                  <th>Sr. no.</th>
-                  <th>Farmer's name</th>
-                  <th>Village</th>
-                  <th>Taluka</th>
-                  <th>Area (ha)</th>
-                  <th>Bill no.</th>
-                  <th>Bill date</th>
-                  <th>Bill amount</th>
+                  <th>{t("sales.srNo")}</th>
+                  <th>{t("sales.farmerName")}</th>
+                  <th>{t("sales.village")}</th>
+                  <th>{t("sales.taluka")}</th>
+                  <th>{t("sales.area")}</th>
+                  <th>{t("common.billNo")}</th>
+                  <th>{t("common.billDate")}</th>
+                  <th>{t("sales.billAmount")}</th>
                   {categories.map((c) => (
                     <th key={`out-${c.code}`}>{c.label}</th>
                   ))}
@@ -145,7 +164,7 @@ export default function StockRegister() {
               </thead>
               <tbody>
                 <tr style={{ background: "#fdf1e4" }}>
-                  <td colSpan={5}>Opening stock {financialYear}</td>
+                  <td colSpan={5}>{t("stock.openingStock", { fy: financialYear })}</td>
                   {categories.map((c) => (
                     <td key={`open-in-${c.code}`}></td>
                   ))}
@@ -160,7 +179,7 @@ export default function StockRegister() {
                 {!hasActivity ? (
                   <tr>
                     <td colSpan={13 + categories.length * 3} style={{ textAlign: "center", fontStyle: "italic", color: "var(--pk-text-muted)" }}>
-                      Nothing has come in or gone out under this company this year.
+                      {t("stock.nothingCameInOrOut")}
                     </td>
                   </tr>
                 ) : (
@@ -196,7 +215,7 @@ export default function StockRegister() {
                   })
                 )}
                 <tr style={{ background: "#e6eefb", fontWeight: 700 }}>
-                  <td colSpan={5 + categories.length + 8}>Balance — {financialYear}</td>
+                  <td colSpan={5 + categories.length + 8}>{t("stock.balanceFy", { fy: financialYear })}</td>
                   {categories.map((c) => (
                     <td key={`close-${c.code}`}>{qty(book.data.closing_balances[c.code] ?? 0)}</td>
                   ))}
@@ -206,11 +225,7 @@ export default function StockRegister() {
           </div>
         )}
 
-        <p style={{ fontSize: 12.5, color: "var(--pk-text-muted)", marginTop: 14 }}>
-          Nothing is typed on this sheet. The goods in are the receipts entered in Purchase, the goods out are the
-          folders billed on Sales, and the stock left is one running from the other — so the book cannot disagree
-          with the returns it is checked against.
-        </p>
+        <p style={{ fontSize: 12.5, color: "var(--pk-text-muted)", marginTop: 14 }}>{t("stock.footerNote")}</p>
       </div>
     </div>
   );

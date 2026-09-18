@@ -30,6 +30,8 @@ from app.models import (
     Quotation,
     Scheme,
     SchemeFile,
+    SchemeSettings,
+    Settings,
 )
 from app.services import geometry
 from app.services.print_templates import PRINT_CSS, rupees
@@ -103,8 +105,6 @@ def _context(scheme_file: SchemeFile, db: Session) -> dict:
             d = db.get(District, parcel.district_id)
             district_name = d.name_en if d else None
 
-    fy_start_year = (scheme_file.financial_year or "").split("-")[0]
-
     return {
         "farmer": farmer,
         "parcel": parcel,
@@ -115,7 +115,7 @@ def _context(scheme_file: SchemeFile, db: Session) -> dict:
         "village_name": village_name or (farmer.address if farmer else None),
         "taluka_name": taluka_name,
         "district_name": district_name,
-        "fy_start_year": fy_start_year,
+        "financial_year": scheme_file.financial_year,
     }
 
 
@@ -245,7 +245,7 @@ def render_annexure_5(scheme_file: SchemeFile, db: Session) -> str:
 वितरक/कंपनीचे तांत्रिक प्रतिनिधी व शेतकरी यांनी संयुक्तपणे द्यावयाचा सूक्ष्म सिंचन संचाचा पूर्णत्वाचा दाखला.</p>
 <p class="clause">
 आम्ही मार्गदर्शक सुचनेतील मापदंडानुसार व संमतीनुसार खालील सही करणार लिहून देतो की, {scheme_html}
-सन {_blank(ctx['fy_start_year'])} अंतर्गत लाभार्थी श्री/श्रीमती {_blank(farmer.name if farmer else None)}
+सन {_blank(ctx['financial_year'])} अंतर्गत लाभार्थी श्री/श्रीमती {_blank(farmer.name if farmer else None)}
 मौजे {_blank(ctx['village_name'])} ता. {_blank(ctx['taluka_name'])} जि. {_blank(ctx['district_name'])} यांचे शेतावर
 सर्वे नं./ गट नं. {_blank(gat_no)} मध्ये एकूण क्षेत्र {area_str} (हे.) वर पिकाचे नाव
 {_blank(crop.name_mr if crop else None)} आज दिनांक {_blank(scheme_file.completion_date)} ठिबक/तुषार सिंचन संच उभारणी
@@ -363,7 +363,7 @@ def _boq_qty(db: Session, scheme_file_id: int, name: str) -> str:
 
 def render_tax_invoice_marathi(scheme_file: SchemeFile, db: Session) -> str:
     ctx = _context(scheme_file, db)
-    farmer, parcel, crop = ctx["farmer"], ctx["parcel"], ctx["crop"]
+    farmer, parcel, crop, company = ctx["farmer"], ctx["parcel"], ctx["crop"], ctx["company"]
     invoice = (
         db.query(Invoice)
         .filter(Invoice.scheme_file_id == scheme_file.id)
@@ -388,7 +388,8 @@ def render_tax_invoice_marathi(scheme_file: SchemeFile, db: Session) -> str:
         for i, item in enumerate(items, start):
             total += item.amount_paise
             html += (
-                f"<tr><td>{i}</td><td>{item.name}</td><td></td><td></td><td>{item.size_spec or ''}</td>"
+                f"<tr><td>{i}</td><td>{item.name}</td><td>{item.batch_no or ''}</td><td>{item.cml_no or ''}</td>"
+                f"<td>{item.size_spec or ''}</td>"
                 f"<td>{item.quantity:g}</td><td>{item.unit}</td>"
                 f"<td>{rupees(item.govt_rate_paise or 0)}</td><td>{rupees(item.rate_paise)}</td>"
                 f"<td>{rupees(item.amount_paise)}</td></tr>"
@@ -399,25 +400,47 @@ def render_tax_invoice_marathi(scheme_file: SchemeFile, db: Session) -> str:
     fitting_html, fitting_total = rows(fitting_items, len(fixed_items) + 1)
 
     subtotal = fixed_total + fitting_total
+    scheme_settings = db.query(SchemeSettings).filter(SchemeSettings.scheme_id == scheme_file.scheme_id).first()
+    default_cgst_pct = scheme_settings.cgst_pct if scheme_settings else 2.5
+    default_sgst_pct = scheme_settings.sgst_pct if scheme_settings else 2.5
+
     if invoice:
         cgst, sgst, grand_total = invoice.cgst_paise, invoice.sgst_paise, invoice.total_paise
+        cgst_pct = round(cgst * 100 / subtotal, 2) if subtotal else default_cgst_pct
+        sgst_pct = round(sgst * 100 / subtotal, 2) if subtotal else default_sgst_pct
     elif quotation:
         cgst, sgst, grand_total = quotation.cgst_paise, quotation.sgst_paise, quotation.grand_total_paise
+        cgst_pct, sgst_pct = quotation.cgst_pct, quotation.sgst_pct
     else:
-        cgst = sgst = 0
-        grand_total = subtotal
+        # No quotation/invoice created for this file yet -- this printed
+        # figure still needs to be the right number, not a placeholder
+        # zero, so it's computed here from the scheme's own configured GST
+        # rate against the real BOQ subtotal.
+        cgst_pct, sgst_pct = default_cgst_pct, default_sgst_pct
+        cgst = round(subtotal * cgst_pct / 100)
+        sgst = round(subtotal * sgst_pct / 100)
+        grand_total = subtotal + cgst + sgst
 
     invoice_no = invoice.invoice_number if invoice else (quotation.quotation_number if quotation else "-")
     gat_no = parcel.survey_gat_no if parcel else "-"
     area_ha = scheme_file.irrigation_area_ha
     area_str = f"{area_ha:g}" if area_ha else ""
+    settings = db.query(Settings).first()
+
+    invoice_date = invoice.date if invoice else (quotation.date if quotation else scheme_file.bill_date)
 
     return f"""<div class="paper mr-doc">
 <div style="text-align:center; margin-bottom:6px;">
   <span style="border:1px solid #333; padding:3px 10px; font-size:10px; letter-spacing:1px;">AUTHORIZED DEALER</span>
+  {f'<div style="font-size:11px; font-weight:bold; margin-top:3px;">अधिकृत वितरक: {company.name}</div>' if company else ''}
 </div>
 <h1 style="letter-spacing:3px;">TAX INVOICE</h1>
-<div style="text-align:center; font-size:11px; color:#555; margin-bottom:8px;">{invoice_no}</div>
+<div style="text-align:center; font-size:13px; font-weight:bold; margin-bottom:2px;">{settings.shop_name if settings else ''}</div>
+<div style="text-align:center; font-size:11px; color:#555;">{settings.address if settings and settings.address else ''}</div>
+<div style="text-align:center; font-size:11px; color:#555; margin-bottom:8px;">
+{f"मोबाईल: {settings.mobile}" if settings and settings.mobile else ''}{' · ' if settings and settings.mobile and settings.gstin else ''}{f"GSTIN: {settings.gstin}" if settings and settings.gstin else ''}
+</div>
+<div style="text-align:center; font-size:11px; color:#555; margin-bottom:8px;">{invoice_no}{f" · दिनांक {invoice_date}" if invoice_date else ""}</div>
 <table>
 <tr><td colspan="4" style="font-weight:bold;">ग्राहकाचा तपशील</td></tr>
 <tr><td>देयक क्र.</td><td>1</td><td>नाव</td><td>{farmer.name if farmer else ''}</td></tr>
@@ -441,8 +464,8 @@ def render_tax_invoice_marathi(scheme_file: SchemeFile, db: Session) -> str:
 </table>
 <table class="totals">
 <tr><td colspan="4"></td><td>एकूण रक्कम</td><td class="right">{rupees(subtotal)}</td></tr>
-<tr><td colspan="4"></td><td>सी.जी.एस.टी. (२.५%)</td><td class="right">{rupees(cgst)}</td></tr>
-<tr><td colspan="4"></td><td>एस.जी.एस.टी. (२.५%)</td><td class="right">{rupees(sgst)}</td></tr>
+<tr><td colspan="4"></td><td>सी.जी.एस.टी. ({cgst_pct:g}%)</td><td class="right">{rupees(cgst)}</td></tr>
+<tr><td colspan="4"></td><td>एस.जी.एस.टी. ({sgst_pct:g}%)</td><td class="right">{rupees(sgst)}</td></tr>
 <tr><td colspan="4"></td><td><b>देय रक्कम</b></td><td class="right"><b>{rupees(grand_total)}</b></td></tr>
 </table>
 <div class="sig-row">

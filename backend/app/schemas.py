@@ -2,7 +2,9 @@
 pace; grouped by resource with comments matching API_SPEC.md."""
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict
+from datetime import date, datetime, timedelta
+
+from pydantic import BaseModel, ConfigDict, model_validator
 
 
 class ORMModel(BaseModel):
@@ -121,6 +123,18 @@ class SchemeFileIn(BaseModel):
     witness2_village: str | None = None
 
 
+PRESANCTION_VALIDITY_DAYS = 30
+
+
+class UserBrief(ORMModel):
+    """Just enough to display who did something -- never the password
+    hash or even the username, so this is safe to nest into a response
+    any signed-in user can read (not just an owner)."""
+
+    id: int
+    name: str
+
+
 class SchemeFileOut(ORMModel):
     id: int
     farmer_id: int
@@ -150,6 +164,25 @@ class SchemeFileOut(ORMModel):
     witness2_name: str | None
     witness2_village: str | None
     last_saved_at: str | None
+    presanction_recorded_by_user_id: int | None = None
+    presanction_recorded_by: UserBrief | None = None
+    # Never stored -- computed fresh on every read from presanction_date,
+    # same "never trust a cached figure" rule as the rest of this app
+    # (stock balances, area calculations, ...).
+    presanction_valid_until: str | None = None
+    presanction_days_remaining: int | None = None
+
+    @model_validator(mode="after")
+    def _compute_presanction_window(self):
+        if self.presanction_date:
+            try:
+                start = datetime.strptime(self.presanction_date, "%Y-%m-%d").date()
+            except ValueError:
+                return self
+            valid_until = start + timedelta(days=PRESANCTION_VALIDITY_DAYS)
+            self.presanction_valid_until = valid_until.isoformat()
+            self.presanction_days_remaining = (valid_until - date.today()).days
+        return self
 
 
 # ---- Design ----
@@ -208,6 +241,7 @@ class ProductCategoryOut(ORMModel):
     name: str
     section: str
     sort_order: int
+    component_category: str | None = None
     products: list[ProductOut] = []
 
 
@@ -234,6 +268,7 @@ class QuotationIn(BaseModel):
     crop_id: int | None = None
     spacing_label: str | None = None
     irrigation_set_type: str | None = None
+    area_ha: float | None = None
     cgst_pct: float = 2.5
     sgst_pct: float = 2.5
     subsidy_pct: float = 0.0
@@ -250,6 +285,7 @@ class QuotationOut(ORMModel):
     crop_id: int | None
     spacing_label: str | None
     irrigation_set_type: str | None
+    area_ha: float | None
     cgst_pct: float
     sgst_pct: float
     subsidy_pct: float
@@ -299,6 +335,16 @@ class PurchaseItemIn(BaseModel):
     quantity: float
     rate_paise: int
     gst_pct: float = 0.0
+    # The physical lot this stock-in belongs to -- captured here, at the
+    # moment stock actually arrives, so it's a real recorded lot by the
+    # time a Tax Invoice line later needs to cite one (see
+    # GET /purchases/batches).
+    batch_no: str | None = None
+
+
+class PurchaseItemOut(PurchaseItemIn, ORMModel):
+    id: int
+    amount_paise: int
 
 
 class PurchaseIn(BaseModel):
@@ -322,6 +368,7 @@ class PurchaseOut(ORMModel):
     bill_date: str
     financial_year: str
     total_paise: int
+    items: list[PurchaseItemOut] = []
 
 
 class OpeningBalancesIn(BaseModel):
@@ -350,6 +397,15 @@ class SchemeOut(ORMModel):
     reference_url: str | None
     is_built: bool
     is_active: bool
+
+
+class SubsidyRateIn(BaseModel):
+    revision_label: str
+    sc_st_pct: float
+    small_farmer_pct: float
+    other_pct: float
+    small_farmer_threshold_ha: float = 2.0
+    effective_from: str
 
 
 class SubsidyRateOut(ORMModel):
@@ -389,3 +445,40 @@ class SettingsIn(BaseModel):
     fy_start_month: int | None = None
     invoice_prefix: str | None = None
     ui_language: str | None = None
+
+
+# ---- Auth ----
+class LoginIn(BaseModel):
+    username: str
+    password: str
+
+
+class ChangePasswordIn(BaseModel):
+    current_password: str
+    new_password: str
+
+
+class UserOut(ORMModel):
+    id: int
+    username: str
+    name: str
+    role: str
+    is_active: bool
+
+
+class UserCreateIn(BaseModel):
+    username: str
+    name: str
+    password: str
+    role: str = "operator"
+
+
+class UserRegisterIn(BaseModel):
+    """Public self-registration -- deliberately has no `role` field, so a
+    self-registered account can never be anything but the default
+    operator. Granting the owner role stays an owner-only action
+    (POST /auth/users), never something the signup form itself can do."""
+
+    username: str
+    name: str
+    password: str

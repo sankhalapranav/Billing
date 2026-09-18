@@ -2,11 +2,12 @@ import csv
 import io
 
 from fastapi import APIRouter, Depends
-from fastapi.responses import StreamingResponse
+from fastapi.responses import HTMLResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Farmer, Invoice, Purchase, Quotation, Village
+from app.models import Farmer, Invoice, Purchase, Quotation, Supplier, Village
+from app.services.reports_print import render_tabular_report
 
 router = APIRouter(prefix="/api/reports", tags=["reports"])
 
@@ -25,29 +26,81 @@ def _csv_response(rows: list[dict], filename: str) -> StreamingResponse:
     )
 
 
+def _apply_date_range(query, date_column, date_from: str | None, date_to: str | None):
+    """Both bounds are inclusive ISO date strings (YYYY-MM-DD) -- plain
+    lexicographic comparison matches chronological order for that format,
+    the same convention app/services/ledger.py already uses for its own
+    date-range filtering."""
+    if date_from:
+        query = query.filter(date_column >= date_from)
+    if date_to:
+        query = query.filter(date_column <= date_to)
+    return query
+
+
 @router.get("/sales")
-def sales_report(format: str = "json", db: Session = Depends(get_db)):
-    invoices = db.query(Invoice).order_by(Invoice.date).all()
-    rows = [
-        {"invoice_number": i.invoice_number, "date": i.date, "farmer_id": i.farmer_id,
-         "total_rupees": i.total_paise / 100}
-        for i in invoices
-    ]
+def sales_report(
+    date_from: str | None = None,
+    date_to: str | None = None,
+    format: str = "json",
+    db: Session = Depends(get_db),
+):
+    q = _apply_date_range(db.query(Invoice), Invoice.date, date_from, date_to)
+    invoices = q.order_by(Invoice.date).all()
+    rows = []
+    for i in invoices:
+        farmer = db.get(Farmer, i.farmer_id)
+        rows.append(
+            {
+                "invoice_number": i.invoice_number,
+                "date": i.date,
+                "farmer_name": farmer.name if farmer else "",
+                "total_rupees": i.total_paise / 100,
+            }
+        )
     if format == "csv":
         return _csv_response(rows, "sales_report.csv")
+    if format == "print":
+        columns = [
+            ("invoice_number", "Invoice No."),
+            ("date", "Date"),
+            ("farmer_name", "Farmer"),
+            ("total_rupees", "Total ₹"),
+        ]
+        return HTMLResponse(render_tabular_report("Sales Report", rows, columns, date_from, date_to))
     return rows
 
 
 @router.get("/purchase")
-def purchase_report(format: str = "json", db: Session = Depends(get_db)):
-    purchases = db.query(Purchase).order_by(Purchase.bill_date).all()
-    rows = [
-        {"bill_no": p.bill_no, "bill_date": p.bill_date, "supplier_id": p.supplier_id,
-         "total_rupees": p.total_paise / 100}
-        for p in purchases
-    ]
+def purchase_report(
+    date_from: str | None = None,
+    date_to: str | None = None,
+    format: str = "json",
+    db: Session = Depends(get_db),
+):
+    q = _apply_date_range(db.query(Purchase), Purchase.bill_date, date_from, date_to)
+    purchases = q.order_by(Purchase.bill_date).all()
+    rows = []
+    for p in purchases:
+        supplier = db.get(Supplier, p.supplier_id)
+        rows.append(
+            {
+                "bill_no": p.bill_no,
+                "bill_date": p.bill_date,
+                "supplier_name": supplier.name if supplier else "",
+                "total_rupees": p.total_paise / 100,
+            }
+        )
     if format == "csv":
         return _csv_response(rows, "purchase_report.csv")
+    if format == "print":
+        columns = [
+            ("bill_no", "Bill No."),
+            ("bill_date", "Date"),
+            ("supplier_name", "Supplier"),
+            ("total_rupees", "Total ₹"),
+        ]
+        return HTMLResponse(render_tabular_report("Purchase Report", rows, columns, date_from, date_to))
     return rows
 
 
@@ -63,29 +116,62 @@ def farmers_report(village_id: int | None = None, format: str = "json", db: Sess
         rows.append({"name": f.name, "mobile": f.mobile, "village": village.name_en if village else ""})
     if format == "csv":
         return _csv_response(rows, "farmers_report.csv")
+    if format == "print":
+        columns = [("name", "Name"), ("mobile", "Mobile"), ("village", "Village")]
+        return HTMLResponse(render_tabular_report("Farmers Report", rows, columns))
     return rows
 
 
 @router.get("/quotations")
-def quotations_report(status: str | None = None, format: str = "json", db: Session = Depends(get_db)):
+def quotations_report(
+    status: str | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    format: str = "json",
+    db: Session = Depends(get_db),
+):
     q = db.query(Quotation)
     if status:
         q = q.filter(Quotation.status == status)
+    q = _apply_date_range(q, Quotation.date, date_from, date_to)
     rows = [
-        {"quotation_number": qt.quotation_number, "date": qt.date, "status": qt.status,
-         "grand_total_rupees": qt.grand_total_paise / 100}
+        {
+            "quotation_number": qt.quotation_number,
+            "date": qt.date,
+            "status": qt.status,
+            "grand_total_rupees": qt.grand_total_paise / 100,
+        }
         for qt in q.all()
     ]
     if format == "csv":
         return _csv_response(rows, "quotations_report.csv")
+    if format == "print":
+        columns = [
+            ("quotation_number", "Quotation No."),
+            ("date", "Date"),
+            ("status", "Status"),
+            ("grand_total_rupees", "Grand Total ₹"),
+        ]
+        return HTMLResponse(render_tabular_report("Quotations Report", rows, columns, date_from, date_to))
     return rows
 
 
 @router.get("/stock")
-def stock_report(db: Session = Depends(get_db)):
+def stock_report(format: str = "json", db: Session = Depends(get_db)):
     from app.routers.stock import current_stock
 
-    return current_stock(db)
+    rows = current_stock(db)
+    if format == "csv":
+        return _csv_response(rows, "stock_report.csv")
+    if format == "print":
+        columns = [
+            ("category", "Category"),
+            ("size_spec", "Size"),
+            ("unit", "Unit"),
+            ("balance", "Balance"),
+        ]
+        return HTMLResponse(render_tabular_report("Stock Report", rows, columns))
+    return rows
 
 
 @router.get("/scheme")

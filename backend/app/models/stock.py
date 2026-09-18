@@ -45,6 +45,7 @@ class PurchaseItem(TimestampedBase):
     rate_paise: Mapped[int] = mapped_column(Integer, default=0)
     gst_pct: Mapped[float] = mapped_column(Float, default=0.0)
     amount_paise: Mapped[int] = mapped_column(Integer, default=0)
+    batch_no: Mapped[str | None] = mapped_column(String, nullable=True)
 
     purchase: Mapped[Purchase] = relationship(back_populates="items")
     product = relationship("Product")

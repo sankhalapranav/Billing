@@ -63,6 +63,39 @@ npm run dev -- --port 5173
 Open `http://localhost:5173`. The API is at `http://localhost:8000`
 (interactive docs at `http://localhost:8000/docs`).
 
+### Default login
+
+The app now requires signing in. A starter account is seeded once:
+
+```
+username: admin
+password: admin123
+```
+
+This is a placeholder, not a real credential — change it immediately
+after first sign-in under **Settings → Account**. It's only ever seeded
+if the `users` table is empty, so re-running the seed script later won't
+overwrite a password you've already changed.
+
+Anyone else can create their own account straight from the Login screen
+— it has a **Sign Up** tab alongside Sign In (username, your name,
+password) that signs you in immediately once created. A self-registered
+account is always an **operator**; there's no way to request the owner
+role from that form. Only an existing owner can grant it, by creating the
+account themselves from Settings → Users (below) with `owner` picked
+explicitly.
+
+The seeded account has the **owner** role. Owners get a **Users** card
+under Settings to add more accounts (each with its own username and
+either the `owner` or `operator` role), deactivate one, or reactivate it
+— deactivating immediately kills that account's existing sessions too, not
+just future logins. An owner can't deactivate their own account or the
+last remaining active owner, so there's always at least one way in.
+`operator` accounts can't reach user management at all (403 from the
+API, not just a hidden button). Actions tied to a specific person — right
+now, who recorded a filing's pre-sanction — are attributed to whichever
+account was actually signed in when it happened.
+
 ### Running the backend tests
 
 ```bash
@@ -96,9 +129,54 @@ confirmed in `REFERENCE_ANALYSIS.md`.
   against the reference recording's own printed numbers, a working A4
   print/PDF view (browser print, not a broken popup), and conversion to a
   Tax Invoice that posts real stock-out movements.
-- Purchase entry that posts real stock-in movements; a Stock Register
-  view with a low-stock warning.
+- **Quick Quotation** — "+ New Quotation" defaults to a walk-in flow: type
+  a brand-new farmer's name/village/mobile directly (never picked from
+  the existing farmer list), enter Area (ha) and lateral spacing, and
+  "Generate materials from area" lists the same real, priced material
+  list the Area-based BOQ path would (pipe/lateral/valves, auto-linked to
+  real catalog products on an exact size match) — no map, design or
+  scheme file needed first. Saving creates the farmer and the quotation
+  together, with the usual subtotal → GST → grand total → subsidy-
+  deducted breakdown. The original pick-an-existing-farmer + manually-
+  typed-items flow is still there behind an "Existing Farmer" toggle, for
+  a quotation tied to a scheme file's own farmer.
+- Purchase entry that posts real stock-in movements against the shop's
+  own priced catalog, with a batch number recorded per product line right
+  when that stock arrives; a Stock Register view with a low-stock
+  warning.
+- Batch No. on a Tax Invoice line is picked from those real, already-
+  recorded purchase batches (never typed freely), alongside a CML No.
+  field; an "AUTHORIZED DEALER" badge on both the Tax Invoice and
+  Quotation shows the actual manufacturing company's name once one is
+  set.
+- Pre-sanction tracking against a scheme filing: recording a pre-sanction
+  number/date (with an optional letter upload, saved against that
+  specific filing in the farmer's documents) moves the file's status to
+  "pre-sanction approved" and shows a live 30-day validity countdown that
+  goes red once expired — matching the real workflow where a Tax Invoice
+  is issued only after pre-sanction is granted. A Dashboard widget lists
+  every filing whose pre-sanction is within 7 days of lapsing or already
+  has, so it doesn't only surface once someone opens that specific file.
 - A printable drip-design drawing (laterals/submains/corners/area/scale).
+- BOQ rows can link to a real catalog product (a Product column in the
+  BOQ table); doing so fills the row's rate/unit/size from that product
+  and, for Pipe/Lateral/Filter categories, suggests the file's
+  Manufacturing Company's own registered CML number into the row's CML
+  No. field. The Batch No. picker on the same row shows each real
+  purchased batch's remaining quantity (purchased minus what's currently
+  allocated across every filing), computed live, never stored.
+- Print/PDF views (the browser's own Print/Save-as-PDF, same pattern as
+  every other paper in this app) for the Purchase Register, Sales
+  Register and Stock Book. Purchase (परिशिष्ट ५ (अ)) and Sales
+  (परिशिष्ट ड) print one page per financial-year month, matching the
+  real government Marathi forms exactly — built directly against an
+  actual reference PDF the shop owner supplied: तालुका/जिल्हा/वितरकाचे
+  नाव header fields, a "{month} निरंकर" banner on a month with nothing,
+  Devanagari-numbered rows. Stock Book stays a single Marathi-labelled
+  page (no government form to replicate for it specifically).
+- A real login: session-cookie authentication (PBKDF2-hashed passwords,
+  DB-backed sessions) protects every API route, with a change-password
+  screen under Settings → Account. See "Default login" above.
 
 ## Government integration — what it actually does
 
@@ -143,14 +221,21 @@ integration anywhere in this codebase, and no fabricated GIS/parcel data.
   category-by-category subsidy percentages are network-blocked from this
   build environment, and a wrong subsidy figure is worse than none — the
   operator enters it by hand on the quotation (`subsidy_pct`) until a
-  verified rate is added under Scheme Settings, same honest fallback as
-  BOQ rates below. RKVY remains unbuilt (`is_built = false`) for the same
-  reason — no verified paper layout for it was available to transcribe.
-- **BOQ rows don't yet auto-link to a specific catalog product/rate** —
-  "Use calculated counts" fills quantities but rates start at 0.00,
-  same as the reference recording's own demo (its rate/govt-rate columns
-  were empty placeholders too); the operator fills or edits them, same as
-  Quotation Settings' rate card.
+  verified rate is added under Scheme Settings. Scheme Settings' "Add
+  subsidy rate" form (and its scheme picker, no longer hardcoded to
+  PoCRA) is real and works for any scheme the moment a confirmed rate is
+  available — it's specifically the PMKSY percentages themselves that are
+  still missing, deliberately, rather than the tooling to enter them.
+  RKVY remains unbuilt (`is_built = false`) for the same reason — no
+  verified paper layout for it was available to transcribe.
+- **BOQ rows can now link to a real catalog product**, but it's still
+  opt-in per row — "Use calculated counts"/area-lookup fill quantities
+  but leave a row unlinked with rate 0.00 unless the operator also picks
+  its product from the new Product column; a linked row gets its rate
+  from that product's own price (Quotation Settings' rate card), which
+  can itself still be 0.00 if never set there. An unlinked row's Batch
+  No. picker also still can't scope to "this row's own product" and
+  shows every recorded batch across the shop instead.
 - **Reports** are minimal (CSV export per report) rather than the fuller
   PDF/Excel/date-range UI described in the spec.
 - **Purchase Register (Annexure 5A), Sales Register (Annexure D) and Stock
@@ -171,14 +256,66 @@ integration anywhere in this codebase, and no fabricated GIS/parcel data.
   correspondence yet (Dripper, Emitter, Sprinkler parts, Rotating nozzle —
   this build's catalog doesn't stock them as distinct SKUs) report a real,
   honest nil rather than a fabricated figure, and will populate
-  automatically once the catalog carries matching products. Import/
-  Export/Email/Print/PDF buttons are rendered to match the reference
-  layout but are disabled — no PDF/print generation was built for these
-  three registers in this pass.
+  automatically once the catalog carries matching products. Print/PDF now
+  works (browser Print-to-PDF) for all three registers; Import/Export/
+  Email are still rendered to match the reference layout but disabled —
+  no such integration was built.
 - The map's satellite tiles need outbound internet access to
   `server.arcgisonline.com` (Esri) at runtime — this was verified against
   a live server and confirmed to fail only in this sandboxed build
   environment (no outbound network), not in the application itself.
+
+## Possible next features
+
+The previous version of this list (link BOQ rows to products, show
+remaining quantity per batch, a subsidy-rate entry form, CML auto-suggest,
+print/PDF for the three registers, a login layer, a pre-sanction dashboard
+widget, full Marathi coverage for Purchase/Sales/Stock, BOQ auto-linking,
+configurable secure cookies, multi-user accounts, public self-signup,
+Quick Quotation) has all been built — see `TEST_REPORT.md` §4h–§4k for
+what each one does and how it was verified. Since then:
+
+- The "Still to Complete" checklist (Farmer Filing Step 3) is now fully
+  bilingual — the backend returns translation keys
+  (`checklist.farmer_identity_number`, etc.) instead of raw English text,
+  looked up client-side the same way every other label in the app is.
+- Reports gained a date-range picker (Sales/Purchase/Quotations — the
+  three report types with a real per-record date) and a Print/PDF view
+  for every report, including Stock and Farmers, which have no date
+  range to filter by.
+- Purchase/Sales/Stock's Export buttons are real now (CSV, built from the
+  exact same figures the on-screen register and its PDF view already
+  show). Purchase also gained a real Import: bulk-adding historical
+  Annexure 5(A) bills from a CSV at the category-quantity level the
+  register tracks — never priced items, since a CSV of old bills has no
+  honest per-line rate to invent. A bill number already on file is
+  skipped, never overwritten, so re-uploading the same file twice is
+  always safe. Sales/Stock stay import-only-via-the-real-flow (an invoice
+  through quotation → convert-to-invoice, a stock balance computed live)
+  — importable raw records for either would bypass the numbering/GST/
+  stock-movement logic that makes them trustworthy in the first place.
+
+- Purchase and Sales' Print/PDF views were rebuilt to match the real
+  government Marathi forms exactly, page by financial-year month, built
+  directly against an actual reference Parishisht ड PDF the shop owner
+  supplied (previously a single-page, English-labelled layout). See
+  "What's genuinely functional right now" above and `TEST_REPORT.md`
+  §4m.
+
+See `TEST_REPORT.md` §4l–§4m for the full detail on this and the
+previous batch. What's left:
+
+- **A verified PMKSY subsidy rate.** The tooling to add one now exists
+  (Scheme Settings' "Add subsidy rate" form, scoped to any scheme); the
+  actual government-confirmed percentages are still missing, deliberately
+  — see "Known simplifications" above.
+- **Email** for the Purchase/Sales/Stock registers — the button stays
+  disabled; it needs real SMTP credentials this build doesn't have, and
+  won't be faked into "working."
+- **Excel** (`.xlsx`) export/import specifically, as opposed to CSV —
+  CSV opens in Excel/Sheets/LibreOffice directly, so this was judged not
+  worth a new dependency unless a real need for native `.xlsx` (formulas,
+  multiple sheets, formatting) comes up.
 
 ## Test farmer used throughout development
 

@@ -1,9 +1,12 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { currentFinancialYear, financialYearOptions } from "../utils/fiscalYear";
+import type { ProductCategory } from "../api/types";
 
 type Category = { code: string; label: string; bis_note: string | null; unit: string; group: string };
+type StockInRow = { product_id: number | ""; quantity: string; rate_paise: string; gst_pct: string; batch_no: string };
 
 function qty(n: number) {
   if (!n) return "—";
@@ -13,15 +16,21 @@ function qty(n: number) {
 const MONTH_LIST = ["April", "May", "June", "July", "August", "September", "October", "November", "December", "January", "February", "March"];
 
 export default function Purchase() {
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const [financialYear, setFinancialYear] = useState(currentFinancialYear());
   const [companyId, setCompanyId] = useState<number | "">("");
   const [selectedMonth, setSelectedMonth] = useState("April");
   const [showAddBill, setShowAddBill] = useState(false);
   const [showOpeningBalance, setShowOpeningBalance] = useState(false);
+  const [showImport, setShowImport] = useState(false);
 
   const companies = useQuery({ queryKey: ["companies"], queryFn: () => api.get<any[]>("/api/manufacturing-companies") });
   const suppliers = useQuery({ queryKey: ["suppliers"], queryFn: () => api.get<any[]>("/api/suppliers") });
+  const productCategories = useQuery({
+    queryKey: ["product-categories"],
+    queryFn: () => api.get<ProductCategory[]>("/api/products/categories"),
+  });
 
   const register = useQuery({
     queryKey: ["purchase-register", companyId, financialYear],
@@ -55,29 +64,64 @@ export default function Purchase() {
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
           <div>
             <div style={{ color: "var(--pk-teal)", fontWeight: 700, fontSize: 12.5, letterSpacing: 0.03 }}>
-              ANNEXURE 5 (A) · FY {financialYear}
+              {t("purchase.annexureLabel", { fy: financialYear })}
             </div>
             <div className="pk-card-title" style={{ marginTop: 2 }}>
-              Micro-irrigation components received from the company, month by month
+              {t("purchase.title")}
             </div>
           </div>
           <div style={{ display: "flex", gap: 8 }}>
-            <button className="pk-btn secondary" type="button" disabled title="Not available in this build">
-              Import
+            <button
+              className="pk-btn secondary"
+              type="button"
+              disabled={!companyId}
+              title={!companyId ? t("common.nameCompanyFirst") : undefined}
+              onClick={() => setShowImport((v) => !v)}
+            >
+              {t("common.import")}
             </button>
-            <button className="pk-btn secondary" type="button" disabled title="Not available in this build">
-              Export
+            <button
+              className="pk-btn secondary"
+              type="button"
+              disabled={!companyId}
+              title={!companyId ? t("common.nameCompanyFirst") : undefined}
+              onClick={() =>
+                window.open(
+                  api.printUrl(`/api/purchases/annexure-5a/csv?company_id=${companyId}&financial_year=${financialYear}`),
+                  "_blank"
+                )
+              }
+            >
+              {t("common.export")}
             </button>
-            <button className="pk-btn secondary" type="button" disabled title="Not available in this build">
-              Email
+            <button className="pk-btn secondary" type="button" disabled title={t("common.notAvailable")}>
+              {t("common.email")}
             </button>
           </div>
         </div>
+
+        {showImport && companyId && (
+          <ImportCsvForm
+            companyId={companyId as number}
+            financialYear={financialYear}
+            suppliers={suppliers.data || []}
+            onImported={() => {
+              // Deliberately does NOT close the form -- the operator
+              // needs to actually see the "N added, M skipped" result
+              // before deciding whether to import another file. The
+              // toggle button at the top closes it once they're done.
+              qc.invalidateQueries({ queryKey: ["purchase-register"] });
+              qc.invalidateQueries({ queryKey: ["stock-book"] });
+              qc.invalidateQueries({ queryKey: ["purchase-batches"] });
+            }}
+          />
+        )}
+
         <div className="pk-field-grid" style={{ marginTop: 14 }}>
           <div className="pk-field">
-            <label>Authorised Company</label>
+            <label>{t("common.authorisedCompany")}</label>
             <select value={companyId} onChange={(e) => setCompanyId(e.target.value ? Number(e.target.value) : "")}>
-              <option value="">Name a company in Scheme Settings first</option>
+              <option value="">{t("common.nameCompanyFirst")}</option>
               {(companies.data || []).map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -86,7 +130,7 @@ export default function Purchase() {
             </select>
           </div>
           <div className="pk-field">
-            <label>Financial Year</label>
+            <label>{t("common.financialYear")}</label>
             <select value={financialYear} onChange={(e) => setFinancialYear(e.target.value)}>
               {financialYearOptions().map((fy) => (
                 <option key={fy} value={fy}>
@@ -96,11 +140,11 @@ export default function Purchase() {
             </select>
           </div>
           <div className="pk-field">
-            <label>GSTR-3B filed on ({selectedMonth})</label>
+            <label>{t("purchase.gstr3bFiledOn", { month: selectedMonth })}</label>
             <input type="date" value={month?.gstr3b_filed_on || ""} onChange={(e) => setGstrDate("gstr3b_filed_on", e.target.value)} disabled={!companyId} />
           </div>
           <div className="pk-field">
-            <label>GSTR-1 filed on ({selectedMonth})</label>
+            <label>{t("purchase.gstr1FiledOn", { month: selectedMonth })}</label>
             <input type="date" value={month?.gstr1_filed_on || ""} onChange={(e) => setGstrDate("gstr1_filed_on", e.target.value)} disabled={!companyId} />
           </div>
         </div>
@@ -108,7 +152,7 @@ export default function Purchase() {
 
       {!companyId ? (
         <div className="pk-card">
-          <p style={{ color: "var(--pk-text-muted)" }}>Pick an Authorised Company above to see its register.</p>
+          <p style={{ color: "var(--pk-text-muted)" }}>{t("purchase.pickCompanyPrompt")}</p>
         </div>
       ) : (
         <>
@@ -131,7 +175,7 @@ export default function Purchase() {
                 >
                   <div style={{ fontWeight: 600, fontSize: 13 }}>{m.name_en}</div>
                   <div style={{ fontSize: 11, color: m.is_nil ? "var(--pk-danger)" : "var(--pk-text-muted)" }}>
-                    {m.is_nil ? "Nil" : "—"}
+                    {m.is_nil ? t("common.nil") : "—"}
                   </div>
                 </button>
               ))}
@@ -155,12 +199,12 @@ export default function Purchase() {
                 }}
               >
                 <span>
-                  <b style={{ textTransform: "uppercase", fontSize: 11, marginRight: 8 }}>Carry-forward</b>
+                  <b style={{ textTransform: "uppercase", fontSize: 11, marginRight: 8 }}>{t("purchase.carryForward")}</b>
                   {month.carry_forward_text}
                 </span>
                 {prevMonthName && (
                   <button className="pk-btn secondary" type="button" onClick={() => setSelectedMonth(prevMonthName)}>
-                    See the previous month
+                    {t("purchase.seePreviousMonth")}
                   </button>
                 )}
               </div>
@@ -169,16 +213,16 @@ export default function Purchase() {
                 <table className="pk-table">
                   <thead>
                     <tr>
-                      <th rowSpan={2}>Sr. no.</th>
-                      <th rowSpan={2}>Company name</th>
-                      <th rowSpan={2}>GST no.</th>
-                      <th rowSpan={2}>Bill no.</th>
-                      <th rowSpan={2}>Bill date</th>
+                      <th rowSpan={2}>{t("common.srNo")}</th>
+                      <th rowSpan={2}>{t("common.companyName")}</th>
+                      <th rowSpan={2}>{t("common.gstNo")}</th>
+                      <th rowSpan={2}>{t("common.billNo")}</th>
+                      <th rowSpan={2}>{t("common.billDate")}</th>
                       <th colSpan={dripCats.length} style={{ textAlign: "center", background: "#e8f7f2" }}>
-                        Drip irrigation component
+                        {t("purchase.dripComponent")}
                       </th>
                       <th colSpan={sprinklerCats.length} style={{ textAlign: "center", background: "#e6eefb" }}>
-                        Sprinkler irrigation component
+                        {t("purchase.sprinklerComponent")}
                       </th>
                     </tr>
                     <tr>
@@ -196,7 +240,9 @@ export default function Purchase() {
                     <tr style={{ background: "#fdeeee" }}>
                       <td>—</td>
                       <td colSpan={4}>
-                        Opening balance {selectedMonth === "April" ? "(start of year)" : `(as at end of ${prevMonthName})`}
+                        {selectedMonth === "April"
+                          ? t("purchase.openingBalanceStart")
+                          : t("purchase.openingBalanceAsOf", { month: prevMonthName })}
                       </td>
                       {categories.map((c) => (
                         <td key={c.code}>{qty(month.opening[c.code] ?? 0)}</td>
@@ -205,7 +251,7 @@ export default function Purchase() {
                     {month.is_nil ? (
                       <tr>
                         <td colSpan={5 + categories.length} style={{ textAlign: "center", fontStyle: "italic", color: "var(--pk-text-muted)" }}>
-                          {selectedMonth} — nil. Nothing was received this month.
+                          {t("purchase.monthNil", { month: selectedMonth })}
                         </td>
                       </tr>
                     ) : (
@@ -224,7 +270,7 @@ export default function Purchase() {
                     )}
                     <tr style={{ background: "#e8f7f2", fontWeight: 700 }}>
                       <td>—</td>
-                      <td colSpan={4}>Total (opening balance + received this month)</td>
+                      <td colSpan={4}>{t("purchase.totalOpeningPlusReceived")}</td>
                       {categories.map((c) => (
                         <td key={c.code}>{qty(month.closing[c.code] ?? 0)}</td>
                       ))}
@@ -236,26 +282,26 @@ export default function Purchase() {
               <div className="pk-card">
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
                   <div>
-                    <div style={{ fontSize: 11, textTransform: "uppercase", color: "var(--pk-text-muted)" }}>This bill is from</div>
+                    <div style={{ fontSize: 11, textTransform: "uppercase", color: "var(--pk-text-muted)" }}>{t("purchase.thisBillFrom")}</div>
                     <b>{reg.company_name}</b>
                   </div>
                   <div style={{ display: "flex", gap: 8 }}>
                     <button className="pk-btn" type="button" onClick={() => setShowAddBill((v) => !v)}>
-                      + Add a bill
+                      {t("purchase.addBill")}
                     </button>
                     {selectedMonth === "April" && (
                       <button className="pk-btn secondary" type="button" onClick={() => setShowOpeningBalance((v) => !v)}>
-                        Set opening balance
+                        {t("purchase.setOpeningBalance")}
                       </button>
                     )}
-                    <button className="pk-btn secondary" type="button" disabled title="Not available in this build">
-                      Print the form
-                    </button>
-                    <button className="pk-btn secondary" type="button" disabled title="Not available in this build">
-                      PDF — this month
-                    </button>
-                    <button className="pk-btn secondary" type="button" disabled title="Not available in this build">
-                      PDF — whole year
+                    <button
+                      className="pk-btn secondary"
+                      type="button"
+                      onClick={() =>
+                        window.open(api.printUrl(`/api/purchases/annexure-5a/print?company_id=${companyId}&financial_year=${financialYear}`), "_blank")
+                      }
+                    >
+                      {t("common.printPdfWholeYear")}
                     </button>
                   </div>
                 </div>
@@ -264,12 +310,14 @@ export default function Purchase() {
                   <AddBillForm
                     categories={categories}
                     suppliers={suppliers.data || []}
+                    productCategories={productCategories.data || []}
                     companyId={companyId as number}
                     financialYear={financialYear}
                     onSaved={() => {
                       setShowAddBill(false);
                       qc.invalidateQueries({ queryKey: ["purchase-register"] });
                       qc.invalidateQueries({ queryKey: ["stock-book"] });
+                      qc.invalidateQueries({ queryKey: ["purchase-batches"] });
                     }}
                   />
                 )}
@@ -297,48 +345,70 @@ export default function Purchase() {
   );
 }
 
-function AddBillForm({
-  categories,
-  suppliers,
+function ImportCsvForm({
   companyId,
   financialYear,
-  onSaved,
+  suppliers,
+  onImported,
 }: {
-  categories: Category[];
-  suppliers: any[];
   companyId: number;
   financialYear: string;
-  onSaved: () => void;
+  suppliers: any[];
+  onImported: () => void;
 }) {
+  const { t } = useTranslation();
   const [supplierId, setSupplierId] = useState<number | "">("");
-  const [billNo, setBillNo] = useState("");
-  const [billDate, setBillDate] = useState(new Date().toISOString().slice(0, 10));
-  const [quantities, setQuantities] = useState<Record<string, string>>({});
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<{ created: number; skipped_duplicates: number } | null>(null);
 
-  async function save() {
-    if (!supplierId || !billNo) return;
-    const component_quantities: Record<string, number> = {};
-    for (const c of categories) {
-      const v = Number(quantities[c.code] || 0);
-      if (v) component_quantities[c.code] = v;
+  async function submit() {
+    if (!supplierId || !file) return;
+    setBusy(true);
+    setError(null);
+    setResult(null);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const url = api.printUrl(
+        `/api/purchases/annexure-5a/import?company_id=${companyId}&supplier_id=${supplierId}&financial_year=${financialYear}`
+      );
+      const res = await fetch(url, { method: "POST", body: form, credentials: "include" });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        throw new Error(body?.detail || res.statusText);
+      }
+      const body = await res.json();
+      setResult(body);
+      setFile(null);
+      onImported();
+    } catch (e: any) {
+      setError(e.message || "Import failed");
+    } finally {
+      setBusy(false);
     }
-    await api.post("/api/purchases", {
-      supplier_id: supplierId,
-      manufacturing_company_id: companyId,
-      bill_no: billNo,
-      bill_date: billDate,
-      financial_year: financialYear,
-      items: [],
-      component_quantities,
-    });
-    onSaved();
   }
 
   return (
-    <div style={{ marginTop: 14, borderTop: "1px solid var(--pk-border)", paddingTop: 14 }}>
+    <div className="pk-card" style={{ background: "var(--pk-teal-light)", marginTop: 10 }}>
+      <div className="pk-card-title" style={{ margin: 0 }}>
+        {t("purchase.importTitle")}
+      </div>
+      <p style={{ fontSize: 12, color: "var(--pk-text-muted)", marginTop: 4 }}>{t("purchase.importHint")}</p>
+      {error && (
+        <div className="pk-checklist-item" style={{ background: "#fdeaea", color: "#a83a3a", marginBottom: 8 }}>
+          {error}
+        </div>
+      )}
+      {result && (
+        <div className="pk-checklist-item" style={{ background: "#fff", marginBottom: 8 }}>
+          {t("purchase.importResult", { created: result.created, skipped: result.skipped_duplicates })}
+        </div>
+      )}
       <div className="pk-field-grid">
         <div className="pk-field">
-          <label>Supplier</label>
+          <label>{t("purchase.importSupplier")}</label>
           <select value={supplierId} onChange={(e) => setSupplierId(Number(e.target.value))}>
             <option value="">--</option>
             {suppliers.map((s) => (
@@ -349,11 +419,105 @@ function AddBillForm({
           </select>
         </div>
         <div className="pk-field">
-          <label>Bill no.</label>
+          <label>{t("purchase.importFile")}</label>
+          <input type="file" accept=".csv,text/csv" onChange={(e) => setFile(e.target.files?.[0] || null)} />
+        </div>
+      </div>
+      <button
+        className="pk-btn"
+        type="button"
+        onClick={submit}
+        disabled={!supplierId || !file || busy}
+        style={{ marginTop: 8 }}
+      >
+        {busy ? t("purchase.importing") : t("purchase.importSubmit")}
+      </button>
+    </div>
+  );
+}
+
+function AddBillForm({
+  categories,
+  suppliers,
+  productCategories,
+  companyId,
+  financialYear,
+  onSaved,
+}: {
+  categories: Category[];
+  suppliers: any[];
+  productCategories: ProductCategory[];
+  companyId: number;
+  financialYear: string;
+  onSaved: () => void;
+}) {
+  const { t } = useTranslation();
+  const [supplierId, setSupplierId] = useState<number | "">("");
+  const [billNo, setBillNo] = useState("");
+  const [billDate, setBillDate] = useState(new Date().toISOString().slice(0, 10));
+  const [quantities, setQuantities] = useState<Record<string, string>>({});
+  const [stockRows, setStockRows] = useState<StockInRow[]>([]);
+
+  function addStockRow() {
+    setStockRows([...stockRows, { product_id: "", quantity: "", rate_paise: "", gst_pct: "", batch_no: "" }]);
+  }
+
+  function updateStockRow(i: number, patch: Partial<StockInRow>) {
+    setStockRows(stockRows.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
+  }
+
+  function removeStockRow(i: number) {
+    setStockRows(stockRows.filter((_, idx) => idx !== i));
+  }
+
+  async function save() {
+    if (!supplierId || !billNo) return;
+    const component_quantities: Record<string, number> = {};
+    for (const c of categories) {
+      const v = Number(quantities[c.code] || 0);
+      if (v) component_quantities[c.code] = v;
+    }
+    const items = stockRows
+      .filter((r) => r.product_id && Number(r.quantity) > 0)
+      .map((r) => ({
+        product_id: Number(r.product_id),
+        quantity: Number(r.quantity),
+        rate_paise: Math.round(Number(r.rate_paise || 0) * 100),
+        gst_pct: Number(r.gst_pct || 0),
+        batch_no: r.batch_no || null,
+      }));
+    await api.post("/api/purchases", {
+      supplier_id: supplierId,
+      manufacturing_company_id: companyId,
+      bill_no: billNo,
+      bill_date: billDate,
+      financial_year: financialYear,
+      items,
+      component_quantities,
+    });
+    onSaved();
+  }
+
+  return (
+    <div style={{ marginTop: 14, borderTop: "1px solid var(--pk-border)", paddingTop: 14 }}>
+      <div className="pk-field-grid">
+        <div className="pk-field">
+          <label>{t("common.supplier")}</label>
+          <select value={supplierId} onChange={(e) => setSupplierId(Number(e.target.value))}>
+            <option value="">--</option>
+            {suppliers.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="pk-field">
+          <label>{t("common.billNo")}</label>
           <input value={billNo} onChange={(e) => setBillNo(e.target.value)} />
         </div>
         <div className="pk-field">
-          <label>Bill date</label>
+          <label>{t("common.billDate")}</label>
           <input type="date" value={billDate} onChange={(e) => setBillDate(e.target.value)} />
         </div>
       </div>
@@ -371,8 +535,95 @@ function AddBillForm({
           </div>
         ))}
       </div>
-      <button className="pk-btn" style={{ marginTop: 10 }} onClick={save}>
-        Save bill
+
+      <div style={{ marginTop: 16 }}>
+        <div className="pk-card-title" style={{ marginBottom: 6 }}>
+          {t("purchase.productsAndBatchNumbers")}
+        </div>
+        <div style={{ fontSize: 11.5, color: "var(--pk-text-muted)", marginBottom: 8 }}>
+          {t("purchase.productsAndBatchNumbersHint")}
+        </div>
+        {stockRows.length > 0 && (
+          <table className="pk-table">
+            <thead>
+              <tr>
+                <th>{t("common.product")}</th>
+                <th>{t("common.qty")}</th>
+                <th>{t("common.rate")}</th>
+                <th>{t("purchase.gstPct")}</th>
+                <th>{t("common.batchNo")}</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {stockRows.map((row, i) => (
+                <tr key={i}>
+                  <td>
+                    <select
+                      value={row.product_id}
+                      onChange={(e) => updateStockRow(i, { product_id: e.target.value ? Number(e.target.value) : "" })}
+                    >
+                      <option value="">--</option>
+                      {productCategories.map((cat) => (
+                        <optgroup key={cat.id} label={cat.name}>
+                          {cat.products.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.size_spec}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
+                    </select>
+                  </td>
+                  <td>
+                    <input
+                      type="number"
+                      value={row.quantity}
+                      onChange={(e) => updateStockRow(i, { quantity: e.target.value })}
+                      style={{ width: 70 }}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      type="number"
+                      value={row.rate_paise}
+                      onChange={(e) => updateStockRow(i, { rate_paise: e.target.value })}
+                      style={{ width: 80 }}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      type="number"
+                      value={row.gst_pct}
+                      onChange={(e) => updateStockRow(i, { gst_pct: e.target.value })}
+                      style={{ width: 60 }}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      value={row.batch_no}
+                      onChange={(e) => updateStockRow(i, { batch_no: e.target.value })}
+                      style={{ width: 110 }}
+                      placeholder={t("purchase.batchPlaceholder")}
+                    />
+                  </td>
+                  <td>
+                    <button className="pk-btn danger" type="button" onClick={() => removeStockRow(i)}>
+                      ×
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <button className="pk-btn secondary" type="button" onClick={addStockRow} style={{ marginTop: 6 }}>
+          {t("purchase.addProduct")}
+        </button>
+      </div>
+
+      <button className="pk-btn" style={{ marginTop: 14 }} onClick={save}>
+        {t("purchase.saveBill")}
       </button>
     </div>
   );
@@ -393,6 +644,7 @@ function OpeningBalanceForm({
   isExplicit: boolean;
   onSaved: () => void;
 }) {
+  const { t } = useTranslation();
   const [values, setValues] = useState<Record<string, string>>(
     Object.fromEntries(categories.map((c) => [c.code, String(current[c.code] ?? 0)]))
   );
@@ -406,11 +658,7 @@ function OpeningBalanceForm({
 
   return (
     <div style={{ marginTop: 14, borderTop: "1px solid var(--pk-border)", paddingTop: 14 }}>
-      {!isExplicit && (
-        <p style={{ fontSize: 12.5, color: "var(--pk-text-muted)" }}>
-          Nothing typed yet — the values below are carried from the previous financial year's closing balance.
-        </p>
-      )}
+      {!isExplicit && <p style={{ fontSize: 12.5, color: "var(--pk-text-muted)" }}>{t("purchase.openingNotExplicit")}</p>}
       <div className="pk-field-grid">
         {categories.map((c) => (
           <div className="pk-field" key={c.code}>
@@ -422,21 +670,22 @@ function OpeningBalanceForm({
         ))}
       </div>
       <button className="pk-btn" style={{ marginTop: 10 }} onClick={save}>
-        Save opening balance
+        {t("purchase.saveOpeningBalance")}
       </button>
     </div>
   );
 }
 
 function BalanceRegister({ reg, categories }: { reg: any; categories: Category[] }) {
+  const { t } = useTranslation();
   return (
     <div className="pk-card" style={{ overflowX: "auto" }}>
-      <div className="pk-card-title">Balance register — {reg.financial_year}</div>
+      <div className="pk-card-title">{t("purchase.balanceRegisterTitle", { fy: reg.financial_year })}</div>
       <table className="pk-table">
         <thead>
           <tr>
-            <th>Month</th>
-            <th>Bills</th>
+            <th>{t("common.month")}</th>
+            <th>{t("purchase.bills")}</th>
             {categories.map((c) => (
               <th key={c.code}>{c.label}</th>
             ))}
@@ -446,7 +695,7 @@ function BalanceRegister({ reg, categories }: { reg: any; categories: Category[]
           {reg.months.map((m: any) => (
             <tr key={m.month}>
               <td>{m.name_en}</td>
-              <td style={{ color: m.is_nil ? "var(--pk-danger)" : "inherit" }}>{m.is_nil ? "Nil" : m.bills.length}</td>
+              <td style={{ color: m.is_nil ? "var(--pk-danger)" : "inherit" }}>{m.is_nil ? t("common.nil") : m.bills.length}</td>
               {categories.map((c) => (
                 <td key={c.code}>{qty(m.closing[c.code] ?? 0)}</td>
               ))}
@@ -457,24 +706,12 @@ function BalanceRegister({ reg, categories }: { reg: any; categories: Category[]
 
       <div style={{ marginTop: 16, borderLeft: "3px solid var(--pk-teal)", paddingLeft: 12 }}>
         <div style={{ fontWeight: 700, fontSize: 12, color: "var(--pk-teal)", textTransform: "uppercase", marginBottom: 6 }}>
-          How it adds up
+          {t("purchase.howItAddsUp")}
         </div>
-        <p style={{ fontSize: 12.5, margin: "0 0 8px" }}>
-          The month's total is the opening balance plus everything received that month — the opening balance sits
-          inside the form's own sum, so the total line is the closing balance, not the month's receipts.
-        </p>
-        <p style={{ fontSize: 12.5, margin: "0 0 8px" }}>
-          Each month opens where the month before closed. Only April's opening balance is typed; correcting a bill in
-          any month moves every balance after it.
-        </p>
-        <p style={{ fontSize: 12.5, margin: "0 0 8px" }}>
-          A sheet has no last row: past the twelve the form rules, the sheet grows a row for each bill and the total
-          still counts every one.
-        </p>
-        <p style={{ fontSize: 12.5, margin: 0 }}>
-          A month with no bills is filed as nil, and still shows a total — nothing came in, and everything that was
-          there is still there.
-        </p>
+        <p style={{ fontSize: 12.5, margin: "0 0 8px" }}>{t("purchase.howItAddsUp1")}</p>
+        <p style={{ fontSize: 12.5, margin: "0 0 8px" }}>{t("purchase.howItAddsUp2")}</p>
+        <p style={{ fontSize: 12.5, margin: "0 0 8px" }}>{t("purchase.howItAddsUp3")}</p>
+        <p style={{ fontSize: 12.5, margin: 0 }}>{t("purchase.howItAddsUp4")}</p>
       </div>
     </div>
   );

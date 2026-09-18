@@ -76,6 +76,18 @@ export interface SchemeFile {
   witness2_name: string | null;
   witness2_village: string | null;
   last_saved_at: string | null;
+  presanction_recorded_by_user_id: number | null;
+  presanction_recorded_by: { id: number; name: string } | null;
+  presanction_valid_until: string | null;
+  presanction_days_remaining: number | null;
+}
+
+export interface AppUser {
+  id: number;
+  username: string;
+  name: string;
+  role: string;
+  is_active: boolean;
 }
 
 export interface Scheme {
@@ -123,7 +135,19 @@ export interface ProductCategory {
   name: string;
   section: string;
   sort_order: number;
+  component_category: string | null;
   products: Product[];
+}
+
+export interface ManufacturingCompany {
+  id: number;
+  name: string;
+  technical_representative_name: string | null;
+  cml_pipe: string | null;
+  cml_lateral: string | null;
+  cml_filter: string | null;
+  gstin: string | null;
+  address: string | null;
 }
 
 export interface Quotation {
@@ -136,6 +160,7 @@ export interface Quotation {
   crop_id: number | null;
   spacing_label: string | null;
   irrigation_set_type: string | null;
+  area_ha: number | null;
   cgst_pct: number;
   sgst_pct: number;
   subsidy_pct: number;
