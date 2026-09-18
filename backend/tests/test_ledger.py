@@ -309,7 +309,7 @@ def test_purchase_register_print_renders_the_same_figures_as_the_screen(client):
 
     printed = client.get(f"/api/purchases/annexure-5a/print?company_id={company_id}&financial_year={FY}")
     assert printed.status_code == 200
-    assert "PURCHASE REGISTER" in printed.text
+    assert "परिशिष्ट ५ (अ)" in printed.text
     assert "PB-PRINT-1" in printed.text
     assert "12" in printed.text
 
@@ -323,7 +323,7 @@ def test_sales_register_print_renders(client):
 
     printed = client.get(f"/api/sales/annexure-d/print?company_id={company_id}&financial_year={FY}")
     assert printed.status_code == 200
-    assert "SALES REGISTER" in printed.text
+    assert "परिशिष्ट ड" in printed.text
     assert "INV-PRINT-1" in printed.text
 
 
@@ -334,5 +334,5 @@ def test_stock_book_print_renders(client):
 
     printed = client.get(f"/api/stock/book/print?company_id={company_id}&financial_year={FY}")
     assert printed.status_code == 200
-    assert "STOCK BOOK" in printed.text
+    assert "साठा नोंदवही" in printed.text
     assert "PB-STOCK-PRINT" in printed.text

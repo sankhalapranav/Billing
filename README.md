@@ -167,7 +167,13 @@ confirmed in `REFERENCE_ANALYSIS.md`.
   allocated across every filing), computed live, never stored.
 - Print/PDF views (the browser's own Print/Save-as-PDF, same pattern as
   every other paper in this app) for the Purchase Register, Sales
-  Register and Stock Book — previously disabled buttons.
+  Register and Stock Book. Purchase (परिशिष्ट ५ (अ)) and Sales
+  (परिशिष्ट ड) print one page per financial-year month, matching the
+  real government Marathi forms exactly — built directly against an
+  actual reference PDF the shop owner supplied: तालुका/जिल्हा/वितरकाचे
+  नाव header fields, a "{month} निरंकर" banner on a month with nothing,
+  Devanagari-numbered rows. Stock Book stays a single Marathi-labelled
+  page (no government form to replicate for it specifically).
 - A real login: session-cookie authentication (PBKDF2-hashed passwords,
   DB-backed sessions) protects every API route, with a change-password
   screen under Settings → Account. See "Default login" above.
@@ -289,7 +295,15 @@ what each one does and how it was verified. Since then:
   — importable raw records for either would bypass the numbering/GST/
   stock-movement logic that makes them trustworthy in the first place.
 
-See `TEST_REPORT.md` §4l for the full detail on this batch. What's left:
+- Purchase and Sales' Print/PDF views were rebuilt to match the real
+  government Marathi forms exactly, page by financial-year month, built
+  directly against an actual reference Parishisht ड PDF the shop owner
+  supplied (previously a single-page, English-labelled layout). See
+  "What's genuinely functional right now" above and `TEST_REPORT.md`
+  §4m.
+
+See `TEST_REPORT.md` §4l–§4m for the full detail on this and the
+previous batch. What's left:
 
 - **A verified PMKSY subsidy rate.** The tooling to add one now exists
   (Scheme Settings' "Add subsidy rate" form, scoped to any scheme); the

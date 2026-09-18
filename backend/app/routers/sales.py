@@ -3,6 +3,7 @@ from fastapi.responses import HTMLResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.db import get_db
+from app.models import Settings
 from app.services import ledger
 from app.services.register_csv import render_sales_register_csv
 from app.services.register_print import render_sales_register
@@ -19,7 +20,8 @@ def annexure_d(company_id: int | None = None, financial_year: str | None = None,
 @router.get("/annexure-d/print", response_class=HTMLResponse)
 def annexure_d_print(company_id: int | None = None, financial_year: str | None = None, db: Session = Depends(get_db)):
     fy = financial_year or ledger.current_financial_year()
-    return render_sales_register(ledger.sales_register(db, fy, company_id=company_id))
+    settings = db.query(Settings).first()
+    return render_sales_register(ledger.sales_register(db, fy, company_id=company_id), settings.shop_name if settings else None)
 
 
 @router.get("/annexure-d/csv")

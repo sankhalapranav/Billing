@@ -266,9 +266,17 @@ in "Auth" as public. See "Auth" for what that means in practice.
 - `GET /purchases/annexure-5a/print?company_id=&financial_year=` —
   server-rendered A4-landscape HTML (browser Print/Save-as-PDF, same
   pattern as `papers.py`/`print_templates.py` — never a server-side PDF
-  library) of the same figures `annexure-5a` returns: a monthly closing-
-  balance table plus every bill's own line. Wired to the Purchase page's
-  "Print / PDF — whole year" button.
+  library) of the same figures `annexure-5a` returns, laid out one page
+  per financial-year month (12 pages) to match the real government
+  Parishisht 5(अ) form exactly — title "परिशिष्ट ५ (अ)", तालुका/जिल्हा
+  header fields left blank (the register spans many farmers/villages, so
+  there's no single honest value; the shop's own name is filled into
+  "वितरकाचे नाव" from Settings), a "{month} निरंकर" banner on a month
+  with no bills, Devanagari-numbered rows padded to a minimum of eleven
+  (matching the reference form's own row count), and a "महिना अखेर
+  शिल्लक" (month-end closing balance) row per category at the bottom of
+  each page. Wired to the Purchase page's "Print / PDF — whole year"
+  button.
 - `GET /purchases/annexure-5a/csv?company_id=&financial_year=` — CSV
   export of the same register: one row per bill (`bill_no`, `bill_date`,
   `supplier`, then one column per BIS category code), built from the
@@ -302,8 +310,17 @@ in "Auth" as public. See "Auth" for what that means in practice.
   `company_id` is optional here (filters via `scheme_files
   .manufacturing_company_id`); omitting it reports across all companies.
 - `GET /sales/annexure-d/print?company_id=&financial_year=` —
-  server-rendered print HTML of the same register (monthly summary +
-  every invoice's own line), same browser-print pattern as above.
+  server-rendered print HTML of the same register, one page per
+  financial-year month, built directly against a real government
+  Parishisht ड PDF the shop owner supplied as a reference: title
+  "परिशिष्ट ड", the same तालुका/जिल्हा/वितरकाचे नाव header fields as
+  Purchase's print view, a "{month} निरंकर" banner on a month with no
+  sales, Devanagari-numbered rows padded to eleven, and a "TOTAL SALES"
+  row per page showing that month's year-to-date running total (not a
+  monthly figure). "सूक्ष्म सिंचनाखालील क्षेत्र" prints
+  `SchemeFile.irrigation_area_ha` — deliberately not the 7/12 parcel
+  area, which is a different figure this app always keeps separate (see
+  DATABASE_SCHEMA.md).
 - `GET /sales/annexure-d/csv?company_id=&financial_year=` — CSV export
   of the same register: one row per invoice (invoice number, date,
   farmer, village, taluka, area, amount, then the 9 BIS category
@@ -326,7 +343,12 @@ in "Auth" as public. See "Auth" for what that means in practice.
   Purchase and Sales registers are checked against each other.
 - `GET /stock/book/print?company_id=&financial_year=` —
   server-rendered print HTML of the Stock Book (opening/closing balance
-  rows plus every purchase and sale bill), same browser-print pattern.
+  rows plus every purchase and sale bill), fully Marathi-labelled
+  ("साठा नोंदवही", "आवक माल — खरेदी", "जावक माल — विक्री"). Stays a
+  single page, not paginated per month like Purchase/Sales — there's no
+  government Parishisht form for the Stock Book specifically (see
+  REFERENCE_ANALYSIS.md section 9) and its on-screen page has no month
+  tabs either.
 - `GET /stock/book/csv?company_id=&financial_year=` — CSV export of the
   Stock Book's balance table: two rows (Opening balance, Closing
   balance) with one column per category, from the exact same
