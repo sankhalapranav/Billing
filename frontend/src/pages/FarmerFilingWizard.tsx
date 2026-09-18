@@ -19,6 +19,7 @@ import { DesignPanel } from "../features/design/DesignPanel";
 import { BoqTable } from "../features/design/BoqTable";
 import { DocumentsPanel } from "../features/farmer-filing/DocumentsPanel";
 import { PapersPanel } from "../features/farmer-filing/PapersPanel";
+import { PresanctionPanel } from "../features/farmer-filing/PresanctionPanel";
 
 const STEPS = ["workflow.farmerField", "workflow.materialLayout", "workflow.reviewPapers"];
 
@@ -660,13 +661,15 @@ export default function FarmerFilingWizard() {
             </div>
           </div>
 
+          {schemeFile.id && (
+            <PresanctionPanel schemeFile={schemeFile as SchemeFile} onUpdated={(sf) => setSchemeFile(sf)} />
+          )}
+
           <div className="pk-card">
             <div className="pk-card-title">{t("review.numbersDates")}</div>
             <div className="pk-field-grid">
               {[
                 ["application_date", "Application Date", "date"],
-                ["presanction_number", "Pre-sanction Number", "text"],
-                ["presanction_date", "Pre-sanction Date", "date"],
                 ["bill_number", "Bill Number", "text"],
                 ["bill_date", "Bill Date", "date"],
                 ["completion_date", "Completion Date", "date"],

@@ -228,6 +228,16 @@ export default function QuotationDetail() {
             <button
               className="pk-btn secondary"
               onClick={async () => {
+                if (quotation.scheme_file_id) {
+                  const sf = await api.get<any>(`/api/scheme-files/${quotation.scheme_file_id}`);
+                  if (!sf.presanction_date) {
+                    const proceed = window.confirm(
+                      "No pre-sanction recorded for this scheme file yet. The tax invoice is normally issued only " +
+                        "after pre-sanction is approved. Convert to invoice anyway?"
+                    );
+                    if (!proceed) return;
+                  }
+                }
                 const r = await api.post<{ invoice_id: number }>(`/api/quotations/${quotation.id}/convert-to-invoice`);
                 // Open the full papers bundle right away -- within this same click
                 // so the browser doesn't treat it as an unrequested popup.

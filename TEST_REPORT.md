@@ -36,9 +36,9 @@ Run:
 ```
 cd backend && python3 -m pytest tests/ -q
 ```
-Result at last run: **20 passed** (this file plus pipe-lookup, papers,
-ledger, and quotation-scheme tests added later — see §4a, §4b, §4c and
-§4d).
+Result at last run: **26 passed** (this file plus pipe-lookup, papers,
+ledger, quotation-scheme, and pre-sanction tests added later — see §4a,
+§4b, §4c, §4d and §4e).
 
 ## 2. Backend: module-level validation
 
@@ -281,6 +281,92 @@ reference tax invoice); and the printed quotation shows "Scheme:
 Pradhan Mantri Krishi Sinchayee Yojana — Per Drop More Crop" in its
 header. Zero console errors were observed. Screenshots from this run are
 not committed, for the same reason as section 4's.
+
+## 4e. Papers fixes (FY format, Tax Invoice GST/header) + pre-sanction workflow
+
+The shop owner tested the live app themselves and supplied its actual
+generated output (`Papers___PMKSY_2026_001.pdf`), which surfaced four real
+defects plus a missing workflow step:
+
+- **Financial year printed as just "2026"** instead of "2026-27".
+  `_context()` in `app/services/papers.py` was deriving a single
+  `fy_start_year` and formatting from that; fixed to pass through the
+  scheme file's own `financial_year` string (already stored correctly as
+  `"2026-27"`) unchanged.
+- **CGST/SGST printed as 0.00 on the Tax Invoice** even when the BOQ
+  subtotal was nonzero. `render_tax_invoice_marathi` computed the subtotal
+  from the file's own `BoqItem` rows but only pulled `cgst`/`sgst` from an
+  `Invoice` or `Quotation` row if one already existed — printing a
+  hardcoded 0 otherwise. This happens whenever the Tax Invoice paper is
+  printed directly from the BOQ, before a Quotation→Invoice conversion.
+  Fixed to fall back to the scheme's own `SchemeSettings.cgst_pct`/
+  `sgst_pct` against the real subtotal in that case, with the GST
+  percentage labels themselves now rendered dynamically
+  (`सी.जी.एस.टी. ({pct}%)`) instead of a hardcoded "2.5%" that could
+  silently mismatch the actual number below it.
+- **Tax Invoice was missing the shop's own header** — shop name, GSTIN,
+  and mobile number, so the printed invoice didn't identify who issued
+  it. Added a header block sourced from `Settings` (`shop_name`, `gstin`,
+  `mobile`), plus an invoice date resolved from `Invoice.date` →
+  `Quotation.date` → `scheme_file.bill_date`, whichever is set.
+- **Witness name and date fields "not showing"** — investigated and
+  confirmed this was **not** a code bug: `witness1_name`,
+  `witness1_village`, `witness2_name`, `witness2_village`,
+  `application_date`, and `completion_date` were already modeled, already
+  had inputs in Step 3's "Numbers & Dates" card, and were already read
+  correctly by the Annexure 5/7 templates. The blank output in the
+  supplied PDF was simply because that test filing had never had these
+  fields filled in. Added
+  `backend/tests/test_papers.py::test_witness_and_date_fields_substitute_when_set`
+  as a regression guard (asserts all six fields appear correctly in
+  Annexure 5/7 once set) rather than making speculative changes.
+
+The missing workflow step: the real process is Tax Invoice generation
+happens *after* pre-sanction is approved, and once a pre-sanction letter
+arrives it needs to be kept against that farmer's specific filing, the
+filing's status needs to reflect it, and the office needs to see how many
+of the 30 valid days are left before it lapses. None of this was tracked
+anywhere. Added:
+
+- `farmer_documents.scheme_file_id` (nullable FK) so a document can be
+  scoped to one specific filing rather than only ever the farmer in
+  general — a farmer can have more than one filing over the years.
+- `POST /scheme-files/{id}/presanction` (multipart: number, date,
+  optional letter file) — stamps `presanction_number`/`presanction_date`,
+  sets `status="presanction_received"` (an existing `STATUS_STAGES` value
+  that was never actually reachable before), and saves an attached letter
+  as a `farmer_documents` row against this filing.
+- `SchemeFileOut.presanction_valid_until` /
+  `.presanction_days_remaining` — computed live on every read (30 days
+  from `presanction_date`, going negative once expired), never stored,
+  matching this app's existing rule against caching figures that can
+  drift (balances, areas).
+- A `PresanctionPanel` card in the Farmer Filing wizard's Step 3, showing
+  a color-coded countdown badge (teal → amber at ≤7 days → red once
+  expired) and the recording form.
+- A soft warning (not a hard block, since the intent wasn't fully certain
+  either way) on Convert-to-Invoice when no pre-sanction is on file yet.
+
+`backend/tests/test_presanction.py` (4 tests): no countdown before
+pre-sanction is recorded; recording it sets status and a 30-day countdown;
+the countdown goes negative past day 30; an uploaded letter is saved
+against the correct scheme file and stays separate from another filing by
+the same farmer. `backend/tests/test_papers.py` gained 2 more tests: the
+FY-string passthrough (covered incidentally by existing paper tests) and
+`test_tax_invoice_shows_shop_header_and_computes_gst_without_a_quotation`
+(asserts shop name/mobile appear, GST labels are dynamic, and the CGST
+value is not "0.00" for a BOQ with a real nonzero rate). Run:
+`cd backend && python3 -m pytest tests/ -q` → **26 passed**.
+
+A full browser flow (headless Chromium via Playwright) confirmed: the
+Step 3 Pre-sanction card shows "Record pre-sanction" before anything is
+saved; entering a number and today's date and submitting flips it to a
+"Pre-sanction approved · 30 days remaining" badge and relabels the button
+"Update pre-sanction"; the Scheme Dashboard's stage counts (already
+generic, no dashboard code changes needed) now show a real
+`presanction_received` count. Zero console errors were observed.
+Screenshots from this run are not committed, for the same reason as
+section 4's.
 
 ## 5. What was NOT tested
 

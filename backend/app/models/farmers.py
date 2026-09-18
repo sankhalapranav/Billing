@@ -58,6 +58,10 @@ class FarmerDocument(TimestampedBase):
     __tablename__ = "farmer_documents"
 
     farmer_id: Mapped[int] = mapped_column(ForeignKey("farmers.id"))
+    # A farmer can file more than one scheme application over the years;
+    # set for a document (e.g. the pre-sanction letter) that belongs to
+    # one specific filing rather than the farmer in general.
+    scheme_file_id: Mapped[int | None] = mapped_column(ForeignKey("scheme_files.id"), nullable=True)
     doc_type: Mapped[str] = mapped_column(String)
     file_path: Mapped[str] = mapped_column(String)
     status: Mapped[str] = mapped_column(String, default="uploaded")

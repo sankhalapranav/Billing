@@ -98,6 +98,12 @@ confirmed in `REFERENCE_ANALYSIS.md`.
   Tax Invoice that posts real stock-out movements.
 - Purchase entry that posts real stock-in movements; a Stock Register
   view with a low-stock warning.
+- Pre-sanction tracking against a scheme filing: recording a pre-sanction
+  number/date (with an optional letter upload, saved against that
+  specific filing in the farmer's documents) moves the file's status to
+  "pre-sanction approved" and shows a live 30-day validity countdown that
+  goes red once expired — matching the real workflow where a Tax Invoice
+  is issued only after pre-sanction is granted.
 - A printable drip-design drawing (laterals/submains/corners/area/scale).
 
 ## Government integration — what it actually does

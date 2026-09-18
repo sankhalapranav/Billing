@@ -2,7 +2,9 @@
 pace; grouped by resource with comments matching API_SPEC.md."""
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict
+from datetime import date, datetime, timedelta
+
+from pydantic import BaseModel, ConfigDict, model_validator
 
 
 class ORMModel(BaseModel):
@@ -121,6 +123,9 @@ class SchemeFileIn(BaseModel):
     witness2_village: str | None = None
 
 
+PRESANCTION_VALIDITY_DAYS = 30
+
+
 class SchemeFileOut(ORMModel):
     id: int
     farmer_id: int
@@ -150,6 +155,23 @@ class SchemeFileOut(ORMModel):
     witness2_name: str | None
     witness2_village: str | None
     last_saved_at: str | None
+    # Never stored -- computed fresh on every read from presanction_date,
+    # same "never trust a cached figure" rule as the rest of this app
+    # (stock balances, area calculations, ...).
+    presanction_valid_until: str | None = None
+    presanction_days_remaining: int | None = None
+
+    @model_validator(mode="after")
+    def _compute_presanction_window(self):
+        if self.presanction_date:
+            try:
+                start = datetime.strptime(self.presanction_date, "%Y-%m-%d").date()
+            except ValueError:
+                return self
+            valid_until = start + timedelta(days=PRESANCTION_VALIDITY_DAYS)
+            self.presanction_valid_until = valid_until.isoformat()
+            self.presanction_days_remaining = (valid_until - date.today()).days
+        return self
 
 
 # ---- Design ----

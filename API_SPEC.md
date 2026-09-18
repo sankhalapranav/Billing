@@ -12,8 +12,11 @@ a structured, user-safe message (Section 37), never a raw traceback.
 ## Farmers
 - `POST /farmers` / `GET /farmers?search=` / `GET /farmers/{id}` /
   `PUT /farmers/{id}`
-- `POST /farmers/{id}/documents` (multipart) / `GET /farmers/{id}/documents`
-  / `DELETE /documents/{id}`
+- `POST /farmers/{id}/documents?scheme_file_id=` (multipart) /
+  `GET /farmers/{id}/documents?scheme_file_id=` / `DELETE /documents/{id}`
+  — `scheme_file_id` is optional on both; omitted means a farmer-level
+  document (Aadhaar, 7/12); set it to scope a document to one specific
+  filing (e.g. that filing's pre-sanction letter).
 
 ## Land parcels
 - `POST /land-parcels` / `GET /land-parcels/{id}` / `PUT /land-parcels/{id}`
@@ -36,6 +39,15 @@ a structured, user-safe message (Section 37), never a raw traceback.
 - `DELETE /scheme-files/{id}`
 - `GET /scheme-files/{id}/checklist` — the "Still to Complete" validation
   list
+- `POST /scheme-files/{id}/presanction` (multipart form:
+  `presanction_number`, `presanction_date`, optional `file`) — records
+  pre-sanction, sets `status="presanction_received"`, and if a letter file
+  is attached, saves it as a `farmer_documents` row
+  (`doc_type="presanction_letter"`) scoped to this scheme file. The
+  response (`SchemeFileOut`) includes live-computed
+  `presanction_valid_until` (30 days from `presanction_date`) and
+  `presanction_days_remaining` (negative once expired) — neither is
+  stored, both are recomputed on every read.
 
 ## Designs
 - `POST /scheme-files/{id}/design` — create/replace the design shell

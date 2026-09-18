@@ -138,6 +138,68 @@ def test_tax_invoice_marathi_has_boq_rows(client):
     assert "10083" in html  # lateral quantity
 
 
+def test_tax_invoice_shows_shop_header_and_computes_gst_without_a_quotation(client):
+    """No Quotation/Invoice exists for this file (only BOQ items) -- GST
+    must still be computed from the scheme's own rate against the real
+    subtotal, never printed as a placeholder 0.00 on a nonzero bill."""
+    from app.db import SessionLocal
+    from app.models import BoqItem
+
+    sf = _build_test_file(client)
+    # from-area-lookup fills quantities but leaves rate_paise at 0 (BOQ
+    # rows don't auto-link to a catalog rate yet -- see README); give one
+    # row a real rate directly, same as an operator typing it in, so this
+    # test actually exercises GST on a nonzero subtotal.
+    db = SessionLocal()
+    try:
+        item = db.query(BoqItem).filter(BoqItem.scheme_file_id == sf["id"], BoqItem.section == "fixed_cost").first()
+        item.rate_paise = 13000
+        item.amount_paise = round(item.quantity * item.rate_paise)
+        db.commit()
+    finally:
+        db.close()
+
+    html = _normalize(client.get(f"/api/scheme-files/{sf['id']}/papers/tax-invoice").text)
+    assert "Pushkar Irrigation" in html  # shop name
+    assert "7058437413" in html  # shop mobile (seeded Settings)
+    assert "सी.जी.एस.टी. (2.5%)" in html
+    assert "एस.जी.एस.टी. (2.5%)" in html
+
+    cgst_match = re.search(r"सी\.जी\.एस\.टी\. \(2\.5%\)</td><td class=\"right\">([\d,]+\.\d\d)", html)
+    assert cgst_match and cgst_match.group(1) != "0.00"
+
+
+def test_witness_and_date_fields_substitute_when_set(client):
+    """witness1/2 name+village and application_date/completion_date already
+    have wizard inputs (Step 3, Numbers & Dates) and are already read by
+    the templates -- this locks in that the round trip actually works,
+    since an unfilled test file (blank witnesses/dates) is easy to mistake
+    for a rendering bug."""
+    sf = _build_test_file(client)
+    full = client.get(f"/api/scheme-files/{sf['id']}").json()
+    full.update(
+        {
+            "application_date": "2026-08-01",
+            "completion_date": "2026-08-20",
+            "witness1_name": "Ramesh Patil",
+            "witness1_village": "kekatnibhora",
+            "witness2_name": "Suresh More",
+            "witness2_village": "Jamner",
+        }
+    )
+    client.put(f"/api/scheme-files/{sf['id']}", json=full)
+
+    annexure5 = _normalize(client.get(f"/api/scheme-files/{sf['id']}/papers/annexure-5").text)
+    assert "2026-08-20" in annexure5  # completion_date
+
+    annexure7 = _normalize(client.get(f"/api/scheme-files/{sf['id']}/papers/annexure-7").text)
+    assert "2026-08-01" in annexure7  # application_date
+    assert "Ramesh Patil" in annexure7
+    assert "kekatnibhora" in annexure7
+    assert "Suresh More" in annexure7
+    assert "Jamner" in annexure7
+
+
 def test_all_papers_combined_has_all_four_documents(client):
     sf = _build_test_file(client)
     html = _normalize(client.get(f"/api/scheme-files/{sf['id']}/papers/all").text)

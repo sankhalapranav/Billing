@@ -76,6 +76,8 @@ export interface SchemeFile {
   witness2_name: string | null;
   witness2_village: string | null;
   last_saved_at: string | null;
+  presanction_valid_until: string | null;
+  presanction_days_remaining: number | null;
 }
 
 export interface Scheme {

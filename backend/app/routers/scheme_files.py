@@ -1,15 +1,20 @@
+import shutil
 from datetime import datetime, timezone
+from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Farmer, LandParcel, Scheme, SchemeFile, SchemeSubsidyRate
+from app.models import Farmer, FarmerDocument, LandParcel, Scheme, SchemeFile, SchemeSubsidyRate
 from app.schemas import SchemeFileIn, SchemeFileOut
 from app.services.numbering import next_scheme_file_number
 
 router = APIRouter(prefix="/api/scheme-files", tags=["scheme-files"])
+
+UPLOAD_DIR = Path(__file__).resolve().parent.parent.parent / "uploads"
+UPLOAD_DIR.mkdir(exist_ok=True)
 
 
 @router.get("", response_model=list[SchemeFileOut])
@@ -111,3 +116,44 @@ def checklist(file_id: int, db: Session = Depends(get_db)):
     if not parcel or len(parcel.corners) < 4:
         items.append("Latitude and longitude of all four corners of the field")
     return {"items": items}
+
+
+@router.post("/{file_id}/presanction", response_model=SchemeFileOut)
+def record_presanction(
+    file_id: int,
+    presanction_number: str = Form(...),
+    presanction_date: str = Form(...),
+    file: UploadFile | None = None,
+    db: Session = Depends(get_db),
+):
+    """Records that the pre-sanction letter has actually arrived for this
+    filing -- the real trigger for the department's approval, not just a
+    typed date. Moves the file into the "presanction_received" pipeline
+    stage (already a recognised STATUS_STAGES value in schemes.py, but
+    nothing set it before this endpoint existed)."""
+    sf = db.get(SchemeFile, file_id)
+    if not sf:
+        raise HTTPException(404, "Scheme file not found")
+
+    sf.presanction_number = presanction_number
+    sf.presanction_date = presanction_date
+    sf.status = "presanction_received"
+    sf.last_saved_at = datetime.now(timezone.utc).isoformat()
+
+    if file is not None:
+        dest = UPLOAD_DIR / f"scheme_file_{file_id}_presanction_letter_{file.filename}"
+        with dest.open("wb") as f:
+            shutil.copyfileobj(file.file, f)
+        db.add(
+            FarmerDocument(
+                farmer_id=sf.farmer_id,
+                scheme_file_id=file_id,
+                doc_type="presanction_letter",
+                file_path=str(dest),
+                status="uploaded",
+            )
+        )
+
+    db.commit()
+    db.refresh(sf)
+    return sf

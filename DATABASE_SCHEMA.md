@@ -53,9 +53,12 @@ GST/subsidy math; exposed to the API/UI as rupees with 2 decimals.
   [NW/NE/SW/SE or a generic vertex_index for >4-point polygons], latitude,
   longitude, sequence). Stores exactly what the operator clicked — never
   a government-fetched vertex (Section 9/11: no fabricated geometry).
-- **farmer_documents** (id, farmer_id FK, doc_type [aadhaar/712/8a/
-  passbook/farmer_id/caste_cert/scheme_doc/quotation/invoice/design],
-  file_path, uploaded_at, status).
+- **farmer_documents** (id, farmer_id FK, scheme_file_id FK nullable
+  *[which specific filing this document belongs to — a farmer can file
+  more than one over the years; null means it's a farmer-level document
+  like Aadhaar/7-12, not tied to one filing]*, doc_type [aadhaar/712/8a/
+  passbook/farmer_id/caste_cert/scheme_doc/quotation/invoice/design/
+  presanction_letter], file_path, uploaded_at, status).
 
 ## Scheme files (the "farmer filing" case file)
 
@@ -69,6 +72,16 @@ GST/subsidy math; exposed to the API/UI as rupees with 2 decimals.
   bill_date, completion_date, witness1_name, witness1_village,
   witness2_name, witness2_village, subsidy_rate_id FK *[snapshot pointer
   — the revision this file was claimed under]*, last_saved_at).
+  `status` only ever moves to `presanction_received` via
+  `POST /scheme-files/{id}/presanction` (app/routers/scheme_files.py),
+  which also stamps `presanction_number`/`presanction_date` and, if a
+  file was attached, saves the actual pre-sanction letter as a
+  `farmer_documents` row against this specific file. Pre-sanction
+  validity (30 days from `presanction_date`) is never stored — the API
+  response computes `presanction_valid_until` and
+  `presanction_days_remaining` fresh on every read
+  (`app/schemas.py::SchemeFileOut`), the same "never trust a cached
+  figure" rule the rest of this app follows for balances/areas.
 - **joint_holders** (id, scheme_file_id FK, name, share_note).
 
 ## Drip design
