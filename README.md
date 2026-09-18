@@ -473,8 +473,17 @@ what each one does and how it was verified. Since then:
   installer path no longer shows a console window at all — closing the
   app's own window quits it, the same as any other desktop program. See
   `TEST_REPORT.md` §4t.
+- A design-system pass, scoped after a screenshot from a different
+  commercial dealer app: refined shared card/sidebar/table styling
+  (used by every page) and rebuilt the Dashboard specifically with a
+  one-line summary, per-stat explanatory hints, and two genuinely new
+  cards — quotations broken down **by scheme** and a **Lately** recent-
+  activity feed with real farmer names and amounts, neither of which
+  existed before. See `TEST_REPORT.md` §4u for what this did and didn't
+  cover — it's a shared-primitives refinement plus one flagship page,
+  not a bespoke rebuild of every page.
 
-See `TEST_REPORT.md` §4l–§4t for the full detail on this and the
+See `TEST_REPORT.md` §4l–§4u for the full detail on this and the
 previous batches. What's left:
 
 - **A verified PMKSY subsidy rate.** The tooling to add one now exists

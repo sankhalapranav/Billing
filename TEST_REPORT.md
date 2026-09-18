@@ -1722,6 +1722,99 @@ checking Task Manager for exactly that after closing the app window is
 the single most important thing to verify on the next real Windows
 test, more so than anything else in this section.
 
+## 4u. Design-system pass: shared card/sidebar/dashboard polish
+
+Follow-up: "Like these we need UI" with a screenshot of a different,
+commercial dealer-management app ("DRIP" by KrushiSoft Technologies)
+showing a "Quotation Dashboard" -- coloured-accent stat tiles, a
+one-line plain-English summary, breakdown cards, a recent-activity
+feed, a dark grouped sidebar. Asked to scope how far this should go
+(AskUserQuestion: just Dashboard / Dashboard+shell / full app / skip);
+answer was "Full app restyle."
+
+Comparing structurally first: this app's existing design language
+(`index.css`'s `.pk-card`/`.pk-stat-card`/`.pk-btn`/`.pk-table`/
+`.pk-badge` primitives, dark gradient sidebar with the same
+MAIN/SCHEME/ADMINISTRATION-style grouped sections, a TopBar with
+search + language toggle + user menu) was already close to the
+reference's own component family, not a different one -- card+shadow
+surfaces, colour-accented stat tiles, pill buttons. What the reference
+had that this app didn't: an active-nav-item that reads as a solid
+highlighted row rather than a subtle gradient overlay, per-stat
+explanatory subtext, a plain-language one-line page summary, and two
+dashboard card patterns entirely missing here -- a "by X" breakdown
+list and a "lately" recent-activity feed. (Its trial/licence banner
+was deliberately not copied -- that's a real licensing feature this
+app has no backend for; copying its look without the substance would
+be a non-functional, actively misleading UI element.)
+
+Given "full app restyle" but a single reference screenshot of one
+page, the highest-leverage, lowest-risk path to a consistent result
+across every page (not just Dashboard) was refining the *shared*
+primitives every page already consumes, rather than bespoke-rewriting
+each of the ~20 page files individually:
+- `.pk-nav-link.active`: solid highlighted background (was a subtle
+  gradient wash) with an inset border, closer to the reference's own
+  active-row treatment; added `.pk-nav-badge` for a future count pill
+  if ever wired up (not used yet -- no page currently has a real count
+  to show there, and a fake static badge would be worse than none).
+- New shared card patterns any page can now use: `.pk-page-header`/
+  `.pk-page-summary` (title + one-line summary, matching the
+  reference's own top-of-page copy), `.pk-card-title-row` (title +
+  right-aligned muted explainer on the same line, exactly the
+  "By scheme · PoCRA, DBT, or the shop's own counter" pattern),
+  `.pk-breakdown-row`/`.pk-breakdown-empty` (label-left, amount-right
+  list rows) and `.pk-activity-row` (date/name left, amount/status
+  right) for a "lately" feed, `.pk-select-pill` for a future filter
+  dropdown in that same visual language.
+- `Dashboard.tsx` rebuilt using all of the above as the flagship
+  example: a page title + a real, computed one-line summary ("N
+  quotation(s) written and not billed yet, worth ₹X so far" /
+  "No quotations waiting to be billed right now" when N is 0); each
+  stat card gained real explanatory hint text; two new cards -- **By
+  scheme** (quotations grouped by their real `scheme_id`, resolved to
+  the scheme's actual bilingual name via `/api/schemes`, sorted by
+  value) and **Lately** (the 5 most recent quotations with real
+  farmer names resolved from `/api/farmers`, amount, and status, plus
+  a "Quotation book" link to the full list) -- neither of which existed
+  on this dashboard before at all, not just restyled. The existing
+  pre-sanction-expiring and recent-farmers cards were kept as-is
+  (already real, working features, not touched just to touch them).
+
+This is a deliberate scoping call, stated plainly rather than silently:
+every OTHER page (Purchase, Sales, Reports, Farmer Filing, Settings,
+etc.) picks up the sidebar/card/table/button refinements automatically
+since they already build on the same shared classes, but none of them
+were individually rebuilt with bespoke new card layouts the way
+Dashboard was -- doing that for every page in one pass, for a "full app
+restyle" scoped from a single screenshot of one unrelated app's one
+page, would have meant guessing at a page-specific layout for pages the
+reference never showed at all (there's no reference for what a
+"DRIP-style" Purchase Register or Reports page would even look like).
+If specific other pages need the same bespoke-card treatment Dashboard
+got, that's a scoped follow-up, not a blind guess.
+
+`backend/tests/`: unaffected (**97 passed** unchanged) -- purely a
+frontend change; `frontend/src/i18n/{en,mr}.json`: 18 new keys, parity
+checked (284/284, `set()`/`set()` both directions).
+
+Verified live, not just by reading the diff: seeded a fresh database,
+logged in, and screenshotted the Dashboard in both languages. Empty
+state: the new page header/summary/By-scheme/Lately cards all render
+correctly with honest "no quotations yet" copy rather than an empty or
+broken-looking layout. Then created a real farmer and a real quotation
+through the actual API (the same `POST /api/farmers` +
+`GET .../materials-by-area` + `POST /api/quotations` flow
+`test_quick_quotation.py` exercises, not fabricated data) and
+re-screenshotted: the summary line correctly read "1 quotation(s)
+written and not billed yet, worth ₹21,318 so far", By scheme showed
+"No scheme · 1 quotation(s) — ₹21,318" (this test quotation was never
+filed under a scheme, and the row correctly says so rather than
+guessing one), and Lately showed the real farmer name, date, amount,
+and status. Re-ran the same check in Marathi (the app's default
+language) with no toggle needed: every new string rendered correctly
+translated, laid out without overflow or clipping at 1500px width.
+
 ## 5. What was NOT tested
 
 - **Real government portals were not scraped or called** — by design
