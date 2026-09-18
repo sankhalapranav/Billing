@@ -41,6 +41,7 @@ export function PresanctionPanel({
       const res = await fetch(api.printUrl(`/api/scheme-files/${schemeFile.id}/presanction`), {
         method: "POST",
         body: form,
+        credentials: "include",
       });
       if (res.ok) {
         const updated = await res.json();

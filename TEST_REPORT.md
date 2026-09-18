@@ -36,9 +36,9 @@ Run:
 ```
 cd backend && python3 -m pytest tests/ -q
 ```
-Result at last run: **34 passed** (this file plus pipe-lookup, papers,
-ledger, quotation-scheme, pre-sanction, and purchase-batch tests added
-later — see §4a, §4b, §4c, §4d, §4e and §4f).
+Result at last run: **48 passed** (this file plus pipe-lookup, papers,
+ledger, quotation-scheme, pre-sanction, purchase-batch, subsidy-rate,
+manufacturing-company and auth tests added later — see §4a through §4h).
 
 ## 2. Backend: module-level validation
 
@@ -486,6 +486,147 @@ selected in Step 3 -- confirmed as the correct graceful behavior, not a
 bug, and separately locked in by the pytest company-set case). Zero
 console errors. Screenshots from this run are not committed, for the same
 reason as section 4's.
+
+## 4h. The 8 "possible next features" from §4g, all developed
+
+Follow-up: "develop all the new feature 8 listed in this session now" --
+the README "Possible next features" list §4g itself had just written.
+Worked through in order, each with its own tests:
+
+**1. Link BOQ rows to real catalog products.** `BoqTable.tsx` gained a
+Product column (sourced from `GET /products/categories`); picking one
+sets `product_id` and fills `unit`/`rate_paise`/`size_spec` from the
+product, closing the "BOQ rows don't auto-link to a catalog product/rate"
+gap named in §4g's own "Known simplifications" entry. A row can still be
+left unlinked and typed freely.
+
+**2. Remaining quantity per batch.** `GET /purchases/batches` now also
+reports `total_quantity` (from `purchase_items`) and `allocated_quantity`
+(summed live from every `boq_items` row across every filing currently
+citing that batch), so `remaining_quantity` is a real, derived figure —
+never stored, and allowed to go negative as an honest discrepancy signal
+rather than clamped at zero. The BOQ table's batch dropdown shows it as
+"BATCH-123 (6 left)".
+`backend/tests/test_purchase_batches.py::test_batches_report_remaining_quantity_from_real_boq_allocation`
+purchases 10 units into a batch, allocates 4 on a BOQ row, and checks the
+endpoint reports exactly 10/4/6.
+
+**3. A verified PMKSY subsidy rate.** Re-checked network access first —
+`mahadbt.maharashtra.gov.in` is still `EGRESS_BLOCKED` in this build
+environment, so no rate was fabricated, honoring the same rule §4c and
+§4g already established. What *was* a real, buildable gap: Scheme
+Settings had no UI to add a subsidy rate for **any** scheme (the backend
+endpoint existed but nothing called it, and the page was hardcoded to
+PoCRA only) — so even a shop owner who had the real MahaDBT percentage in
+hand had no way to enter it. Fixed: Scheme Settings gained a scheme
+picker (no longer PoCRA-only) and a real "Add subsidy rate" form, and
+`POST /schemes/{id}/subsidy-rates` gained a validated `SubsidyRateIn`
+schema (previously a raw untyped `dict`) plus a 404 for an unknown
+scheme. `backend/tests/test_subsidy_rates.py` (3 tests): adding a rate
+retires the previous active one (rates are still never edited); an
+unknown scheme 404s; a missing required field 422s.
+
+**4. Auto-fill CML No. from Manufacturing Company.** `cml_pipe`/
+`cml_lateral`/`cml_filter` were columns on `ManufacturingCompany` from
+early in the project but the create/update endpoints never accepted them
+— a real, silent dead end, since there was no way to ever set them.
+Fixed the endpoints (`crops.py`) and gave Scheme Settings' Manufacturing
+Companies table three more columns. Picking a product on a BOQ row whose
+catalog category maps to `pvc_pipe`/`lateral`/`filter` now suggests that
+company's matching CML into the row's CML No. field, only when it's
+still empty (never overwriting a manual edit).
+`backend/tests/test_manufacturing_company_cml.py` (2 tests): the three
+CML fields plus GSTIN round-trip through create/update/list; a product
+category exposes its `component_category`.
+
+**5. Print/PDF views for Purchase/Sales/Stock registers.** New
+`app/services/register_print.py` (A4-landscape browser-print HTML, same
+"browser's own Print/Save-as-PDF, never a server PDF library" pattern as
+`papers.py`), wired to three new endpoints
+(`/purchases/annexure-5a/print`, `/sales/annexure-d/print`,
+`/stock/book/print`) and the previously-disabled Print/PDF buttons on
+all three pages. `backend/tests/test_ledger.py` gained 3 render-smoke
+tests (each asserts 200 + the real bill/invoice number appears in the
+HTML).
+
+**6. Basic login/auth layer.** Real accounts now, not the merely
+documented-but-never-implemented `users` table: `users`
+(username/password_hash — PBKDF2-HMAC-SHA256, 260k iterations, stdlib
+`hashlib` only, no new dependency) and `user_sessions` (DB-backed
+session tokens, so a restart doesn't sign everyone out). A FastAPI
+middleware (`require_session` in `app/main.py`) now protects every
+`/api/*` route except `/api/health`, `/api/auth/login` and
+`/api/auth/logout`. Frontend gained a `Login` page, an `AuthProvider` +
+`RequireAuth` route guard, a logout button in the TopBar, and a
+change-password form under Settings → Account. A default `admin` /
+`changeme123` account is seeded once (never reset on a later seed run)
+— README says so prominently.
+Two real bugs were caught building this, one by a unit test and one only
+by live-browser E2E:
+- `PUT /auth/change-password` originally mutated the `User` object the
+  auth middleware had attached to `request.state` — but that object
+  belonged to the *middleware's own*, already-closed DB session, so
+  committing the endpoint's own (different) session silently persisted
+  nothing. `backend/tests/test_auth.py::test_change_password_requires_correct_current_password`
+  caught this immediately (logging in with the "changed" password still
+  worked) by actually attempting a fresh login with the old password
+  afterward, rather than just checking the endpoint returned 200. Fixed
+  by re-fetching the user by id inside the endpoint's own session.
+- The auth middleware was registered *after* `CORSMiddleware`, which in
+  Starlette makes the later-added middleware the outer layer — so every
+  cross-origin request from the Vite dev server hit the auth check
+  before CORS ever added its headers, and the browser's own preflight
+  OPTIONS request got a 401 with no `Access-Control-Allow-Origin` header
+  and failed as an opaque CORS error, not the intended 401. All 43
+  backend tests passed throughout, because `TestClient` talks ASGI-to-
+  ASGI and never issues a real preflight — this was only caught by
+  driving an actual Chromium browser against the live dev servers via
+  Playwright and reading the console errors. Fixed by registering the
+  auth middleware before `CORSMiddleware` instead, making CORS the
+  outermost layer.
+`backend/tests/test_auth.py` (5 tests): unauthenticated requests 401;
+`/api/health` stays public; a wrong password is rejected and grants no
+session; login → `/auth/me` → an ordinary route → logout → the same
+route 401s again; change-password rejects a wrong current password and
+genuinely persists a correct change. `backend/tests/conftest.py`'s
+shared `client` fixture now logs in once at session start, exactly like
+a real browser session, so the other 43 tests didn't need touching.
+
+**7. Pre-sanction expiry dashboard widget.** Dashboard gained a
+"Pre-sanction expiring soon" card, querying
+`GET /scheme-files?status=presanction_received` and filtering to
+`presanction_days_remaining <= 7` (including already-expired, negative
+values), sorted soonest-first, linking each straight to its filing.
+Reuses the `presanction_days_remaining` field `SchemeFileOut` already
+computed live (§4e) — no new backend endpoint needed.
+
+**8. Full Marathi coverage for Purchase/Sales/Stock pages.** These three
+pages were the last major English-only surfaces (the Farmer Filing
+wizard and most of the rest of the app were already bilingual). Replaced
+every hardcoded UI string — labels, buttons, table headers, the
+paragraph-length "How it adds up" explanations on both registers — with
+`t()` calls and new `purchase.*`/`sales.*`/`stock.*`/expanded `common.*`
+i18n keys (232 keys total now, en/mr in exact parity, checked by
+`json.load` + set-difference before every commit in this batch). Three
+header lines that mix Devanagari and English by design (e.g. "आवक माल —
+goods in") were deliberately left as-is — they already match the
+reference form's own bilingual convention, and translating just the
+English half would reduce fidelity rather than improve it. The
+"Still to Complete" checklist text stays English-only (server-generated
+strings, not covered by this pass) — noted honestly rather than claimed
+done.
+
+Run: `cd backend && python3 -m pytest tests/ -q` → **48 passed**. `tsc
+--noEmit` and `npm run build` both clean throughout. Verified end to end
+with Playwright against live servers: the full login → wrong-password
+→ correct-login → protected-page-navigation → reload-keeps-session →
+logout → protected-page-redirects-to-login chain; a purchase's batch
+appears with its real remaining quantity in the BOQ picker; the Scheme
+Settings subsidy-rate form and Manufacturing Companies CML columns
+render and submit; a direct browser navigation to a backend print URL
+(the `window.open` pattern every Preview/Print button uses) correctly
+carries the session cookie. Screenshots from this run are not committed,
+for the same reason as section 4's.
 
 ## 5. What was NOT tested
 

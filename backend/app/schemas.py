@@ -230,6 +230,7 @@ class ProductCategoryOut(ORMModel):
     name: str
     section: str
     sort_order: int
+    component_category: str | None = None
     products: list[ProductOut] = []
 
 
@@ -385,6 +386,15 @@ class SchemeOut(ORMModel):
     is_active: bool
 
 
+class SubsidyRateIn(BaseModel):
+    revision_label: str
+    sc_st_pct: float
+    small_farmer_pct: float
+    other_pct: float
+    small_farmer_threshold_ha: float = 2.0
+    effective_from: str
+
+
 class SubsidyRateOut(ORMModel):
     id: int
     scheme_id: int
@@ -422,3 +432,21 @@ class SettingsIn(BaseModel):
     fy_start_month: int | None = None
     invoice_prefix: str | None = None
     ui_language: str | None = None
+
+
+# ---- Auth ----
+class LoginIn(BaseModel):
+    username: str
+    password: str
+
+
+class ChangePasswordIn(BaseModel):
+    current_password: str
+    new_password: str
+
+
+class UserOut(ORMModel):
+    id: int
+    username: str
+    name: str
+    role: str

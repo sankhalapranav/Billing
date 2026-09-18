@@ -125,7 +125,19 @@ export interface ProductCategory {
   name: string;
   section: string;
   sort_order: number;
+  component_category: string | null;
   products: Product[];
+}
+
+export interface ManufacturingCompany {
+  id: number;
+  name: string;
+  technical_representative_name: string | null;
+  cml_pipe: string | null;
+  cml_lateral: string | null;
+  cml_filter: string | null;
+  gstin: string | null;
+  address: string | null;
 }
 
 export interface Quotation {

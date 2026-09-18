@@ -63,6 +63,20 @@ npm run dev -- --port 5173
 Open `http://localhost:5173`. The API is at `http://localhost:8000`
 (interactive docs at `http://localhost:8000/docs`).
 
+### Default login
+
+The app now requires signing in. A starter account is seeded once:
+
+```
+username: admin
+password: changeme123
+```
+
+This is a placeholder, not a real credential — change it immediately
+after first sign-in under **Settings → Account**. It's only ever seeded
+if the `users` table is empty, so re-running the seed script later won't
+overwrite a password you've already changed.
+
 ### Running the backend tests
 
 ```bash
@@ -110,8 +124,23 @@ confirmed in `REFERENCE_ANALYSIS.md`.
   specific filing in the farmer's documents) moves the file's status to
   "pre-sanction approved" and shows a live 30-day validity countdown that
   goes red once expired — matching the real workflow where a Tax Invoice
-  is issued only after pre-sanction is granted.
+  is issued only after pre-sanction is granted. A Dashboard widget lists
+  every filing whose pre-sanction is within 7 days of lapsing or already
+  has, so it doesn't only surface once someone opens that specific file.
 - A printable drip-design drawing (laterals/submains/corners/area/scale).
+- BOQ rows can link to a real catalog product (a Product column in the
+  BOQ table); doing so fills the row's rate/unit/size from that product
+  and, for Pipe/Lateral/Filter categories, suggests the file's
+  Manufacturing Company's own registered CML number into the row's CML
+  No. field. The Batch No. picker on the same row shows each real
+  purchased batch's remaining quantity (purchased minus what's currently
+  allocated across every filing), computed live, never stored.
+- Print/PDF views (the browser's own Print/Save-as-PDF, same pattern as
+  every other paper in this app) for the Purchase Register, Sales
+  Register and Stock Book — previously disabled buttons.
+- A real login: session-cookie authentication (PBKDF2-hashed passwords,
+  DB-backed sessions) protects every API route, with a change-password
+  screen under Settings → Account. See "Default login" above.
 
 ## Government integration — what it actually does
 
@@ -156,19 +185,21 @@ integration anywhere in this codebase, and no fabricated GIS/parcel data.
   category-by-category subsidy percentages are network-blocked from this
   build environment, and a wrong subsidy figure is worse than none — the
   operator enters it by hand on the quotation (`subsidy_pct`) until a
-  verified rate is added under Scheme Settings, same honest fallback as
-  BOQ rates below. RKVY remains unbuilt (`is_built = false`) for the same
-  reason — no verified paper layout for it was available to transcribe.
-- **BOQ rows don't yet auto-link to a specific catalog product/rate** —
-  "Use calculated counts" fills quantities but rates start at 0.00,
-  same as the reference recording's own demo (its rate/govt-rate columns
-  were empty placeholders too); the operator fills or edits them, same as
-  Quotation Settings' rate card. The same gap means a BOQ row's Batch No.
-  picker (`GET /purchases/batches?product_id=`) usually can't scope to
-  the row's own product either, so it offers every recorded batch across
-  products rather than an empty, falsely-narrowed list — linking BOQ rows
-  to real catalog products would fix both at once (see "Possible next
-  features").
+  verified rate is added under Scheme Settings. Scheme Settings' "Add
+  subsidy rate" form (and its scheme picker, no longer hardcoded to
+  PoCRA) is real and works for any scheme the moment a confirmed rate is
+  available — it's specifically the PMKSY percentages themselves that are
+  still missing, deliberately, rather than the tooling to enter them.
+  RKVY remains unbuilt (`is_built = false`) for the same reason — no
+  verified paper layout for it was available to transcribe.
+- **BOQ rows can now link to a real catalog product**, but it's still
+  opt-in per row — "Use calculated counts"/area-lookup fill quantities
+  but leave a row unlinked with rate 0.00 unless the operator also picks
+  its product from the new Product column; a linked row gets its rate
+  from that product's own price (Quotation Settings' rate card), which
+  can itself still be 0.00 if never set there. An unlinked row's Batch
+  No. picker also still can't scope to "this row's own product" and
+  shows every recorded batch across the shop instead.
 - **Reports** are minimal (CSV export per report) rather than the fuller
   PDF/Excel/date-range UI described in the spec.
 - **Purchase Register (Annexure 5A), Sales Register (Annexure D) and Stock
@@ -189,10 +220,10 @@ integration anywhere in this codebase, and no fabricated GIS/parcel data.
   correspondence yet (Dripper, Emitter, Sprinkler parts, Rotating nozzle —
   this build's catalog doesn't stock them as distinct SKUs) report a real,
   honest nil rather than a fabricated figure, and will populate
-  automatically once the catalog carries matching products. Import/
-  Export/Email/Print/PDF buttons are rendered to match the reference
-  layout but are disabled — no PDF/print generation was built for these
-  three registers in this pass.
+  automatically once the catalog carries matching products. Print/PDF now
+  works (browser Print-to-PDF) for all three registers; Import/Export/
+  Email are still rendered to match the reference layout but disabled —
+  no such integration was built.
 - The map's satellite tiles need outbound internet access to
   `server.arcgisonline.com` (Esri) at runtime — this was verified against
   a live server and confirmed to fail only in this sandboxed build
@@ -200,40 +231,38 @@ integration anywhere in this codebase, and no fabricated GIS/parcel data.
 
 ## Possible next features
 
-Concrete gaps surfaced by real usage so far, roughly in order of how much
-they'd actually help day to day:
+The previous version of this list (link BOQ rows to products, show
+remaining quantity per batch, a subsidy-rate entry form, CML auto-suggest,
+print/PDF for the three registers, a login layer, a pre-sanction dashboard
+widget, full Marathi coverage for Purchase/Sales/Stock) has all been built
+— see `TEST_REPORT.md` §4h for what each one actually does and how it was
+verified. What's left, roughly in order of how much it'd help day to day:
 
-- **Link BOQ rows to real catalog products.** Closes two gaps at once:
-  BOQ rates would stop starting at 0.00 (currently hand-typed every
-  time), and a row's Batch No. picker could scope to that product's own
-  purchases instead of showing every batch across the whole shop.
-- **Show remaining quantity per batch**, not just the batch number, on
-  the Batch No. picker and the Purchase page — right now a batch can be
-  picked (and over-picked) with no visibility into how much of it is
-  actually left, once purchases have real per-product quantities (this
-  batch of work is what made that tracking real for the first time).
-- **A verified PMKSY subsidy rate.** Deliberately left unseeded — a wrong
-  percentage is worse than none — pending a confirmed rate to enter under
-  Scheme Settings.
-- **Auto-fill CML No.** from the Manufacturing Company's own per-category
-  CML numbers (`cml_pipe`/`cml_lateral`/`cml_filter`, already on file)
-  instead of retyping it on every BOQ line — shelved for manual entry
-  this round at the shop owner's call, but the data to do it already
-  exists.
-- **PDF/print generation for the Purchase Register, Sales Register and
-  Stock Book** — their Import/Export/Email/PDF buttons are currently
-  rendered but disabled, unlike the papers/quotation/invoice prints which
-  already use the browser's own Print-to-PDF.
-- **A basic auth/login layer.** `users` is a reserved, unenforced table —
-  right now anyone with the URL can open and edit anything.
-- **Notifications for a pre-sanction nearing its 30-day expiry** — the
-  countdown badge is visible on the file itself, but nothing currently
-  surfaces it proactively (a dashboard widget, at minimum) before it
-  lapses.
-- **A full Marathi UI for `/purchase`, `/sales`, `/stock-register`, and
-  the papers/quotation "Still to Complete" checklist** — the Farmer
-  Filing wizard and most of the app are fully bilingual, but these
-  screens (and some checklist item text) are English-only.
+- **A verified PMKSY subsidy rate.** The tooling to add one now exists
+  (Scheme Settings' "Add subsidy rate" form, scoped to any scheme); the
+  actual government-confirmed percentages are still missing, deliberately
+  — see "Known simplifications" above.
+- **Auto-link BOQ rows to a product automatically**, not just make it
+  possible — "Use calculated counts"/area-lookup could suggest a matching
+  catalog product per row by size/category instead of leaving that to the
+  operator, the same way CML No. is now suggested once a product is
+  picked.
+- **More than one account, with real roles.** Login is real now, but
+  there's still exactly one shared account — no per-user accountability
+  (who actually recorded this pre-sanction?) and no owner/operator
+  permission split.
+- **HTTPS/secure cookies for anything beyond local use.** The session
+  cookie is deliberately not marked `Secure` (this runs over plain HTTP
+  locally, matching how the rest of this app is deployed); putting it
+  behind a real domain with TLS would need that flag turned back on.
+- **Full Marathi coverage for the "Still to Complete" checklist** —
+  server-generated strings (`scheme_files.py`), not covered by the i18n
+  pass that already reached Purchase/Sales/Stock Book.
+- **PDF/Excel/date-range UI for Reports**, beyond the current per-report
+  CSV export.
+- **Import/Export/Email** for the Purchase/Sales/Stock registers — their
+  buttons are rendered to match the reference layout but stay disabled;
+  Print/PDF on the same three pages is real (browser Print-to-PDF).
 
 ## Test farmer used throughout development
 

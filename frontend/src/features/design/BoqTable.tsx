@@ -1,17 +1,26 @@
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
-import type { BoqItem } from "../../api/types";
+import type { BoqItem, ManufacturingCompany, ProductCategory } from "../../api/types";
 
 function rupees(paise: number) {
   return (paise / 100).toFixed(2);
 }
 
+function trimZeros(n: number) {
+  return Number.isInteger(n) ? String(n) : n.toFixed(2);
+}
+
+type Batch = { batch_no: string; total_quantity: number; allocated_quantity: number; remaining_quantity: number };
+
 // Batch No. is picked from real, already-recorded purchase batches -- never
 // typed freely -- so a Tax Invoice line can only ever cite a lot that
-// actually came into stock (app/routers/purchases.py::list_batches). BOQ
-// rows don't yet link to a catalog product (README "Known simplifications"),
-// so most rows fall back to every recorded batch rather than a scoped list.
+// actually came into stock (app/routers/purchases.py::list_batches). A row
+// without a linked product falls back to every recorded batch rather than
+// a scoped list. The remaining figure is derived live from real purchase/
+// BOQ data (never cached), so it can go negative if more has been
+// allocated across filings than was ever purchased -- shown as a warning
+// rather than clamped, since that's a real discrepancy worth noticing.
 function BatchNoSelect({
   productId,
   value,
@@ -23,29 +32,41 @@ function BatchNoSelect({
 }) {
   const batches = useQuery({
     queryKey: ["purchase-batches", productId],
-    queryFn: () => api.get<{ batch_no: string }[]>(`/api/purchases/batches${productId ? `?product_id=${productId}` : ""}`),
+    queryFn: () => api.get<Batch[]>(`/api/purchases/batches${productId ? `?product_id=${productId}` : ""}`),
   });
   const options = batches.data || [];
   const currentMissing = value && !options.some((b) => b.batch_no === value);
   return (
-    <select value={value || ""} onChange={(e) => onChange(e.target.value || null)} style={{ width: 110 }}>
+    <select value={value || ""} onChange={(e) => onChange(e.target.value || null)} style={{ width: 150 }}>
       <option value="">--</option>
       {currentMissing && <option value={value!}>{value}</option>}
       {options.map((b) => (
         <option key={b.batch_no} value={b.batch_no}>
-          {b.batch_no}
+          {b.batch_no} ({trimZeros(b.remaining_quantity)} left)
         </option>
       ))}
     </select>
   );
 }
 
+function cmlForCategory(company: ManufacturingCompany | null | undefined, componentCategory: string | null | undefined) {
+  if (!company || !componentCategory) return null;
+  if (componentCategory === "pvc_pipe") return company.cml_pipe;
+  if (componentCategory === "lateral") return company.cml_lateral;
+  if (componentCategory === "filter") return company.cml_filter;
+  return null;
+}
+
 export function BoqTable({
   items,
   onChange,
+  productCategories,
+  manufacturingCompany,
 }: {
   items: BoqItem[];
   onChange: (items: BoqItem[]) => void;
+  productCategories: ProductCategory[];
+  manufacturingCompany?: ManufacturingCompany | null;
 }) {
   const { t } = useTranslation();
 
@@ -57,6 +78,32 @@ export function BoqTable({
       return merged;
     });
     onChange(next);
+  }
+
+  // Picking a real catalog product links the row (closing the "BOQ rows
+  // don't auto-link to a product/rate" gap) and pulls in its unit/rate --
+  // and, when the shop's Manufacturing Company has a CML on file for that
+  // product's BIS category, suggests it into CML No. too, without ever
+  // overwriting a value the operator already typed.
+  function selectProduct(index: number, productId: number | null) {
+    if (!productId) {
+      updateItem(index, { product_id: null });
+      return;
+    }
+    const category = productCategories.find((c) => c.products.some((p) => p.id === productId));
+    const product = category?.products.find((p) => p.id === productId);
+    if (!category || !product) return;
+    const row = items[index];
+    const patch: Partial<BoqItem> = {
+      product_id: productId,
+      unit: product.unit,
+      rate_paise: product.default_rate_paise,
+      size_spec: product.size_spec,
+    };
+    if (!row.name) patch.name = category.name;
+    const suggestedCml = cmlForCategory(manufacturingCompany, category.component_category);
+    if (suggestedCml && !row.cml_no) patch.cml_no = suggestedCml;
+    updateItem(index, patch);
   }
 
   function addItem(section: "fixed_cost" | "pvc_fittings") {
@@ -97,6 +144,7 @@ export function BoqTable({
           <thead>
             <tr>
               <th>Item</th>
+              <th>Product</th>
               <th>Batch No.</th>
               <th>CML No.</th>
               <th>Size</th>
@@ -114,6 +162,24 @@ export function BoqTable({
                 <tr key={row.id ?? index}>
                   <td>
                     <input value={row.name} onChange={(e) => updateItem(index, { name: e.target.value })} style={{ width: "100%" }} />
+                  </td>
+                  <td>
+                    <select
+                      value={row.product_id ?? ""}
+                      onChange={(e) => selectProduct(index, e.target.value ? Number(e.target.value) : null)}
+                      style={{ width: 140 }}
+                    >
+                      <option value="">--</option>
+                      {productCategories.map((cat) => (
+                        <optgroup key={cat.id} label={cat.name}>
+                          {cat.products.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.size_spec}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
+                    </select>
                   </td>
                   <td>
                     <BatchNoSelect

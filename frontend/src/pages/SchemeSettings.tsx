@@ -1,26 +1,28 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
-import type { GovtRecordLink, Scheme } from "../api/types";
+import type { GovtRecordLink, ManufacturingCompany, Scheme } from "../api/types";
 
 export default function SchemeSettings() {
   const qc = useQueryClient();
   const schemes = useQuery({ queryKey: ["schemes"], queryFn: () => api.get<Scheme[]>("/api/schemes") });
-  const pocra = (schemes.data || []).find((s) => s.code === "POCRA");
+  const [schemeId, setSchemeId] = useState<number | null>(null);
+  const selectedScheme = (schemes.data || []).find((s) => s.id === schemeId) || (schemes.data || []).find((s) => s.is_built);
   const settings = useQuery({
-    queryKey: ["scheme-settings", pocra?.id],
-    queryFn: () => api.get<any>(`/api/schemes/${pocra!.id}/settings`),
-    enabled: !!pocra,
+    queryKey: ["scheme-settings", selectedScheme?.id],
+    queryFn: () => api.get<any>(`/api/schemes/${selectedScheme!.id}/settings`),
+    enabled: !!selectedScheme,
   });
   const rates = useQuery({
-    queryKey: ["subsidy-rates", pocra?.id],
-    queryFn: () => api.get<any[]>(`/api/schemes/${pocra!.id}/subsidy-rates`),
-    enabled: !!pocra,
+    queryKey: ["subsidy-rates", selectedScheme?.id],
+    queryFn: () => api.get<any[]>(`/api/schemes/${selectedScheme!.id}/subsidy-rates`),
+    enabled: !!selectedScheme,
   });
   const govtLinks = useQuery({ queryKey: ["govt-links"], queryFn: () => api.get<GovtRecordLink[]>("/api/govt-record-links") });
-  const companies = useQuery({ queryKey: ["companies"], queryFn: () => api.get<any[]>("/api/manufacturing-companies") });
+  const companies = useQuery({ queryKey: ["companies"], queryFn: () => api.get<ManufacturingCompany[]>("/api/manufacturing-companies") });
   const [companyName, setCompanyName] = useState("");
   const [companyRep, setCompanyRep] = useState("");
+  const [showAddRate, setShowAddRate] = useState(false);
 
   async function addCompany() {
     if (!companyName.trim()) return;
@@ -30,8 +32,16 @@ export default function SchemeSettings() {
     qc.invalidateQueries({ queryKey: ["companies"] });
   }
 
-  async function saveRep(companyId: number, name: string, rep: string) {
-    await api.put(`/api/manufacturing-companies/${companyId}`, { name, technical_representative_name: rep || null });
+  async function saveCompany(company: ManufacturingCompany) {
+    await api.put(`/api/manufacturing-companies/${company.id}`, {
+      name: company.name,
+      technical_representative_name: company.technical_representative_name || null,
+      cml_pipe: company.cml_pipe || null,
+      cml_lateral: company.cml_lateral || null,
+      cml_filter: company.cml_filter || null,
+      gstin: company.gstin || null,
+      address: company.address || null,
+    });
     qc.invalidateQueries({ queryKey: ["companies"] });
   }
 
@@ -55,19 +65,24 @@ export default function SchemeSettings() {
         <div className="pk-card-title">Manufacturing Companies</div>
         <div style={{ fontSize: 11.5, color: "var(--pk-text-muted)", marginBottom: 10 }}>
           The technical representative's name prints on Annexure 6 ("मी .......... या कंपनीचा तांत्रिक प्रतिनिधी") and
-          Annexure 5 — leave it blank to print an open line for hand-signing instead.
+          Annexure 5 — leave it blank to print an open line for hand-signing instead. The three CML numbers, when
+          on file, suggest themselves into a BOQ row's CML No. once a matching product (Pipe/Lateral/Filter) is
+          linked — never overwriting one already typed.
         </div>
         <table className="pk-table">
           <thead>
             <tr>
               <th>Company</th>
               <th>Technical Representative</th>
+              <th>CML — Pipe</th>
+              <th>CML — Lateral</th>
+              <th>CML — Filter</th>
               <th />
             </tr>
           </thead>
           <tbody>
             {(companies.data || []).map((c) => (
-              <CompanyRow key={c.id} company={c} onSave={saveRep} />
+              <CompanyRow key={c.id} company={c} onSave={saveCompany} />
             ))}
           </tbody>
         </table>
@@ -86,7 +101,22 @@ export default function SchemeSettings() {
       </div>
 
       <div className="pk-card">
-        <div className="pk-card-title">Subsidy Rates — what the department pays</div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+          <div className="pk-card-title" style={{ margin: 0 }}>
+            Subsidy Rates — what the department pays
+          </div>
+          <select
+            value={selectedScheme?.id ?? ""}
+            onChange={(e) => setSchemeId(e.target.value ? Number(e.target.value) : null)}
+            style={{ width: 260 }}
+          >
+            {(schemes.data || []).map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name_en} ({s.code})
+              </option>
+            ))}
+          </select>
+        </div>
         <table className="pk-table">
           <thead>
             <tr>
@@ -94,6 +124,7 @@ export default function SchemeSettings() {
               <th>SC/ST</th>
               <th>Small (≤2 ha)</th>
               <th>Others (&gt;2 ha)</th>
+              <th>Effective from</th>
               <th />
             </tr>
           </thead>
@@ -104,15 +135,42 @@ export default function SchemeSettings() {
                 <td>{r.sc_st_pct}%</td>
                 <td>{r.small_farmer_pct}%</td>
                 <td>{r.other_pct}%</td>
+                <td>{r.effective_from}</td>
                 <td>{r.is_active && <span className="pk-badge">IN USE</span>}</td>
               </tr>
             ))}
+            {rates.data?.length === 0 && (
+              <tr>
+                <td colSpan={6} style={{ color: "var(--pk-text-muted)" }}>
+                  No rate on file yet for this scheme — the operator enters the subsidy % by hand on each
+                  quotation until a verified one is added here.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
         <div style={{ fontSize: 11.5, color: "var(--pk-text-muted)", marginTop: 8 }}>
           Each file keeps the revision it was claimed under, so an old folder still prints the figures the
-          department was given. Rates are added, never edited.
+          department was given. Rates are added, never edited — adding a new one below retires the current one.
+          Only enter a rate you've confirmed against the department's own current notification; a wrong figure is
+          worse than none.
         </div>
+        {selectedScheme && (
+          <>
+            <button className="pk-btn secondary" type="button" onClick={() => setShowAddRate((v) => !v)} style={{ marginTop: 10 }}>
+              + Add subsidy rate
+            </button>
+            {showAddRate && (
+              <AddSubsidyRateForm
+                schemeId={selectedScheme.id}
+                onSaved={() => {
+                  setShowAddRate(false);
+                  qc.invalidateQueries({ queryKey: ["subsidy-rates", selectedScheme.id] });
+                }}
+              />
+            )}
+          </>
+        )}
       </div>
 
       <div className="pk-card">
@@ -147,14 +205,85 @@ export default function SchemeSettings() {
   );
 }
 
+function AddSubsidyRateForm({ schemeId, onSaved }: { schemeId: number; onSaved: () => void }) {
+  const [revisionLabel, setRevisionLabel] = useState("");
+  const [scStPct, setScStPct] = useState("");
+  const [smallFarmerPct, setSmallFarmerPct] = useState("");
+  const [otherPct, setOtherPct] = useState("");
+  const [threshold, setThreshold] = useState("2.0");
+  const [effectiveFrom, setEffectiveFrom] = useState(new Date().toISOString().slice(0, 10));
+  const [saving, setSaving] = useState(false);
+
+  const canSave = revisionLabel.trim() && scStPct !== "" && smallFarmerPct !== "" && otherPct !== "";
+
+  async function save() {
+    if (!canSave) return;
+    setSaving(true);
+    try {
+      await api.post(`/api/schemes/${schemeId}/subsidy-rates`, {
+        revision_label: revisionLabel,
+        sc_st_pct: Number(scStPct),
+        small_farmer_pct: Number(smallFarmerPct),
+        other_pct: Number(otherPct),
+        small_farmer_threshold_ha: Number(threshold),
+        effective_from: effectiveFrom,
+      });
+      onSaved();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div style={{ marginTop: 10, borderTop: "1px solid var(--pk-border)", paddingTop: 10 }}>
+      <div style={{ fontSize: 11.5, color: "var(--pk-text-muted)", marginBottom: 8 }}>
+        Enter the exact percentages from the department's own current notification — this form doesn't look
+        anything up or suggest a number.
+      </div>
+      <div className="pk-field-grid">
+        <div className="pk-field">
+          <label>Revision label</label>
+          <input placeholder="e.g. 2026-06" value={revisionLabel} onChange={(e) => setRevisionLabel(e.target.value)} />
+        </div>
+        <div className="pk-field">
+          <label>Effective from</label>
+          <input type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} />
+        </div>
+        <div className="pk-field">
+          <label>SC/ST %</label>
+          <input type="number" value={scStPct} onChange={(e) => setScStPct(e.target.value)} />
+        </div>
+        <div className="pk-field">
+          <label>Small farmer (≤ threshold) %</label>
+          <input type="number" value={smallFarmerPct} onChange={(e) => setSmallFarmerPct(e.target.value)} />
+        </div>
+        <div className="pk-field">
+          <label>Other farmer %</label>
+          <input type="number" value={otherPct} onChange={(e) => setOtherPct(e.target.value)} />
+        </div>
+        <div className="pk-field">
+          <label>Small farmer threshold (ha)</label>
+          <input type="number" value={threshold} onChange={(e) => setThreshold(e.target.value)} />
+        </div>
+      </div>
+      <button className="pk-btn" type="button" onClick={save} disabled={!canSave || saving} style={{ marginTop: 8 }}>
+        {saving ? "Saving..." : "Save rate"}
+      </button>
+    </div>
+  );
+}
+
 function CompanyRow({
   company,
   onSave,
 }: {
-  company: { id: number; name: string; technical_representative_name: string | null };
-  onSave: (id: number, name: string, rep: string) => void;
+  company: ManufacturingCompany;
+  onSave: (company: ManufacturingCompany) => void;
 }) {
   const [rep, setRep] = useState(company.technical_representative_name || "");
+  const [cmlPipe, setCmlPipe] = useState(company.cml_pipe || "");
+  const [cmlLateral, setCmlLateral] = useState(company.cml_lateral || "");
+  const [cmlFilter, setCmlFilter] = useState(company.cml_filter || "");
   return (
     <tr>
       <td>{company.name}</td>
@@ -162,7 +291,28 @@ function CompanyRow({
         <input value={rep} onChange={(e) => setRep(e.target.value)} style={{ width: "100%" }} />
       </td>
       <td>
-        <button className="pk-btn secondary" type="button" onClick={() => onSave(company.id, company.name, rep)}>
+        <input value={cmlPipe} onChange={(e) => setCmlPipe(e.target.value)} style={{ width: 100 }} />
+      </td>
+      <td>
+        <input value={cmlLateral} onChange={(e) => setCmlLateral(e.target.value)} style={{ width: 100 }} />
+      </td>
+      <td>
+        <input value={cmlFilter} onChange={(e) => setCmlFilter(e.target.value)} style={{ width: 100 }} />
+      </td>
+      <td>
+        <button
+          className="pk-btn secondary"
+          type="button"
+          onClick={() =>
+            onSave({
+              ...company,
+              technical_representative_name: rep,
+              cml_pipe: cmlPipe,
+              cml_lateral: cmlLateral,
+              cml_filter: cmlFilter,
+            })
+          }
+        >
           Save
         </button>
       </td>

@@ -3,8 +3,14 @@ const BASE_URL = "http://localhost:8000";
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(`${BASE_URL}${path}`, {
     ...options,
+    credentials: "include",
     headers: { "Content-Type": "application/json", ...(options.headers || {}) },
   });
+  if (res.status === 401 && !path.startsWith("/api/auth/")) {
+    // Session missing/expired mid-use -- let AuthProvider redirect to
+    // /login rather than every caller having to special-case this.
+    window.dispatchEvent(new CustomEvent("auth:unauthorized"));
+  }
   if (!res.ok) {
     let detail = res.statusText;
     try {

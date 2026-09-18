@@ -300,3 +300,39 @@ def test_opening_balance_auto_carries_from_previous_financial_year_when_not_type
     assert reg["opening_balances"]["dripper"] == 45
     assert reg["opening_is_explicit"] is False
     assert reg["months"][0]["closing"]["dripper"] == 55
+
+
+def test_purchase_register_print_renders_the_same_figures_as_the_screen(client):
+    supplier_id = _supplier(client)
+    company_id = _company(client)
+    _purchase(client, supplier_id, company_id, "PB-PRINT-1", "2099-05-01", {"dripper": 12})
+
+    printed = client.get(f"/api/purchases/annexure-5a/print?company_id={company_id}&financial_year={FY}")
+    assert printed.status_code == 200
+    assert "PURCHASE REGISTER" in printed.text
+    assert "PB-PRINT-1" in printed.text
+    assert "12" in printed.text
+
+
+def test_sales_register_print_renders(client):
+    farmer_id = _farmer(client)
+    company_id = _company(client)
+    product_id = _product_mapped_to("filter")
+    scheme_file_id = _scheme_file_for_company(client, farmer_id, company_id)
+    _insert_invoice(farmer_id, scheme_file_id, "2099-05-10", "INV-PRINT-1", product_id, 3)
+
+    printed = client.get(f"/api/sales/annexure-d/print?company_id={company_id}&financial_year={FY}")
+    assert printed.status_code == 200
+    assert "SALES REGISTER" in printed.text
+    assert "INV-PRINT-1" in printed.text
+
+
+def test_stock_book_print_renders(client):
+    supplier_id = _supplier(client)
+    company_id = _company(client)
+    _purchase(client, supplier_id, company_id, "PB-STOCK-PRINT", "2099-05-01", {"dripper": 20})
+
+    printed = client.get(f"/api/stock/book/print?company_id={company_id}&financial_year={FY}")
+    assert printed.status_code == 200
+    assert "STOCK BOOK" in printed.text
+    assert "PB-STOCK-PRINT" in printed.text

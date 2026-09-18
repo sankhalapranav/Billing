@@ -10,6 +10,8 @@ import type {
   Farmer,
   GovtRecordLink,
   LandParcel,
+  ManufacturingCompany,
+  ProductCategory,
   Quotation,
   SchemeFile,
   Taluka,
@@ -89,7 +91,11 @@ export default function FarmerFilingWizard() {
   const crops = useQuery({ queryKey: ["crops"], queryFn: () => api.get<any[]>("/api/crops") });
   const companies = useQuery({
     queryKey: ["companies"],
-    queryFn: () => api.get<any[]>("/api/manufacturing-companies"),
+    queryFn: () => api.get<ManufacturingCompany[]>("/api/manufacturing-companies"),
+  });
+  const productCategories = useQuery({
+    queryKey: ["product-categories"],
+    queryFn: () => api.get<ProductCategory[]>("/api/products/categories"),
   });
   const govtLinks = useQuery({ queryKey: ["govt-links"], queryFn: () => api.get<GovtRecordLink[]>("/api/govt-record-links") });
   const schemes = useQuery({ queryKey: ["schemes"], queryFn: () => api.get<any[]>("/api/schemes") });
@@ -660,7 +666,12 @@ export default function FarmerFilingWizard() {
                 fill this list by hand for a custom spacing.
               </div>
             )}
-            <BoqTable items={boqItems} onChange={saveBoq} />
+            <BoqTable
+              items={boqItems}
+              onChange={saveBoq}
+              productCategories={productCategories.data || []}
+              manufacturingCompany={(companies.data || []).find((c) => c.id === schemeFile.manufacturing_company_id) || null}
+            />
           </div>
 
           <div style={{ display: "flex", justifyContent: "space-between" }}>

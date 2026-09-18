@@ -1,10 +1,12 @@
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useState } from "react";
+import { useAuth } from "../auth/AuthContext";
 
 export function TopBar() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
+  const { user, logout } = useAuth();
   const [query, setQuery] = useState("");
 
   function onSearch(e: React.FormEvent) {
@@ -30,6 +32,21 @@ export function TopBar() {
           {t("language.marathi")}
         </button>
       </div>
+      {user && (
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginLeft: 14 }}>
+          <span style={{ fontSize: 12.5, color: "var(--pk-text-muted)" }}>{user.name}</span>
+          <button
+            className="pk-btn secondary"
+            type="button"
+            onClick={async () => {
+              await logout();
+              navigate("/login", { replace: true });
+            }}
+          >
+            Logout
+          </button>
+        </div>
+      )}
     </header>
   );
 }

@@ -4,6 +4,30 @@ Base path `/api`. JSON in/out. Errors: `{"detail": "human message"}` with
 appropriate HTTP status — government-link/geometry failures always return
 a structured, user-safe message (Section 37), never a raw traceback.
 
+Every route below requires a valid session cookie except the three named
+in "Auth" as public. See "Auth" for what that means in practice.
+
+## Auth
+- `POST /auth/login` `{username, password}` — sets an httpOnly session
+  cookie (`session_token`, 30-day expiry, DB-backed via `user_sessions`,
+  `SameSite=Lax`) and returns the user. Public (no existing session
+  needed).
+- `POST /auth/logout` — clears the session, both the cookie and the
+  `user_sessions` row. Public, so logging out never itself 401s once a
+  session has already lapsed.
+- `GET /auth/me` — the current user, or 401 if not signed in.
+- `PUT /auth/change-password` `{current_password, new_password}` — the
+  only way to change a password; requires the current one and a new one
+  ≥ 6 characters. Settings → Account in the UI.
+- Every other route in this document requires the session cookie
+  (`app/main.py`'s `require_session` middleware, checked before the
+  request reaches any router) — a request without one gets a bare
+  `401 {"detail": "Not authenticated"}`, not a redirect (the frontend's
+  `AuthProvider` does the redirect to `/login` on seeing a 401). Frontend
+  calls must be made with `credentials: "include"` (the shared
+  `api` client already does this) since the dev frontend and backend run
+  on different ports/origins.
+
 ## Locations
 - `GET /locations/districts`
 - `GET /locations/talukas?district_id=`
@@ -80,10 +104,18 @@ a structured, user-safe message (Section 37), never a raw traceback.
   the बॅच नं./सीएमएल नं. columns on the Tax Invoice paper
   (`GET /scheme-files/{id}/papers/tax-invoice`) — a Quotation's own line
   items never carry either.
+- A BOQ row's `product_id` links it to a real catalog product (the BOQ
+  table's own Product column, sourced from `GET /products/categories`) —
+  picking one fills `unit`/`rate_paise`/`size_spec` from the product and,
+  when that product's category maps to `pvc_pipe`/`lateral`/`filter` and
+  the file's Manufacturing Company has a matching CML on file, suggests
+  it into `cml_no` too (only if that field is still empty). A row can
+  also stay unlinked and be typed freely, same as before this existed.
 
 ## Products / catalog
 - `GET /products?category=` / `POST /products` / `PUT /products/{id}`
-- `GET /products/categories`
+- `GET /products/categories` — each category now also carries
+  `component_category` (nullable), used for the CML-auto-suggest above.
 
 ## Quotations
 - `POST /quotations` (from a scheme_file, or standalone) — takes both
@@ -132,13 +164,22 @@ a structured, user-safe message (Section 37), never a raw traceback.
   nine fixed BIS categories below (feeds Annexure 5A/D/Stock Book) — the
   two are entirely separate concerns on the same bill.
 - `GET /purchases/batches?product_id=` — real, already-recorded batch
-  numbers (`[{batch_no}]`), most recent bill first, deduplicated. Backs
-  the BOQ table's Batch No. picker (never a freely-typed value, so a Tax
-  Invoice line can only ever cite a lot that was actually purchased in).
-  `product_id` is optional and, since BOQ rows don't yet link to a
-  catalog product (see "BOQ / material list" above), usually omitted —
-  every recorded batch is then returned rather than an empty,
-  over-scoped list.
+  numbers, most recent bill first, deduplicated:
+  `[{batch_no, total_quantity, allocated_quantity, remaining_quantity}]`.
+  Backs the BOQ table's Batch No. picker (never a freely-typed value, so
+  a Tax Invoice line can only ever cite a lot that was actually purchased
+  in) and shows the picker's "(N left)" label.
+  `total_quantity` sums `purchase_items.quantity` for that batch;
+  `allocated_quantity` sums `boq_items.quantity` currently citing it
+  across every filing (a unit stays "allocated" once put on a BOQ row,
+  whether or not that filing's ever actually invoiced -- there's no
+  batch-level tracking on `invoice_items` yet); `remaining_quantity` is
+  the live difference, never stored, and can go negative (shown as a real
+  discrepancy, not clamped) if more has been allocated than purchased.
+  `product_id` is optional and scopes both the list and the quantities to
+  one product's own purchases/allocations; omitted, every recorded batch
+  is returned instead (with quantities counted across all products
+  sharing that batch string).
 - `GET /purchases/annexure-5a?company_id=&financial_year=` — the Purchase
   Register (Annexure 5A): **one authorised company's** register, opening
   balance (carried or typed) per BIS category + each month's bills + a
@@ -161,6 +202,12 @@ a structured, user-safe message (Section 37), never a raw traceback.
   gstr3b_filed_on, gstr1_filed_on}` — one row per company per calendar
   month of a financial year, matching the Purchase Register's own
   per-month (not per-bill) filing fields.
+- `GET /purchases/annexure-5a/print?company_id=&financial_year=` —
+  server-rendered A4-landscape HTML (browser Print/Save-as-PDF, same
+  pattern as `papers.py`/`print_templates.py` — never a server-side PDF
+  library) of the same figures `annexure-5a` returns: a monthly closing-
+  balance table plus every bill's own line. Wired to the Purchase page's
+  "Print / PDF — whole year" button.
 
 ## Sales
 - `GET /sales/annexure-d?company_id=&financial_year=` — the Sales
@@ -172,6 +219,9 @@ a structured, user-safe message (Section 37), never a raw traceback.
   month's sales), not a monthly one. April always brings forward nil.
   `company_id` is optional here (filters via `scheme_files
   .manufacturing_company_id`); omitting it reports across all companies.
+- `GET /sales/annexure-d/print?company_id=&financial_year=` —
+  server-rendered print HTML of the same register (monthly summary +
+  every invoice's own line), same browser-print pattern as above.
 
 ## Stock
 - `GET /stock` (current balance per product, from `stock_movements` —
@@ -185,6 +235,9 @@ a structured, user-safe message (Section 37), never a raw traceback.
   `sprinkler_set` column here, matching the reference app's own Stock
   Book (Purchase/Sales keep them separate). This is the one place the
   Purchase and Sales registers are checked against each other.
+- `GET /stock/book/print?company_id=&financial_year=` —
+  server-rendered print HTML of the Stock Book (opening/closing balance
+  rows plus every purchase and sale bill), same browser-print pattern.
 - `GET /stock/ledger?product_id=&financial_year=` — raw append-only
   movement history for one product (current-stock/low-stock widgets)
 - `GET /stock/low` (below reorder threshold)
@@ -237,7 +290,27 @@ automatically, with nothing to go stale:
 - `GET /schemes` / `GET /schemes/{id}/dashboard` — stats, pipeline stage
   counts, by-village/by-crop breakdown
 - `GET /schemes/{id}/settings` / `PUT /schemes/{id}/settings`
-- `POST /schemes/{id}/subsidy-rates` (adds a new revision, never edits)
+- `GET /schemes/{id}/subsidy-rates` / `POST /schemes/{id}/subsidy-rates`
+  `{revision_label, sc_st_pct, small_farmer_pct, other_pct,
+  small_farmer_threshold_ha, effective_from}` — adds a new revision, never
+  edits an existing one; the new row becomes `is_active` and the previous
+  active one is retired (not deleted — an old file keeps printing the
+  figures it was actually claimed under). 404s for an unknown scheme,
+  422s if a required percentage is missing — this shop never guesses a
+  government rate, so the Scheme Settings page's "Add subsidy rate" form
+  is the only way one enters the system, deliberately with no suggested
+  default. Scoped to whichever scheme the operator picks on that page's
+  own dropdown (not hardcoded to PoCRA).
+
+## Manufacturing companies
+- `GET /manufacturing-companies` / `POST /manufacturing-companies` /
+  `PUT /manufacturing-companies/{id}` `{name,
+  technical_representative_name, cml_pipe, cml_lateral, cml_filter,
+  gstin, address}` — the technical representative prints on Annexure 5/6;
+  the three CML numbers back the BOQ table's CML No. auto-suggestion (see
+  "BOQ / material list"). All fields but `name` are optional and print/
+  suggest as a blank line rather than a guess when unset. Managed from
+  Scheme Settings' "Manufacturing Companies" card.
 
 ## Reports
 - `GET /reports/sales?from=&to=`

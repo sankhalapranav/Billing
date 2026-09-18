@@ -74,3 +74,26 @@ def test_product_with_no_purchases_has_no_batches(client):
     product_id = _product("E")
     batches = client.get(f"/api/purchases/batches?product_id={product_id}").json()
     assert batches == []
+
+
+def test_batches_report_remaining_quantity_from_real_boq_allocation(client):
+    """remaining_quantity = total purchased - total currently allocated on
+    some filing's BOQ -- both real, derived figures, never a stored one."""
+    from tests.test_papers import _build_test_file
+
+    supplier_id = _supplier(client)
+    product_id = _product("F")
+    _purchase(client, supplier_id, product_id, "BILL-6", "2026-05-01", "REMAINING-TEST")
+
+    batches = client.get(f"/api/purchases/batches?product_id={product_id}").json()
+    assert batches == [{"batch_no": "REMAINING-TEST", "total_quantity": 10, "allocated_quantity": 0, "remaining_quantity": 10}]
+
+    sf = _build_test_file(client)
+    boq = client.get(f"/api/scheme-files/{sf['id']}/boq").json()
+    boq[0]["product_id"] = product_id
+    boq[0]["batch_no"] = "REMAINING-TEST"
+    boq[0]["quantity"] = 4
+    client.put(f"/api/scheme-files/{sf['id']}/boq", json=boq)
+
+    batches = client.get(f"/api/purchases/batches?product_id={product_id}").json()
+    assert batches == [{"batch_no": "REMAINING-TEST", "total_quantity": 10, "allocated_quantity": 4, "remaining_quantity": 6}]

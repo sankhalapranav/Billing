@@ -10,8 +10,24 @@ GST/subsidy math; exposed to the API/UI as rupees with 2 decimals.
 - **settings** — singleton-ish key/value shop config: shop_name, mobile,
   address, gstin, logo_path, default_cgst_pct, default_sgst_pct,
   fy_start_month, invoice_prefix (e.g. `DRP`), ui_language.
-- **users** — reserved for a future auth phase (id, name, role) — not
-  enforced anywhere yet.
+- **users** (id, username unique, name, password_hash, role) — a real,
+  enforced login now (`app/services/auth.py`, `app/routers/auth.py`).
+  `password_hash` is `salt$pbkdf2_hex` (PBKDF2-HMAC-SHA256, 260,000
+  iterations, stdlib `hashlib` only, no bcrypt/passlib dependency). Seeded
+  once with a starter `admin` account (README "Default login") — never
+  reset on a later seed run, so a shop's own chosen password is never
+  silently overwritten.
+- **user_sessions** (id, token unique+indexed, user_id FK, expires_at) —
+  the session cookie's value is this `token`; DB-backed rather than
+  in-memory so a server restart doesn't silently sign everyone out.
+  Checked (and expired rows pruned) on every request by
+  `app/main.py`'s `require_session` middleware, which protects every
+  `/api/*` route except `/api/health`, `/api/auth/login` and
+  `/api/auth/logout`.
+- **manufacturing_companies.cml_pipe/cml_lateral/cml_filter/gstin/address**
+  were columns on the model from early on but the create/update endpoints
+  never actually accepted them, so they could never be set — fixed
+  alongside the CML-auto-suggest feature below.
 - **districts** (id, name_mr, name_en, lgd_code, state) — seeded for
   Maharashtra.
 - **talukas** (id, district_id FK, name_mr, name_en, lgd_code).
@@ -117,10 +133,21 @@ GST/subsidy math; exposed to the API/UI as rupees with 2 decimals.
   table from real, already-recorded `purchase_items.batch_no` values (see
   `GET /purchases/batches` below) rather than typed — it's what shows up
   in the Tax Invoice's बॅच नं. column once BOQ items become that
-  document's line items. `cml_no` is free text (सीएमएल नं. column), since
-  the shop doesn't yet always have a per-product CML on file. Quotations
-  deliberately don't carry either — a quotation is a pre-sale estimate,
-  no physical batch has been assigned yet.
+  document's line items. `cml_no` is free text (सीएमएल नं. column), though
+  it now suggests itself from the linked product's Manufacturing Company
+  CML (see "Catalog → BIS category mapping" below) rather than always
+  being typed cold. Quotations deliberately don't carry either — a
+  quotation is a pre-sale estimate, no physical batch has been assigned
+  yet. `product_id` links a row to the real catalog (Products page) when
+  the operator picks one from the BOQ table's Product column, which also
+  fills `unit`/`rate_paise`/`size_spec` from that product; a row can also
+  stay unlinked (`product_id` null) and be typed freely, same as before.
+  `GET /purchases/batches?product_id=` reports each real batch's
+  `total_quantity` (from `purchase_items`) and `allocated_quantity`
+  (summed live from every `boq_items` row across every filing currently
+  citing that batch) so `remaining_quantity` is always derived, never
+  stored -- it can go negative, shown as a real discrepancy rather than
+  clamped, if more has been allocated than was ever purchased.
 
 ## Quotations & invoices
 
@@ -191,7 +218,11 @@ GST/subsidy math; exposed to the API/UI as rupees with 2 decimals.
   distinct, purchasable SKUs. The Sales Register derives its per-category
   quantities from this mapping via each `invoice_item`'s product; an
   unmapped category simply contributes nothing, honestly, rather than a
-  fabricated figure.
+  fabricated figure. This same mapping now also drives the BOQ table's
+  CML No. auto-suggestion: a row linked to a product in a mapped category
+  (`pvc_pipe`/`lateral`/`filter`) suggests that scheme file's
+  Manufacturing Company's matching `cml_*` value into the row's CML No.
+  field, only when it's still empty.
 
 ## Indexes / constraints worth calling out
 
@@ -200,6 +231,8 @@ GST/subsidy math; exposed to the API/UI as rupees with 2 decimals.
 - `scheme_files.file_number` unique.
 - `quotations.quotation_number` / `invoices.invoice_number` unique.
 - `stock_movements(product_id, moved_at)` indexed for ledger queries.
+- `users.username` unique; `user_sessions.token` unique+indexed (looked
+  up on every request).
 - All `*_id` FKs `ON DELETE RESTRICT` except child line-item tables
   (`*_items`, `design_lines`, `design_components`, `land_parcel_corners`)
   which cascade with their parent.

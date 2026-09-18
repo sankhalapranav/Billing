@@ -19,8 +19,10 @@ from app.models import (
     SchemeSubsidyRate,
     Settings,
     Taluka,
+    User,
     Village,
 )
+from app.services.auth import hash_password
 
 
 def _get_or_create(db: Session, model, defaults: dict | None = None, **kwargs):
@@ -42,7 +44,26 @@ def seed(db: Session) -> None:
     _seed_govt_links(db)
     _seed_schemes(db)
     _seed_catalog(db)
+    _seed_admin_user(db)
     db.commit()
+
+
+def _seed_admin_user(db: Session) -> None:
+    # A starter account so the app is usable immediately after setup --
+    # never a real credential, and the login page/README both say so.
+    # Only created once; changing it afterwards goes through
+    # Settings -> Account (PUT /api/auth/change-password), never reset
+    # here so a shop's own chosen password is never silently overwritten.
+    if db.query(User).count() > 0:
+        return
+    db.add(
+        User(
+            username="admin",
+            name="Shop Owner",
+            password_hash=hash_password("changeme123"),
+            role="owner",
+        )
+    )
 
 
 def _seed_settings(db: Session) -> None:
