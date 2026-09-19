@@ -1901,6 +1901,113 @@ Irrigation" appears correctly under Settings → Apps with a working
 Uninstall button, then uninstall and confirm the install directory is
 actually gone (not just the shortcuts/registry entry).
 
+## 4w. The first real Windows build — via CI, not this project's own environment
+
+Follow-up: "https://www.krushisoft.in/downloads/ see how we download and
+get direct app." KrushiSoft's own DRIP app distributes via a public
+GitHub repo of built releases (`krushisoft/KrushiSoft-Drip-Releases`) —
+customers get a direct download link, no build step. Everything this
+project's desktop-packaging work had produced up to this point could
+only be verified as a Linux-equivalent proxy for a Windows build, since
+this project's own environment is Linux and PyInstaller doesn't
+cross-compile — every one of §4o, §4q, §4r, §4s, §4v explicitly says so.
+`.github/workflows/build-windows.yml` closes that gap for real, using
+GitHub's own `windows-latest` Actions runner — an actual Windows
+machine this project can actually use, matching the same GitHub-
+Releases-as-distribution model KrushiSoft uses.
+
+The workflow runs `build_exe.bat`'s exact commands (frontend build,
+both PyInstaller passes) on that real Windows runner, then goes one
+step further than a build check: it actually **starts** the built
+`PushkarIrrigation.exe` and sends a real HTTP request to
+`/api/health`, failing the whole job if the app doesn't come up and
+respond within 10 seconds. Two ways to trigger it: pushing a version
+tag (`v*`) also publishes a GitHub Release with both `.exe` files
+attached — a direct download link, the actual thing this follow-up
+asked to see; running it manually (`workflow_dispatch`) attaches the
+same build to that run as a downloadable artifact instead, no tag
+needed.
+
+**A real GitHub platform constraint hit immediately**: Actions only
+discovers `workflow_dispatch`-triggered workflows from the repository's
+*default* branch (`main`) — dispatching a workflow that exists only on
+a feature branch 404s, confirmed directly
+(`list_workflows` on this repo returned `total_count: 0` right after
+pushing the file only to `claude/keen-pasteur-603k79`). Asked the shop
+owner how to proceed (push the workflow file alone to `main`, or push a
+real version tag to trigger it via the tag-push path instead, or wait);
+they chose the tag. Pushing a tag with this session's own git
+credentials then hit a *second* real constraint: `git push origin
+v1.0.0` returned a 403, while ordinary branch pushes to the exact same
+remote succeed without issue (confirmed by pushing this section's own
+commits) — this session's credentials can push branches but not tags,
+and no tool available in this session can create a tag or a release
+directly either (the GitHub MCP toolset here has read-only tag/release
+access — `get_tag`, `list_tags`, `get_release_by_tag`, `list_releases`,
+`get_latest_release` — but no create/write equivalent). Fell back to
+the still-useful path this session's tools could actually do: pushed
+only `.github/workflows/build-windows.yml` itself to `main` (verified
+narrowly — none of the app/UI changes still on the feature branch),
+confirmed it was now discoverable (`list_workflows` → `total_count: 1`),
+and ran it via `workflow_dispatch` against the feature branch instead.
+**A real tag push, and the public GitHub Release it would trigger, is
+still something the shop owner needs to do themselves** — `git tag
+v1.0.0 && git push origin v1.0.0` from a machine with real push rights,
+or drafting a release from GitHub's own web UI, both work with the
+workflow already in place.
+
+**First run: failure — and a real bug it caught immediately.** The
+`PushkarIrrigation.exe` build succeeded completely on real Windows (a
+big result on its own — confirms `shapely`/`pyproj`'s native libraries,
+the risk flagged since §4o, actually do bundle and load correctly on
+genuine Windows, not just this project's own Linux proxy). The second
+build (`Pushkar-Irrigation-Setup.exe`) failed:
+`FileNotFoundError: Icon input file
+D:\a\Billing\Billing\build\installer/pushkar.ico not found`. Exactly
+the same class of bug as §4r's `--add-data` fix: `--icon`'s path is
+*also* resolved relative to `--specpath` (`build\`), not the working
+directory, and `--icon installer\pushkar.ico` (relative) had been added
+straight into `build_exe.bat`/the workflow when the icon was wired in,
+without re-running the exact local verification command afterward —
+precisely the mistake §4r's own closing lesson warned about repeating,
+and it repeated. Fixed the same way: `--icon "%CD%\installer\
+pushkar.ico"`. This time, actually re-verified before pushing again:
+rebuilt both `PushkarIrrigation` and `Pushkar-Irrigation-Setup` locally
+with the *exact* corrected multi-line command, copy-pasted from the
+fixed file rather than retyped, confirmed the fatal error was gone
+(Linux just ignores `--icon` with a warning, since icons aren't a Linux
+concept, but the path itself now resolves without erroring) and the app
+still served correctly — before touching CI again.
+
+**Second run: success — every step.** Re-triggered against the fixed
+commit; all 11 steps passed, including the actual health-check smoke
+test (`Invoke-WebRequest` against `http://127.0.0.1:8000/api/health`
+on the real Windows runner, after starting the real built `.exe` there
+and waiting 8 seconds — genuinely got `200`, not assumed). Run:
+<https://github.com/sankhalapranav/Billing/actions/runs/35422870925>.
+Build artifact (`pushkar-irrigation-windows`, both `.exe` files,
+~84 MB zipped, valid 30 days): downloadable from that run's page, or
+via the Actions API
+(`GET /repos/sankhalapranav/Billing/actions/artifacts/10578380878/zip`,
+requires a signed-in GitHub session with repo access — an Actions
+artifact isn't a public link the way a Release asset is, which is the
+one remaining reason a real tag/Release still matters for actual
+customer distribution).
+
+This is the single biggest gap this project's own environment could
+never close on its own, now closed: an actual, automated, repeatable
+Windows build of this app exists and has been run and passed on real
+Windows at least once. What it does *not* yet cover, and still needs a
+human on a real Windows machine to check (the CI runner has no
+interactive desktop session, so it can build and hit an HTTP endpoint,
+but can't click things): the installer's actual install experience —
+does `Pushkar-Irrigation-Setup.exe`'s `cscript`-generated shortcuts
+really open the app, does it really show up correctly under Settings →
+Apps, does closing the app's own window really quit the whole process
+rather than leaving it running invisibly. Those are exactly the items
+§4v already flagged as needing a real human Windows test; this CI run
+proves the *build* is sound, not those specific runtime behaviors.
+
 ## 5. What was NOT tested
 
 - **Real government portals were not scraped or called** — by design

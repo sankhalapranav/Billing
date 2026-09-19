@@ -512,8 +512,16 @@ what each one does and how it was verified. Since then:
   existed before. See `TEST_REPORT.md` §4u for what this did and didn't
   cover — it's a shared-primitives refinement plus one flagship page,
   not a bespoke rebuild of every page.
+- The Windows build now actually runs on real Windows, not just this
+  project's own Linux environment — see "Running it" above and
+  `TEST_REPORT.md` §4w. It caught (and this fixed) a real bug on its
+  first attempt: `--icon`'s path was resolved wrong in exactly the same
+  way `--add-data` was in §4r, missed because the fix wasn't
+  re-verified locally before pushing. Second attempt passed completely,
+  including actually starting the built `.exe` and getting a real `200`
+  from `/api/health`.
 
-See `TEST_REPORT.md` §4l–§4v for the full detail on this and the
+See `TEST_REPORT.md` §4l–§4w for the full detail on this and the
 previous batches. What's left:
 
 - **A verified PMKSY subsidy rate.** The tooling to add one now exists
