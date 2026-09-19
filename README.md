@@ -38,6 +38,30 @@ reference product's own branding/data.
 
 ## Running it
 
+### Windows — download a ready-built copy (no build step at all)
+
+`.github/workflows/build-windows.yml` builds `PushkarIrrigation.exe`
+and `Pushkar-Irrigation-Setup.exe` on a real Windows machine — GitHub's
+own `windows-latest` Actions runner, not this project's own Linux dev
+environment, which can never produce or run an actual Windows `.exe`
+itself (PyInstaller doesn't cross-compile). This is the same
+distribution model KrushiSoft's own DRIP app uses for its downloads
+(a public GitHub repo holding just the built releases): push a tag
+like `v1.0.0` and the workflow publishes a GitHub Release with both
+`.exe` files attached, so anyone gets a direct download link from the
+repo's **Releases** page — no one needs Python, Node, or this repo's
+source checked out just to get the app. Running the workflow by hand
+(Actions tab → this workflow → **Run workflow**, no tag needed) instead
+attaches the same build to that run as a downloadable artifact, useful
+for trying a build before cutting an actual versioned release.
+
+The workflow also starts the built `.exe` on that real Windows runner
+and confirms `/api/health` actually responds before calling the build
+good — this is the first point in this project where the desktop build
+has been executed on genuine Windows at all, rather than reviewed by
+hand or run as a Linux-equivalent proxy (see `TEST_REPORT.md` §4w for
+what that first real run did and didn't confirm).
+
 ### Windows — standalone `.exe` (no Python/Node needed to *run* it)
 
 This is a single `PushkarIrrigation.exe` — copy it anywhere (Desktop, a
