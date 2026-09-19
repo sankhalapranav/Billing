@@ -83,7 +83,8 @@ jobs:
       - name: Smoke-test the built .exe actually starts and serves
         shell: pwsh
         run: |
-          $env:XDG_DATA_HOME = "$env:RUNNER_TEMP\pushkar-smoke-test"
+          # No need to redirect LOCALAPPDATA here -- this runner's own
+          # default is already a fresh, ephemeral per-job profile.
           $proc = Start-Process -FilePath "dist_exe\PushkarIrrigation.exe" -PassThru
           Start-Sleep -Seconds 8
           try {
