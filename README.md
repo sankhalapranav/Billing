@@ -82,48 +82,53 @@ doesn't, `pyproj`/`shapely`'s native libraries (see the error message
 ### Windows — a real installer (Start Menu, uninstaller, no manual copying)
 
 `build_exe.bat` (above) also builds `dist_exe\Pushkar-Irrigation-Setup.exe`
-automatically — **no separate install step needed for this either**: if
-NSIS (the tool that packages the installer) isn't already on the build
-machine, `build_exe.bat` fetches a small (~2 MB) portable copy of it
-into `tools\nsis` on its own, once, and uses that. Nothing to download
-or set up by hand. This is what makes it a real, installable Windows
-application rather than a file you copy around by hand: double-clicking
-`Pushkar-Irrigation-Setup.exe` installs to
+automatically — **no separate installer-building tool needed at all**:
+no NSIS, no Inno Setup, nothing extra to install on the build machine or
+fetch from the internet. `backend/setup_app.py` (frozen by the same
+PyInstaller call already used for the app itself) *is* the installer —
+it has the just-built `PushkarIrrigation.exe` and its icon embedded
+inside it as data, and when run, copies them to
 `%LOCALAPPDATA%\Programs\PushkarIrrigation` (no administrator prompt),
-adds a Start Menu entry and a Desktop shortcut, and registers a proper
+creates a Start Menu entry and a Desktop shortcut (via the Windows
+Script Host's `cscript`, already built into every Windows install — no
+extra Python package for that either), and registers a proper
 uninstaller under **Settings → Apps → Installed apps**, exactly like
-any other Windows program. The portable `PushkarIrrigation.exe` is still
-built alongside it either way, for anyone who'd rather not install
-anything at all. (If that one-time NSIS fetch itself can't reach the
-internet, `build_exe.bat` says so and still leaves you with a working
-portable `.exe` — it never fails the whole build over this.)
+any other Windows program. Uninstalling calls
+`PushkarIrrigation.exe --uninstall`, which removes the shortcuts and
+registry entry and asks whether to also delete your saved data — the
+installed app is its own uninstaller, rather than shipping a second
+binary just for that. The portable `PushkarIrrigation.exe` is still
+built alongside the installer either way, for anyone who'd rather not
+install anything at all.
 
 Its icon is the same water-drop mark the web app itself uses
 (`frontend/public/favicon.svg`, converted to `installer/pushkar.ico`) —
 the installed app looks and feels like the same product as the web UI,
 not a generic placeholder.
 
-The installer script itself (`installer/pushkar.nsi`) was compiled and
-smoke-tested in this project's own environment with `makensis` — a real
-payload of the same size as the actual app was embedded and the result
-confirmed to be a genuine Windows installer (PE executable, NSIS
-self-extracting format). The NSIS auto-fetch step was verified against
-the real download (same URL, same version, same internal folder layout
-`build_exe.bat` expects). What couldn't be confirmed here, for the same
-reason as the `.exe` itself: actually running `build_exe.bat` end to end
-on a real Windows PC. See `TEST_REPORT.md` §4q.
+`setup_app.py` was compiled in this project's own environment with the
+exact same PyInstaller command `build_exe.bat` uses, with a real
+~53 MB payload embedded (not a placeholder) — confirmed a genuine
+executable was produced, of the right size, with the payload really
+inside it. What couldn't be confirmed here, for the same reason as the
+`.exe` itself: actually running either one on a real Windows PC (this
+project's own environment is Linux, and PyInstaller doesn't
+cross-compile) — in particular, the parts that only make sense on
+Windows at all (creating a `.lnk` shortcut via `cscript`, writing the
+uninstall registry entry) could only be reviewed by hand, not executed.
+See `TEST_REPORT.md` §4v.
 
 **What actually ships to a customer**: only `Pushkar-Irrigation-Setup.exe`
-itself — `installer/pushkar.nsi` packages nothing but the compiled
-`PushkarIrrigation.exe` and the icon, nothing else. That compiled `.exe`
-in turn was directly audited (not just assumed clean): every file
-PyInstaller packs into it was listed and checked — no `.py` source files
-(this project's own backend code is compiled bytecode inside it, the
-same way any `.pyc` is; a third-party package's source briefly leaking
-in as loose files was found and fixed), no `node_modules`, no React
-source, no `.git`, no `.env`/secrets/API keys, no test files, no dev
-configuration. See `TEST_REPORT.md` §4s for exactly what was checked and
-how.
+itself, and it contains nothing but the compiled `PushkarIrrigation.exe`
+and the icon — no separate installer-building tool's own files ride
+along inside it. That compiled `.exe` was directly audited (not just
+assumed clean): every file PyInstaller packs into it was listed and
+checked — no `.py` source files (this project's own backend code is
+compiled bytecode inside it, the same way any `.pyc` is; a third-party
+package's source briefly leaking in as loose files was found and fixed),
+no `node_modules`, no React source, no `.git`, no `.env`/secrets/API
+keys, no test files, no dev configuration. See `TEST_REPORT.md` §4s for
+exactly what was checked and how.
 
 **To verify it on an actual clean Windows PC** (something this project's
 own Linux environment cannot do — see §4s): install
@@ -452,11 +457,12 @@ what each one does and how it was verified. Since then:
 - It can also be packaged as one standalone `PushkarIrrigation.exe`, or
   a real installer with a Start Menu entry and uninstaller
   (`Pushkar-Irrigation-Setup.exe`, via `build_exe.bat`) that needs no
-  Python or Node install to run — and `build_exe.bat` now fetches its
-  own NSIS build tool automatically too, so building the installer
-  needs no manual setup step either. The frozen build was also directly
+  Python or Node install to run — and needs no separate installer-
+  building tool either (no NSIS, no Inno Setup): `setup_app.py` is a
+  second, small PyInstaller build that IS the installer, with nothing
+  but Python's own standard library. The frozen build was also directly
   audited to confirm no project source, dev files, or secrets reach a
-  customer. See "Running it" above and `TEST_REPORT.md` §4o–§4s.
+  customer. See "Running it" above and `TEST_REPORT.md` §4o–§4v.
 - All 36 Maharashtra districts are now seeded (current official names).
   Talukas/villages are still a starter set — see "Known simplifications"
   above for why a "complete" list wasn't fabricated — but the Farmer
@@ -483,7 +489,7 @@ what each one does and how it was verified. Since then:
   cover — it's a shared-primitives refinement plus one flagship page,
   not a bespoke rebuild of every page.
 
-See `TEST_REPORT.md` §4l–§4u for the full detail on this and the
+See `TEST_REPORT.md` §4l–§4v for the full detail on this and the
 previous batches. What's left:
 
 - **A verified PMKSY subsidy rate.** The tooling to add one now exists

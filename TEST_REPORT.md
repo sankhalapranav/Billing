@@ -1815,6 +1815,92 @@ and status. Re-ran the same check in Marathi (the app's default
 language) with no toggle needed: every new string rendered correctly
 translated, laid out without overflow or clipping at 1500px width.
 
+## 4v. NSIS removed entirely -- the installer is now pure Python
+
+Follow-up: "it still uses nsis." §4q made NSIS optional-to-install
+(auto-fetched a portable copy if missing) but the installer itself
+(`installer/pushkar.nsi`) still needed NSIS's own compiler to build it
+at all. Asked to remove it outright rather than just make it easier to
+obtain.
+
+Replaced the whole NSIS step with a second small PyInstaller build.
+New `backend/setup_app.py`: frozen the same way `desktop_app.py` is,
+with the just-built `PushkarIrrigation.exe` and `installer/pushkar.ico`
+embedded inside it as bundled binary data (`--add-binary`). Run, it:
+- Copies both out of itself into
+  `%LOCALAPPDATA%\Programs\PushkarIrrigation`.
+- Creates a Start Menu shortcut and a Desktop shortcut. No `pywin32` or
+  any other extra package for this -- a short, disposable VBScript
+  handed to `cscript` (the Windows Script Host, built into every
+  Windows install) does the actual `.lnk` creation via
+  `WScript.Shell`'s `CreateShortcut`/`Save`, the same dependency-free
+  technique real installers have used for this for decades.
+- Registers a real "Apps & Features" entry under
+  `HKEY_CURRENT_USER\...\Uninstall\PushkarIrrigation`, with
+  `UninstallString` pointing at `PushkarIrrigation.exe --uninstall`.
+
+`desktop_app.py` (the app itself) gained that `--uninstall` handling:
+removes the Start Menu folder, the Desktop shortcut, and the registry
+key; asks whether to also delete the saved data; then hands off to a
+short detached `cmd` that waits 2 seconds and deletes the install
+directory (containing the very `.exe` that's currently running) --
+the standard workaround for a Windows program that needs to delete
+itself, since a running `.exe` can't remove its own file or the folder
+holding it while still executing. The installed app is its own
+uninstaller this way, rather than needing a second shipped binary just
+for that.
+
+`installer/pushkar.nsi` deleted; `installer/pushkar.ico` kept (still
+the icon for both the app and the installer). `build_exe.bat`'s entire
+NSIS-detection/download block from §4q is gone -- it now just runs
+`pyinstaller` a second time, against `setup_app.py`, immediately after
+building the app itself.
+
+One real, non-obvious problem worked through: `winreg` (needed for the
+uninstall registry entries) doesn't exist at all outside Windows, so a
+plain `import winreg` at module level would make PyInstaller's static
+analysis fail to resolve it when building anywhere else -- which
+matters because this project's own environment is Linux, and losing
+the ability to smoke-test *any* part of this file here (as has been
+done for every desktop-packaging change so far) would be a real
+regression in how much could be verified before the shop owner's next
+Windows attempt. Fixed by calling it via
+`importlib.import_module("winreg")` instead of a static import in both
+files -- resolved dynamically at actual runtime (works exactly like a
+normal `import winreg` when this genuinely runs on Windows, where the
+module exists), but invisible to PyInstaller's build-time AST scan, so
+the Linux build here succeeds too.
+
+Verified for real, not just written: built `desktop_app.py` (with the
+new `--uninstall` code path) via the exact PyInstaller command
+`build_exe.bat` now uses -- succeeded with no winreg-related errors,
+and the resulting binary still serves the SPA/API/login correctly,
+confirming the new code path didn't break the existing one. Then built
+`setup_app.py` the same way, with the just-built `PushkarIrrigation.exe`
+and `pushkar.ico` embedded via `--add-binary` -- also succeeded cleanly;
+the resulting `Pushkar-Irrigation-Setup` binary is ~59.8 MB (the ~53 MB
+app payload plus its own small Python runtime and the icon), confirming
+the embed is real and not a stub. Ran the built installer directly on
+this Linux environment and confirmed its own platform guard: it prints
+"This installer is for Windows only." and exits cleanly rather than
+attempting anything -- the correct, safe behavior on a platform where
+none of the shortcut/registry logic could possibly work.
+
+What could not be verified here, because none of it can execute
+outside Windows at all: whether `cscript` actually produces working
+`.lnk` files from that VBScript, whether the registry entry actually
+shows up correctly under Settings → Apps, and whether
+`--uninstall`'s deferred self-delete genuinely removes the install
+directory a couple of seconds after the process exits rather than
+failing silently (e.g. if the 2-second `timeout` isn't long enough on a
+slower disk, or if Windows hasn't yet released its lock on the running
+`.exe`'s own file when `rmdir` runs). These are the specific things to
+check on the next real Windows attempt: install, confirm the Start
+Menu and Desktop shortcuts actually open the app, confirm "Pushkar
+Irrigation" appears correctly under Settings → Apps with a working
+Uninstall button, then uninstall and confirm the install directory is
+actually gone (not just the shortcuts/registry entry).
+
 ## 5. What was NOT tested
 
 - **Real government portals were not scraped or called** — by design
