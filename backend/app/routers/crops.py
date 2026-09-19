@@ -3,7 +3,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Crop, ManufacturingCompany
+from app.models import ComponentOpeningBalance, Crop, GstrFiling, ManufacturingCompany, Purchase, SchemeFile
 
 router = APIRouter(prefix="/api", tags=["crops"])
 
@@ -71,3 +71,27 @@ def update_company(company_id: int, payload: ManufacturingCompanyIn, db: Session
     db.commit()
     db.refresh(company)
     return _company_dict(company)
+
+
+@router.delete("/manufacturing-companies/{company_id}")
+def delete_company(company_id: int, db: Session = Depends(get_db)):
+    company = db.get(ManufacturingCompany, company_id)
+    if not company:
+        raise HTTPException(404, "Manufacturing company not found")
+    # Only ever needed to remove a company nobody's actually used yet (e.g.
+    # this app's own previously-seeded "Jain Irrigation" / "Finolex
+    # Plasson" demo rows, still sitting in an install that already had a
+    # database before that seed was removed) -- refuse rather than orphan
+    # real records once a company has any purchase, opening balance, GSTR
+    # filing, or scheme file linked to it.
+    in_use = (
+        db.query(Purchase).filter(Purchase.manufacturing_company_id == company_id).first()
+        or db.query(ComponentOpeningBalance).filter(ComponentOpeningBalance.manufacturing_company_id == company_id).first()
+        or db.query(GstrFiling).filter(GstrFiling.manufacturing_company_id == company_id).first()
+        or db.query(SchemeFile).filter(SchemeFile.manufacturing_company_id == company_id).first()
+    )
+    if in_use:
+        raise HTTPException(400, "This company has purchases, registers, or scheme files linked to it and can't be deleted.")
+    db.delete(company)
+    db.commit()
+    return {"ok": True}

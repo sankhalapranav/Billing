@@ -45,6 +45,16 @@ export default function SchemeSettings() {
     qc.invalidateQueries({ queryKey: ["companies"] });
   }
 
+  async function deleteCompany(company: ManufacturingCompany) {
+    if (!window.confirm(`Delete "${company.name}"? This can't be undone.`)) return;
+    try {
+      await api.delete(`/api/manufacturing-companies/${company.id}`);
+      qc.invalidateQueries({ queryKey: ["companies"] });
+    } catch (e: any) {
+      alert(e?.message || "Couldn't delete this company.");
+    }
+  }
+
   return (
     <div>
       <div className="pk-card">
@@ -82,7 +92,7 @@ export default function SchemeSettings() {
           </thead>
           <tbody>
             {(companies.data || []).map((c) => (
-              <CompanyRow key={c.id} company={c} onSave={saveCompany} />
+              <CompanyRow key={c.id} company={c} onSave={saveCompany} onDelete={deleteCompany} />
             ))}
           </tbody>
         </table>
@@ -276,9 +286,11 @@ function AddSubsidyRateForm({ schemeId, onSaved }: { schemeId: number; onSaved: 
 function CompanyRow({
   company,
   onSave,
+  onDelete,
 }: {
   company: ManufacturingCompany;
   onSave: (company: ManufacturingCompany) => void;
+  onDelete: (company: ManufacturingCompany) => void;
 }) {
   const [rep, setRep] = useState(company.technical_representative_name || "");
   const [cmlPipe, setCmlPipe] = useState(company.cml_pipe || "");
@@ -299,7 +311,7 @@ function CompanyRow({
       <td>
         <input value={cmlFilter} onChange={(e) => setCmlFilter(e.target.value)} style={{ width: 100 }} />
       </td>
-      <td>
+      <td style={{ display: "flex", gap: 6 }}>
         <button
           className="pk-btn secondary"
           type="button"
@@ -314,6 +326,9 @@ function CompanyRow({
           }
         >
           Save
+        </button>
+        <button className="pk-btn secondary" type="button" onClick={() => onDelete(company)}>
+          Delete
         </button>
       </td>
     </tr>

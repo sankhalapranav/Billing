@@ -39,3 +39,44 @@ def test_product_categories_expose_component_category(client):
     categories = client.get("/api/products/categories").json()
     pipe = next(c for c in categories if c["name"] == "Pipe")
     assert pipe["component_category"] == "pvc_pipe"
+
+
+def test_delete_an_unused_manufacturing_company(client):
+    # This is the actual escape hatch for anyone whose database already
+    # has the old seed's "Jain Irrigation"/"Finolex Plasson" demo rows
+    # from before that seed was removed -- deleting one that's never
+    # been used anywhere should just work.
+    created = client.post("/api/manufacturing-companies", json={"name": "Unused Test Co"}).json()
+    resp = client.delete(f"/api/manufacturing-companies/{created['id']}")
+    assert resp.status_code == 200
+
+    listed = client.get("/api/manufacturing-companies").json()
+    assert created["id"] not in {c["id"] for c in listed}
+
+
+def test_cannot_delete_a_manufacturing_company_with_a_purchase_linked(client):
+    company = client.post("/api/manufacturing-companies", json={"name": "In Use Test Co"}).json()
+    supplier = client.post("/api/suppliers", json={"name": "In Use Test Supplier"}).json()
+    client.post(
+        "/api/purchases",
+        json={
+            "supplier_id": supplier["id"],
+            "manufacturing_company_id": company["id"],
+            "bill_no": "1",
+            "bill_date": "2099-04-01",
+            "financial_year": "2099-00",
+            "items": [],
+            "component_quantities": {},
+        },
+    )
+
+    resp = client.delete(f"/api/manufacturing-companies/{company['id']}")
+    assert resp.status_code == 400
+
+    listed = client.get("/api/manufacturing-companies").json()
+    assert company["id"] in {c["id"] for c in listed}
+
+
+def test_delete_unknown_manufacturing_company_404s(client):
+    resp = client.delete("/api/manufacturing-companies/999999")
+    assert resp.status_code == 404
