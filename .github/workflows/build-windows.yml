@@ -9,12 +9,20 @@ name: Build Windows app + installer
 #
 # Two ways to get a build:
 # - Push a tag like "v1.0.0" -> also publishes a GitHub Release with
-#   both .exe files attached, so anyone can download directly from the
-#   repo's Releases page (the same distribution model KrushiSoft's own
-#   DRIP app uses via its own -Releases repo on GitHub).
+#   Pushkar-Irrigation-Setup.exe attached, so anyone can download it
+#   directly from the repo's Releases page (the same distribution model
+#   KrushiSoft's own DRIP app uses via its own -Releases repo on GitHub).
 # - Run it manually (Actions tab -> this workflow -> "Run workflow") on
 #   any branch, any time, without needing a tag -- the build is still
 #   attached to that run as a downloadable artifact.
+#
+# Only the installer is published/uploaded, deliberately -- PushkarIrrigation.exe
+# (the portable build) is still built because Pushkar-Irrigation-Setup.exe
+# embeds it (--add-binary below), but it has no reason to also be handed
+# to a customer directly: publishing both left an actual customer
+# downloading two .exe files with no indication which one to run, which
+# is exactly the confusing "which file do I open" install experience this
+# whole installer was built to avoid.
 
 on:
   push:
@@ -96,20 +104,24 @@ jobs:
             Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
           }
 
-      - name: Upload build artifacts
+      - name: Upload build artifact (installer only)
         uses: actions/upload-artifact@v4
         with:
-          name: pushkar-irrigation-windows
-          path: |
-            dist_exe/PushkarIrrigation.exe
-            dist_exe/Pushkar-Irrigation-Setup.exe
+          name: Pushkar-Irrigation-Setup
+          path: dist_exe/Pushkar-Irrigation-Setup.exe
           retention-days: 30
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            dist_exe/PushkarIrrigation.exe
-            dist_exe/Pushkar-Irrigation-Setup.exe
+          files: dist_exe/Pushkar-Irrigation-Setup.exe
+          body: |
+            Download **Pushkar-Irrigation-Setup.exe** below and run it.
+
+            It installs Pushkar Irrigation (Start Menu entry, Desktop
+            shortcut, and an uninstaller under Settings -> Apps), then
+            opens the app automatically. Windows may show a
+            SmartScreen warning since this isn't a paid-for code-signing
+            certificate -- click "More info" -> "Run anyway".
           generate_release_notes: true

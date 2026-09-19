@@ -199,7 +199,8 @@ def _uninstall() -> None:
 
     print()
     print("Done. Pushkar Irrigation has been removed.")
-    input("Press Enter to close this window...")
+    print("This window will close in 5 seconds.")
+    time.sleep(5)
 
 
 def main() -> None:

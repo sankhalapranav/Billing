@@ -15,7 +15,6 @@ from app.models import (
     Crop,
     District,
     GovtRecordLink,
-    ManufacturingCompany,
     Product,
     ProductCategory,
     Scheme,
@@ -44,7 +43,16 @@ def seed(db: Session) -> None:
     _seed_settings(db)
     _seed_locations(db)
     _seed_crops(db)
-    _seed_companies(db)
+    # No manufacturing companies are seeded (used to be "Jain Irrigation" /
+    # "Finolex Plasson") -- same reasoning as the blank shop identity in
+    # _seed_settings: this app ships to other dealers, and a fresh install
+    # printing someone else's real brand names on quotations/Annexures
+    # until the new owner notices and replaces them is exactly the kind of
+    # "looks like it belongs to a different business" problem that empty
+    # defaults avoid. Manufacturing Companies (Settings -> Manufacturing
+    # Companies) already has a full add/edit UI for the dealer's own real
+    # suppliers -- nothing about the app depends on any company existing
+    # ahead of time, a scheme file just has no company linked until one is.
     _seed_govt_links(db)
     _seed_schemes(db)
     _seed_catalog(db)
@@ -218,11 +226,6 @@ def _seed_crops(db: Session) -> None:
             name_en=name_en,
             defaults={"name_mr": name_mr, "default_row_spacing_m": row, "default_plant_spacing_m": plant},
         )
-
-
-def _seed_companies(db: Session) -> None:
-    for name in ["Jain Irrigation", "Finolex Plasson"]:
-        _get_or_create(db, ManufacturingCompany, name=name)
 
 
 def _seed_govt_links(db: Session) -> None:

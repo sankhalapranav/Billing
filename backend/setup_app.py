@@ -27,6 +27,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 APP_NAME = "Pushkar Irrigation"
@@ -104,7 +105,9 @@ def main() -> None:
     if not bundled_exe.is_file():
         print("[ERROR] The app payload wasn't found inside this installer.")
         print(f"        Expected: {bundled_exe}")
-        input("Press Enter to exit...")
+        print()
+        print("This window will close in 15 seconds.")
+        time.sleep(15)
         return
 
     install_dir = _install_dir()
@@ -136,10 +139,18 @@ def main() -> None:
     print()
     print("To uninstall later: Settings -> Apps -> Pushkar Irrigation -> Uninstall.")
     print()
+    print("Opening Pushkar Irrigation now...")
 
-    answer = input("Launch it now? [Y/n] ").strip().lower()
-    if answer in ("", "y", "yes"):
+    # No "Launch it now? [Y/n]" prompt: a console window silently waiting
+    # for a keypress looks identical to a frozen/stuck install to anyone
+    # who doesn't know to type into it -- installation is already fully
+    # done by this point regardless, so just launch it and let the window
+    # close on its own a moment later instead of blocking on input.
+    try:
         subprocess.Popen([str(dest_exe)])
+    except OSError as exc:
+        print(f"  (couldn't auto-launch -- {exc}; use the new Desktop/Start Menu shortcut instead)")
+    time.sleep(4)
 
 
 if __name__ == "__main__":

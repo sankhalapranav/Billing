@@ -40,20 +40,28 @@ reference product's own branding/data.
 
 ### Windows — download a ready-built copy (no build step at all)
 
-`.github/workflows/build-windows.yml` builds `PushkarIrrigation.exe`
-and `Pushkar-Irrigation-Setup.exe` on a real Windows machine — GitHub's
-own `windows-latest` Actions runner, not this project's own Linux dev
-environment, which can never produce or run an actual Windows `.exe`
-itself (PyInstaller doesn't cross-compile). This is the same
-distribution model KrushiSoft's own DRIP app uses for its downloads
-(a public GitHub repo holding just the built releases): push a tag
-like `v1.0.0` and the workflow publishes a GitHub Release with both
-`.exe` files attached, so anyone gets a direct download link from the
-repo's **Releases** page — no one needs Python, Node, or this repo's
-source checked out just to get the app. Running the workflow by hand
-(Actions tab → this workflow → **Run workflow**, no tag needed) instead
-attaches the same build to that run as a downloadable artifact, useful
-for trying a build before cutting an actual versioned release.
+`.github/workflows/build-windows.yml` builds `Pushkar-Irrigation-Setup.exe`
+on a real Windows machine — GitHub's own `windows-latest` Actions runner,
+not this project's own Linux dev environment, which can never produce or
+run an actual Windows `.exe` itself (PyInstaller doesn't cross-compile).
+This is the same distribution model KrushiSoft's own DRIP app uses for
+its downloads (a public GitHub repo holding just the built releases):
+push a tag like `v1.0.0` and the workflow publishes a GitHub Release
+with that one `.exe` attached, so anyone gets a single direct download
+link from the repo's **Releases** page — no one needs Python, Node, or
+this repo's source checked out just to get the app. Running the
+workflow by hand (Actions tab → this workflow → **Run workflow**, no tag
+needed) instead attaches the same installer to that run as a
+downloadable artifact, useful for trying a build before cutting an
+actual versioned release.
+
+Only the installer is published, deliberately — the portable
+`PushkarIrrigation.exe` described below is also built (the installer
+embeds it), but was previously uploaded alongside it too, which meant an
+actual customer downloading from a run's artifact got two `.exe` files
+with no indication which one to run, and installation would stall or
+seem to "hang" from whichever one they picked first. `Pushkar-Irrigation-
+Setup.exe` is the only one meant to reach a customer's machine.
 
 The workflow also starts the built `.exe` on that real Windows runner
 and confirms `/api/health` actually responds before calling the build
@@ -122,8 +130,10 @@ any other Windows program. Uninstalling calls
 registry entry and asks whether to also delete your saved data — the
 installed app is its own uninstaller, rather than shipping a second
 binary just for that. The portable `PushkarIrrigation.exe` is still
-built alongside the installer either way, for anyone who'd rather not
-install anything at all.
+built locally alongside the installer either way (the installer embeds
+it), but isn't handed out anywhere alongside it — see the download
+section above for why shipping both to a customer causes exactly the
+kind of "which file do I run" confusion this installer exists to avoid.
 
 Its icon is the same water-drop mark the web app itself uses
 (`frontend/public/favicon.svg`, converted to `installer/pushkar.ico`) —

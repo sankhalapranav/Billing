@@ -2155,6 +2155,101 @@ geocode-and-fly itself needs a real internet connection to actually
 confirm visually, which is a real Windows machine's job, not this
 sandbox's -- flagged here rather than claimed as fully verified.
 
+## 4y. No seeded business identity in Manufacturing Companies, and a real installer UX bug fixed
+
+Follow-up: "And create deployment environment where I don want any
+seeded value r refernce. In run time Appliction should run. And when we
+download the installer on windows. Two setup file is downloaded and
+installationalli is not happening properly setting page is loading
+showing. Direct exe file should be downloaded then how windows insatll
+the applation using setup all like that I want. In this deployement
+remove all jain irrigation, finolex." -- garbled, but three distinct
+asks: (1) no seeded business-identity data at all, specifically calling
+out "Jain Irrigation" and "Finolex" by name; (2) confirm the app still
+runs correctly at runtime with nothing seeded; (3) a real, reported
+install failure -- two files downloaded, installation not completing,
+something stuck "loading".
+
+**(1) and (2).** `_seed_companies()` seeded exactly two
+`ManufacturingCompany` rows: "Jain Irrigation" and "Finolex Plasson" --
+real, actual company names, not placeholders, left over from before this
+app was meant to be redistributed to other dealers (same root cause as
+`_seed_settings`'s blank shop identity, §4l/4t: a fresh install printing
+someone else's real business names on quotations/Annexures until the new
+owner notices and replaces them). Removed the function and its call
+entirely -- `ManufacturingCompany` now seeds zero rows, full stop, not a
+smaller "safer" placeholder list. Confirmed nothing in the app assumes a
+company exists ahead of time: grepped the whole codebase (outside
+tests, which already create their own throwaway "Jain Irrigation" style
+fixtures via `POST /api/manufacturing-companies` rather than relying on
+seed data -- no test needed updating) for both names and found only the
+now-removed seed line; the frontend's company `<select>` already
+defaults to `""` when the list is empty (same pattern as an empty
+district/taluka/village dropdown), so a scheme file simply has no
+company linked until the dealer adds their own real supplier via
+Settings -> Manufacturing Companies (an existing full add/edit UI,
+§Phase 9/#15) -- nothing crashes or blocks on the table being empty.
+Verified by seeding a fresh database and querying the table directly
+(0 rows) and by re-running the full backend suite: **99 passed**, same
+as before this round.
+
+**(3) The two-file install failure.** No tagged Release has actually been
+published yet this session (the git-tag push itself is blocked by this
+session's own credentials -- HTTP 403, confirmed twice, unrelated to the
+app). The only builds reachable so far have been `workflow_dispatch`
+run artifacts, and `actions/upload-artifact`'s `path:` listed *both*
+`PushkarIrrigation.exe` (the portable build) and
+`Pushkar-Irrigation-Setup.exe` (the real installer) under one artifact
+name -- GitHub always zips an artifact's contents, so downloading it and
+extracting the zip hands over two `.exe` files with no indication which
+one to run. That matches "Two setup file is downloaded" exactly, and
+picking the portable one (which just starts a local web server, no
+install step, no shortcuts, nothing that looks like "Setup" completing)
+would look exactly like "installation is not happening properly."
+
+Fixed at the root: the artifact upload and the Release's `files:` now
+list only `dist_exe/Pushkar-Irrigation-Setup.exe` -- the portable `.exe`
+is still built (the installer embeds it via `--add-binary`, so it has to
+exist first) but is never uploaded or published anywhere a customer
+would see it, in either the workflow-artifact path or the tagged-Release
+path. `build_exe.bat`'s own closing message was rewritten for the same
+reason -- previously "Done. Two things were built:" listed both as if
+either was fine to hand out; now it's explicit that
+`Pushkar-Irrigation-Setup.exe` is the one to give the shop and the
+portable build is a local intermediate, not a second option. README's
+download section got the same correction.
+
+**A second, real bug found while investigating "installation is not
+happening properly": `setup_app.py` ended with `input("Launch it now?
+[Y/n] ")`.** All the actual install work (copying files, creating
+shortcuts, writing the uninstall registry key) happens *before* that
+line, so by the time a user reaches it the install is already fully
+done -- but a console window silently waiting for a keypress is
+indistinguishable, to someone who doesn't know a terminal needs typed
+input, from a frozen "loading" screen. That is a completely plausible
+match for "setting page is loading showing" on its own, independent of
+the two-file confusion above, and would explain someone giving up and
+closing the window (or concluding install failed) at the exact moment it
+had actually succeeded. Removed the prompt: the installer now launches
+the app automatically and unconditionally, prints a closing confirmation,
+and exits after a short fixed pause -- no keypress required anywhere in
+the normal install path. The one remaining `input()` in the whole
+install/uninstall flow (`desktop_app.py`'s uninstall step, "Also delete
+your saved data? [y/N]") is left alone -- it's a real yes/no question
+with consequences either way that genuinely can't be defaulted safely,
+asked only when the shop owner has deliberately gone to Settings -> Apps
+-> Uninstall, not encountered mid-install; its own trailing "Press Enter
+to close" was replaced with the same fixed-pause pattern, since that one
+had no reason to require a keypress either.
+
+**Not yet re-verified on a real Windows machine or a real CI run** --
+these are all real, identified bugs with a specific, defensible fix
+(confirmed by reading exactly what runs in what order, not by guessing),
+but confirming the installer *feels* right end-to-end still needs an
+actual person on Windows, which this environment cannot provide. Flagging
+that explicitly rather than claiming the original complaint is proven
+fixed.
+
 ## 5. What was NOT tested
 
 - **Real government portals were not scraped or called** — by design

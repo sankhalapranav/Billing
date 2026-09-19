@@ -148,17 +148,24 @@ if errorlevel 1 (
 )
 
 echo.
-echo Done. Two things were built:
+echo Done. Two things were built, but only one is for the customer:
 echo.
-echo   dist_exe\PushkarIrrigation.exe         -- portable, no install needed
-echo   dist_exe\Pushkar-Irrigation-Setup.exe  -- a real installer: Start Menu
+echo   dist_exe\Pushkar-Irrigation-Setup.exe  -- give this one to the shop.
+echo                                             A real installer: Start Menu
 echo                                             entry, Desktop shortcut, and
 echo                                             an uninstaller listed in
 echo                                             "Apps ^& Features", same as
-echo                                             any other Windows program
+echo                                             any other Windows program.
+echo   dist_exe\PushkarIrrigation.exe         -- portable build used only to
+echo                                             test the app itself before
+echo                                             building the installer above
+echo                                             (it's already embedded inside
+echo                                             the installer) -- don't hand
+echo                                             this one out too, or whoever
+echo                                             gets both won't know which
+echo                                             to run.
 echo.
-echo Either one saves its data at %%LOCALAPPDATA%%\PushkarIrrigation on
-echo whichever PC it's run on -- share Pushkar-Irrigation-Setup.exe with the
-echo shop's PC for a normal install experience.
+echo The app's data lives at %%LOCALAPPDATA%%\PushkarIrrigation on whichever
+echo PC it's run on.
 echo.
 pause
