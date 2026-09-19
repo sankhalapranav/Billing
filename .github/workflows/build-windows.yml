@@ -61,6 +61,7 @@ jobs:
             --specpath build ^
             --paths backend ^
             --add-data "%CD%\frontend\dist;frontend_dist" ^
+            --add-data "%CD%\backend\app\data;app\data" ^
             --collect-submodules uvicorn ^
             --exclude-module pytest ^
             --exclude-module _pytest ^

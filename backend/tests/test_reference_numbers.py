@@ -1,5 +1,6 @@
 """End-to-end test of the exact test case from the master prompt / the
-reference recording (village kekatnibhora, Gat 152/2, 7/12 area 1.21 ha),
+reference recording (village Kekat Nimbore -- LGD spelling of the
+reference document's "kekatnibhora" -- Gat 152/2, 7/12 area 1.21 ha),
 validating the full API path against the numbers confirmed in
 REFERENCE_ANALYSIS.md: suggested lateral length, estimated plants/drippers,
 and the quotation subtotal/CGST/SGST/subsidy/farmer-payable calculation."""
@@ -11,7 +12,7 @@ def test_full_workflow(client):
     talukas = client.get(f"/api/locations/talukas?district_id={jalgaon['id']}").json()
     jamner = next(t for t in talukas if t["name_en"] == "Jamner")
     villages = client.get(f"/api/locations/villages?taluka_id={jamner['id']}").json()
-    village = next(v for v in villages if v["name_en"] == "kekatnibhora")
+    village = next(v for v in villages if v["name_en"] == "Kekat Nimbore")
 
     govt_links = client.get("/api/govt-record-links").json()
     assert any("mahabhumi" in link["url"] for link in govt_links)

@@ -347,29 +347,29 @@ integration anywhere in this codebase, and no fabricated GIS/parcel data.
 
 ## Known simplifications (read before treating this as finished)
 
-- **Location master: all 36 Maharashtra districts are seeded** (current
-  official names, including the 2023/2024 renames — Aurangabad →
-  Chhatrapati Sambhajinagar, Osmanabad → Dharashiv, Ahmednagar →
-  Ahilyanagar), but **talukas/villages are not** — Maharashtra has
-  ~358 talukas and 40,000+ villages, and this build has no verified,
-  fetchable source for that full list (the network-egress restriction
-  described in "Government integration" below blocks bulk data fetching
-  the same way it blocks live government sites — see `TEST_REPORT.md`
-  §4p for what was and wasn't reachable). Bulk-seeding a "complete" list
-  without a verified source would be exactly the kind of fabricated
-  government data this project has deliberately avoided elsewhere (the
-  PMKSY subsidy rate, the register PDFs) — a filing about a real farmer's
-  real government scheme paperwork is the wrong place to guess a village
-  name. A handful of talukas/villages remain seeded for the test case
-  (Jalgaon/Pune/Nashik districts, kekatnibhora/Jamner). Instead, the
-  Farmer Filing wizard's District/Taluka/Village dropdowns each have a
-  **"+ Add ... not listed"** control (`POST /api/locations/{districts,
-  talukas,villages}`) — anyone filing a farmer adds the one real taluka/
-  village they actually need, on the spot; it's saved for every filing
-  after that, and it's the shop's own real, correct data rather than a
-  guess. If a real bulk dataset (e.g. an LGD export) becomes available,
-  loading it is a data-loading task, not a code change
-  (`backend/app/seed.py::_seed_locations`).
+- **Location master: the full Maharashtra hierarchy is seeded** — all 36
+  districts (current official names, including the 2023/2024 renames —
+  Aurangabad → Chhatrapati Sambhajinagar, Osmanabad → Dharashiv,
+  Ahmednagar → Ahilyanagar), all ~355 talukas, and all ~44,600 villages,
+  sourced from a real government dataset (India's Local Government
+  Directory, mirrored as CSV under the Government Open Data License –
+  India — see `TEST_REPORT.md` §4x for exactly where from and how it was
+  verified), not a hand-typed subset. District and village Marathi names
+  are real (government-sourced); taluka Marathi names are real for about
+  60% of talukas (borrowed from a same-named real village, or from this
+  project's own already-verified district spellings) and fall back to the
+  English spelling for the rest — mostly taluka-headquarter towns/cities
+  that don't appear in a *village* list at all, so no verified Marathi
+  spelling exists to seed. That fallback is a visible placeholder (Latin
+  text where Marathi is expected), never a guessed transliteration —
+  the same "don't fabricate government data" policy already applied to
+  the PMKSY subsidy rate. It's fixed the same way any wrong location name
+  is: the Farmer Filing wizard's District/Taluka/Village dropdowns each
+  have a **"+ Add ... not listed"** control (`POST /api/locations/
+  {districts,talukas,villages}`) — re-adding an existing taluka/village
+  with the correct Marathi spelling upgrades the placeholder in place.
+  That same control remains the escape hatch for anything hyper-local
+  this dataset doesn't have, e.g. a brand new revenue village.
 - **Annexure 5, Annexure 6, Annexure 7 and the Tax Invoice** are all
   implemented as real print views (`backend/app/services/papers.py`),
   transcribed verbatim from a fully-legible, completed reference paper
@@ -487,12 +487,15 @@ what each one does and how it was verified. Since then:
   but Python's own standard library. The frozen build was also directly
   audited to confirm no project source, dev files, or secrets reach a
   customer. See "Running it" above and `TEST_REPORT.md` §4o–§4v.
-- All 36 Maharashtra districts are now seeded (current official names).
-  Talukas/villages are still a starter set — see "Known simplifications"
-  above for why a "complete" list wasn't fabricated — but the Farmer
-  Filing wizard's District/Taluka/Village fields each gained a live
-  "+ Add ... not listed" control, so no real filing is ever blocked on
-  the seeded list being incomplete. See `TEST_REPORT.md` §4p.
+- All 36 Maharashtra districts, ~355 talukas and ~44,600 villages are
+  seeded from a real government dataset — see "Known simplifications"
+  above for the source and what's still a visible placeholder. The Farmer
+  Filing wizard's District/Taluka/Village fields also keep a live
+  "+ Add ... not listed" control for anything this dataset doesn't have.
+  Once a village is picked, the field map (Step 2) auto-locates itself
+  there via the same Nominatim lookup its own place-name search box
+  already used, instead of opening on the state-wide default view. See
+  `TEST_REPORT.md` §4p and §4x.
 - A fresh install no longer carries this project's own business
   identity — `Settings.shop_name`/mobile/address seed blank now (this
   app is distributed to other dealers, not just one shop), and a banner
@@ -539,7 +542,9 @@ previous batches. What's left:
 ## Test farmer used throughout development
 
 Matches the master specification's own test case and the reference
-recording: village **kekatnibhora**, taluka **Jamner**, district
+recording: village **kekatnibhora** — seeded under its real LGD spelling,
+**Kekat Nimbore**, since §4x moved the location master onto that
+government dataset — taluka **Jamner**, district
 **Jalgaon**, Gat No. **152/2**, 7/12 area **1.21 ha**, crop कापूस
 (Cotton), spacing 1.2×0.6 m, scheme **PoCRA**. Running the seed script and
 walking through Farmer Filing with these values reproduces the reference

@@ -86,9 +86,42 @@ export default function FarmerFilingWizard() {
   const [autoBoqNote, setAutoBoqNote] = useState<string | null>(null);
   const [linkedQuotation, setLinkedQuotation] = useState<Quotation | null>(null);
   const [creatingQuotation, setCreatingQuotation] = useState(false);
+  const [villageCenter, setVillageCenter] = useState<{ lat: number; lon: number } | null>(null);
   const lastAutoBoqKey = useRef<string | null>(null);
+  const lastGeocodedVillageId = useRef<number | null>(null);
 
   const { districts, talukas, villages } = useLocations(farmer.district_id ?? null, farmer.taluka_id ?? null);
+
+  // Auto-locate the map on the farmer's own selected village -- once per
+  // village, and only while no corner has been pinned yet -- the same
+  // Nominatim (OpenStreetMap) lookup the map's own place-name search box
+  // already uses, just fired automatically instead of typed by hand.
+  useEffect(() => {
+    if (!farmer.village_id || parcel.corners.length > 0) return;
+    if (lastGeocodedVillageId.current === farmer.village_id) return;
+    const village = (villages.data || []).find((v) => v.id === farmer.village_id);
+    const taluka = (talukas.data || []).find((t) => t.id === farmer.taluka_id);
+    const district = (districts.data || []).find((d) => d.id === farmer.district_id);
+    if (!village || !taluka || !district) return;
+
+    lastGeocodedVillageId.current = farmer.village_id;
+    let cancelled = false;
+    (async () => {
+      try {
+        const q = `${village.name_en}, ${taluka.name_en}, ${district.name_en}, Maharashtra, India`;
+        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`);
+        const results = await res.json();
+        if (!cancelled && results[0]) {
+          setVillageCenter({ lat: parseFloat(results[0].lat), lon: parseFloat(results[0].lon) });
+        }
+      } catch {
+        /* offline / blocked -- the operator can still search/pin manually */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [farmer.village_id, farmer.taluka_id, farmer.district_id, parcel.corners.length, villages.data, talukas.data, districts.data]);
   const crops = useQuery({ queryKey: ["crops"], queryFn: () => api.get<any[]>("/api/crops") });
   const companies = useQuery({
     queryKey: ["companies"],
@@ -661,6 +694,7 @@ export default function FarmerFilingWizard() {
           <div className="pk-card">
             <FieldMap
               corners={parcel.corners}
+              suggestedCenter={villageCenter}
               onChange={(corners) => setParcel({ ...parcel, corners })}
               onClear={async () => {
                 if (!parcel.id) return;

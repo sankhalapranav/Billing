@@ -2008,6 +2008,153 @@ rather than leaving it running invisibly. Those are exactly the items
 §4v already flagged as needing a real human Windows test; this CI run
 proves the *build* is sound, not those specific runtime behaviors.
 
+## 4x. The full Maharashtra district/taluka/village master, and auto-locating the map on the farmer's village
+
+Follow-up: "Check whether all district and teir rspective talukas and
+theri respective villages are listed in dropdown. I dont want to add it
+manually. And file farmer villages is don. Map should automatically show
+that illage" -- two asks: (1) pre-populate every district/taluka/village
+so the cascading dropdowns in Farmer Filing never need the "+ Add"
+fallback for an ordinary Maharashtra address; (2) once a farmer's village
+is picked, the field map (§Phase 4) should locate itself there instead of
+opening on the state-wide default view.
+
+**(1) was the exact gap §4p's own docstring flagged and deliberately left
+alone** ("Maharashtra has ~358 talukas and 40,000+ villages, and this
+build has no verified, fetchable source for that full list... making one
+up would be exactly the kind of fabricated government data this project
+has deliberately avoided elsewhere"). That constraint has now changed,
+not the policy: a real, citable source turned out to be reachable from
+this environment after all. `lgdirectory.gov.in` itself is network-blocked
+here (confirmed again this round), but a full CSV mirror of India's Local
+Government Directory, published under the Government Open Data License –
+India, is hosted on GitHub at
+`github.com/planemad/india-local-government-directory` --
+`raw.githubusercontent.com` is reachable even though `github.com` API
+calls and most other domains tried this session are not (tested and
+confirmed both ways before relying on it). Downloaded
+`administrative/{2-district,3-subdistrict,4-village}.csv` directly via
+`curl` (26 KB / 394 KB / a 12.9 MB zip unpacking to 66 MB), filtered to
+Maharashtra (State Code 27): **36 districts, 355 talukas, 44,595
+villages** -- matching the ~358/~40,000+ estimate §4p cited.
+
+Village Marathi names come straight from the dataset's own local-name
+column (real government data, not translated/guessed). District Marathi
+names reuse this project's own already-verified 36-district dict from the
+old seed (including the 2023/2024 renames), now joined onto the dataset's
+real LGD codes instead of being a separate hand-typed list. Taluka Marathi
+names were the one place the dataset itself falls short -- LGD only
+carries taluka names in English. Built a matching pipeline instead of
+guessing:
+1. A taluka whose name is already verified in this project (10, from the
+   old seed) keeps that spelling.
+2. A taluka whose name is literally the same word as its own
+   already-verified district (14, e.g. taluka "Amravati" in district
+   Amravati, or a trivial compound like "Solapur North" -> "सोलापूर
+   उत्तर") reuses that verified spelling.
+3. A taluka whose name exactly matches a real *village's* English name
+   (village names/Marathi spellings are real government data) borrows
+   that village's Marathi spelling -- first within the same taluka, then
+   statewide. (First attempt at this matched on names with parenthetical
+   status suffixes like "(C.T.)"/"(N.V.)" stripped for comparison, which
+   leaked the suffix's own transliteration -- e.g. "Aheri" incorrectly
+   borrowing "अहेरी सिटी" from a village literally named "Aheri (C.T.)".
+   Fixed by only matching against status-suffix-free village names; caught
+   by scanning every taluka's output for stray Latin characters after the
+   pipeline ran, not by assuming the first version was correct.) This
+   covers 186 more talukas (75% + 25% = the two matching tiers together).
+4. The remaining 145 talukas (41%) -- almost all taluka-headquarter towns
+   or cities, which is exactly why they don't appear in a *village* list
+   -- get `name_mr` = the English spelling as an explicit, visible
+   placeholder, not a guessed transliteration. Same reasoning as the
+   PMKSY subsidy rate (§4i): a wrong Devanagari spelling on an official
+   Annexure would look authoritative and go unnoticed; English text where
+   Marathi is expected is obviously incomplete and gets fixed instead of
+   trusted. `POST /api/locations/talukas` (already the wizard's "+ Add"
+   escape hatch) now upgrades a placeholder in place when the same taluka
+   name is re-submitted with a real Marathi spelling, instead of silently
+   no-op'ing just because the English name already matched.
+   `POST /api/locations/villages` got the same upgrade behaviour, for the
+   17,918 villages (40%) where the LGD source's own local-name column was
+   itself blank for that specific village -- confirmed this is a real,
+   patchy gap in the upstream data (67 whole talukas have it blank for
+   every one of their villages, 147 partially, 138 fully covered), not a
+   parsing bug on this end.
+
+Shipped as `backend/app/data/mh_{districts,talukas,villages}.csv` (1.3 KB
+/ 12 KB / 1.8 MB). `seed.py::_seed_locations` now loads these instead of
+the old ~10-taluka/4-village hand-typed subset, joins district/taluka
+foreign keys by the real LGD codes (not by name, which the 2023/2024
+renames would break), and bulk-inserts rather than the old
+get-or-create-per-row loop (44,595 individual `SELECT`s on every app
+launch would have been a real slowdown). Guarded by a `Village` count
+check so the whole CSV-parse-and-bulk-insert pass only runs once ever, not
+on every subsequent start: measured 0.54s for the first (full) seed, 0.02s
+for a second call against an already-seeded database (idempotency
+confirmed, not assumed).
+
+**A second, unrelated latent bug found and fixed while wiring this in**:
+`backend/app/services/pipe_lookup.py` reads
+`app/data/drip_pipe_lookup.csv` via a plain `Path(__file__)`-relative
+lookup, same pattern the new location loader uses -- and neither
+`build_exe.bat` nor `.github/workflows/build-windows.yml` had ever passed
+`app/data` to PyInstaller's `--add-data`. PyInstaller's static analysis
+only follows Python imports, not arbitrary file reads, so a package's own
+non-`.py` data files never get bundled unless something explicitly says
+so. This meant the packaged `.exe` was silently missing
+`drip_pipe_lookup.csv` all along (invisible until something actually
+called `pipe_lookup.lookup()`, which the CI smoke test's `/api/health`
+check never does) and would now be missing the three new location CSVs
+too. Fixed by adding `--add-data "%CD%\backend\app\data;app\data"` to
+both `build_exe.bat` and the workflow, alongside the existing
+`frontend_dist` entry -- destination `app\data` matches
+`Path(__file__).resolve().parent(.parent) / "data"`'s frozen-build
+resolution exactly, so no code change was needed in either loader, only
+the build command. Not yet re-verified on a real Windows CI run (that
+needs pushing and watching a build, which is a separate step) --
+flagging this explicitly rather than claiming it's confirmed.
+
+Backend test suite: rewrote `test_locations.py`'s two tests that assumed
+the old sparse seed (a district with zero talukas to create one in; a
+specific hand-typed village name) since every district now has its real
+talukas already. Added tests for the full-seed counts, a genuinely new
+taluka still working as an escape hatch, and the placeholder-upgrade
+behaviour. Six other test files across the suite (`test_papers.py`,
+`test_reference_numbers.py`) had hard-coded the old seed's lowercase
+"kekatnibhora" spelling for the master prompt's own reference village --
+the real LGD spelling for that same village is "Kekat Nimbore" (confirmed
+by finding it under Jamner taluka's own real village list, not guessed);
+updated those fixtures/assertions to match. Full suite: **99 passed**,
+same count as before this round (no test was deleted, only the ones
+tied to the old sparse seed's specific shape were rewritten).
+
+Also manually exercised end-to-end in a real (Chromium/Playwright) browser
+against the actual built frontend served by the actual FastAPI backend,
+not just via `curl`: logged in, opened Farmer Filing, expanded Land
+Details, and confirmed District (37 options incl. placeholder) -> Taluka
+(cascades to Jalgaon's real 15 talukas) -> Village (cascades to Jamner's
+real 159 villages) all populate correctly with no console errors, using
+this session's genuine seeded database, not a mock.
+
+**(2) The map auto-center.** `FieldMap.tsx` already had a manual
+place-name search box wired to Nominatim (OpenStreetMap) for exactly this
+kind of lookup (§Phase 4) -- reused the identical fetch, just triggered
+automatically. Added an optional `suggestedCenter` prop: `FarmerFilingWizard.tsx`
+geocodes `"<village>, <taluka>, <district>, Maharashtra, India"` the first
+time a village is selected (and only while no field corner has been
+pinned yet, so it never overrides pins already placed), and `FieldMap`
+flies to that point once per suggestion. Verified via the same Playwright
+session: selecting Jamner -> Kekat Nimbore and jumping to the map step
+fired exactly one Nominatim request with the correct query string,
+threw no console errors, and (this environment's network egress blocks
+both `nominatim.openstreetmap.org` and the Esri tile server, same as
+every external domain tried all session) degraded gracefully to the
+default view when the request didn't complete -- the same fallback
+behaviour the existing manual search box already relied on. The live
+geocode-and-fly itself needs a real internet connection to actually
+confirm visually, which is a real Windows machine's job, not this
+sandbox's -- flagged here rather than claimed as fully verified.
+
 ## 5. What was NOT tested
 
 - **Real government portals were not scraped or called** — by design

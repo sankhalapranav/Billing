@@ -1,10 +1,13 @@
 """Idempotent seed data: generic dealer-agnostic app defaults (no real
-shop identity -- see `_seed_settings`), Maharashtra location master
-(enough of it to run the test case end-to-end), product catalog
-(confirmed against REFERENCE_ANALYSIS.md §6/§7), schemes with versioned
-subsidy rates, and government record links.
+shop identity -- see `_seed_settings`), the full Maharashtra location
+master (districts/talukas/villages, see `_seed_locations`), product
+catalog (confirmed against REFERENCE_ANALYSIS.md §6/§7), schemes with
+versioned subsidy rates, and government record links.
 """
 from __future__ import annotations
+
+import csv
+from pathlib import Path
 
 from sqlalchemy.orm import Session
 
@@ -95,102 +98,108 @@ def _seed_settings(db: Session) -> None:
     )
 
 
+_DATA_DIR = Path(__file__).resolve().parent / "data"
+
+
+def _read_csv(name: str) -> list[dict]:
+    with (_DATA_DIR / name).open(encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
 def _seed_locations(db: Session) -> None:
-    """All 36 Maharashtra districts (state-level list is stable, well-
-    documented public information — current official names, including the
-    2023/2024 renames: Aurangabad -> Chhatrapati Sambhajinagar, Osmanabad
-    -> Dharashiv, Ahmednagar -> Ahilyanagar), each with talukas/villages
-    seeded only where this build actually has real, verified data for
-    them (the master prompt's own test case, Jalgaon / Jamner /
-    kekatnibhora, plus a few neighbouring talukas so the cascading
-    dropdowns aren't a single-item demo).
+    """All 36 Maharashtra districts, all ~355 talukas and all ~44,600
+    villages, sourced from `app/data/mh_{districts,talukas,villages}.csv`
+    -- a real government dataset (India's Local Government Directory,
+    mirrored as CSV under the Government Open Data License – India at
+    github.com/planemad/india-local-government-directory, itself sourced
+    from lgdirectory.gov.in), not a hand-typed subset and not a guess.
+    Village Marathi names come straight from that dataset's own local-name
+    column. District Marathi names are this project's own already-verified
+    spellings (including the 2023/2024 renames: Aurangabad -> Chhatrapati
+    Sambhajinagar, Osmanabad -> Dharashiv, Ahmednagar -> Ahilyanagar),
+    keyed onto the dataset's LGD district codes.
 
-    Talukas and villages are NOT bulk-seeded for every district: Maharashtra
-    has ~358 talukas and 40,000+ villages, and this build has no verified,
-    fetchable source for that full list (see TEST_REPORT.md §4p) — making
-    one up would be exactly the kind of fabricated government data this
-    project has deliberately avoided elsewhere (the PMKSY subsidy rate,
-    the register PDFs). Instead, `POST /api/locations/{talukas,villages}`
-    (and the "+ Add" control next to those dropdowns in the Farmer Filing
-    wizard) lets anyone actually filing a farmer add the one real taluka/
-    village they need on the spot — it's saved for every filing after
-    that, and it's the shop's own real, correct data, not a guess."""
-    districts = {
-        # Konkan division
-        "Mumbai City": ("मुंबई शहर", []),
-        "Mumbai Suburban": ("मुंबई उपनगर", []),
-        "Thane": ("ठाणे", []),
-        "Palghar": ("पालघर", []),
-        "Raigad": ("रायगड", []),
-        "Ratnagiri": ("रत्नागिरी", []),
-        "Sindhudurg": ("सिंधुदुर्ग", []),
-        # Pune division
-        "Pune": ("पुणे", ["Haveli", "Baramati", "Junnar"]),
-        "Satara": ("सातारा", []),
-        "Sangli": ("सांगली", []),
-        "Solapur": ("सोलापूर", []),
-        "Kolhapur": ("कोल्हापूर", []),
-        # Nashik division
-        "Nashik": ("नाशिक", ["Niphad", "Sinnar", "Dindori"]),
-        "Dhule": ("धुळे", []),
-        "Nandurbar": ("नंदुरबार", []),
-        "Jalgaon": ("जळगाव", ["Jamner", "Bhusawal", "Erandol", "Chalisgaon"]),
-        "Ahilyanagar": ("अहिल्यानगर", []),
-        # Chhatrapati Sambhajinagar (Aurangabad) division / Marathwada
-        "Chhatrapati Sambhajinagar": ("छत्रपती संभाजीनगर", []),
-        "Jalna": ("जालना", []),
-        "Beed": ("बीड", []),
-        "Latur": ("लातूर", []),
-        "Dharashiv": ("धाराशिव", []),
-        "Nanded": ("नांदेड", []),
-        "Parbhani": ("परभणी", []),
-        "Hingoli": ("हिंगोली", []),
-        # Amravati division
-        "Amravati": ("अमरावती", []),
-        "Akola": ("अकोला", []),
-        "Washim": ("वाशिम", []),
-        "Buldhana": ("बुलढाणा", []),
-        "Yavatmal": ("यवतमाळ", []),
-        # Nagpur division
-        "Nagpur": ("नागपूर", []),
-        "Wardha": ("वर्धा", []),
-        "Chandrapur": ("चंद्रपूर", []),
-        "Gadchiroli": ("गडचिरोली", []),
-        "Gondia": ("गोंदिया", []),
-        "Bhandara": ("भंडारा", []),
-    }
-    taluka_marathi = {
-        "Jamner": "जामनेर",
-        "Bhusawal": "भुसावळ",
-        "Erandol": "एरंडोल",
-        "Chalisgaon": "चाळीसगाव",
-        "Haveli": "हवेली",
-        "Baramati": "बारामती",
-        "Junnar": "जुन्नर",
-        "Niphad": "निफाड",
-        "Sinnar": "सिन्नर",
-        "Dindori": "दिंडोरी",
-    }
-    jamner_villages = [
-        ("kekatnibhora", "केकतनिंभोरा"),
-        ("Jamner", "जामनेर"),
-        ("Waghari", "वाघारी"),
-        ("Nimbhora Bk", "निंभोरा बु."),
+    Taluka Marathi names are trickier: the LGD directory itself only
+    carries English taluka names. Where a taluka's name matches a real
+    village's name exactly (LGD village names are real government data,
+    Marathi included), that village's spelling is borrowed -- true for
+    about 60% of talukas. For the rest (mostly taluka headquarters that
+    are towns/cities, not villages, so they don't appear in the village
+    list at all) `name_mr` falls back to the English spelling rather than
+    guessing a Devanagari transliteration that could be wrong on an
+    official Annexure -- exactly the same "don't fabricate government
+    data" policy already applied to the PMKSY subsidy rate. A fallback is
+    visually obvious (Latin text where Marathi is expected) and is
+    corrected the same way any wrong location name is: re-add it with the
+    right spelling using the "+ Add" control next to that dropdown (see
+    `POST /api/locations/talukas` below, which upgrades a placeholder in
+    place instead of creating a duplicate).
+
+    This only needs to run once -- the Village-count guard below skips
+    the whole (CSV-parsing + bulk-insert) pass on every later app start,
+    since re-checking ~45,000 rows one by one on every launch would be
+    needlessly slow. `POST /api/locations/*` (and the wizard's "+ Add"
+    control) still work as the escape hatch for anything hyper-local this
+    dataset doesn't have, e.g. a brand new revenue village."""
+    if db.query(Village).count() >= 40000:
+        return
+
+    district_rows = _read_csv("mh_districts.csv")
+    taluka_rows = _read_csv("mh_talukas.csv")
+    village_rows = _read_csv("mh_villages.csv")
+
+    lgd_to_district_id: dict[str, int] = {}
+    for row in district_rows:
+        district, _ = _get_or_create(
+            db, District, name_en=row["name_en"], defaults={"name_mr": row["name_mr"], "lgd_code": row["lgd_code"]}
+        )
+        if not district.lgd_code:
+            district.lgd_code = row["lgd_code"]
+        lgd_to_district_id[row["lgd_code"]] = district.id
+    db.flush()
+
+    existing_taluka_keys = {(t.district_id, t.name_en) for t in db.query(Taluka.district_id, Taluka.name_en)}
+    new_talukas = [
+        {
+            "district_id": lgd_to_district_id[row["district_lgd_code"]],
+            "name_en": row["name_en"],
+            "name_mr": row["name_mr"],
+            "lgd_code": row["lgd_code"],
+        }
+        for row in taluka_rows
+        if row["district_lgd_code"] in lgd_to_district_id
+        and (lgd_to_district_id[row["district_lgd_code"]], row["name_en"]) not in existing_taluka_keys
     ]
+    if new_talukas:
+        db.bulk_insert_mappings(Taluka, new_talukas)
+    db.flush()
 
-    for d_en, (d_mr, talukas) in districts.items():
-        district, _ = _get_or_create(db, District, name_en=d_en, defaults={"name_mr": d_mr})
-        for t_en in talukas:
-            taluka, _ = _get_or_create(
-                db,
-                Taluka,
-                district_id=district.id,
-                name_en=t_en,
-                defaults={"name_mr": taluka_marathi.get(t_en, t_en)},
+    lgd_to_taluka_id = {t.lgd_code: t.id for t in db.query(Taluka.id, Taluka.lgd_code) if t.lgd_code}
+    # Only talukas that already had villages before this bulk import (i.e.
+    # none, in practice, once this has run) need a per-row duplicate check;
+    # everything else can insert straight through without 44,600 SELECTs.
+    talukas_with_existing_villages = {tid for (tid,) in db.query(Village.taluka_id).distinct()}
+    existing_village_keys = set()
+    if talukas_with_existing_villages:
+        existing_village_keys = {
+            (v.taluka_id, v.name_en)
+            for v in db.query(Village.taluka_id, Village.name_en).filter(
+                Village.taluka_id.in_(talukas_with_existing_villages)
             )
-            if t_en == "Jamner":
-                for v_en, v_mr in jamner_villages:
-                    _get_or_create(db, Village, taluka_id=taluka.id, name_en=v_en, defaults={"name_mr": v_mr})
+        }
+    new_villages = [
+        {
+            "taluka_id": lgd_to_taluka_id[row["taluka_lgd_code"]],
+            "name_en": row["name_en"],
+            "name_mr": row["name_mr"],
+            "lgd_code": row["lgd_code"],
+        }
+        for row in village_rows
+        if row["taluka_lgd_code"] in lgd_to_taluka_id
+        and (lgd_to_taluka_id[row["taluka_lgd_code"]], row["name_en"]) not in existing_village_keys
+    ]
+    if new_villages:
+        db.bulk_insert_mappings(Village, new_villages)
 
 
 def _seed_crops(db: Session) -> None:

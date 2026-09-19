@@ -83,12 +83,19 @@ rem has an internal, guarded self-test helper that references pytest;
 rem since this project's own requirements.txt lists pytest too (for its
 rem own test suite), PyInstaller sees it as importable and would otherwise
 rem bundle a slice of it into a customer-facing build for no reason.
+rem app/data holds CSV reference tables read at runtime via a plain
+rem Path(__file__)-relative lookup (app/services/pipe_lookup.py,
+rem app/seed.py) -- PyInstaller's static analysis only follows Python
+rem imports, so a package's own non-.py data files need their own
+rem --add-data too, or they're simply missing from the frozen build and
+rem that lookup fails with FileNotFoundError the first time it's used.
 pyinstaller --noconfirm --onefile --name PushkarIrrigation ^
   --distpath dist_exe ^
   --workpath build\pyinstaller ^
   --specpath build ^
   --paths backend ^
   --add-data "%CD%\frontend\dist;frontend_dist" ^
+  --add-data "%CD%\backend\app\data;app\data" ^
   --collect-submodules uvicorn ^
   --exclude-module pytest ^
   --exclude-module _pytest ^

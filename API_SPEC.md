@@ -61,13 +61,15 @@ in "Auth" as public. See "Auth" for what that means in practice.
 - `POST /locations/districts` / `POST /locations/talukas` /
   `POST /locations/villages` — `{name_en, name_mr}` (talukas/villages also
   take `district_id`/`taluka_id`). Get-or-create by name within the
-  parent, so adding "the same" one twice never creates a duplicate. Exists
-  because the seeded location master only covers a starter subset (~358
-  Maharashtra talukas and 40,000+ villages exist; this build has no
-  verified source for the full list) — this is how the Farmer Filing
-  wizard's "+ Add ... not listed" control adds the one real district/
-  taluka/village actually needed for a filing, without being blocked on
-  the seed data.
+  parent, so adding "the same" one twice never creates a duplicate; if the
+  match already exists but its `name_mr` is a placeholder (equal to
+  `name_en` — see the location master note below), re-adding it with the
+  real Marathi spelling upgrades it in place instead of no-op'ing. The
+  seeded location master now covers the full hierarchy (36 districts,
+  ~355 talukas, ~44,600 villages — see `TEST_REPORT.md` §4x), so this is
+  mainly the escape hatch for anything hyper-local it doesn't have, e.g.
+  a brand new revenue village, and for fixing a taluka whose Marathi name
+  fell back to English (no verified spelling was found for it).
 
 ## Farmers
 - `POST /farmers` / `GET /farmers?search=` / `GET /farmers/{id}` /

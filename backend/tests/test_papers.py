@@ -20,7 +20,7 @@ def _build_test_file(client, scheme_code="POCRA"):
     talukas = client.get(f"/api/locations/talukas?district_id={jalgaon['id']}").json()
     jamner = next(t for t in talukas if t["name_en"] == "Jamner")
     villages = client.get(f"/api/locations/villages?taluka_id={jamner['id']}").json()
-    village = next(v for v in villages if v["name_en"] == "kekatnibhora")
+    village = next(v for v in villages if v["name_en"] == "Kekat Nimbore")
     scheme = next(s for s in client.get("/api/schemes").json() if s["code"] == scheme_code)
     cotton = next(c for c in client.get("/api/crops").json() if c["name_en"] == "Cotton")
 
@@ -89,7 +89,7 @@ def test_annexure_6_has_farmer_and_design_data(client):
     html = resp.text
     assert "परिशिष्ट - ६" in html
     assert "pranav" in html
-    assert "kekatnibhora" in html
+    assert "Kekat Nimbore" in html
     assert "152/2" in html
     assert "Rahul Patil" in html  # technical representative
     assert "Jain Irrigation" in html

@@ -142,10 +142,16 @@ export function FieldMap({
   corners,
   onChange,
   onClear,
+  suggestedCenter,
 }: {
   corners: Corner[];
   onChange: (corners: Corner[]) => void;
   onClear?: () => void;
+  /** Auto-geocoded from the farmer's selected village (see
+   * FarmerFilingWizard) -- flown to once, only while no corner has been
+   * placed yet, so it helps find the plot without ever overriding a pin
+   * the operator already placed. */
+  suggestedCenter?: { lat: number; lon: number } | null;
 }) {
   const { t } = useTranslation();
   const [satellite, setSatellite] = useState(true);
@@ -161,6 +167,17 @@ export function FieldMap({
     if (first) setFlyTarget({ lat: first.latitude, lon: first.longitude, nonce: Date.now() });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (!suggestedCenter) return;
+    const alreadyPinned = corners.some((c) => c.latitude !== 0 || c.longitude !== 0);
+    if (alreadyPinned) return;
+    setCenter([suggestedCenter.lat, suggestedCenter.lon]);
+    setFlyTarget({ lat: suggestedCenter.lat, lon: suggestedCenter.lon, nonce: Date.now() });
+    // Only react to the suggestion itself changing (a new village picked),
+    // not to every corners/onChange re-render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [suggestedCenter?.lat, suggestedCenter?.lon]);
 
   const nextCornerIndex = corners.length < 4 ? corners.length : -1;
   const byKey: Record<string, Corner | undefined> = Object.fromEntries(corners.map((c) => [c.corner, c]));
