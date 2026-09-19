@@ -120,12 +120,16 @@ rem as data inside this second .exe; setup_app.py copies them out to
 rem %LOCALAPPDATA%\Programs\PushkarIrrigation, creates Start Menu/Desktop
 rem shortcuts (via the Windows Script Host, cscript -- no extra Python
 rem package needed for that either), and registers a real uninstaller.
+rem --icon (like --add-data/--add-binary above) is resolved relative to
+rem --specpath, not this script's own directory -- an absolute path via
+rem %CD% is needed here too, or PyInstaller looks for the icon under
+rem build\ instead of the real installer\pushkar.ico and fails outright.
 pyinstaller --noconfirm --onefile --name Pushkar-Irrigation-Setup ^
   --distpath dist_exe ^
   --workpath build\pyinstaller_setup ^
   --specpath build ^
   --paths backend ^
-  --icon installer\pushkar.ico ^
+  --icon "%CD%\installer\pushkar.ico" ^
   --add-binary "%CD%\dist_exe\PushkarIrrigation.exe;." ^
   --add-binary "%CD%\installer\pushkar.ico;." ^
   backend\setup_app.py

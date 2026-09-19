@@ -75,7 +75,7 @@ jobs:
             --workpath build\pyinstaller_setup ^
             --specpath build ^
             --paths backend ^
-            --icon installer\pushkar.ico ^
+            --icon "%CD%\installer\pushkar.ico" ^
             --add-binary "%CD%\dist_exe\PushkarIrrigation.exe;." ^
             --add-binary "%CD%\installer\pushkar.ico;." ^
             backend\setup_app.py
