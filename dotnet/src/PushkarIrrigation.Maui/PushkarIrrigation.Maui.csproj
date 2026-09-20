@@ -73,8 +73,8 @@
     </ItemGroup>
 
     <!-- Direct local-database access via Domain/Data (EF Core + SQLite),
-         not the ASP.NET Core Web API -- see PORT_STATUS.md's "The real
-         MAUI project..." section for why: each device runs its own copy
+         not the ASP.NET Core Web API: see PORT_STATUS.md's "The real
+         MAUI project..." section for why. Each device runs its own copy
          of the app and database, nothing to host or reach over HTTP,
          per the customer's own "fully standalone offline iOS app"
          decision. -->
