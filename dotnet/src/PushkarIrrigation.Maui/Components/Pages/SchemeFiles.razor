@@ -28,12 +28,27 @@ else
     </div>
     @if (_dashboard is not null)
     {
-        <div class="row mb-3">
-            <div class="col"><b>Files</b><br />@_dashboard.FilesCount</div>
-            <div class="col"><b>Area Covered</b><br />@_dashboard.AreaCoveredHa.ToString("0.##") ha</div>
+        <div class="row mb-3 g-3">
+            <div class="col-auto">
+                <div class="stat-card">
+                    <div class="stat-label">Files</div>
+                    <div class="stat-value">@_dashboard.FilesCount</div>
+                </div>
+            </div>
+            <div class="col-auto">
+                <div class="stat-card">
+                    <div class="stat-label">Area Covered</div>
+                    <div class="stat-value">@_dashboard.AreaCoveredHa.ToString("0.##") ha</div>
+                </div>
+            </div>
             @foreach (var (status, count) in _dashboard.StageCounts)
             {
-                <div class="col"><b>@status</b><br />@count</div>
+                <div class="col-auto">
+                    <div class="stat-card">
+                        <div class="stat-label">@status</div>
+                        <div class="stat-value">@count</div>
+                    </div>
+                </div>
             }
         </div>
 

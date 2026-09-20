@@ -62,6 +62,29 @@ a, .btn-link {
     border-color: var(--pk-teal);
 }
 
+.stat-card {
+    background: var(--pk-card);
+    border: 1px solid var(--pk-border);
+    border-radius: 10px;
+    padding: 0.9rem 1.1rem;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+}
+
+    .stat-card .stat-label {
+        font-size: 0.72rem;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--pk-text-muted);
+        font-weight: 700;
+    }
+
+    .stat-card .stat-value {
+        font-size: 1.6rem;
+        font-weight: 800;
+        color: var(--pk-text);
+        margin-top: 0.15rem;
+    }
+
 table.table th {
     text-transform: uppercase;
     font-size: 0.7rem;
