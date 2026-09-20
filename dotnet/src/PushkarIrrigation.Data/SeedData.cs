@@ -30,6 +30,7 @@ public static class SeedData
         SeedCatalog(db);
         SeedCrops(db);
         SeedSchemes(db);
+        SeedGovernmentRecordsLinks(db);
         db.SaveChanges();
         if (seedLocations) SeedLocations(db); // its own transaction/SaveChanges -- see below
     }
@@ -314,6 +315,31 @@ public static class SeedData
                 SgstPct = 2.5,
             });
         }
+    }
+
+    /// <summary>
+    /// The 4 labels the reference recording's Land/Farm Details section
+    /// links out to -- genuinely new vs. the Python original (no such
+    /// table exists there at all). URLs are deliberately left blank
+    /// rather than guessed: the correct portal often depends on the
+    /// dealer's own district, and a wrong government URL is worse than
+    /// none -- same "don't fabricate a dealer-specific value" convention
+    /// as SeedSchemes leaving JurisdictionTown null above. Editable from
+    /// Scheme Settings once seeded.
+    /// </summary>
+    private static void SeedGovernmentRecordsLinks(AppDbContext db)
+    {
+        if (db.GovernmentRecordsLinks.Any()) return;
+
+        string[] labels =
+        [
+            "Digital 7/12",
+            "View 7/12 Online",
+            "Find Survey/CTS Number",
+            "View Land Records",
+        ];
+        for (var i = 0; i < labels.Length; i++)
+            db.GovernmentRecordsLinks.Add(new GovernmentRecordsLink { Label = labels[i], Url = "", SortOrder = i });
     }
 
     private const string LocationDataNamespace = "PushkarIrrigation.Data.SeedAssets";

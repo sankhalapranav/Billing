@@ -89,6 +89,50 @@ public class ProductsControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task MoveDownThenMoveUpSwapsSortOrderWithNeighborAndRoundTrips()
+    {
+        // New vs. Python: the reference recording's Scheme Settings
+        // "Material List" screen has up/down reorder arrows per row --
+        // Product.SortOrder already existed for print ordering, this is
+        // just the first time anything can change it.
+        var categories = await _client.GetFromJsonAsync<List<ProductCategoryOut>>("/api/products/categories");
+        var lateral = categories!.First(c => c.Name == "Lateral");
+        var first = lateral.Products.OrderBy(p => p.SortOrder).First();
+        var second = lateral.Products.OrderBy(p => p.SortOrder).Skip(1).First();
+
+        var moveDown = await _client.PostAsync($"/api/products/{first.Id}/move-down", null);
+        moveDown.EnsureSuccessStatusCode();
+
+        var reloaded = (await _client.GetFromJsonAsync<List<ProductCategoryOut>>("/api/products/categories"))!
+            .First(c => c.Name == "Lateral");
+        Assert.Equal(second.SortOrder, reloaded.Products.First(p => p.Id == first.Id).SortOrder);
+        Assert.Equal(first.SortOrder, reloaded.Products.First(p => p.Id == second.Id).SortOrder);
+
+        var moveUp = await _client.PostAsync($"/api/products/{first.Id}/move-up", null);
+        moveUp.EnsureSuccessStatusCode();
+
+        var restored = (await _client.GetFromJsonAsync<List<ProductCategoryOut>>("/api/products/categories"))!
+            .First(c => c.Name == "Lateral");
+        Assert.Equal(first.SortOrder, restored.Products.First(p => p.Id == first.Id).SortOrder);
+        Assert.Equal(second.SortOrder, restored.Products.First(p => p.Id == second.Id).SortOrder);
+    }
+
+    [Fact]
+    public async Task MoveUpOnFirstRowIsANoOpNotAnError()
+    {
+        var categories = await _client.GetFromJsonAsync<List<ProductCategoryOut>>("/api/products/categories");
+        var lateral = categories!.First(c => c.Name == "Lateral");
+        var first = lateral.Products.OrderBy(p => p.SortOrder).First();
+
+        var response = await _client.PostAsync($"/api/products/{first.Id}/move-up", null);
+        response.EnsureSuccessStatusCode();
+
+        var reloaded = (await _client.GetFromJsonAsync<List<ProductCategoryOut>>("/api/products/categories"))!
+            .First(c => c.Name == "Lateral");
+        Assert.Equal(first.SortOrder, reloaded.Products.First(p => p.Id == first.Id).SortOrder);
+    }
+
+    [Fact]
     public async Task SeedingIsIdempotentAcrossRestarts()
     {
         // Two separate factories against two separate fresh databases --

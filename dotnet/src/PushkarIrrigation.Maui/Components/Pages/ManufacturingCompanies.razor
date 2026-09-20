@@ -6,31 +6,107 @@
 
 <h1>Manufacturing Companies</h1>
 
+<p><em>Per-company details used across the Farmer Filing wizard and printed papers -- Technical Representative and CML numbers per line type are shown on Annexure 5/6/7 and picked up automatically when a scheme file is billed to that company.</em></p>
+
 @if (_companies is null)
 {
     <p><em>Loading...</em></p>
 }
 else
 {
-    <table class="table">
-        <thead>
-            <tr>
-                <th>Name</th>
-                <th>Mobile</th>
-                <th>GSTIN</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var company in _companies)
-            {
-                <tr>
-                    <td>@company.Name</td>
-                    <td>@company.Mobile</td>
-                    <td>@company.Gstin</td>
-                </tr>
-            }
-        </tbody>
-    </table>
+    @foreach (var company in _companies)
+    {
+        var isEditing = _editingId == company.Id;
+        <div class="card mb-3">
+            <div class="card-body">
+                @if (isEditing)
+                {
+                    <EditForm Model="_editModel" OnValidSubmit="SaveEditAsync">
+                        <div class="row mb-2">
+                            <div class="col">
+                                <label class="form-label">Name</label>
+                                <InputText class="form-control" @bind-Value="_editModel!.Name" />
+                            </div>
+                            <div class="col">
+                                <label class="form-label">Mobile</label>
+                                <InputText class="form-control" @bind-Value="_editModel.Mobile" />
+                            </div>
+                            <div class="col">
+                                <label class="form-label">GSTIN</label>
+                                <InputText class="form-control" @bind-Value="_editModel.Gstin" />
+                            </div>
+                        </div>
+                        <div class="row mb-2">
+                            <div class="col">
+                                <label class="form-label">Technical Representative</label>
+                                <InputText class="form-control" @bind-Value="_editModel.TechnicalRepresentativeName" />
+                            </div>
+                            <div class="col">
+                                <label class="form-label">Layout Prepared By</label>
+                                <InputText class="form-control" @bind-Value="_editModel.LayoutPreparedBy" />
+                            </div>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label">Address</label>
+                            <InputText class="form-control" @bind-Value="_editModel.Address" />
+                        </div>
+                        <div class="row mb-2">
+                            <div class="col">
+                                <label class="form-label">CML -- Main Line</label>
+                                <InputText class="form-control" @bind-Value="_editModel.CmlPipe" />
+                            </div>
+                            <div class="col">
+                                <label class="form-label">CML -- Sub Main Line</label>
+                                <InputText class="form-control" @bind-Value="_editModel.CmlSubMainLine" />
+                            </div>
+                            <div class="col">
+                                <label class="form-label">CML -- Lateral</label>
+                                <InputText class="form-control" @bind-Value="_editModel.CmlLateral" />
+                            </div>
+                        </div>
+                        <div class="row mb-2">
+                            <div class="col">
+                                <label class="form-label">CML -- Filter</label>
+                                <InputText class="form-control" @bind-Value="_editModel.CmlFilter" />
+                            </div>
+                            <div class="col">
+                                <label class="form-label">CML -- Sand Filter</label>
+                                <InputText class="form-control" @bind-Value="_editModel.CmlSandFilter" />
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-primary">Save</button>
+                        <button type="button" class="btn btn-secondary" @onclick="CancelEdit">Cancel</button>
+                    </EditForm>
+                }
+                else
+                {
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div>
+                            <h5 class="mb-1">@company.Name</h5>
+                            <div class="text-muted small">
+                                @company.Mobile &nbsp; @company.Gstin
+                            </div>
+                            <div class="small mt-1">
+                                Technical Rep: @(company.TechnicalRepresentativeName ?? "-") &nbsp;|&nbsp;
+                                Layout Prepared By: @(company.LayoutPreparedBy ?? "-")
+                            </div>
+                            <div class="small text-muted mt-1">
+                                CML -- Main Line: @(company.CmlPipe ?? "-"),
+                                Sub Main: @(company.CmlSubMainLine ?? "-"),
+                                Lateral: @(company.CmlLateral ?? "-"),
+                                Filter: @(company.CmlFilter ?? "-"),
+                                Sand Filter: @(company.CmlSandFilter ?? "-")
+                            </div>
+                        </div>
+                        <div>
+                            <button class="btn btn-sm btn-secondary" @onclick="() => BeginEdit(company)">Edit</button>
+                            <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteAsync(company.Id)">Delete</button>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
     @if (_companies.Count == 0)
     {
         <p><em>No manufacturing companies yet -- add the first one below.</em></p>
@@ -42,17 +118,29 @@ else
 <h2>Add manufacturing company</h2>
 
 <EditForm Model="_newCompany" OnValidSubmit="AddCompanyAsync">
-    <div class="mb-3">
-        <label class="form-label">Name</label>
-        <InputText class="form-control" @bind-Value="_newCompany.Name" />
+    <div class="row mb-2">
+        <div class="col">
+            <label class="form-label">Name</label>
+            <InputText class="form-control" @bind-Value="_newCompany.Name" />
+        </div>
+        <div class="col">
+            <label class="form-label">Mobile</label>
+            <InputText class="form-control" @bind-Value="_newCompany.Mobile" />
+        </div>
+        <div class="col">
+            <label class="form-label">GSTIN</label>
+            <InputText class="form-control" @bind-Value="_newCompany.Gstin" />
+        </div>
     </div>
-    <div class="mb-3">
-        <label class="form-label">Mobile</label>
-        <InputText class="form-control" @bind-Value="_newCompany.Mobile" />
-    </div>
-    <div class="mb-3">
-        <label class="form-label">GSTIN</label>
-        <InputText class="form-control" @bind-Value="_newCompany.Gstin" />
+    <div class="row mb-2">
+        <div class="col">
+            <label class="form-label">Technical Representative</label>
+            <InputText class="form-control" @bind-Value="_newCompany.TechnicalRepresentativeName" />
+        </div>
+        <div class="col">
+            <label class="form-label">Layout Prepared By</label>
+            <InputText class="form-control" @bind-Value="_newCompany.LayoutPreparedBy" />
+        </div>
     </div>
     <button type="submit" class="btn btn-primary" disabled="@string.IsNullOrWhiteSpace(_newCompany.Name)">Add company</button>
 </EditForm>
@@ -60,6 +148,8 @@ else
 @code {
     private List<ManufacturingCompany>? _companies;
     private ManufacturingCompany _newCompany = new();
+    private int? _editingId;
+    private ManufacturingCompany? _editModel;
 
     protected override Task OnInitializedAsync() => LoadCompaniesAsync();
 
@@ -75,6 +165,66 @@ else
         db.ManufacturingCompanies.Add(_newCompany);
         await db.SaveChangesAsync();
         _newCompany = new ManufacturingCompany();
+        await LoadCompaniesAsync();
+    }
+
+    private void BeginEdit(ManufacturingCompany company)
+    {
+        _editingId = company.Id;
+        _editModel = new ManufacturingCompany
+        {
+            Id = company.Id,
+            Name = company.Name,
+            Mobile = company.Mobile,
+            Gstin = company.Gstin,
+            Address = company.Address,
+            TechnicalRepresentativeName = company.TechnicalRepresentativeName,
+            LayoutPreparedBy = company.LayoutPreparedBy,
+            CmlPipe = company.CmlPipe,
+            CmlSubMainLine = company.CmlSubMainLine,
+            CmlLateral = company.CmlLateral,
+            CmlFilter = company.CmlFilter,
+            CmlSandFilter = company.CmlSandFilter,
+        };
+    }
+
+    private void CancelEdit()
+    {
+        _editingId = null;
+        _editModel = null;
+    }
+
+    private async Task SaveEditAsync()
+    {
+        if (_editModel is null) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var company = await db.ManufacturingCompanies.FindAsync(_editModel.Id);
+        if (company is null) return;
+
+        company.Name = _editModel.Name;
+        company.Mobile = _editModel.Mobile;
+        company.Gstin = _editModel.Gstin;
+        company.Address = _editModel.Address;
+        company.TechnicalRepresentativeName = _editModel.TechnicalRepresentativeName;
+        company.LayoutPreparedBy = _editModel.LayoutPreparedBy;
+        company.CmlPipe = _editModel.CmlPipe;
+        company.CmlSubMainLine = _editModel.CmlSubMainLine;
+        company.CmlLateral = _editModel.CmlLateral;
+        company.CmlFilter = _editModel.CmlFilter;
+        company.CmlSandFilter = _editModel.CmlSandFilter;
+        await db.SaveChangesAsync();
+
+        CancelEdit();
+        await LoadCompaniesAsync();
+    }
+
+    private async Task DeleteAsync(int id)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var company = await db.ManufacturingCompanies.FindAsync(id);
+        if (company is null) return;
+        db.ManufacturingCompanies.Remove(company);
+        await db.SaveChangesAsync();
         await LoadCompaniesAsync();
     }
 }

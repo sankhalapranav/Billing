@@ -48,4 +48,32 @@ public class ProductsController(AppDbContext db) : ControllerBase
         await db.SaveChangesAsync();
         return ToDto(product);
     }
+
+    // New vs. the Python original: the reference recording's Scheme
+    // Settings "Material List" screen has up/down reorder arrows per row
+    // ("the order the material list prints in on every scheme file") --
+    // Product.SortOrder already existed for exactly this, just with no
+    // way to change it. Swaps within the same category only, same
+    // convention as GovernmentRecordsLinksController's own reorder pair.
+    [HttpPost("{id:int}/move-up")]
+    public async Task<IActionResult> MoveUp(int id) => await Swap(id, moveUp: true);
+
+    [HttpPost("{id:int}/move-down")]
+    public async Task<IActionResult> MoveDown(int id) => await Swap(id, moveUp: false);
+
+    private async Task<IActionResult> Swap(int id, bool moveUp)
+    {
+        var product = await db.Products.FindAsync(id);
+        if (product is null) return NotFound("Product not found");
+
+        var siblings = db.Products.Where(p => p.CategoryId == product.CategoryId);
+        var neighbor = moveUp
+            ? await siblings.Where(p => p.SortOrder < product.SortOrder).OrderByDescending(p => p.SortOrder).FirstOrDefaultAsync()
+            : await siblings.Where(p => p.SortOrder > product.SortOrder).OrderBy(p => p.SortOrder).FirstOrDefaultAsync();
+        if (neighbor is null) return Ok(); // already at that end -- a no-op, not an error
+
+        (product.SortOrder, neighbor.SortOrder) = (neighbor.SortOrder, product.SortOrder);
+        await db.SaveChangesAsync();
+        return Ok();
+    }
 }

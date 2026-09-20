@@ -1,0 +1,181 @@
+@page "/scheme-settings/{SchemeId:int}"
+@using Microsoft.EntityFrameworkCore
+@using PushkarIrrigation.Data
+@using PushkarIrrigation.Domain.Entities
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<h1>Scheme Settings@(_scheme is not null ? $" -- {_scheme.NameEn}" : "")</h1>
+
+@if (_scheme is null || _settings is null || _links is null)
+{
+    <p><em>Loading...</em></p>
+}
+else
+{
+    <h2>File Defaults</h2>
+    <p><em>What a new scheme file under @_scheme.NameEn opens with.</em></p>
+    <div class="row mb-3">
+        <div class="col-auto">
+            <label class="form-label">HSN No.</label>
+            <input class="form-control" @bind="_settings.HsnNo" />
+        </div>
+        <div class="col-auto">
+            <label class="form-label">Financial Year</label>
+            <input class="form-control" @bind="_settings.FinancialYear" />
+        </div>
+    </div>
+    <p>
+        Per-company Technical Representative / Layout Prepared By / CML numbers per line type
+        are managed on the <a href="/manufacturing-companies">Manufacturing Companies</a> page.
+    </p>
+
+    <hr />
+
+    <h2>Printed Material List</h2>
+    <div class="row mb-3">
+        <div class="col-auto">
+            <label class="form-label">Jurisdiction Town</label>
+            <input class="form-control" placeholder="e.g. Jamner" @bind="_settings.JurisdictionTown" />
+            <div class="form-text">Prints as "Subject to @(string.IsNullOrWhiteSpace(_settings.JurisdictionTown) ? "___" : _settings.JurisdictionTown) jurisdiction" on the tax invoice.</div>
+        </div>
+        <div class="col-auto">
+            <label class="form-label">CGST %</label>
+            <input type="number" step="0.01" class="form-control" @bind="_settings.CgstPct" />
+        </div>
+        <div class="col-auto">
+            <label class="form-label">SGST %</label>
+            <input type="number" step="0.01" class="form-control" @bind="_settings.SgstPct" />
+        </div>
+    </div>
+
+    <button class="btn btn-primary mb-3" @onclick="SaveSettingsAsync">Save File Defaults &amp; Printed Material List</button>
+    @if (_savedMessage is not null)
+    {
+        <p class="text-muted">@_savedMessage</p>
+    }
+
+    <hr />
+
+    <h2>Material List</h2>
+    <p>
+        The shop's own price/size catalog per BOQ line, and the order it prints in on every
+        scheme file, is managed on the <a href="/products">Products</a> page (each row has
+        up/down reorder arrows there).
+    </p>
+
+    <hr />
+
+    <h2>Government Records Links</h2>
+    <p><em>The Digital 7/12 / View 7/12 / Find Survey Number / View Land Records buttons shown under Land/Farm Details.</em></p>
+    <table class="table table-sm">
+        <thead>
+            <tr><th></th><th>Label</th><th>URL</th><th></th></tr>
+        </thead>
+        <tbody>
+            @foreach (var link in _links)
+            {
+                <tr>
+                    <td style="white-space:nowrap;">
+                        <button class="btn btn-sm btn-secondary" title="Move up" @onclick="() => MoveLinkAsync(link.Id, up: true)">&uarr;</button>
+                        <button class="btn btn-sm btn-secondary" title="Move down" @onclick="() => MoveLinkAsync(link.Id, up: false)">&darr;</button>
+                    </td>
+                    <td style="width:14rem;">
+                        <input class="form-control form-control-sm" @bind="link.Label" @bind:after="() => SaveLinkAsync(link)" />
+                    </td>
+                    <td>
+                        <input class="form-control form-control-sm" placeholder="https://..." @bind="link.Url" @bind:after="() => SaveLinkAsync(link)" />
+                    </td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteLinkAsync(link.Id)">Delete</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <button class="btn btn-secondary" @onclick="AddLinkAsync">Add link</button>
+}
+
+@code {
+    [Parameter] public int SchemeId { get; set; }
+
+    private Scheme? _scheme;
+    private SchemeSettings? _settings;
+    private List<GovernmentRecordsLink>? _links;
+    private string? _savedMessage;
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _scheme = await db.Schemes.FindAsync(SchemeId);
+
+        _settings = await db.SchemeSettings.FirstOrDefaultAsync(s => s.SchemeId == SchemeId);
+        if (_settings is null)
+        {
+            _settings = new SchemeSettings { SchemeId = SchemeId, FinancialYear = "" };
+            db.SchemeSettings.Add(_settings);
+            await db.SaveChangesAsync();
+        }
+
+        _links = await db.GovernmentRecordsLinks.OrderBy(l => l.SortOrder).ToListAsync();
+    }
+
+    private async Task SaveSettingsAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var settings = await db.SchemeSettings.FirstAsync(s => s.Id == _settings!.Id);
+        settings.HsnNo = _settings!.HsnNo;
+        settings.FinancialYear = _settings.FinancialYear;
+        settings.JurisdictionTown = _settings.JurisdictionTown;
+        settings.CgstPct = _settings.CgstPct;
+        settings.SgstPct = _settings.SgstPct;
+        await db.SaveChangesAsync();
+        _savedMessage = "Saved.";
+    }
+
+    private async Task SaveLinkAsync(GovernmentRecordsLink link)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var row = await db.GovernmentRecordsLinks.FindAsync(link.Id);
+        if (row is null) return;
+        row.Label = link.Label;
+        row.Url = link.Url;
+        await db.SaveChangesAsync();
+    }
+
+    private async Task AddLinkAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var maxSortOrder = await db.GovernmentRecordsLinks.Select(l => (int?)l.SortOrder).MaxAsync() ?? -1;
+        db.GovernmentRecordsLinks.Add(new GovernmentRecordsLink { Label = "New link", Url = "", SortOrder = maxSortOrder + 1 });
+        await db.SaveChangesAsync();
+        _links = await db.GovernmentRecordsLinks.OrderBy(l => l.SortOrder).ToListAsync();
+    }
+
+    private async Task DeleteLinkAsync(int id)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var row = await db.GovernmentRecordsLinks.FindAsync(id);
+        if (row is null) return;
+        db.GovernmentRecordsLinks.Remove(row);
+        await db.SaveChangesAsync();
+        _links = await db.GovernmentRecordsLinks.OrderBy(l => l.SortOrder).ToListAsync();
+    }
+
+    private async Task MoveLinkAsync(int id, bool up)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var link = await db.GovernmentRecordsLinks.FindAsync(id);
+        if (link is null) return;
+
+        var neighbor = up
+            ? await db.GovernmentRecordsLinks.Where(l => l.SortOrder < link.SortOrder).OrderByDescending(l => l.SortOrder).FirstOrDefaultAsync()
+            : await db.GovernmentRecordsLinks.Where(l => l.SortOrder > link.SortOrder).OrderBy(l => l.SortOrder).FirstOrDefaultAsync();
+        if (neighbor is null) return;
+
+        (link.SortOrder, neighbor.SortOrder) = (neighbor.SortOrder, link.SortOrder);
+        await db.SaveChangesAsync();
+        _links = await db.GovernmentRecordsLinks.OrderBy(l => l.SortOrder).ToListAsync();
+    }
+}

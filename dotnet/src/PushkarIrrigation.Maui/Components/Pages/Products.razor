@@ -18,6 +18,7 @@ else
         <table class="table">
             <thead>
                 <tr>
+                    <th></th>
                     <th>Size / spec</th>
                     <th>Unit</th>
                     <th>Rate (Rs.)</th>
@@ -25,9 +26,13 @@ else
                 </tr>
             </thead>
             <tbody>
-                @foreach (var product in category.Products.Where(p => p.IsActive).OrderBy(p => p.SortOrder))
+                @foreach (var product in OrderedActive(category))
                 {
                     <tr>
+                        <td style="white-space:nowrap;">
+                            <button class="btn btn-sm btn-secondary" title="Move up" @onclick="() => MoveAsync(product.Id, up: true)">&uarr;</button>
+                            <button class="btn btn-sm btn-secondary" title="Move down" @onclick="() => MoveAsync(product.Id, up: false)">&darr;</button>
+                        </td>
                         <td>@product.SizeSpec</td>
                         <td>@product.Unit</td>
                         <td style="width:10rem;">
@@ -81,6 +86,26 @@ else
         var product = await db.Products.FindAsync(productId);
         if (product is null) return;
         product.DefaultRatePaise = (long)Math.Round(rupees * 100m);
+        await db.SaveChangesAsync();
+        await LoadAsync();
+    }
+
+    private static List<Product> OrderedActive(ProductCategory category) =>
+        category.Products.Where(p => p.IsActive).OrderBy(p => p.SortOrder).ToList();
+
+    private async Task MoveAsync(int productId, bool up)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var product = await db.Products.FindAsync(productId);
+        if (product is null) return;
+
+        var siblings = db.Products.Where(p => p.CategoryId == product.CategoryId);
+        var neighbor = up
+            ? await siblings.Where(p => p.SortOrder < product.SortOrder).OrderByDescending(p => p.SortOrder).FirstOrDefaultAsync()
+            : await siblings.Where(p => p.SortOrder > product.SortOrder).OrderBy(p => p.SortOrder).FirstOrDefaultAsync();
+        if (neighbor is null) return; // already at that end
+
+        (product.SortOrder, neighbor.SortOrder) = (neighbor.SortOrder, product.SortOrder);
         await db.SaveChangesAsync();
         await LoadAsync();
     }

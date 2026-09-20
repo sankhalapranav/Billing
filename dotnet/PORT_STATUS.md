@@ -1536,3 +1536,69 @@ the same. Fixed with an "Open in wizard" link per row.
 
 Not yet re-verified on a real machine -- CI-compile-verified only so
 far, same as every fix in this port until its next real run.
+
+## Sidebar restyle: grouped sections + card-based dashboard stats
+
+Second reference video upload asked for the MAUI app's UI to look like
+the reference recording's own. `NavMenu.razor`'s 15 nav links were a
+single flat list; the reference groups its sidebar into labelled
+sections. Regrouped into Operations / Schemes / Administration, each
+under a new `.nav-section-label` header (small-caps, muted, letter-
+spaced -- styled in `NavMenu.razor.css`, reusing the app's existing 4
+icon CSS classes rather than hand-writing new SVG icon data). Also
+added a `.stat-card` token to `app.css` (white card, rounded corners,
+subtle shadow) and applied it to the Scheme Dashboard's Files/Area/
+stage-count numbers on `SchemeFiles.razor`, replacing plain inline
+text with the reference's card-tile look.
+
+## Scheme Settings page (File Defaults / Printed Material List / Material List / Government Records Links)
+
+Fourth item from `VIDEO_UI_GAP_ANALYSIS.md`'s own recommended order.
+Most of the data model for this screen already existed from earlier
+phases -- `SchemeSettings` (HsnNo/FinancialYear/JurisdictionTown/Cgst/
+SgstPct, a straight port of Python's `app/models/schemes.py::
+SchemeSettings`, seeded per scheme) and `ManufacturingCompany`'s full
+CML-per-line-type/Mobile/TechnicalRepresentativeName/LayoutPreparedBy
+fields (already ported, see the "technical representative" entry
+above) -- but neither had a real edit surface, and `Product.SortOrder`
+had no way to actually change it. This pass wires all of it up:
+
+- **New `SchemeSettingsController`** (`GET`/`PUT api/schemes/{id}/
+  settings`). The GET side ports Python's own read endpoint; Python
+  never gained a PUT for this table (only `seed.py` ever wrote it),
+  but the reference recording's own screen edits it directly, so this
+  port adds one rather than leaving Scheme Settings read-only.
+- **New `GovernmentRecordsLink` entity + `GovernmentRecordsLinksController`**
+  (full CRUD + move-up/move-down) -- genuinely new vs. Python, which
+  has no such table at all: the reference recording's 4 Land/Farm
+  Details buttons (Digital 7/12, View 7/12 Online, Find Survey/CTS
+  Number, View Land Records). Seeded with those 4 labels and
+  deliberately blank URLs -- the correct government portal often
+  depends on the dealer's own district, and a wrong URL baked in as if
+  verified is worse than an honest blank, same convention as
+  `JurisdictionTown` being seeded null rather than the original
+  dealer's own town.
+- **`ProductsController` gained `POST {id}/move-up` and `move-down`**,
+  swapping `SortOrder` with the adjacent product in the same category
+  (a no-op, not an error, at either end of the list) -- `Product.
+  SortOrder` already existed for print ordering, this is the first
+  time anything could actually change it. Wired into `Products.razor`
+  with up/down arrow buttons per row.
+- **`ManufacturingCompanies.razor` rebuilt** from an add-only Name/
+  Mobile/GSTIN form into a full per-company edit view (Technical
+  Representative, Layout Prepared By, all 5 CML fields, GSTIN,
+  Address) with edit-in-place and delete -- previously only 3 of the
+  entity's 10 real fields were ever exposed in the MAUI UI at all.
+- **New `SchemeSettings.razor` page** (`/scheme-settings/{schemeId}`)
+  tying it together: File Defaults (HSN No./Financial Year, with a
+  link out to the now-complete Manufacturing Companies page rather
+  than duplicating that table), Printed Material List (Jurisdiction
+  Town/CGST/SGST), a Material List section linking to the now-
+  reorderable Products page, and an embedded, fully editable
+  Government Records Links table. Linked from the Scheme Dashboard's
+  scheme picker on `SchemeFiles.razor`.
+
+11 new tests (`SchemeSettingsControllerTests`,
+`GovernmentRecordsLinksControllerTests`, 2 reorder tests added to
+`ProductsControllerTests`) -- 101 total, all passing. Not yet
+re-verified on a real machine.

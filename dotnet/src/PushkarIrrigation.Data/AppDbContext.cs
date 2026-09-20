@@ -42,6 +42,7 @@ public class AppDbContext : DbContext
     public DbSet<JointHolder> JointHolders => Set<JointHolder>();
     public DbSet<Design> Designs => Set<Design>();
     public DbSet<BoqItem> BoqItems => Set<BoqItem>();
+    public DbSet<GovernmentRecordsLink> GovernmentRecordsLinks => Set<GovernmentRecordsLink>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
