@@ -651,3 +651,28 @@ been mirrored into any screen yet.
 **CI-compile-verified only, not yet confirmed on a real machine** --
 same explicitly-open gap noted for every screen above until the
 customer rebuilds and looks at it.
+
+## Suppliers and Purchases screens
+
+Same list+add pattern as the earlier screens, against the
+already-working `SuppliersController`/`PurchasesController` slice:
+`Components/Pages/Suppliers.razor` (list + add, all six of
+`Supplier`'s real fields: Name/Mobile/GSTIN/Address/State/Contact
+Person) and `Components/Pages/Purchases.razor` (list + add a bill:
+supplier dropdown, optional manufacturing-company dropdown, bill
+no./date, financial year, and a quantity input per BIS component
+category from `BisCategories.All` -- the same nine fixed categories
+`PurchasesController.Create`'s own `ComponentQuantities` dictionary
+takes, entered the same way the Python reference's Purchase Register
+entry form does it). `PurchaseItem` (the shop's own priced-stock
+lines) stays deferred, same as it already is on the API side -- this
+screen only carries the BIS-category quantities the Purchase
+Register/Stock Book actually run on, matching
+`PurchasesController.Create`'s own scope. Nav links added for both.
+
+**Not yet run on a real machine** -- CI-compile-verified only so far,
+same explicitly-open gap as every screen before its first real run.
+The Annexure 5(A) register view itself
+(`PurchasesController.Annexure5A`, opening balances, GSTR filing
+dates) has no MAUI screen yet either -- only the underlying
+create/list slice that feeds it.

@@ -1,0 +1,172 @@
+@page "/purchases"
+@using Microsoft.EntityFrameworkCore
+@using PushkarIrrigation.Data
+@using PushkarIrrigation.Domain.Billing
+@using PushkarIrrigation.Domain.Entities
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<h1>Purchases</h1>
+
+@if (_purchases is null || _suppliers is null || _companies is null)
+{
+    <p><em>Loading...</em></p>
+}
+else
+{
+    <table class="table">
+        <thead>
+            <tr><th>Bill No.</th><th>Bill Date</th><th>Supplier</th><th>Company</th><th>Financial Year</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var p in _purchases)
+            {
+                <tr>
+                    <td>@p.BillNo</td>
+                    <td>@p.BillDate</td>
+                    <td>@SupplierName(p.SupplierId)</td>
+                    <td>@CompanyName(p.ManufacturingCompanyId)</td>
+                    <td>@p.FinancialYear</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    @if (_purchases.Count == 0)
+    {
+        <p><em>No purchases yet -- add the first one below.</em></p>
+    }
+
+    <hr />
+    <h2>Add purchase</h2>
+
+    @if (_suppliers.Count == 0)
+    {
+        <p><em>Add a supplier first (Suppliers page) before recording a purchase.</em></p>
+    }
+    else
+    {
+        <div class="row mb-3">
+            <div class="col">
+                <label class="form-label">Supplier</label>
+                <select class="form-select" @bind="_supplierId">
+                    <option value="0">-- select supplier --</option>
+                    @foreach (var s in _suppliers)
+                    {
+                        <option value="@s.Id">@s.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col">
+                <label class="form-label">Manufacturing Company</label>
+                <select class="form-select" @bind="_companyId">
+                    <option value="0">-- none --</option>
+                    @foreach (var c in _companies)
+                    {
+                        <option value="@c.Id">@c.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col">
+                <label class="form-label">Bill No.</label>
+                <input class="form-control" @bind="_billNo" />
+            </div>
+            <div class="col">
+                <label class="form-label">Bill Date</label>
+                <input type="date" class="form-control" @bind="_billDate" />
+            </div>
+            <div class="col">
+                <label class="form-label">Financial Year</label>
+                <input class="form-control" @bind="_financialYear" />
+            </div>
+        </div>
+
+        <h3>Component quantities</h3>
+        <table class="table">
+            <thead>
+                <tr><th>Category</th><th>Unit</th><th>Quantity</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var category in BisCategories.All)
+                {
+                    <tr>
+                        <td>@category.Label</td>
+                        <td>@category.Unit</td>
+                        <td>
+                            <input type="number" step="0.01" class="form-control"
+                                   value="@_quantities[category.Code]"
+                                   @onchange="e => _quantities[category.Code] = ParseQuantity(e.Value)" />
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        <button class="btn btn-primary" disabled="@(_supplierId == 0 || string.IsNullOrWhiteSpace(_billNo))" @onclick="SaveAsync">
+            Save purchase
+        </button>
+    }
+}
+
+@code {
+    private List<Purchase>? _purchases;
+    private List<Supplier>? _suppliers;
+    private List<ManufacturingCompany>? _companies;
+
+    private int _supplierId;
+    private int _companyId;
+    private string _billNo = "";
+    private DateTime _billDate = DateTime.Today;
+    private string _financialYear = FinancialYear.Current();
+    private Dictionary<string, double> _quantities = BisCategories.ZeroByCategory();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _suppliers = await db.Suppliers.OrderBy(s => s.Name).ToListAsync();
+        _companies = await db.ManufacturingCompanies.OrderBy(c => c.Name).ToListAsync();
+        await LoadPurchasesAsync();
+    }
+
+    private async Task LoadPurchasesAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _purchases = await db.Purchases.OrderByDescending(p => p.Id).ToListAsync();
+    }
+
+    private string SupplierName(int supplierId) => _suppliers!.FirstOrDefault(s => s.Id == supplierId)?.Name ?? "";
+
+    private string CompanyName(int? companyId) =>
+        companyId is null ? "" : _companies!.FirstOrDefault(c => c.Id == companyId)?.Name ?? "";
+
+    private static double ParseQuantity(object? value) =>
+        double.TryParse(value?.ToString(), out var qty) ? qty : 0;
+
+    private async Task SaveAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+
+        var purchase = new Purchase
+        {
+            SupplierId = _supplierId,
+            ManufacturingCompanyId = _companyId == 0 ? null : _companyId,
+            BillNo = _billNo,
+            BillDate = _billDate.ToString("yyyy-MM-dd"),
+            FinancialYear = _financialYear,
+            TotalPaise = 0,
+        };
+        foreach (var (code, qty) in _quantities)
+        {
+            if (qty != 0)
+                purchase.ComponentItems.Add(new PurchaseComponentItem { CategoryCode = code, Quantity = qty });
+        }
+
+        db.Purchases.Add(purchase);
+        await db.SaveChangesAsync();
+
+        _supplierId = 0;
+        _companyId = 0;
+        _billNo = "";
+        _billDate = DateTime.Today;
+        _quantities = BisCategories.ZeroByCategory();
+        await LoadPurchasesAsync();
+    }
+}

@@ -1,0 +1,96 @@
+@page "/suppliers"
+@using Microsoft.EntityFrameworkCore
+@using PushkarIrrigation.Data
+@using PushkarIrrigation.Domain.Entities
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<h1>Suppliers</h1>
+
+@if (_suppliers is null)
+{
+    <p><em>Loading...</em></p>
+}
+else
+{
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Mobile</th>
+                <th>GSTIN</th>
+                <th>State</th>
+                <th>Contact Person</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var supplier in _suppliers)
+            {
+                <tr>
+                    <td>@supplier.Name</td>
+                    <td>@supplier.Mobile</td>
+                    <td>@supplier.Gstin</td>
+                    <td>@supplier.State</td>
+                    <td>@supplier.ContactPerson</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    @if (_suppliers.Count == 0)
+    {
+        <p><em>No suppliers yet -- add the first one below.</em></p>
+    }
+}
+
+<hr />
+
+<h2>Add supplier</h2>
+
+<EditForm Model="_newSupplier" OnValidSubmit="AddSupplierAsync">
+    <div class="mb-3">
+        <label class="form-label">Name</label>
+        <InputText class="form-control" @bind-Value="_newSupplier.Name" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label">Mobile</label>
+        <InputText class="form-control" @bind-Value="_newSupplier.Mobile" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label">GSTIN</label>
+        <InputText class="form-control" @bind-Value="_newSupplier.Gstin" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label">Address</label>
+        <InputText class="form-control" @bind-Value="_newSupplier.Address" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label">State</label>
+        <InputText class="form-control" @bind-Value="_newSupplier.State" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label">Contact Person</label>
+        <InputText class="form-control" @bind-Value="_newSupplier.ContactPerson" />
+    </div>
+    <button type="submit" class="btn btn-primary" disabled="@string.IsNullOrWhiteSpace(_newSupplier.Name)">Add supplier</button>
+</EditForm>
+
+@code {
+    private List<Supplier>? _suppliers;
+    private Supplier _newSupplier = new();
+
+    protected override Task OnInitializedAsync() => LoadSuppliersAsync();
+
+    private async Task LoadSuppliersAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _suppliers = await db.Suppliers.OrderBy(s => s.Name).ToListAsync();
+    }
+
+    private async Task AddSupplierAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        db.Suppliers.Add(_newSupplier);
+        await db.SaveChangesAsync();
+        _newSupplier = new Supplier();
+        await LoadSuppliersAsync();
+    }
+}
