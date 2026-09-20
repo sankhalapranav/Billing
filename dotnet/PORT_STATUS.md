@@ -1266,3 +1266,126 @@ in the UI calls it yet; that's a small follow-up, not a blocked one.
 
 **Not yet run on a real machine** -- CI-compile-verified only so far,
 same as every screen before its first real run.
+
+## Farmer Filing wizard: the reference app's own workflow, not a copy of the flat CRUD pages
+
+The customer sent a second reference video and said explicitly that
+the .NET port's own operation and UI should match it. Full frame-by-
+frame review of that video (`dotnet/VIDEO_UI_GAP_ANALYSIS.md`) found
+the reference app runs as one stateful 3-step "Farmer Filing" wizard
+(Farmer & field -> Material & layout -> Review & papers) tying
+farmer + land + drip design + BOQ + papers into a single flow --
+structurally different from this port's Farmers/Land Parcels/Scheme
+Files/Quotations flat, independent pages. This section is that
+wizard's first real implementation, plus the domain services it
+needed that didn't exist yet.
+
+**`PushkarIrrigation.Domain.Design`** (new namespace) -- three
+services, direct ports of the Python backend's own:
+
+- `Geometry.cs` (`app/services/geometry.py`): lat/lng field corners ->
+  local metric plane -> area (ha) + side lengths. Uses a simple
+  equirectangular projection centred on the corners' own centroid
+  (`x = (lon-lon0) * 111320*cos(lat0)`, `y = (lat-lat0) * 111320`)
+  plus the shoelace formula, instead of porting Shapely + pyproj's
+  real UTM projection -- a farmer's field is small enough (a few
+  hundred metres across) that the two agree to well under 0.1%.
+  Verified against the reference recording's own worked example: the
+  same four corners that produce "Area from the map: 0.587 ha" there
+  produce 0.5879 ha here.
+- `PipeLookup.cs` (`app/services/pipe_lookup.py`): the dealer's own
+  area -> pipe/lateral/valve reference table
+  (`Design/drip_pipe_lookup.csv`, embedded, identical bytes to
+  `backend/app/data/drip_pipe_lookup.csv`), an approximate-match
+  lookup independent of the field's actual shape -- the "Fill Fixed
+  Cost from area lookup" path that needs nothing but Area (ha) and a
+  lateral-spacing choice.
+- `DesignEngine.cs` + `BoqEngine.cs` (`app/services/design_engine.py`
+  + `boq_engine.py`): the area/spacing arithmetic half only --
+  Suggested Lateral Length, Estimated Plants/Drippers, and turning a
+  design/lookup result into priced BOQ line suggestions (Fixed Cost +
+  PVC Fittings). **Not ported**: `generate_design`'s polygon-clipping
+  half (rotating the field, banding it into row lines via Shapely,
+  splitting long runs) that draws individual lateral/submain line
+  geometry for the printable schematic drawing. That needs a real 2D
+  geometry library this project doesn't have yet, and only feeds the
+  *drawing* -- every BOQ quantity is derivable from area + spacing
+  alone, which is ported and tested. `EstimateTakeoffCount` (Grommet &
+  Take Off / End Cap / Joiner quantities) approximates the Python
+  original's per-segment count as `ceil(suggested_lateral / lateral_max_length)`
+  rather than counting actual generated segments, for the same reason.
+
+Ten new Domain tests (`tests/.../Design/`), several cross-checked
+against the reference recording's own numbers, not just against the
+Python original: `GeometryTests` (0.587 ha from the same four
+corners), `DesignEngineTests` (the printed quotation's own "10,083"
+m lateral figure from 1.21 ha / 1.20x0.60 m spacing), `PipeLookupTests`
+(the embedded CSV's own first data row).
+
+**New entities**: `Design` (one per SchemeFile -- orientation/scale/
+submain/valve settings plus the last-recalculated Suggested Lateral/
+Estimated Plants/Estimated Drippers, persisted so printed papers would
+show what the operator saw, not a silent recompute) and `BoqItem`
+(one editable Material List row, Fixed Cost or PVC Fittings section,
+whether typed by hand or filled from either automatic path) --
+`Design.cs`, both direct ports of Python's `app/models/design.py` /
+`catalog.py`. `DesignZone`/`DesignLine`/`DesignComponent` (per-line-
+segment geometry) aren't ported, matching the polygon-clipping
+deferral above -- there is no per-line geometry to store yet. EF
+migration: `AddDesignAndBoqItems`.
+
+**New API endpoints**: `LandParcelsController` gained
+`PUT .../corners` (replaces a parcel's full corner list, recomputes
+`AreaMapHa` via `Geometry`) and `GET .../geometry` -- the two
+endpoints that controller's own doc comment previously listed as not
+carried over. New `DesignsController`
+(`POST/GET /api/scheme-files/{id}/design`,
+`POST /api/designs/{id}/recalculate` -- area comes from the parcel's
+own `AreaMapHa` when set, falling back to the scheme file's typed
+`IrrigationAreaHa`, same precedence the reference recording shows) and
+`BoqController` (`GET/PUT .../boq`, `POST .../boq/from-area-lookup`,
+`POST .../boq/use-calculated`). Eighteen new xUnit tests across
+`LandParcelsControllerTests`/`DesignsControllerTests`/
+`BoqControllerTests`, including one that round-trips the exact same
+four map corners through the real HTTP API and gets the same 0.587 ha.
+**Simplified vs. Python**: no catalog product auto-linking/rate lookup
+on BOQ rows yet (`RatePaise` comes back 0, `ProductId` null until the
+operator sets one by hand) -- the same honestly-scoped gap as
+elsewhere in this port. All 83 tests pass (65 existing + 18 new).
+
+**MAUI**: `Components/Pages/FarmerFiling.razor` -- the actual 3-step
+wizard, a new consolidated entry point alongside (not yet replacing)
+the existing flat Farmers/Land Parcels/Scheme Files/Quotations pages.
+Step 1 (Farmer & field) covers crop/spacing/irrigation fields,
+cascading District/Taluka/Village + Survey No., and field corners --
+entered as plain latitude/longitude pairs with an "Use this as the
+plot area" button, since there is no interactive Leaflet map in this
+port yet (see below). Step 2 (Material & layout) has the orientation/
+scale/submain/valve settings, "Fill from calculation" (recalculates
+Suggested Lateral/Estimated Plants/Drippers from whichever area is
+current -- the map area once corners exist, same precedence as the
+API), "Fill Fixed Cost from area lookup", "Use calculated counts", and
+the Fixed Cost / PVC Fittings Material List tables. Step 3 (Review &
+papers) has Company & Dealer, Numbers & Dates (application/pre-
+sanction/bill/completion dates, both witnesses), and a computed Still
+to Complete checklist (missing pump capacity, missing manufacturing
+company technical representative, BOQ rows with no CML number).
+
+**Deliberately not built in this pass, matching the gap analysis**:
+an interactive Leaflet map (corners are typed lat/lng, not
+click-to-place -- the biggest single visible gap against the
+reference video), the auto-generated schematic drawing (needs the
+polygon-clipping engine above), and the Papers PDF panel itself
+(Annexure 5/6/7/Undertaking preview/print/PDF/email with a language
+toggle -- Step 3 says so explicitly rather than showing dead buttons;
+the existing Tax Invoice PDF on the Invoices page is the closest
+working analogue). The flat CRUD pages (Farmers/Land Parcels/Scheme
+Files/Quotations) are untouched and still work independently -- this
+wizard is additive.
+
+**Not yet run on a real machine or exercised end-to-end through the
+UI** -- this Linux sandbox cannot build the MAUI project at all (see
+`.github/workflows/dotnet-maui.yml`'s own comment), so
+`FarmerFiling.razor` is unverified beyond careful manual review against
+this port's own established Razor patterns until the Windows CI job
+and/or a real run confirms it.

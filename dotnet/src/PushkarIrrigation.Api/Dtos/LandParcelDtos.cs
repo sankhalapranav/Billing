@@ -24,3 +24,15 @@ public record LandParcelOut(
     double? AreaMapHa,
     bool JointHolding
 );
+
+/// <summary>One field corner as placed on the map, in click order (NW/NE/SE/SW by convention, not enforced).</summary>
+public record LandParcelCornerIn(string Corner, double Latitude, double Longitude);
+
+public record LandParcelCornerOut(int Id, string Corner, double Latitude, double Longitude, int Sequence);
+
+/// <summary>
+/// The "Area from the map" readout -- Geometry.AreaHa/SideLengthsM
+/// applied to whatever corners are currently saved. Null AreaHa means
+/// fewer than 3 corners are placed yet.
+/// </summary>
+public record LandParcelGeometryOut(double? AreaHa, List<double> SideLengthsM);

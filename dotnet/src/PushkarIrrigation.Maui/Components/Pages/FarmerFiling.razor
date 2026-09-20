@@ -1,0 +1,718 @@
+@page "/farmer-filing"
+@page "/farmer-filing/{SchemeFileId:int}"
+@using Microsoft.AspNetCore.Components
+@using Microsoft.EntityFrameworkCore
+@using PushkarIrrigation.Data
+@using PushkarIrrigation.Domain.Billing
+@using PushkarIrrigation.Domain.Design
+@using PushkarIrrigation.Domain.Entities
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject NavigationManager Nav
+
+<h1>Farmer Filing</h1>
+
+<p>
+    <em>
+        The reference app's own 3-step wizard (Farmer &amp; field / Material &amp; layout /
+        Review &amp; papers), consolidating what the Farmers/Land Parcels/Scheme Files/Reports
+        pages otherwise do separately. The Leaflet interactive map, the printable schematic
+        drawing, and the Papers PDF panel (Annexures/Undertaking) are still deferred --
+        corners are entered as plain lat/lng pairs below, and area/material-quantity
+        calculations run exactly as the reference app's own would. See PORT_STATUS.md.
+    </em>
+</p>
+
+@if (SchemeFileId is null)
+{
+    <h2>Start a new filing</h2>
+
+    @if (_farmers is null || _schemes is null)
+    {
+        <p><em>Loading...</em></p>
+    }
+    else if (_farmers.Count == 0)
+    {
+        <p><em>Add a farmer first (Farmers page) before starting a filing.</em></p>
+    }
+    else
+    {
+        <div class="row mb-3">
+            <div class="col">
+                <label class="form-label">Farmer</label>
+                <select class="form-select" @bind="_newFarmerId">
+                    <option value="0">-- select farmer --</option>
+                    @foreach (var f in _farmers)
+                    {
+                        <option value="@f.Id">@f.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col">
+                <label class="form-label">Scheme</label>
+                <select class="form-select" @bind="_newSchemeId">
+                    <option value="0">-- select scheme --</option>
+                    @foreach (var s in _schemes)
+                    {
+                        <option value="@s.Id">@s.NameEn</option>
+                    }
+                </select>
+            </div>
+        </div>
+        <button class="btn btn-primary" disabled="@(_newFarmerId == 0 || _newSchemeId == 0)" @onclick="StartFilingAsync">
+            Start filing
+        </button>
+    }
+}
+else if (_loading)
+{
+    <p><em>Loading...</em></p>
+}
+else if (_file is null)
+{
+    <p class="text-danger">Scheme file @SchemeFileId not found.</p>
+}
+else
+{
+    <div class="mb-3">
+        <b>@_farmerName</b> &nbsp;<span class="text-muted">@_file.FileNumber</span>
+    </div>
+
+    <ul class="nav nav-tabs mb-3">
+        <li class="nav-item"><a class="nav-link @(_step == 1 ? "active" : "")" style="cursor:pointer" @onclick="() => _step = 1">1. Farmer &amp; field</a></li>
+        <li class="nav-item"><a class="nav-link @(_step == 2 ? "active" : "")" style="cursor:pointer" @onclick="() => _step = 2">2. Material &amp; layout</a></li>
+        <li class="nav-item"><a class="nav-link @(_step == 3 ? "active" : "")" style="cursor:pointer" @onclick="() => _step = 3">3. Review &amp; papers</a></li>
+    </ul>
+
+    @if (_step == 1)
+    {
+        <h3>Crop &amp; irrigation</h3>
+        <div class="row mb-3">
+            <div class="col">
+                <label class="form-label">Crop</label>
+                <select class="form-select" @bind="_file.CropId" @bind:after="OnCropChanged">
+                    <option value="">-- select crop --</option>
+                    @foreach (var c in _crops ?? [])
+                    {
+                        <option value="@c.Id">@c.NameEn</option>
+                    }
+                </select>
+            </div>
+            <div class="col">
+                <label class="form-label">Row spacing (m)</label>
+                <input type="number" step="0.01" class="form-control" @bind="_file.RowSpacingM" />
+            </div>
+            <div class="col">
+                <label class="form-label">Plant spacing (m)</label>
+                <input type="number" step="0.01" class="form-control" @bind="_file.PlantSpacingM" />
+            </div>
+            <div class="col">
+                <label class="form-label">Drip installation area (ha)</label>
+                <input type="number" step="0.01" class="form-control" @bind="_file.IrrigationAreaHa" />
+            </div>
+        </div>
+        <div class="row mb-3">
+            <div class="col">
+                <label class="form-label">Irrigation source</label>
+                <input class="form-control" @bind="_file.IrrigationSource" placeholder="Well / Canal / Borewell" />
+            </div>
+            <div class="col">
+                <label class="form-label">Power source</label>
+                <input class="form-control" @bind="_file.PowerSource" placeholder="Electric motor / Diesel" />
+            </div>
+            <div class="col">
+                <label class="form-label">Soil type</label>
+                <input class="form-control" @bind="_file.SoilType" />
+            </div>
+            <div class="col">
+                <label class="form-label">Pump capacity (HP)</label>
+                <input type="number" step="0.1" class="form-control" @bind="_file.PumpCapacityHp" />
+            </div>
+        </div>
+
+        <h3>Land / Farm Details</h3>
+        <div class="row mb-3">
+            <div class="col">
+                <label class="form-label">District</label>
+                <select class="form-select" @bind="_districtId" @bind:after="OnDistrictChangedAsync">
+                    <option value="0">-- select district --</option>
+                    @foreach (var d in _districts ?? [])
+                    {
+                        <option value="@d.Id">@d.NameEn</option>
+                    }
+                </select>
+            </div>
+            <div class="col">
+                <label class="form-label">Taluka</label>
+                <select class="form-select" @bind="_talukaId" @bind:after="OnTalukaChangedAsync" disabled="@(_talukas is null || _talukas.Count == 0)">
+                    <option value="0">-- select taluka --</option>
+                    @foreach (var t in _talukas ?? [])
+                    {
+                        <option value="@t.Id">@t.NameEn</option>
+                    }
+                </select>
+            </div>
+            <div class="col">
+                <label class="form-label">Village</label>
+                <select class="form-select" @bind="_villageId" disabled="@(_villages is null || _villages.Count == 0)">
+                    <option value="0">-- select village --</option>
+                    @foreach (var v in _villages ?? [])
+                    {
+                        <option value="@v.Id">@v.NameEn</option>
+                    }
+                </select>
+            </div>
+            <div class="col">
+                <label class="form-label">Survey No. / Gat No.</label>
+                <input class="form-control" @bind="_parcel!.SurveyGatNo" />
+            </div>
+        </div>
+        <div class="row mb-3">
+            <div class="col">
+                <label class="form-label">7/12 recorded area (ha)</label>
+                <input type="number" step="0.01" class="form-control" @bind="_parcel!.Area712Ha" />
+            </div>
+        </div>
+        <p>
+            <a href="https://digitalsatbara.mahabhumi.gov.in/dslr" target="_blank" class="btn btn-outline-secondary btn-sm">Digital 7/12</a>
+            <a href="https://bhulekh.mahabhumi.gov.in/" target="_blank" class="btn btn-outline-secondary btn-sm">View 7/12 Online</a>
+            <a href="https://mahabhunakasha.mahabhumi.gov.in/" target="_blank" class="btn btn-outline-secondary btn-sm">Find Survey / CTS Number</a>
+        </p>
+
+        <h4>Field corners</h4>
+        <p class="text-muted"><em>No interactive map yet in this port -- enter each corner's latitude/longitude directly (from the government records links above, or a phone GPS reading), in walking order around the field.</em></p>
+        <table class="table">
+            <thead><tr><th>Corner</th><th>Latitude</th><th>Longitude</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var corner in _corners)
+                {
+                    <tr>
+                        <td><input class="form-control" @bind="corner.Label" /></td>
+                        <td><input type="number" step="0.000001" class="form-control" @bind="corner.Latitude" /></td>
+                        <td><input type="number" step="0.000001" class="form-control" @bind="corner.Longitude" /></td>
+                        <td><button class="btn btn-sm btn-danger" @onclick="() => _corners.Remove(corner)">Remove</button></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <button class="btn btn-secondary mb-3" @onclick="() => _corners.Add(new CornerRow())">Add corner</button>
+        <button class="btn btn-outline-primary mb-3 ms-2" @onclick="ComputeAreaFromCorners">Use this as the plot area</button>
+        @if (_mapAreaHa is not null)
+        {
+            <p><b>Area from the map: @_mapAreaHa.Value.ToString("0.###") ha</b></p>
+        }
+
+        <div>
+            <button class="btn btn-primary" @onclick="SaveStep1Async">Save &amp; continue</button>
+        </div>
+    }
+    else if (_step == 2)
+    {
+        <h3>Layout settings</h3>
+        <div class="row mb-3">
+            <div class="col">
+                <label class="form-label">Scale (1 cm = ? m)</label>
+                <input type="number" step="0.1" class="form-control" @bind="_design.ScaleCmToM" />
+            </div>
+            <div class="col">
+                <label class="form-label">Number of submains</label>
+                <input type="number" class="form-control" @bind="_design.SubmainCount" />
+            </div>
+            <div class="col">
+                <label class="form-label">Submain direction</label>
+                <select class="form-select" @bind="_design.SubmainDirection">
+                    <option value="vertical">Vertical</option>
+                    <option value="horizontal">Horizontal</option>
+                </select>
+            </div>
+            <div class="col">
+                <label class="form-label">Control valves</label>
+                <input type="number" class="form-control" @bind="_design.ControlValveCount" />
+            </div>
+            <div class="col">
+                <label class="form-label">Flush valves</label>
+                <input type="number" class="form-control" @bind="_design.FlushValveCount" />
+            </div>
+        </div>
+        <button class="btn btn-secondary mb-3" @onclick="SaveDesignSettingsAsync">Save layout settings</button>
+        <button class="btn btn-outline-primary mb-3 ms-2" @onclick="RecalculateAsync">Fill from calculation</button>
+
+        @if (_design.SuggestedLateralLengthM is not null)
+        {
+            <div class="row mb-3">
+                <div class="col"><b>Drip installation area</b><br />@(_lastAreaHa?.ToString("0.###")) ha</div>
+                <div class="col"><b>Suggested lateral</b><br />@_design.SuggestedLateralLengthM.Value.ToString("0.##") m</div>
+                <div class="col"><b>Estimated plants</b><br />@_design.EstimatedPlants</div>
+                <div class="col"><b>Number of drippers</b><br />@_design.EstimatedDrippers</div>
+            </div>
+        }
+
+        <h3>Material List</h3>
+        <div class="row mb-3">
+            <div class="col">
+                <label class="form-label">Lateral spacing (for area lookup)</label>
+                <select class="form-select" @bind="_lateralSpacing">
+                    @foreach (var spacing in PipeLookup.LateralSpacings)
+                    {
+                        <option value="@spacing">@spacing</option>
+                    }
+                </select>
+            </div>
+            <div class="col d-flex align-items-end">
+                <button class="btn btn-outline-primary" @onclick="FillFromAreaLookupAsync">Fill Fixed Cost from area lookup</button>
+            </div>
+            <div class="col d-flex align-items-end">
+                <button class="btn btn-outline-primary" disabled="@(_design.SuggestedLateralLengthM is null)" @onclick="UseCalculatedCountsAsync">Use calculated counts</button>
+            </div>
+        </div>
+
+        <h4>Fixed Cost</h4>
+        <table class="table">
+            <thead><tr><th>Item</th><th>Batch no.</th><th>CML no.</th><th>Size</th><th>Qty</th><th>Unit</th><th>Govt rate</th><th>Rate</th><th>Amount</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var item in _boqItems.Where(b => b.Section == "fixed_cost"))
+                {
+                    <tr>
+                        <td><input class="form-control" @bind="item.Name" /></td>
+                        <td><input class="form-control" @bind="item.BatchNo" /></td>
+                        <td><input class="form-control" @bind="item.CmlNo" /></td>
+                        <td><input class="form-control" @bind="item.SizeSpec" /></td>
+                        <td><input type="number" step="0.01" class="form-control" @bind="item.Quantity" /></td>
+                        <td><input class="form-control" @bind="item.Unit" /></td>
+                        <td><input type="number" class="form-control" @bind="item.GovtRatePaise" /></td>
+                        <td><input type="number" class="form-control" @bind="item.RatePaise" /></td>
+                        <td>@((item.Quantity * item.RatePaise / 100m).ToString("N2"))</td>
+                        <td><button class="btn btn-sm btn-danger" @onclick="() => _boqItems.Remove(item)">Clear</button></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <button class="btn btn-secondary mb-3" @onclick="AddFixedCostItem">Add item</button>
+
+        <h4>PVC Fittings and Accessories</h4>
+        <table class="table">
+            <thead><tr><th>Item</th><th>Batch no.</th><th>CML no.</th><th>Size</th><th>Qty</th><th>Unit</th><th>Govt rate</th><th>Rate</th><th>Amount</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var item in _boqItems.Where(b => b.Section == "pvc_fittings"))
+                {
+                    <tr>
+                        <td><input class="form-control" @bind="item.Name" /></td>
+                        <td><input class="form-control" @bind="item.BatchNo" /></td>
+                        <td><input class="form-control" @bind="item.CmlNo" /></td>
+                        <td><input class="form-control" @bind="item.SizeSpec" /></td>
+                        <td><input type="number" step="0.01" class="form-control" @bind="item.Quantity" /></td>
+                        <td><input class="form-control" @bind="item.Unit" /></td>
+                        <td><input type="number" class="form-control" @bind="item.GovtRatePaise" /></td>
+                        <td><input type="number" class="form-control" @bind="item.RatePaise" /></td>
+                        <td>@((item.Quantity * item.RatePaise / 100m).ToString("N2"))</td>
+                        <td><button class="btn btn-sm btn-danger" @onclick="() => _boqItems.Remove(item)">Clear</button></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <button class="btn btn-secondary mb-3" @onclick="AddPvcFittingItem">Add item</button>
+
+        <button class="btn btn-secondary mb-3" @onclick="SaveBoqAsync">Save material list</button>
+        <div>
+            <button class="btn btn-primary" @onclick="() => _step = 3">Continue</button>
+        </div>
+    }
+    else
+    {
+        <h3>Company and Dealer</h3>
+        <div class="row mb-3">
+            <div class="col">
+                <label class="form-label">Manufacturing Company</label>
+                <select class="form-select" @bind="_file.ManufacturingCompanyId">
+                    <option value="">-- select --</option>
+                    @foreach (var c in _companies ?? [])
+                    {
+                        <option value="@c.Id">@c.Name</option>
+                    }
+                </select>
+            </div>
+        </div>
+
+        <h3>Numbers and Dates</h3>
+        <div class="row mb-3">
+            <div class="col"><label class="form-label">Application Date</label><input type="date" class="form-control" @bind="_applicationDate" /></div>
+            <div class="col"><label class="form-label">Pre-sanction Number</label><input class="form-control" @bind="_file.PresanctionNumber" /></div>
+            <div class="col"><label class="form-label">Pre-sanction Date</label><input type="date" class="form-control" @bind="_presanctionDate" /></div>
+            <div class="col"><label class="form-label">Bill Number</label><input class="form-control" @bind="_file.BillNumber" /></div>
+            <div class="col"><label class="form-label">Bill Date</label><input type="date" class="form-control" @bind="_billDate" /></div>
+            <div class="col"><label class="form-label">Completion Date</label><input type="date" class="form-control" @bind="_completionDate" /></div>
+        </div>
+        <div class="row mb-3">
+            <div class="col"><label class="form-label">Witness 1 -- Name</label><input class="form-control" @bind="_file.Witness1Name" /></div>
+            <div class="col"><label class="form-label">Witness 1 -- Village</label><input class="form-control" @bind="_file.Witness1Village" /></div>
+            <div class="col"><label class="form-label">Witness 2 -- Name</label><input class="form-control" @bind="_file.Witness2Name" /></div>
+            <div class="col"><label class="form-label">Witness 2 -- Village</label><input class="form-control" @bind="_file.Witness2Village" /></div>
+        </div>
+
+        <h3>Still to Complete</h3>
+        @{ var stillToComplete = StillToComplete(); }
+        @if (stillToComplete.Count == 0)
+        {
+            <p class="text-success">Nothing outstanding.</p>
+        }
+        else
+        {
+            <ul>
+                @foreach (var item in stillToComplete)
+                {
+                    <li class="text-warning">@item</li>
+                }
+            </ul>
+        }
+
+        <h3>Papers</h3>
+        <p><em>Annexure 5/6/7 and the combined "all papers" document aren't ported yet -- see PORT_STATUS.md. The Tax Invoice PDF (once this filing is billed) is on the Invoices page.</em></p>
+
+        <button class="btn btn-primary" @onclick="SaveStep3Async">Save</button>
+    }
+}
+
+@code {
+    [Parameter] public int? SchemeFileId { get; set; }
+
+    private bool _loading;
+    private int _step = 1;
+
+    // Start-a-new-filing screen
+    private List<Farmer>? _farmers;
+    private List<Scheme>? _schemes;
+    private int _newFarmerId;
+    private int _newSchemeId;
+
+    // Loaded filing
+    private SchemeFile? _file;
+    private LandParcel? _parcel;
+    private Design _design = new();
+    private List<BoqItem> _boqItems = new();
+    private string _farmerName = "";
+    private List<Crop>? _crops;
+    private List<ManufacturingCompany>? _companies;
+
+    private List<District>? _districts;
+    private List<Taluka>? _talukas;
+    private List<Village>? _villages;
+    private int _districtId;
+    private int _talukaId;
+    private int _villageId;
+
+    private sealed class CornerRow
+    {
+        public string Label { get; set; } = "";
+        public double? Latitude { get; set; }
+        public double? Longitude { get; set; }
+    }
+    private List<CornerRow> _corners = new();
+    private double? _mapAreaHa;
+    private double? _lastAreaHa;
+    private string _lateralSpacing = PipeLookup.LateralSpacings.First();
+
+    private DateTime? _applicationDate;
+    private DateTime? _presanctionDate;
+    private DateTime? _billDate;
+    private DateTime? _completionDate;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (SchemeFileId is null)
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            _farmers = await db.Farmers.OrderBy(f => f.Name).ToListAsync();
+            _schemes = await db.Schemes.Where(s => s.IsActive).OrderBy(s => s.NameEn).ToListAsync();
+            return;
+        }
+
+        _loading = true;
+        await using var db2 = await DbFactory.CreateDbContextAsync();
+        _file = await db2.SchemeFiles.FindAsync(SchemeFileId.Value);
+        if (_file is null) { _loading = false; return; }
+
+        var farmer = await db2.Farmers.FindAsync(_file.FarmerId);
+        _farmerName = farmer?.Name ?? "";
+        _crops = await db2.Crops.OrderBy(c => c.NameEn).ToListAsync();
+        _companies = await db2.ManufacturingCompanies.OrderBy(c => c.Name).ToListAsync();
+        _districts = await db2.Districts.OrderBy(d => d.NameEn).ToListAsync();
+
+        if (_file.LandParcelId is int parcelId)
+        {
+            _parcel = await db2.LandParcels.Include(p => p.Corners).FirstOrDefaultAsync(p => p.Id == parcelId);
+        }
+        _parcel ??= new LandParcel { FarmerId = _file.FarmerId };
+
+        _districtId = _parcel.DistrictId ?? 0;
+        _talukaId = _parcel.TalukaId ?? 0;
+        _villageId = _parcel.VillageId ?? 0;
+        if (_districtId != 0) _talukas = await db2.Talukas.Where(t => t.DistrictId == _districtId).OrderBy(t => t.NameEn).ToListAsync();
+        if (_talukaId != 0) _villages = await db2.Villages.Where(v => v.TalukaId == _talukaId).OrderBy(v => v.NameEn).ToListAsync();
+
+        _corners = (_parcel.Corners.Count == 0 ? Enumerable.Range(1, 4).Select(i => new LandParcelCorner { Corner = $"Corner {i}" }) : _parcel.Corners.OrderBy(c => c.Sequence))
+            .Select(c => new CornerRow { Label = c.Corner, Latitude = c.Latitude == 0 ? null : c.Latitude, Longitude = c.Longitude == 0 ? null : c.Longitude })
+            .ToList();
+        _mapAreaHa = _parcel.AreaMapHa;
+
+        _design = await db2.Designs.FirstOrDefaultAsync(d => d.SchemeFileId == _file.Id) ?? new Design { SchemeFileId = _file.Id };
+        _boqItems = await db2.BoqItems.Where(b => b.SchemeFileId == _file.Id).OrderBy(b => b.Section).ThenBy(b => b.SortOrder).ToListAsync();
+        _lastAreaHa = _parcel.AreaMapHa ?? _file.IrrigationAreaHa;
+
+        _applicationDate = ParseDate(_file.ApplicationDate);
+        _presanctionDate = ParseDate(_file.PresanctionDate);
+        _billDate = ParseDate(_file.BillDate);
+        _completionDate = ParseDate(_file.CompletionDate);
+
+        _loading = false;
+    }
+
+    private static DateTime? ParseDate(string? s) => DateTime.TryParse(s, out var d) ? d : null;
+
+    private async Task StartFilingAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var scheme = await db.Schemes.FindAsync(_newSchemeId);
+        if (scheme is null) return;
+
+        var year = DateTime.Now.Year;
+        var prefix = $"{scheme.Code}/{year}/";
+        var count = await db.SchemeFiles.CountAsync(f => f.FileNumber.StartsWith(prefix));
+        var fileNumber = $"{prefix}{count + 1:D3}";
+
+        var activeRate = await db.SchemeSubsidyRates
+            .Where(r => r.SchemeId == scheme.Id && r.IsActive)
+            .OrderByDescending(r => r.EffectiveFrom)
+            .FirstOrDefaultAsync();
+
+        var file = new SchemeFile
+        {
+            FarmerId = _newFarmerId,
+            SchemeId = _newSchemeId,
+            FileNumber = fileNumber,
+            FinancialYear = FinancialYear.Current(),
+            SubsidyRateId = activeRate?.Id,
+            LastSavedAt = DateTime.UtcNow.ToString("O"),
+        };
+        db.SchemeFiles.Add(file);
+        await db.SaveChangesAsync();
+
+        Nav.NavigateTo($"/farmer-filing/{file.Id}");
+    }
+
+    private void OnCropChanged()
+    {
+        var crop = _crops?.FirstOrDefault(c => c.Id == _file!.CropId);
+        if (crop is null) return;
+        _file!.RowSpacingM ??= crop.DefaultRowSpacingM;
+        _file!.PlantSpacingM ??= crop.DefaultPlantSpacingM;
+    }
+
+    private async Task OnDistrictChangedAsync()
+    {
+        _talukaId = 0;
+        _villageId = 0;
+        _villages = null;
+        if (_districtId == 0) { _talukas = null; return; }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _talukas = await db.Talukas.Where(t => t.DistrictId == _districtId).OrderBy(t => t.NameEn).ToListAsync();
+    }
+
+    private async Task OnTalukaChangedAsync()
+    {
+        _villageId = 0;
+        if (_talukaId == 0) { _villages = null; return; }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _villages = await db.Villages.Where(v => v.TalukaId == _talukaId).OrderBy(v => v.NameEn).ToListAsync();
+    }
+
+    private void ComputeAreaFromCorners()
+    {
+        var usable = _corners.Where(c => c.Latitude is not null && c.Longitude is not null)
+            .Select(c => new Geometry.Corner(c.Latitude!.Value, c.Longitude!.Value)).ToList();
+        var points = Geometry.ProjectCorners(usable);
+        _mapAreaHa = Geometry.AreaHa(points);
+    }
+
+    private async Task SaveStep1Async()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var file = await db.SchemeFiles.FindAsync(_file!.Id);
+        if (file is null) return;
+
+        file.CropId = _file.CropId;
+        file.RowSpacingM = _file.RowSpacingM;
+        file.PlantSpacingM = _file.PlantSpacingM;
+        file.IrrigationAreaHa = _file.IrrigationAreaHa;
+        file.IrrigationSource = _file.IrrigationSource;
+        file.PowerSource = _file.PowerSource;
+        file.SoilType = _file.SoilType;
+        file.PumpCapacityHp = _file.PumpCapacityHp;
+
+        var parcel = file.LandParcelId is int existingId
+            ? await db.LandParcels.Include(p => p.Corners).FirstOrDefaultAsync(p => p.Id == existingId)
+            : null;
+        if (parcel is null)
+        {
+            parcel = new LandParcel { FarmerId = file.FarmerId };
+            db.LandParcels.Add(parcel);
+        }
+        parcel.DistrictId = _districtId == 0 ? null : _districtId;
+        parcel.TalukaId = _talukaId == 0 ? null : _talukaId;
+        parcel.VillageId = _villageId == 0 ? null : _villageId;
+        parcel.SurveyGatNo = _parcel!.SurveyGatNo;
+        parcel.Area712Ha = _parcel.Area712Ha;
+
+        ComputeAreaFromCorners();
+        db.LandParcelCorners.RemoveRange(parcel.Corners);
+        parcel.Corners = _corners
+            .Where(c => c.Latitude is not null && c.Longitude is not null)
+            .Select((c, i) => new LandParcelCorner { LandParcelId = parcel.Id, Corner = c.Label, Latitude = c.Latitude!.Value, Longitude = c.Longitude!.Value, Sequence = i })
+            .ToList();
+        parcel.AreaMapHa = _mapAreaHa;
+
+        await db.SaveChangesAsync();
+        file.LandParcelId = parcel.Id;
+        await db.SaveChangesAsync();
+
+        _step = 2;
+    }
+
+    private async Task SaveDesignSettingsAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var design = await db.Designs.FirstOrDefaultAsync(d => d.SchemeFileId == _file!.Id);
+        if (design is null)
+        {
+            design = new Design { SchemeFileId = _file!.Id };
+            db.Designs.Add(design);
+        }
+        design.OrientationMode = _design.OrientationMode;
+        design.ScaleCmToM = _design.ScaleCmToM;
+        design.SubmainCount = _design.SubmainCount;
+        design.SubmainDirection = _design.SubmainDirection;
+        design.LateralMaxLengthM = _design.LateralMaxLengthM;
+        design.ControlValveCount = _design.ControlValveCount;
+        design.FlushValveCount = _design.FlushValveCount;
+        await db.SaveChangesAsync();
+        _design = design;
+    }
+
+    private async Task RecalculateAsync()
+    {
+        await SaveDesignSettingsAsync();
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var file = await db.SchemeFiles.FindAsync(_file!.Id);
+        var parcel = file?.LandParcelId is int pid ? await db.LandParcels.FindAsync(pid) : null;
+        var areaHa = parcel?.AreaMapHa ?? file?.IrrigationAreaHa;
+        if (areaHa is not (> 0) || file?.RowSpacingM is not (> 0) || file?.PlantSpacingM is not (> 0)) return;
+
+        var summary = DesignEngine.ComputeSummary(areaHa.Value, file.RowSpacingM.Value, file.PlantSpacingM.Value);
+
+        var design = await db.Designs.FirstAsync(d => d.SchemeFileId == _file.Id);
+        design.SuggestedLateralLengthM = summary.SuggestedLateralLengthM;
+        design.EstimatedPlants = summary.EstimatedPlants;
+        design.EstimatedDrippers = summary.EstimatedDrippers;
+        design.Status = "generated";
+        await db.SaveChangesAsync();
+
+        _design = design;
+        _lastAreaHa = areaHa;
+    }
+
+    private async Task FillFromAreaLookupAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var file = await db.SchemeFiles.FindAsync(_file!.Id);
+        var parcel = file?.LandParcelId is int pid ? await db.LandParcels.FindAsync(pid) : null;
+        var areaHa = parcel?.AreaMapHa ?? file?.IrrigationAreaHa;
+        if (areaHa is not (> 0)) return;
+
+        var lookup = PipeLookup.Lookup(areaHa.Value, _lateralSpacing);
+        db.BoqItems.RemoveRange(db.BoqItems.Where(b => b.SchemeFileId == _file.Id && b.Section == "fixed_cost"));
+        var sortOrder = 0;
+        foreach (var line in BoqEngine.SuggestFromPipeLookup(lookup))
+        {
+            db.BoqItems.Add(new BoqItem { SchemeFileId = _file.Id, Name = line.CategoryName, Quantity = line.Quantity, Unit = line.Unit, Section = line.Section, SortOrder = sortOrder++ });
+        }
+        await db.SaveChangesAsync();
+        _boqItems = await db.BoqItems.Where(b => b.SchemeFileId == _file.Id).OrderBy(b => b.Section).ThenBy(b => b.SortOrder).ToListAsync();
+    }
+
+    private async Task UseCalculatedCountsAsync()
+    {
+        if (_design.SuggestedLateralLengthM is null) return;
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var takeoffCount = DesignEngine.EstimateTakeoffCount(_design.SuggestedLateralLengthM.Value, _design.LateralMaxLengthM);
+        var suggestions = BoqEngine.SuggestFromDesign(
+            totalLateralLengthM: _design.SuggestedLateralLengthM.Value,
+            submainLengthM: 0,
+            mainlineLengthM: 0,
+            controlValveCount: _design.ControlValveCount,
+            flushValveCount: _design.FlushValveCount,
+            takeoffCount: takeoffCount);
+
+        db.BoqItems.RemoveRange(db.BoqItems.Where(b => b.SchemeFileId == _file!.Id));
+        var i = 0;
+        foreach (var s in suggestions)
+        {
+            db.BoqItems.Add(new BoqItem { SchemeFileId = _file!.Id, DesignId = _design.Id, Name = s.CategoryName, Quantity = s.Quantity, Unit = s.Unit, Section = s.Section, SortOrder = i++ });
+        }
+        await db.SaveChangesAsync();
+        _boqItems = await db.BoqItems.Where(b => b.SchemeFileId == _file!.Id).OrderBy(b => b.Section).ThenBy(b => b.SortOrder).ToListAsync();
+    }
+
+    private void AddFixedCostItem() => _boqItems.Add(new BoqItem { SchemeFileId = _file!.Id, Section = "fixed_cost", Unit = "No." });
+    private void AddPvcFittingItem() => _boqItems.Add(new BoqItem { SchemeFileId = _file!.Id, Section = "pvc_fittings", Unit = "No." });
+
+    private async Task SaveBoqAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        db.BoqItems.RemoveRange(db.BoqItems.Where(b => b.SchemeFileId == _file!.Id));
+        foreach (var item in _boqItems)
+        {
+            item.Id = 0;
+            item.AmountPaise = (long)Math.Round(item.Quantity * item.RatePaise);
+            db.BoqItems.Add(item);
+        }
+        await db.SaveChangesAsync();
+        _boqItems = await db.BoqItems.Where(b => b.SchemeFileId == _file!.Id).OrderBy(b => b.Section).ThenBy(b => b.SortOrder).ToListAsync();
+    }
+
+    private List<string> StillToComplete()
+    {
+        var items = new List<string>();
+        var company = _companies?.FirstOrDefault(c => c.Id == _file!.ManufacturingCompanyId);
+        if (_file!.PumpCapacityHp is null) items.Add("Pump capacity (HP)");
+        if (company is not null && string.IsNullOrWhiteSpace(company.TechnicalRepresentativeName))
+            items.Add("The make's technical representative -- set on the Manufacturing Companies page");
+        var missingCml = _boqItems.Count(b => string.IsNullOrWhiteSpace(b.CmlNo));
+        if (missingCml > 0) items.Add($"{missingCml} item(s) have no CML number");
+        return items;
+    }
+
+    private async Task SaveStep3Async()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var file = await db.SchemeFiles.FindAsync(_file!.Id);
+        if (file is null) return;
+
+        file.ManufacturingCompanyId = _file.ManufacturingCompanyId;
+        file.ApplicationDate = _applicationDate?.ToString("yyyy-MM-dd");
+        file.PresanctionNumber = _file.PresanctionNumber;
+        file.PresanctionDate = _presanctionDate?.ToString("yyyy-MM-dd");
+        file.BillNumber = _file.BillNumber;
+        file.BillDate = _billDate?.ToString("yyyy-MM-dd");
+        file.CompletionDate = _completionDate?.ToString("yyyy-MM-dd");
+        file.Witness1Name = _file.Witness1Name;
+        file.Witness1Village = _file.Witness1Village;
+        file.Witness2Name = _file.Witness2Name;
+        file.Witness2Village = _file.Witness2Village;
+        if (file.Status == "being_prepared" && !string.IsNullOrWhiteSpace(file.PresanctionNumber) && _presanctionDate is not null)
+            file.Status = "presanction_received";
+        file.LastSavedAt = DateTime.UtcNow.ToString("O");
+        await db.SaveChangesAsync();
+    }
+}

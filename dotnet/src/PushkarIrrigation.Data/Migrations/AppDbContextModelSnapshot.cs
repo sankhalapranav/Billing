@@ -17,6 +17,68 @@ namespace PushkarIrrigation.Data.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.0");
 
+            modelBuilder.Entity("PushkarIrrigation.Domain.Entities.BoqItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("AmountPaise")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("BatchNo")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CmlNo")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("DesignId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("GovtRatePaise")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("ProductId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("Quantity")
+                        .HasColumnType("REAL");
+
+                    b.Property<long>("RatePaise")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SchemeFileId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Section")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SizeSpec")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("BoqItems");
+                });
+
             modelBuilder.Entity("PushkarIrrigation.Domain.Entities.ComponentOpeningBalance", b =>
                 {
                     b.Property<int>("Id")
@@ -80,6 +142,72 @@ namespace PushkarIrrigation.Data.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("Crops");
+                });
+
+            modelBuilder.Entity("PushkarIrrigation.Domain.Entities.Design", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ControlValveCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("EstimatedDrippers")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("EstimatedPlants")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("FlushValveCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("LateralMaxLengthM")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("OrientationAngleDeg")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("OrientationMode")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("ScaleCmToM")
+                        .HasColumnType("REAL");
+
+                    b.Property<int>("SchemeFileId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SubmainCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SubmainDirection")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<double?>("SuggestedLateralLengthM")
+                        .HasColumnType("REAL");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("WaterSourceType")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SchemeFileId")
+                        .IsUnique();
+
+                    b.ToTable("Designs");
                 });
 
             modelBuilder.Entity("PushkarIrrigation.Domain.Entities.District", b =>

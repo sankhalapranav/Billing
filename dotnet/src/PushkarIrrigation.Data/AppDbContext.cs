@@ -40,6 +40,8 @@ public class AppDbContext : DbContext
     public DbSet<LandParcelCorner> LandParcelCorners => Set<LandParcelCorner>();
     public DbSet<SchemeFile> SchemeFiles => Set<SchemeFile>();
     public DbSet<JointHolder> JointHolders => Set<JointHolder>();
+    public DbSet<Design> Designs => Set<Design>();
+    public DbSet<BoqItem> BoqItems => Set<BoqItem>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -211,6 +213,15 @@ public class AppDbContext : DbContext
         // elsewhere in this file, PresanctionRecordedByUserId because
         // there's no User entity in this port yet at all (multi-user
         // auth isn't ported -- see PORT_STATUS.md).
+
+        modelBuilder.Entity<Design>()
+            .HasIndex(d => d.SchemeFileId)
+            .IsUnique();
+
+        // Design.SchemeFileId, BoqItem.SchemeFileId/DesignId/ProductId are
+        // plain, unconfigured columns -- same convention as elsewhere in
+        // this file for FKs into a table this port hasn't given a real
+        // relationship yet.
     }
 
     /// <summary>

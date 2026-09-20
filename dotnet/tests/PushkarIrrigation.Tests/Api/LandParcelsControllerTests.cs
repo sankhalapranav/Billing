@@ -6,11 +6,11 @@ using Xunit;
 namespace PushkarIrrigation.Tests.Api;
 
 /// <summary>
-/// Port of app/routers/land_parcels.py's create/get/update -- corner
-/// geometry and 7/12 upload aren't ported (see LandParcelsController's
-/// own doc comment). Also covers the farmerId list filter, which is a
-/// new endpoint Python doesn't have (added for this port's own
-/// SchemeFiles picker).
+/// Port of app/routers/land_parcels.py's create/get/update, plus the
+/// corner geometry endpoints (7/12 upload still isn't ported -- see
+/// LandParcelsController's own doc comment). Also covers the farmerId
+/// list filter, which is a new endpoint Python doesn't have (added for
+/// this port's own SchemeFiles picker).
 /// </summary>
 public class LandParcelsControllerTests : IDisposable
 {
@@ -81,5 +81,49 @@ public class LandParcelsControllerTests : IDisposable
         var forA = (await _client.GetFromJsonAsync<List<LandParcelOut>>($"/api/land-parcels?farmerId={farmerA}"))!;
         Assert.Single(forA);
         Assert.Equal("A-1", forA[0].SurveyGatNo);
+    }
+
+    /// <summary>Same four corners as GeometryTests/the reference recording's own worked example -- 0.587 ha.</summary>
+    [Fact]
+    public async Task SettingCornersComputesAreaFromTheMap()
+    {
+        var farmerId = await CreateFarmerAsync("Corners Test Farmer");
+        var parcel = (await (await _client.PostAsJsonAsync("/api/land-parcels", new LandParcelIn(farmerId)))
+            .Content.ReadFromJsonAsync<LandParcelOut>())!;
+
+        var corners = new List<LandParcelCornerIn>
+        {
+            new("North-west", 22.645279, 75.752079),
+            new("North-east", 22.645918, 75.752063),
+            new("South-east", 22.645834, 75.752916),
+            new("South-west", 22.645195, 75.752825),
+        };
+        var response = await _client.PutAsJsonAsync($"/api/land-parcels/{parcel.Id}/corners", corners);
+        response.EnsureSuccessStatusCode();
+        var saved = (await response.Content.ReadFromJsonAsync<List<LandParcelCornerOut>>())!;
+        Assert.Equal(4, saved.Count);
+        Assert.Equal("North-west", saved[0].Corner);
+
+        var updated = await _client.GetFromJsonAsync<LandParcelOut>($"/api/land-parcels/{parcel.Id}");
+        Assert.NotNull(updated!.AreaMapHa);
+        Assert.Equal(0.587, updated.AreaMapHa!.Value, precision: 2);
+
+        var geometry = await _client.GetFromJsonAsync<LandParcelGeometryOut>($"/api/land-parcels/{parcel.Id}/geometry");
+        Assert.Equal(updated.AreaMapHa, geometry!.AreaHa);
+        Assert.Equal(4, geometry.SideLengthsM.Count);
+    }
+
+    [Fact]
+    public async Task GeometryWithFewerThanThreeCornersHasNoArea()
+    {
+        var farmerId = await CreateFarmerAsync("Geometry No Area Farmer");
+        var parcel = (await (await _client.PostAsJsonAsync("/api/land-parcels", new LandParcelIn(farmerId)))
+            .Content.ReadFromJsonAsync<LandParcelOut>())!;
+
+        await _client.PutAsJsonAsync($"/api/land-parcels/{parcel.Id}/corners",
+            new List<LandParcelCornerIn> { new("North-west", 22.6, 75.7) });
+
+        var geometry = await _client.GetFromJsonAsync<LandParcelGeometryOut>($"/api/land-parcels/{parcel.Id}/geometry");
+        Assert.Null(geometry!.AreaHa);
     }
 }

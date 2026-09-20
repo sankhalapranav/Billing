@@ -2,17 +2,17 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using PushkarIrrigation.Api.Dtos;
 using PushkarIrrigation.Data;
+using PushkarIrrigation.Domain.Design;
 using PushkarIrrigation.Domain.Entities;
 
 namespace PushkarIrrigation.Api.Controllers;
 
 /// <summary>
-/// Port of app/routers/land_parcels.py's create/get/update -- corner
-/// geometry (PUT .../corners, GET .../geometry) and the 7/12 PDF
-/// upload are deliberately not carried over yet, same reasoning as
-/// every other file-upload/map-dependent deferral in this port (see
-/// PORT_STATUS.md): the Leaflet map UI that would actually place
-/// corners doesn't exist here yet either.
+/// Port of app/routers/land_parcels.py's create/get/update, now
+/// including corner geometry (PUT .../corners, GET .../geometry) --
+/// the 7/12 PDF upload is still deliberately not carried over, same
+/// file-upload deferral reasoning as elsewhere in this port (see
+/// PORT_STATUS.md).
 ///
 /// One addition beyond a straight port: `List(farmerId)`. Python has
 /// no "list parcels for a farmer" endpoint at all -- its own frontend
@@ -86,5 +86,46 @@ public class LandParcelsController(AppDbContext db) : ControllerBase
         parcel.JointHolding = payload.JointHolding;
         await db.SaveChangesAsync();
         return ToDto(parcel);
+    }
+
+    /// <summary>
+    /// Replaces the parcel's full corner list (click order = list order)
+    /// and recomputes AreaMapHa from it, same as the reference app's
+    /// "Use this as the plot area" step -- the map UI always sends the
+    /// complete current set of corners, never a partial patch.
+    /// </summary>
+    [HttpPut("{id:int}/corners")]
+    public async Task<ActionResult<List<LandParcelCornerOut>>> SetCorners(int id, List<LandParcelCornerIn> corners)
+    {
+        var parcel = await db.LandParcels.Include(p => p.Corners).FirstOrDefaultAsync(p => p.Id == id);
+        if (parcel is null) return NotFound("Land parcel not found");
+
+        db.LandParcelCorners.RemoveRange(parcel.Corners);
+        parcel.Corners = corners.Select((c, i) => new LandParcelCorner
+        {
+            LandParcelId = id,
+            Corner = c.Corner,
+            Latitude = c.Latitude,
+            Longitude = c.Longitude,
+            Sequence = i,
+        }).ToList();
+
+        var points = Geometry.ProjectCorners(corners.Select(c => new Geometry.Corner(c.Latitude, c.Longitude)).ToList());
+        parcel.AreaMapHa = Geometry.AreaHa(points);
+
+        await db.SaveChangesAsync();
+        return parcel.Corners.Select(c => new LandParcelCornerOut(c.Id, c.Corner, c.Latitude, c.Longitude, c.Sequence)).ToList();
+    }
+
+    [HttpGet("{id:int}/geometry")]
+    public async Task<ActionResult<LandParcelGeometryOut>> GetGeometry(int id)
+    {
+        var parcel = await db.LandParcels.Include(p => p.Corners).FirstOrDefaultAsync(p => p.Id == id);
+        if (parcel is null) return NotFound("Land parcel not found");
+
+        var ordered = parcel.Corners.OrderBy(c => c.Sequence).ToList();
+        var points = Geometry.ProjectCorners(ordered.Select(c => new Geometry.Corner(c.Latitude, c.Longitude)).ToList());
+
+        return new LandParcelGeometryOut(Geometry.AreaHa(points), Geometry.SideLengthsM(points).ToList());
     }
 }

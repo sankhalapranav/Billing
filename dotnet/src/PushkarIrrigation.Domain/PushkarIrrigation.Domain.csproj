@@ -14,4 +14,12 @@
     <PackageReference Include="QuestPDF" Version="2026.9.0" />
   </ItemGroup>
 
+  <!-- The dealer's own area->pipe/lateral/valve reference table (identical
+       bytes to backend/app/data/drip_pipe_lookup.csv), embedded so
+       PipeLookup.cs works from any working directory. See PipeLookup.cs's
+       own doc comment. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Design\drip_pipe_lookup.csv" />
+  </ItemGroup>
+
 </Project>
