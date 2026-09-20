@@ -28,4 +28,26 @@ public static class FinancialYear
     }
 
     public static string Label(int startYear) => $"{startYear}-{(startYear + 1) % 100:D2}";
+
+    public static int StartYear(string financialYear) => int.Parse(financialYear.Split('-')[0]);
+
+    public static string Previous(string financialYear)
+    {
+        var startYear = StartYear(financialYear);
+        return Label(startYear - 1);
+    }
+
+    /// <summary>The real calendar year a given FY-month falls in --
+    /// e.g. FY "2026-27" month 1 (January) is calendar year 2027.</summary>
+    public static int CalendarYear(string financialYear, int month)
+    {
+        var startYear = StartYear(financialYear);
+        return month >= 4 ? startYear : startYear + 1;
+    }
+
+    public static (string Start, string End) DateBounds(string financialYear)
+    {
+        var startYear = StartYear(financialYear);
+        return ($"{startYear:D4}-04-01", $"{startYear + 1:D4}-03-31");
+    }
 }

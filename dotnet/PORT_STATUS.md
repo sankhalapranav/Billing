@@ -27,29 +27,37 @@ A vertical slice through the whole stack, built and verified in this
 sandbox (not just written):
 
 - **`PushkarIrrigation.Domain`** -- `QuotationEngine` (direct port of
-  `backend/app/services/quotation_engine.py`'s totals formula) and
-  `FinancialYear` (see "A bug found while porting" below). Plus seven
-  EF Core entities: `Settings`, `QuotationSettings`,
-  `ManufacturingCompany`, `Farmer`, `Quotation`/`QuotationItem`,
-  `ProductCategory`/`Product`.
-- **`PushkarIrrigation.Data`** -- `AppDbContext` (SQLite, EF Core) and
+  `backend/app/services/quotation_engine.py`'s totals formula),
+  `FinancialYear` (see "A bug found while porting" below, plus
+  `Previous`/`CalendarYear`/`DateBounds` added for the ledger), and
+  `BisCategories` (direct port of `app/services/bis_categories.py`'s
+  nine fixed BIS component categories). Plus twelve EF Core entities:
+  `Settings`, `QuotationSettings`, `ManufacturingCompany`, `Farmer`,
+  `Quotation`/`QuotationItem`, `ProductCategory`/`Product`,
+  `Supplier`, `Purchase`/`PurchaseComponentItem`,
+  `ComponentOpeningBalance`, `GstrFiling`.
+- **`PushkarIrrigation.Data`** -- `AppDbContext` (SQLite, EF Core),
   `SeedData` (direct port of `backend/app/seed.py`'s
   `_seed_settings`/`_seed_quotation_settings`/`_seed_catalog`, same
   values, same "blank shop identity, no default crop" reasoning, same
   18-category real product catalog with the same rates and the same
-  honest BIS component-category mapping).
+  honest BIS component-category mapping), and `PurchaseLedger` (direct
+  port of `backend/app/services/ledger.py`'s `purchase_register` +
+  opening-balance + GSTR-filing logic -- see "Purchase Register ported,
+  Sales Register/Stock Book deferred" below for what's in and out).
 - **`PushkarIrrigation.Api`** -- a real ASP.NET Core Web API with
   working controllers for Settings, QuotationSettings, Manufacturing
   Companies (full CRUD), Farmers (minimal), Products (categories list,
-  filtered list, rate updates), and Quotations (create / list / get /
+  filtered list, rate updates), Quotations (create / list / get /
   update, with real totals recomputed via `QuotationEngine` on every
   save, and a `QuotationItem` can now reference a real seeded `Product`
-  via an actual FK) -- confirmed by actually running `dotnet run` and
-  hitting it with `curl`, not just passing unit tests. A live request
-  round-trip for a quotation with subsidy + file expense returned the
-  exact same numbers as the Python backend's own test fixture for the
-  same inputs.
-- **`PushkarIrrigation.Tests`** -- 28 xUnit tests, all passing, run 3x
+  via an actual FK), Suppliers (create/search), and Purchases (create,
+  list, Annexure 5(A) register, opening-balance GET/PUT, GSTR-filing
+  GET/PUT) -- confirmed by actually running `dotnet run` and hitting it
+  with `curl`, not just passing unit tests. A live request round-trip
+  for a quotation with subsidy + file expense returned the exact same
+  numbers as the Python backend's own test fixture for the same inputs.
+- **`PushkarIrrigation.Tests`** -- 34 xUnit tests, all passing, run 3x
   to confirm no flakiness. `QuotationEngineTests` cross-checks its
   numbers against `python3 -c "...compute_totals(...)"` run on the
   actual Python source, not just reasoned about; `ProductsControllerTests`
@@ -57,10 +65,17 @@ sandbox (not just written):
   `pvc_pipe` component-category mapping, and exact rates, all
   cross-checked by actually running the Python seed against a scratch
   database and reading its output, not by re-typing the Python source
-  and hoping it matches). The API tests use `WebApplicationFactory<Program>`
-  -- a real HTTP pipeline against a fresh SQLite file per test, the
-  same idea as the Python backend's own `tests/conftest.py` TestClient
-  fixture.
+  and hoping it matches); `PurchasesControllerTests` is a direct port of
+  `backend/tests/test_ledger.py`'s purchase-register cases -- same
+  scenarios, same expected numbers (opening-balance carry month to
+  month, a nil month still carrying a total forward, correcting an old
+  bill moving every later month's balance automatically, opening
+  balance auto-carried from a previous financial year's own computed
+  closing when nothing was typed) -- checked against the real Python
+  test file, not reproduced from memory. The API tests use
+  `WebApplicationFactory<Program>` -- a real HTTP pipeline against a
+  fresh SQLite file per test, the same idea as the Python backend's own
+  `tests/conftest.py` TestClient fixture.
 - **CI**: `.github/workflows/dotnet-backend.yml` builds, tests, and
   smoke-tests the API on every push touching `dotnet/`, on **both**
   `ubuntu-latest` and `windows-latest` -- not just Linux, after a real
@@ -75,6 +90,53 @@ either faking those relationships or porting the entire Farmer Files
 workflow and drip-design engine as a side effect of "just the catalog."
 Deferred until `SchemeFile`/`Design` get their own pass, tracked below
 under "Not started yet."
+
+## Purchase Register ported, Sales Register/Stock Book deferred (scoping decision)
+
+`ledger.py`'s three screens (Purchase Register/Annexure 5A, Sales
+Register/Annexure D, Stock Book) share one module, but only the first
+is self-contained given what's ported so far. Sales Register needs
+`Invoice`, and both Sales Register and Stock Book need `SchemeFile`,
+`Farmer`'s land-parcel links, `LandParcel`, `Village` and `Taluka` to
+produce a real row -- none of which exist in this port yet. Porting
+those now, just to satisfy Stock Book's own arithmetic, would mean
+porting the entire Farmer Files/Invoice workflow as a side effect of
+"just the register." Deferred until `Invoice` and the location-master
+tables get their own pass.
+
+What's ported: `Supplier`, `Purchase` (component-quantities only --
+see below), `PurchaseComponentItem`, `ComponentOpeningBalance`,
+`GstrFiling`, and `PurchaseLedger` (`PushkarIrrigation.Data`) -- a
+direct port of `get_opening_balances`, `_company_has_activity`,
+`_explicit_opening_balances`, `set_opening_balances`,
+`get_gstr_filing`, `set_gstr_filing`, `purchase_register` and
+`_carry_forward_text`.
+
+Two consequences of porting `purchase_register` without `Invoice`,
+both called out in `PurchaseLedger`'s own doc comment rather than left
+implicit:
+
+- **`Purchase.TotalPaise` is always 0.** The Python `Purchase` model
+  also carries `PurchaseItem` rows (the shop's own priced stock-in
+  lines, feeding `total_paise` and the Tax Invoice's batch picker) --
+  deferred here the same way `BoqItem` was deferred from the catalog
+  slice above. This port's `Purchase` only carries the BIS-category
+  quantities the register actually runs on.
+- **`GetOpeningBalances`'s carried-forward-closing formula subtracts a
+  sales figure that's always zero.** The Python formula is `opening +
+  this year's receipts - this year's sales`; with no `Invoice` table,
+  "this year's sales" is definitionally 0 here, so the .NET version
+  correctly omits the subtraction rather than faking a `SalesRegister`
+  call against tables that don't exist. Flagged in the code as needing
+  the real subtraction wired in the day `Invoice`/`sales_register` is
+  ported -- not a silent gap.
+
+Also deferred, all needing the same `PurchaseItem`/`Invoice` chain or
+being pure presentation: CSV import/export
+(`register_csv.py`), the `annexure-5a/print` HTML view
+(`register_print.py` -- Step 4's QuestPDF work supersedes this
+anyway), and the `/purchases/batches` endpoint (needs `PurchaseItem`
+and `BoqItem`).
 
 ## A real cross-platform bug, caught by an actual Windows run
 
@@ -170,8 +232,9 @@ location master, LandParcel/LandParcelCorner + GPS geometry, Scheme/
 SchemeSettings/SchemeSubsidyRate, SchemeFile + the 3-step Farmer Files
 workflow, Design/DesignLine/DesignZone (the drip layout engine),
 BoqItem + the material list engine (deferred, see above -- needs
-SchemeFile/Design first), Invoice, Purchase/Sale/StockMovement + the
-ledger (Annexure 5(A)/D/Stock Book), GSTR filing, auth (multi-user +
+SchemeFile/Design first), Invoice, PurchaseItem/StockMovement, Sale
+register (Annexure D)/Stock Book (deferred, see above -- needs
+Invoice/SchemeFile/location master first), auth (multi-user +
 sessions), Reports, and every printed paper (Annexure 5/6/7, Tax
 Invoice, the registers) -- the QuestPDF work. None of this has C# code
 yet.
@@ -198,11 +261,11 @@ actual run on a real Windows machine, not by local reasoning.
 2. ~~Port Product/ProductCategory~~ -- done, this branch. `BoqItem`
    itself deferred to whenever `SchemeFile`/`Design` get ported (see
    "Deferred within this catalog slice" above).
-3. Port Purchase/Supplier/StockMovement + `ledger.py`'s register math --
-   the single most-tested, most-validated piece of the Python backend
-   (its own formulas were checked against a real government Excel
-   export), so it deserves the same numeric-parity-test treatment
-   `QuotationEngineTests` got here.
+3. ~~Port Purchase/Supplier + `ledger.py`'s Purchase Register math~~ --
+   done, this branch. `PurchaseItem`/`StockMovement`/Sale Register/
+   Stock Book deferred to whenever `Invoice`/location-master get their
+   own pass (see "Purchase Register ported, Sales Register/Stock Book
+   deferred" above).
 4. Stand up the QuestPDF printing pipeline against one paper (the Tax
    Invoice is the smallest) before attempting all of them.
 5. Get a `windows-latest` CI job actually scaffolding and building a

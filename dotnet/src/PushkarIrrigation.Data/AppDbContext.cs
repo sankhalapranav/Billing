@@ -22,6 +22,11 @@ public class AppDbContext : DbContext
     public DbSet<QuotationItem> QuotationItems => Set<QuotationItem>();
     public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>();
     public DbSet<Product> Products => Set<Product>();
+    public DbSet<Supplier> Suppliers => Set<Supplier>();
+    public DbSet<Purchase> Purchases => Set<Purchase>();
+    public DbSet<PurchaseComponentItem> PurchaseComponentItems => Set<PurchaseComponentItem>();
+    public DbSet<ComponentOpeningBalance> ComponentOpeningBalances => Set<ComponentOpeningBalance>();
+    public DbSet<GstrFiling> GstrFilings => Set<GstrFiling>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -46,6 +51,48 @@ public class AppDbContext : DbContext
             .WithMany()
             .HasForeignKey(i => i.ProductId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Purchase>()
+            .HasOne<Supplier>()
+            .WithMany()
+            .HasForeignKey(p => p.SupplierId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // Unconditional for now, same as ManufacturingCompanyController's own
+        // delete -- the Python backend's referential delete guard on
+        // ManufacturingCompany (refuses delete while Purchase/opening-balance/
+        // GSTR rows exist) isn't ported yet either. See PORT_STATUS.md.
+        modelBuilder.Entity<Purchase>()
+            .HasOne<ManufacturingCompany>()
+            .WithMany()
+            .HasForeignKey(p => p.ManufacturingCompanyId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Purchase>()
+            .HasMany(p => p.ComponentItems)
+            .WithOne()
+            .HasForeignKey(i => i.PurchaseId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<ComponentOpeningBalance>()
+            .HasOne<ManufacturingCompany>()
+            .WithMany()
+            .HasForeignKey(b => b.ManufacturingCompanyId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<ComponentOpeningBalance>()
+            .HasIndex(b => new { b.ManufacturingCompanyId, b.FinancialYear, b.CategoryCode })
+            .IsUnique();
+
+        modelBuilder.Entity<GstrFiling>()
+            .HasOne<ManufacturingCompany>()
+            .WithMany()
+            .HasForeignKey(g => g.ManufacturingCompanyId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<GstrFiling>()
+            .HasIndex(g => new { g.ManufacturingCompanyId, g.FinancialYear, g.Month })
+            .IsUnique();
     }
 
     /// <summary>
