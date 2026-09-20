@@ -116,6 +116,37 @@ public class QuotationsControllerTests : IDisposable
         Assert.Matches(@"^[A-Za-z]+/\d{4}-\d{2}/\d{4}$", quote.QuotationNumber);
     }
 
+    /// <summary>
+    /// Party & Bank Details and per-item Size/Discount% -- genuinely new
+    /// fields vs. the Python original (see Quotation.cs's own doc
+    /// comment), matching the reference recording's own quotation form.
+    /// </summary>
+    [Fact]
+    public async Task CreateAndFetchRoundTripBankDetailsAndItemDiscount()
+    {
+        var farmer = await CreateFarmerAsync("Bank Details Farmer", "9888800096");
+        var payload = new QuotationIn(
+            null, null, farmer.Id, "2026-09-20", null, null, null, null,
+            0, 0, 0, 0, 0,
+            Items: [new QuotationItemIn(null, "Lateral", 100, "m", 1000, SizeSpec: "12mm X 4 X 40cm X 2 Class", DiscountPct: 10)],
+            ApplicationId: "APP-2026-001",
+            BankName: "Bank of Maharashtra", BankBranch: "Jamner", BankAccountNo: "1234567890", BankIfscCode: "MAHB0001234"
+        );
+        var created = (await (await _client.PostAsJsonAsync("/api/quotations", payload)).Content.ReadFromJsonAsync<QuotationOut>())!;
+
+        Assert.Equal("APP-2026-001", created.ApplicationId);
+        Assert.Equal("Bank of Maharashtra", created.BankName);
+        Assert.Equal("MAHB0001234", created.BankIfscCode);
+        // 100 x 1000 paise x (1 - 10%) = 90,000 paise.
+        Assert.Equal(90_000, created.SubtotalPaise);
+        Assert.Equal("12mm X 4 X 40cm X 2 Class", created.Items[0].SizeSpec);
+        Assert.Equal(10, created.Items[0].DiscountPct);
+
+        var fetched = (await _client.GetFromJsonAsync<QuotationOut>($"/api/quotations/{created.Id}"))!;
+        Assert.Equal("Jamner", fetched.BankBranch);
+        Assert.Equal(90_000, fetched.Items[0].AmountPaise);
+    }
+
     [Fact]
     public async Task QuotationPdfGeneratesARealPdf()
     {

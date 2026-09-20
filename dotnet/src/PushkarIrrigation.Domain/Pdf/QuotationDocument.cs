@@ -81,12 +81,42 @@ public class QuotationDocument(
                     });
                 });
 
+                if (!string.IsNullOrWhiteSpace(quotation.ApplicationId) || !string.IsNullOrWhiteSpace(quotation.BankName))
+                {
+                    col.Item().Row(row =>
+                    {
+                        row.RelativeItem().Column(c =>
+                        {
+                            c.Item().Text("Application ID").Bold();
+                            c.Item().Text(quotation.ApplicationId ?? "");
+                        });
+                        row.RelativeItem().Column(c =>
+                        {
+                            c.Item().Text("Bank").Bold();
+                            c.Item().Text(quotation.BankName ?? "");
+                            c.Item().Text(quotation.BankBranch ?? "");
+                        });
+                        row.RelativeItem().Column(c =>
+                        {
+                            c.Item().Text("Account No.").Bold();
+                            c.Item().Text(quotation.BankAccountNo ?? "");
+                        });
+                        row.RelativeItem().Column(c =>
+                        {
+                            c.Item().Text("IFSC Code").Bold();
+                            c.Item().Text(quotation.BankIfscCode ?? "");
+                        });
+                    });
+                }
+
                 col.Item().Table(table =>
                 {
                     table.ColumnsDefinition(columns =>
                     {
                         columns.ConstantColumn(25);
                         columns.RelativeColumn(3);
+                        columns.RelativeColumn(1.2f);
+                        columns.RelativeColumn(1);
                         columns.RelativeColumn(1);
                         columns.RelativeColumn(1);
                         columns.RelativeColumn(1.5f);
@@ -95,7 +125,7 @@ public class QuotationDocument(
 
                     table.Header(header =>
                     {
-                        foreach (var text in new[] { "#", "Material", "Qty", "Unit", "Rate", "Amount" })
+                        foreach (var text in new[] { "#", "Material", "Size", "Qty", "Unit", "Disc %", "Rate", "Amount" })
                             header.Cell().Element(HeaderCell).Text(text).Bold();
                     });
 
@@ -104,8 +134,10 @@ public class QuotationDocument(
                     {
                         table.Cell().Element(BodyCell).Text(n.ToString());
                         table.Cell().Element(BodyCell).Text(item.Description);
+                        table.Cell().Element(BodyCell).Text(item.SizeSpec ?? "");
                         table.Cell().Element(BodyCell).Text($"{item.Quantity:0.####}");
                         table.Cell().Element(BodyCell).Text(item.Unit);
+                        table.Cell().Element(BodyCell).Text(item.DiscountPct > 0 ? $"{item.DiscountPct:0.#}%" : "");
                         table.Cell().Element(BodyCell).AlignRight().Text(Rupees(item.RatePaise));
                         table.Cell().Element(BodyCell).AlignRight().Text(Rupees(item.AmountPaise));
                         n++;

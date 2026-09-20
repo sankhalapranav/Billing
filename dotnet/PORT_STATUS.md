@@ -1455,3 +1455,39 @@ API existed (see the Reports/Scheme Dashboard section above). Two new
 xUnit tests (`DashboardIncludesHeldOnRegisterForCompaniesWithPurchase
 ActivityThisYear`, `DashboardOmitsCompaniesWithNoPurchaseActivityThis
 Year`). All 87 tests pass (85 existing + 2 new).
+
+## Quotation: Party & Bank Details + BOQ-style item Size/Discount%
+
+Second item from VIDEO_UI_GAP_ANALYSIS.md's own recommended order.
+The reference recording's quotation form has an "Application ID" +
+Bank Name/Branch/Account No./IFSC Code section, and its BOQ table has
+a Size dropdown and a Discount% column per row -- **all genuinely new
+vs. the Python original**, not a port: neither `app/models/billing.py`
+nor `farmers.py` has any bank field, and no BOQ engine or quotation
+schema anywhere in the Python backend has a discount concept. Flagged
+as such in both entities' own doc comments, same honesty convention as
+every other new-vs-Python addition in this port.
+
+`Quotation` gained `ApplicationId`/`BankName`/`BankBranch`/
+`BankAccountNo`/`BankIfscCode` (all nullable strings -- Customer Name/
+Mobile/Village/Survey No. from that same reference section are
+deliberately NOT duplicated here, since they're already live via
+Farmer/LandParcel and copying them would go stale). `QuotationItem`
+gained `SizeSpec` (plain text, not a linked size catalog) and
+`DiscountPct` (default 0). `QuotationEngine.LineItem` grew an optional
+third `DiscountPct` parameter defaulting to 0 -- verified backward
+compatible: every existing 2-arg call site, in this codebase and in
+tests, computes the exact same `AmountPaise` as before discount
+existed. EF migration: `AddQuotationBankDetailsAndItemDiscount`.
+
+Wired through `QuotationDtos.cs`/`QuotationsController` (Create/
+Update/ToDto/RecomputeTotals), `QuotationDocument.cs`'s PDF (a new
+Party & Bank Details row when any of those fields are set, plus Size/
+Discount% columns on the item table), and `Quotations.razor` (a new
+"Party & Bank Details" section, Crop/Spacing/Area fields the API
+already supported but the UI never exposed until now, and the two new
+item-table columns). Two new tests in `QuotationEngineTests`
+(discount math, explicit backward-compatibility check against the
+pre-discount two-arg `LineItem`) and one new test in
+`QuotationsControllerTests` (full round trip of every new field
+through the real HTTP API). All 90 tests pass (87 existing + 3 new).

@@ -27,6 +27,8 @@ public record QuotationItemIn(
     double Quantity,
     string Unit,
     long RatePaise,
+    string? SizeSpec = null,
+    double DiscountPct = 0.0,
     int SortOrder = 0
 );
 
@@ -34,9 +36,11 @@ public record QuotationItemOut(
     int Id,
     int? ProductId,
     string Description,
+    string? SizeSpec,
     double Quantity,
     string Unit,
     long RatePaise,
+    double DiscountPct,
     long AmountPaise,
     int SortOrder
 );
@@ -55,7 +59,12 @@ public record QuotationIn(
     double SubsidyPct,
     long FileExpensePaise,
     long AmountDepositedPaise,
-    List<QuotationItemIn> Items
+    List<QuotationItemIn> Items,
+    string? ApplicationId = null,
+    string? BankName = null,
+    string? BankBranch = null,
+    string? BankAccountNo = null,
+    string? BankIfscCode = null
 );
 
 public record QuotationOut(
@@ -81,5 +90,10 @@ public record QuotationOut(
     long SubsidyPaise,
     long FarmerPayablePaise,
     string Status,
-    List<QuotationItemOut> Items
+    List<QuotationItemOut> Items,
+    string? ApplicationId,
+    string? BankName,
+    string? BankBranch,
+    string? BankAccountNo,
+    string? BankIfscCode
 );

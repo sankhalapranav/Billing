@@ -745,8 +745,23 @@ namespace PushkarIrrigation.Data.Migrations
                     b.Property<long>("AmountDepositedPaise")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("ApplicationId")
+                        .HasColumnType("TEXT");
+
                     b.Property<double?>("AreaHa")
                         .HasColumnType("REAL");
+
+                    b.Property<string>("BankAccountNo")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("BankBranch")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("BankIfscCode")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("BankName")
+                        .HasColumnType("TEXT");
 
                     b.Property<long>("CgstPaise")
                         .HasColumnType("INTEGER");
@@ -841,6 +856,9 @@ namespace PushkarIrrigation.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<double>("DiscountPct")
+                        .HasColumnType("REAL");
+
                     b.Property<int?>("ProductId")
                         .HasColumnType("INTEGER");
 
@@ -852,6 +870,9 @@ namespace PushkarIrrigation.Data.Migrations
 
                     b.Property<long>("RatePaise")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("SizeSpec")
+                        .HasColumnType("TEXT");
 
                     b.Property<int>("SortOrder")
                         .HasColumnType("INTEGER");

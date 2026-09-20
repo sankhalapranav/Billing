@@ -32,9 +32,15 @@ public static class QuotationEngine
 {
     public static long RoundToPaise(double value) => (long)Math.Round(value, MidpointRounding.ToEven);
 
-    public sealed record LineItem(double Quantity, long RatePaise)
+    /// <summary>
+    /// DiscountPct is genuinely new vs. the Python original (see
+    /// Quotation.cs's own doc comment) -- defaults to 0 so every
+    /// existing call site (none of which pass it) computes exactly the
+    /// same AmountPaise as before.
+    /// </summary>
+    public sealed record LineItem(double Quantity, long RatePaise, double DiscountPct = 0.0)
     {
-        public long AmountPaise => RoundToPaise(Quantity * RatePaise);
+        public long AmountPaise => RoundToPaise(Quantity * RatePaise * (1.0 - DiscountPct / 100.0));
     }
 
     public sealed record QuotationTotals(

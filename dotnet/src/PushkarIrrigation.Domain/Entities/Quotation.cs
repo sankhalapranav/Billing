@@ -43,6 +43,21 @@ public class Quotation : EntityBase
     public string Status { get; set; } = "open";
     public string? ExpiresAt { get; set; }
 
+    // Party & Bank Details -- shown on the reference recording's own
+    // quotation form (Application ID, Bank Name/Branch/Account No./
+    // IFSC Code), stored per-quotation since a farmer's own bank
+    // details can change between filings. Genuinely new vs. the Python
+    // original: neither app/models/billing.py nor farmers.py has any
+    // of these fields, so this isn't a straight port -- Customer Name/
+    // Mobile/Village/Survey No. from that same section are NOT
+    // duplicated here, since they're already available live via
+    // Farmer/LandParcel and copying them would risk going stale.
+    public string? ApplicationId { get; set; }
+    public string? BankName { get; set; }
+    public string? BankBranch { get; set; }
+    public string? BankAccountNo { get; set; }
+    public string? BankIfscCode { get; set; }
+
     public List<QuotationItem> Items { get; set; } = new();
 }
 
@@ -51,9 +66,15 @@ public class QuotationItem : EntityBase
     public int QuotationId { get; set; }
     public int? ProductId { get; set; }
     public string Description { get; set; } = "";
+    public string? SizeSpec { get; set; }
     public double Quantity { get; set; } = 0.0;
     public string Unit { get; set; } = "No.";
     public long RatePaise { get; set; } = 0;
+
+    // Discount %, applied to qty*rate before it becomes AmountPaise --
+    // the reference recording's own BOQ table has a Discount% column
+    // per row; genuinely new vs. the Python original, which has none.
+    public double DiscountPct { get; set; } = 0.0;
     public long AmountPaise { get; set; } = 0;
     public int SortOrder { get; set; } = 0;
 }

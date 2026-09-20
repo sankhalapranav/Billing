@@ -25,13 +25,14 @@ public class QuotationsController(AppDbContext db) : ControllerBase
         q.SubtotalPaise, q.CgstPaise, q.SgstPaise, q.GrandTotalPaise, q.SubsidyPaise, q.FarmerPayablePaise,
         q.Status,
         q.Items.OrderBy(i => i.SortOrder).Select(i => new QuotationItemOut(
-            i.Id, i.ProductId, i.Description, i.Quantity, i.Unit, i.RatePaise, i.AmountPaise, i.SortOrder
-        )).ToList()
+            i.Id, i.ProductId, i.Description, i.SizeSpec, i.Quantity, i.Unit, i.RatePaise, i.DiscountPct, i.AmountPaise, i.SortOrder
+        )).ToList(),
+        q.ApplicationId, q.BankName, q.BankBranch, q.BankAccountNo, q.BankIfscCode
     );
 
     private static void RecomputeTotals(Quotation q)
     {
-        var lineItems = q.Items.Select(i => new QuotationEngine.LineItem(i.Quantity, i.RatePaise)).ToList();
+        var lineItems = q.Items.Select(i => new QuotationEngine.LineItem(i.Quantity, i.RatePaise, i.DiscountPct)).ToList();
         var totals = QuotationEngine.ComputeTotals(lineItems, q.CgstPct, q.SgstPct, q.SubsidyPct, q.FileExpensePaise);
         q.SubtotalPaise = totals.SubtotalPaise;
         q.CgstPaise = totals.CgstPaise;
@@ -40,7 +41,7 @@ public class QuotationsController(AppDbContext db) : ControllerBase
         q.SubsidyPaise = totals.SubsidyPaise;
         q.FarmerPayablePaise = totals.FarmerPayablePaise;
         foreach (var item in q.Items)
-            item.AmountPaise = QuotationEngine.RoundToPaise(item.Quantity * item.RatePaise);
+            item.AmountPaise = QuotationEngine.RoundToPaise(item.Quantity * item.RatePaise * (1.0 - item.DiscountPct / 100.0));
     }
 
     private async Task<string> NextQuotationNumberAsync(string prefix, string fyLabel)
@@ -108,6 +109,11 @@ public class QuotationsController(AppDbContext db) : ControllerBase
             AmountDepositedPaise = payload.AmountDepositedPaise,
             Status = "open",
             ExpiresAt = DateTime.UtcNow.AddDays(30).ToString("O"),
+            ApplicationId = payload.ApplicationId,
+            BankName = payload.BankName,
+            BankBranch = payload.BankBranch,
+            BankAccountNo = payload.BankAccountNo,
+            BankIfscCode = payload.BankIfscCode,
         };
 
         // Sort order is trusted as sent (matching the Python router's own
@@ -123,9 +129,11 @@ public class QuotationsController(AppDbContext db) : ControllerBase
             {
                 ProductId = item.ProductId,
                 Description = item.Description,
+                SizeSpec = item.SizeSpec,
                 Quantity = item.Quantity,
                 Unit = item.Unit,
                 RatePaise = item.RatePaise,
+                DiscountPct = item.DiscountPct,
                 SortOrder = item.SortOrder,
             });
         }
@@ -155,6 +163,11 @@ public class QuotationsController(AppDbContext db) : ControllerBase
         quotation.SubsidyPct = payload.SubsidyPct;
         quotation.FileExpensePaise = payload.FileExpensePaise;
         quotation.AmountDepositedPaise = payload.AmountDepositedPaise;
+        quotation.ApplicationId = payload.ApplicationId;
+        quotation.BankName = payload.BankName;
+        quotation.BankBranch = payload.BankBranch;
+        quotation.BankAccountNo = payload.BankAccountNo;
+        quotation.BankIfscCode = payload.BankIfscCode;
 
         quotation.Items.Clear();
         // Sort order is trusted as sent (matching the Python router's own
@@ -170,9 +183,11 @@ public class QuotationsController(AppDbContext db) : ControllerBase
             {
                 ProductId = item.ProductId,
                 Description = item.Description,
+                SizeSpec = item.SizeSpec,
                 Quantity = item.Quantity,
                 Unit = item.Unit,
                 RatePaise = item.RatePaise,
+                DiscountPct = item.DiscountPct,
                 SortOrder = item.SortOrder,
             });
         }

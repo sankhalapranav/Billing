@@ -81,11 +81,56 @@ else
             </div>
         </div>
 
+        <h3>Party &amp; Bank Details</h3>
+        <div class="row mb-3">
+            <div class="col">
+                <label class="form-label">Application ID</label>
+                <input class="form-control" @bind="_applicationId" />
+            </div>
+            <div class="col">
+                <label class="form-label">Bank Name</label>
+                <input class="form-control" @bind="_bankName" />
+            </div>
+            <div class="col">
+                <label class="form-label">Bank Branch</label>
+                <input class="form-control" @bind="_bankBranch" />
+            </div>
+            <div class="col">
+                <label class="form-label">Account No.</label>
+                <input class="form-control" @bind="_bankAccountNo" />
+            </div>
+            <div class="col">
+                <label class="form-label">IFSC Code</label>
+                <input class="form-control" @bind="_bankIfscCode" />
+            </div>
+        </div>
+
         <div class="row mb-3">
             <div class="col">
                 <label class="form-label">Date</label>
                 <input type="date" class="form-control" @bind="_date" />
             </div>
+            <div class="col">
+                <label class="form-label">Crop</label>
+                <select class="form-select" @bind="_cropId">
+                    <option value="">-- select crop --</option>
+                    @foreach (var c in _crops ?? [])
+                    {
+                        <option value="@c.Id">@c.NameEn</option>
+                    }
+                </select>
+            </div>
+            <div class="col">
+                <label class="form-label">Spacing</label>
+                <input class="form-control" @bind="_spacingLabel" placeholder="1.20 x 0.60 m" />
+            </div>
+            <div class="col">
+                <label class="form-label">Area (ha)</label>
+                <input type="number" step="0.01" class="form-control" @bind="_areaHa" />
+            </div>
+        </div>
+
+        <div class="row mb-3">
             <div class="col">
                 <label class="form-label">CGST %</label>
                 <input type="number" step="0.01" class="form-control" @bind="_cgstPct" @bind:after="Recompute" />
@@ -106,16 +151,18 @@ else
 
         <table class="table">
             <thead>
-                <tr><th>Description</th><th>Qty</th><th>Unit</th><th>Rate (Rs.)</th><th>Amount</th><th></th></tr>
+                <tr><th>Description</th><th>Size</th><th>Qty</th><th>Unit</th><th>Rate (Rs.)</th><th>Disc %</th><th>Amount</th><th></th></tr>
             </thead>
             <tbody>
                 @foreach (var item in _items)
                 {
                     <tr>
                         <td><input class="form-control" @bind="item.Description" @bind:after="Recompute" /></td>
+                        <td><input class="form-control" @bind="item.SizeSpec" /></td>
                         <td><input type="number" step="0.01" class="form-control" @bind="item.Quantity" @bind:after="Recompute" /></td>
                         <td><input class="form-control" @bind="item.Unit" /></td>
                         <td><input type="number" step="0.01" class="form-control" @bind="item.RateRupees" @bind:after="Recompute" /></td>
+                        <td><input type="number" step="0.01" class="form-control" @bind="item.DiscountPct" @bind:after="Recompute" /></td>
                         <td>@Rupees(ItemAmountPaise(item))</td>
                         <td><button class="btn btn-sm btn-danger" @onclick="() => RemoveItem(item)">Remove</button></td>
                     </tr>
@@ -152,18 +199,31 @@ else
     private QuotationEngine.QuotationTotals _totals = new(0, 0, 0, 0, 0, 0);
     private string? _lastSavedPath;
 
+    private List<Crop>? _crops;
+    private int? _cropId;
+    private string? _spacingLabel;
+    private double? _areaHa;
+    private string? _applicationId;
+    private string? _bankName;
+    private string? _bankBranch;
+    private string? _bankAccountNo;
+    private string? _bankIfscCode;
+
     private class ItemRow
     {
         public string Description { get; set; } = "";
+        public string? SizeSpec { get; set; }
         public double Quantity { get; set; } = 1;
         public string Unit { get; set; } = "No.";
         public decimal RateRupees { get; set; } = 0;
+        public double DiscountPct { get; set; } = 0;
     }
 
     protected override async Task OnInitializedAsync()
     {
         await using var db = await DbFactory.CreateDbContextAsync();
         _farmers = await db.Farmers.OrderBy(f => f.Name).ToListAsync();
+        _crops = await db.Crops.OrderBy(c => c.NameEn).ToListAsync();
 
         // Same defaults QuotationSettings already seeds for the API's
         // own Quotation Settings screen -- the .NET port's own
@@ -214,7 +274,7 @@ else
     private static string Rupees(long paise) => (paise / 100m).ToString("N2");
 
     private static long ItemAmountPaise(ItemRow item) =>
-        new QuotationEngine.LineItem(item.Quantity, (long)Math.Round(item.RateRupees * 100m)).AmountPaise;
+        new QuotationEngine.LineItem(item.Quantity, (long)Math.Round(item.RateRupees * 100m), item.DiscountPct).AmountPaise;
 
     private void AddItem()
     {
@@ -230,7 +290,7 @@ else
 
     private void Recompute()
     {
-        var lineItems = _items.Select(i => new QuotationEngine.LineItem(i.Quantity, (long)Math.Round(i.RateRupees * 100m))).ToList();
+        var lineItems = _items.Select(i => new QuotationEngine.LineItem(i.Quantity, (long)Math.Round(i.RateRupees * 100m), i.DiscountPct)).ToList();
         var fileExpensePaise = (long)Math.Round(_fileExpenseRupees * 100m);
         _totals = QuotationEngine.ComputeTotals(lineItems, _cgstPct, _sgstPct, _subsidyPct, fileExpensePaise);
     }
@@ -256,11 +316,19 @@ else
             SchemeFileId = _schemeFileId == 0 ? null : _schemeFileId,
             QuotationNumber = await NextQuotationNumberAsync(db),
             Date = _date.ToString("yyyy-MM-dd"),
+            CropId = _cropId,
+            SpacingLabel = _spacingLabel,
+            AreaHa = _areaHa,
             CgstPct = _cgstPct,
             SgstPct = _sgstPct,
             SubsidyPct = _subsidyPct,
             FileExpensePaise = (long)Math.Round(_fileExpenseRupees * 100m),
             Status = "open",
+            ApplicationId = _applicationId,
+            BankName = _bankName,
+            BankBranch = _bankBranch,
+            BankAccountNo = _bankAccountNo,
+            BankIfscCode = _bankIfscCode,
         };
 
         var sortOrder = 0;
@@ -269,14 +337,16 @@ else
             quotation.Items.Add(new QuotationItem
             {
                 Description = item.Description,
+                SizeSpec = item.SizeSpec,
                 Quantity = item.Quantity,
                 Unit = item.Unit,
                 RatePaise = (long)Math.Round(item.RateRupees * 100m),
+                DiscountPct = item.DiscountPct,
                 SortOrder = sortOrder++,
             });
         }
 
-        var lineItems = quotation.Items.Select(i => new QuotationEngine.LineItem(i.Quantity, i.RatePaise)).ToList();
+        var lineItems = quotation.Items.Select(i => new QuotationEngine.LineItem(i.Quantity, i.RatePaise, i.DiscountPct)).ToList();
         var totals = QuotationEngine.ComputeTotals(lineItems, quotation.CgstPct, quotation.SgstPct, quotation.SubsidyPct, quotation.FileExpensePaise);
         quotation.SubtotalPaise = totals.SubtotalPaise;
         quotation.CgstPaise = totals.CgstPaise;
@@ -285,7 +355,7 @@ else
         quotation.SubsidyPaise = totals.SubsidyPaise;
         quotation.FarmerPayablePaise = totals.FarmerPayablePaise;
         foreach (var item in quotation.Items)
-            item.AmountPaise = QuotationEngine.RoundToPaise(item.Quantity * item.RatePaise);
+            item.AmountPaise = QuotationEngine.RoundToPaise(item.Quantity * item.RatePaise * (1.0 - item.DiscountPct / 100.0));
 
         db.Quotations.Add(quotation);
         await db.SaveChangesAsync();
@@ -293,6 +363,14 @@ else
         _farmerId = 0;
         _schemeFileId = 0;
         _farmerSchemeFiles = null;
+        _cropId = null;
+        _spacingLabel = null;
+        _areaHa = null;
+        _applicationId = null;
+        _bankName = null;
+        _bankBranch = null;
+        _bankAccountNo = null;
+        _bankIfscCode = null;
         _items = new();
         AddItem();
         await LoadQuotationsAsync();

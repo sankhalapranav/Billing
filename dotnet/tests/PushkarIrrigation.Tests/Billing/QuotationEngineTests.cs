@@ -52,4 +52,27 @@ public class QuotationEngineTests
         Assert.Equal(totals.CgstPaise, totals.SgstPaise);
         Assert.Equal(totals.SubtotalPaise + totals.CgstPaise + totals.SgstPaise, totals.GrandTotalPaise);
     }
+
+    [Fact]
+    public void DefaultsToZeroDiscountAndIsBackwardCompatible()
+    {
+        // No DiscountPct passed -- must match the pre-discount two-arg
+        // LineItem exactly, so every existing call site (none of which
+        // pass discount) keeps computing the same AmountPaise as before.
+        var withoutDiscount = new QuotationEngine.LineItem(10, 10000);
+        var explicitZero = new QuotationEngine.LineItem(10, 10000, DiscountPct: 0);
+        Assert.Equal(withoutDiscount.AmountPaise, explicitZero.AmountPaise);
+        Assert.Equal(100_000, withoutDiscount.AmountPaise);
+    }
+
+    [Fact]
+    public void DiscountReducesTheLineAmountBeforeItBecomesSubtotal()
+    {
+        // 10 units @ 10,000 paise, 20% discount -> 80,000 paise line amount.
+        var item = new QuotationEngine.LineItem(10, 10000, DiscountPct: 20);
+        Assert.Equal(80_000, item.AmountPaise);
+
+        var totals = QuotationEngine.ComputeTotals([item], cgstPct: 0, sgstPct: 0, subsidyPct: 0);
+        Assert.Equal(80_000, totals.SubtotalPaise);
+    }
 }
