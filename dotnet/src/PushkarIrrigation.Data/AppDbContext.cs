@@ -27,6 +27,8 @@ public class AppDbContext : DbContext
     public DbSet<PurchaseComponentItem> PurchaseComponentItems => Set<PurchaseComponentItem>();
     public DbSet<ComponentOpeningBalance> ComponentOpeningBalances => Set<ComponentOpeningBalance>();
     public DbSet<GstrFiling> GstrFilings => Set<GstrFiling>();
+    public DbSet<Invoice> Invoices => Set<Invoice>();
+    public DbSet<InvoiceItem> InvoiceItems => Set<InvoiceItem>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -93,6 +95,22 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<GstrFiling>()
             .HasIndex(g => new { g.ManufacturingCompanyId, g.FinancialYear, g.Month })
             .IsUnique();
+
+        modelBuilder.Entity<Invoice>()
+            .HasMany(i => i.Items)
+            .WithOne()
+            .HasForeignKey(i => i.InvoiceId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<Invoice>()
+            .HasIndex(i => i.InvoiceNumber)
+            .IsUnique();
+
+        modelBuilder.Entity<InvoiceItem>()
+            .HasOne<Product>()
+            .WithMany()
+            .HasForeignKey(i => i.ProductId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 
     /// <summary>

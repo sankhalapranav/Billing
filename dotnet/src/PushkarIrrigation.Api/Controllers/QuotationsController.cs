@@ -7,9 +7,10 @@ using PushkarIrrigation.Domain.Entities;
 
 namespace PushkarIrrigation.Api.Controllers;
 
-/// <summary>Port of app/routers/quotations.py -- list/create/get/update
-/// and the totals recompute. Printing (QuestPDF) and convert-to-invoice
-/// are not ported yet -- see PORT_STATUS.md.</summary>
+/// <summary>Port of app/routers/quotations.py -- list/create/get/update,
+/// the totals recompute, and convert-to-invoice. Quotation printing
+/// (QuestPDF) isn't ported yet -- see PORT_STATUS.md; the Tax Invoice
+/// paper is, on InvoicesController.</summary>
 [ApiController]
 [Route("api/quotations")]
 public class QuotationsController(AppDbContext db) : ControllerBase
@@ -43,6 +44,13 @@ public class QuotationsController(AppDbContext db) : ControllerBase
     {
         var stub = $"{prefix}/{fyLabel}/";
         var count = await db.Quotations.CountAsync(q => q.QuotationNumber.StartsWith(stub));
+        return $"{stub}{count + 1:D4}";
+    }
+
+    private async Task<string> NextInvoiceNumberAsync(string prefix, string fyLabel)
+    {
+        var stub = $"{prefix}/{fyLabel}/";
+        var count = await db.Invoices.CountAsync(i => i.InvoiceNumber.StartsWith(stub));
         return $"{stub}{count + 1:D4}";
     }
 
@@ -169,5 +177,57 @@ public class QuotationsController(AppDbContext db) : ControllerBase
         RecomputeTotals(quotation);
         await db.SaveChangesAsync();
         return ToDto(quotation);
+    }
+
+    /// <summary>Port of app/routers/quotations.py::convert_to_invoice.
+    /// post_invoice_stock_out (StockMovement) is deferred -- see
+    /// PORT_STATUS.md.</summary>
+    [HttpPost("{id:int}/convert-to-invoice")]
+    public async Task<ActionResult<InvoiceOut>> ConvertToInvoice(int id)
+    {
+        var quotation = await db.Quotations.Include(q => q.Items).FirstOrDefaultAsync(q => q.Id == id);
+        if (quotation is null) return NotFound("Quotation not found");
+
+        var settings = await db.Settings.FirstOrDefaultAsync();
+        var fy = FinancialYear.Current();
+        var number = await NextInvoiceNumberAsync(settings?.InvoicePrefix ?? "PSH", fy);
+
+        var invoice = new Invoice
+        {
+            QuotationId = quotation.Id,
+            SchemeFileId = quotation.SchemeFileId,
+            FarmerId = quotation.FarmerId,
+            InvoiceNumber = number,
+            Date = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd"),
+            SubtotalPaise = quotation.SubtotalPaise,
+            CgstPaise = quotation.CgstPaise,
+            SgstPaise = quotation.SgstPaise,
+            TotalPaise = quotation.GrandTotalPaise,
+            PaidPaise = 0,
+            BalancePaise = quotation.GrandTotalPaise,
+            Status = "unpaid",
+        };
+        foreach (var item in quotation.Items)
+        {
+            invoice.Items.Add(new InvoiceItem
+            {
+                ProductId = item.ProductId,
+                Description = item.Description,
+                Quantity = item.Quantity,
+                Unit = item.Unit,
+                RatePaise = item.RatePaise,
+                AmountPaise = item.AmountPaise,
+            });
+        }
+        quotation.Status = "billed";
+
+        db.Invoices.Add(invoice);
+        await db.SaveChangesAsync();
+
+        return new InvoiceOut(
+            invoice.Id, invoice.QuotationId, invoice.SchemeFileId, invoice.FarmerId, invoice.InvoiceNumber, invoice.Date,
+            invoice.SubtotalPaise, invoice.CgstPaise, invoice.SgstPaise, invoice.TotalPaise, invoice.PaidPaise, invoice.BalancePaise, invoice.Status,
+            invoice.Items.Select(it => new InvoiceItemOut(it.Id, it.ProductId, it.Description, it.Quantity, it.Unit, it.RatePaise, it.AmountPaise)).ToList()
+        );
     }
 }

@@ -1,6 +1,13 @@
 using Microsoft.EntityFrameworkCore;
 using PushkarIrrigation.Data;
 
+// QuestPDF requires an explicit license declaration since v2023.12 --
+// Community is the correct, free tier for a small business like this
+// one (see QuestPDF's own eligibility terms), same reasoning as the
+// Python app shipping to one dealer at a time rather than as a
+// multi-tenant SaaS product.
+QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.

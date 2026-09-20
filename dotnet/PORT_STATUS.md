@@ -35,7 +35,7 @@ sandbox (not just written):
   `Settings`, `QuotationSettings`, `ManufacturingCompany`, `Farmer`,
   `Quotation`/`QuotationItem`, `ProductCategory`/`Product`,
   `Supplier`, `Purchase`/`PurchaseComponentItem`,
-  `ComponentOpeningBalance`, `GstrFiling`.
+  `ComponentOpeningBalance`, `GstrFiling`, `Invoice`/`InvoiceItem`.
 - **`PushkarIrrigation.Data`** -- `AppDbContext` (SQLite, EF Core),
   `SeedData` (direct port of `backend/app/seed.py`'s
   `_seed_settings`/`_seed_quotation_settings`/`_seed_catalog`, same
@@ -51,13 +51,19 @@ sandbox (not just written):
   filtered list, rate updates), Quotations (create / list / get /
   update, with real totals recomputed via `QuotationEngine` on every
   save, and a `QuotationItem` can now reference a real seeded `Product`
-  via an actual FK), Suppliers (create/search), and Purchases (create,
+  via an actual FK), Suppliers (create/search), Purchases (create,
   list, Annexure 5(A) register, opening-balance GET/PUT, GSTR-filing
-  GET/PUT) -- confirmed by actually running `dotnet run` and hitting it
-  with `curl`, not just passing unit tests. A live request round-trip
-  for a quotation with subsidy + file expense returned the exact same
-  numbers as the Python backend's own test fixture for the same inputs.
-- **`PushkarIrrigation.Tests`** -- 34 xUnit tests, all passing, run 3x
+  GET/PUT), and Invoices (list/get, convert-from-quotation, and the
+  Tax Invoice PDF via QuestPDF) -- confirmed by actually running
+  `dotnet run` and hitting it with `curl`, not just passing unit tests.
+  A live request round-trip for a quotation with subsidy + file expense
+  returned the exact same numbers as the Python backend's own test
+  fixture for the same inputs, and a real Tax Invoice PDF was generated
+  end to end (farmer created -> quotation created -> converted to
+  invoice -> PDF fetched), saved to disk, and read back to confirm the
+  item row and totals land in the right columns, not just that the
+  endpoint returned 200.
+- **`PushkarIrrigation.Tests`** -- 39 xUnit tests, all passing, run 3x
   to confirm no flakiness. `QuotationEngineTests` cross-checks its
   numbers against `python3 -c "...compute_totals(...)"` run on the
   actual Python source, not just reasoned about; `ProductsControllerTests`
@@ -72,10 +78,13 @@ sandbox (not just written):
   bill moving every later month's balance automatically, opening
   balance auto-carried from a previous financial year's own computed
   closing when nothing was typed) -- checked against the real Python
-  test file, not reproduced from memory. The API tests use
-  `WebApplicationFactory<Program>` -- a real HTTP pipeline against a
-  fresh SQLite file per test, the same idea as the Python backend's own
-  `tests/conftest.py` TestClient fixture.
+  test file, not reproduced from memory; `InvoicesControllerTests`
+  proves the QuestPDF pipeline actually produces a real PDF (asserts
+  the `%PDF-` magic header and a non-trivial byte length, not just a
+  200 status). The API tests use `WebApplicationFactory<Program>` -- a
+  real HTTP pipeline against a fresh SQLite file per test, the same
+  idea as the Python backend's own `tests/conftest.py` TestClient
+  fixture.
 - **CI**: `.github/workflows/dotnet-backend.yml` builds, tests, and
   smoke-tests the API on every push touching `dotnet/`, on **both**
   `ubuntu-latest` and `windows-latest` -- not just Linux, after a real
@@ -137,6 +146,45 @@ being pure presentation: CSV import/export
 (`register_print.py` -- Step 4's QuestPDF work supersedes this
 anyway), and the `/purchases/batches` endpoint (needs `PurchaseItem`
 and `BoqItem`).
+
+## QuestPDF stood up against the self-contained Tax Invoice, the fuller Annexure-style one deferred (scoping decision)
+
+The Python backend actually has two different "Tax Invoice" print
+views, and only one of them is self-contained given what's ported so
+far:
+
+- `app/services/papers.py::render_tax_invoice` -- the fuller,
+  bilingual, Annexure-integrated one, printed from a `SchemeFile`. It
+  prints BOQ line items (with batch numbers and CML certification
+  numbers) and the farmer's Gat No./crop/spacing/irrigation system --
+  all sourced from `BoqItem`/`SchemeFile`/`LandParcel`/`Crop`, none of
+  which are ported. Still deferred, same reasoning as `BoqItem` itself
+  above.
+- `app/routers/invoices.py::print_invoice` -- a plain, simple Tax
+  Invoice HTML view keyed off `Invoice`/`InvoiceItem`/`Farmer` alone --
+  no `SchemeFile` needed. This is the one ported here: `Invoice` was
+  added the same way `Quotation` already was (`FarmerId` required,
+  `SchemeFileId`/`QuotationId` kept nullable for schema parity, unused
+  for now), `QuotationsController.ConvertToInvoice` ports
+  `convert_to_invoice` (`post_invoice_stock_out`/`StockMovement`
+  deferred -- same dependency gap as the Sales Register above), and
+  `InvoicesController.TaxInvoicePdf` renders it as a real PDF via
+  QuestPDF's `TaxInvoiceDocument` instead of the Python original's raw
+  HTML string.
+
+One deliberate correction, not a silent deviation: the Python
+`print_invoice` view hardcodes the literal heading "PUSHKAR IRRIGATION"
+regardless of which dealer is running the app -- inconsistent with this
+same codebase's own "blank shop identity" seeding principle (see
+`SeedData.cs`/`_seed_settings`'s own reasoning) for software meant to
+be distributed to other dealers, each running it for their own shop.
+`TaxInvoiceDocument` prints `Settings.ShopName` instead, flagged in its
+own doc comment.
+
+QuestPDF requires an explicit license declaration since 2023.12;
+`Program.cs` sets `QuestPDF.Settings.License = LicenseType.Community`,
+the correct free tier for a small business distributing to individual
+dealers, not a multi-tenant SaaS product.
 
 ## A real cross-platform bug, caught by an actual Windows run
 
@@ -232,12 +280,13 @@ location master, LandParcel/LandParcelCorner + GPS geometry, Scheme/
 SchemeSettings/SchemeSubsidyRate, SchemeFile + the 3-step Farmer Files
 workflow, Design/DesignLine/DesignZone (the drip layout engine),
 BoqItem + the material list engine (deferred, see above -- needs
-SchemeFile/Design first), Invoice, PurchaseItem/StockMovement, Sale
-register (Annexure D)/Stock Book (deferred, see above -- needs
+SchemeFile/Design first), PurchaseItem/StockMovement, Sale register
+(Annexure D)/Stock Book (deferred, see above -- needs
 Invoice/SchemeFile/location master first), auth (multi-user +
-sessions), Reports, and every printed paper (Annexure 5/6/7, Tax
-Invoice, the registers) -- the QuestPDF work. None of this has C# code
-yet.
+sessions), Reports, Quotation printing, and every other printed paper
+(Annexure 5/6/7, the registers, and the fuller Annexure-style Tax
+Invoice -- see "QuestPDF stood up..." above for what Tax Invoice
+paper is and isn't ported). None of this has C# code yet.
 
 The entire MAUI/Blazor UI has not been started, and **cannot even be
 scaffolded from this Linux sandbox**: `dotnet workload install maui`
@@ -266,8 +315,12 @@ actual run on a real Windows machine, not by local reasoning.
    Stock Book deferred to whenever `Invoice`/location-master get their
    own pass (see "Purchase Register ported, Sales Register/Stock Book
    deferred" above).
-4. Stand up the QuestPDF printing pipeline against one paper (the Tax
-   Invoice is the smallest) before attempting all of them.
+4. ~~Stand up the QuestPDF printing pipeline against one paper~~ --
+   done, this branch, against the self-contained Tax Invoice
+   (`Invoice`/`InvoiceItem`/`Farmer` only). The fuller BOQ/SchemeFile-
+   integrated Tax Invoice paper and every other paper (Annexures,
+   Quotation, the registers) remain, once their own dependency chains
+   are ported (see "QuestPDF stood up..." above).
 5. Get a `windows-latest` CI job actually scaffolding and building a
    MAUI Blazor Hybrid project for real, before writing much Razor UI
    code blind.
