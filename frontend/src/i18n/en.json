@@ -132,6 +132,7 @@
   "farmer.cancel": "Cancel",
   "setup.bannerText": "This app hasn't been set up for your shop yet — no shop name, mobile, or address is on file, so papers and invoices will print blank for these.",
   "setup.bannerAction": "Set up shop details",
+  "setup.passwordBannerText": "This account is still using the starter password — change it now, under Account below, to keep your data secure.",
   "farmer.surveyGatNo": "Survey No. / Gat No.",
   "farmer.selectFarmOnMap": "Select Farm on Map",
   "farmer.govtRecords": "Government Records",

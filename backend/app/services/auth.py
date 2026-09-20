@@ -24,6 +24,15 @@ PBKDF2_ITERATIONS = 260_000
 SESSION_COOKIE_NAME = "session_token"
 SESSION_LIFETIME_DAYS = 30
 
+# The one starter account (app/seed.py::_seed_admin_user) so the app is
+# usable immediately after install -- a published, guessable credential
+# since it's sitting in this project's own public source/README, so
+# `has_default_password` below (surfaced to the frontend via
+# GET /api/auth/me) drives a persistent nudge to change it, the same
+# pattern as the blank shop_name banner.
+SEEDED_ADMIN_USERNAME = "admin"
+SEEDED_ADMIN_PASSWORD = "admin123"
+
 # Off by default -- this app is set up to run over plain HTTP on a local
 # network (see README "Running it"), and a cookie marked Secure is
 # silently dropped by the browser over HTTP, which would make login
@@ -46,6 +55,10 @@ def verify_password(password: str, stored: str) -> bool:
         return False
     candidate = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), bytes.fromhex(salt), PBKDF2_ITERATIONS)
     return hmac.compare_digest(candidate.hex(), hex_digest)
+
+
+def has_default_password(user: User) -> bool:
+    return user.username == SEEDED_ADMIN_USERNAME and verify_password(SEEDED_ADMIN_PASSWORD, user.password_hash)
 
 
 def create_session(db: Session, user: User) -> UserSession:

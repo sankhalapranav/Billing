@@ -2250,6 +2250,98 @@ actual person on Windows, which this environment cannot provide. Flagging
 that explicitly rather than claiming the original complaint is proven
 fixed.
 
+## 4z. Production-launch audit: remaining hardcoded defaults, the admin-password gap, and a startup-race hardening
+
+Follow-up: "We need to launch tha appliaion to our customer. All things
+should be in placed. Appliaction shold be in producton enrionment. All
+hardcoded stuff should be removed applicaion should be run in runtime."
+-- a general pre-launch audit request, plus the still-open "127.0.0.1
+refused to connect" report from a real customer machine (no `app.log`
+supplied yet, so that one specific crash still isn't root-caused -- see
+below for what *was* done about it without that log).
+
+**Codebase-wide audit** (grepped the whole backend+frontend for hardcoded
+secrets, dev-only config, debug leftovers, and dealer-specific defaults):
+- **No hardcoded secret exists anywhere.** Sessions are DB-backed random
+  tokens (`secrets.token_urlsafe(32)`), not signed cookies/JWTs, so
+  there's nothing in source that could forge a session even though this
+  is a public repo. Passwords are PBKDF2-HMAC-SHA256, 260,000 iterations,
+  random salt per user.
+- **No `.env`/credentials file exists in the tree.**
+- **No TODO/FIXME/HACK/console.log/debugger/stray print() leftovers**
+  anywhere in `backend/app` or `frontend/src`.
+- CORS's dev-only origins (`main.py`) are dead code in the shipped
+  desktop build specifically (same-origin, frontend+API one process) --
+  confirmed, not assumed: only matters if a networked/multi-PC mode is
+  ever built, which isn't supported yet regardless.
+- Two real dealer-specific hardcoded defaults found and fixed:
+  `SchemeSettings.jurisdiction_town` defaulted to `"Jamner"` (the
+  original reference dealer's own town) for both POCRA and PMKSY --
+  changed to `None`, same reasoning as the already-blank `shop_name`.
+  Currently dead data either way (no paper reads it, no endpoint even
+  lets it be changed yet), but not the kind of thing to leave sitting in
+  a customer's fresh database. `financial_year` was hardcoded to the
+  literal `"2026-27"` -- would have silently gone stale for anyone
+  installing this in a later financial year. Now computed via the
+  already-existing `ledger.current_financial_year()` at seed time
+  instead of a frozen string. Both covered by new
+  `tests/test_scheme_settings.py`.
+- **The one real, still-open gap: the seeded admin password.**
+  `admin`/`admin123` is documented in this project's own public README,
+  so it's a genuinely published credential, not a private default --
+  and there was no in-app signal that an account was still using it,
+  only a doc comment. Added `has_default_password` to
+  `GET/POST /api/auth/{me,login,register}` (`auth.py::_me_out`,
+  `services/auth.py::has_default_password` -- only ever true for the
+  literal seeded `admin`/`admin123` pair, never leaked about another
+  user's real password) and wired it into the existing `SetupBanner`
+  (the same "fill in your shop details" nudge now also fires "still
+  using the starter password" until it's changed, reusing the exact
+  `PUT /api/auth/change-password` control already on the Settings page).
+  `AuthContext` gained an exposed `refresh()` so the banner clears the
+  moment the password is actually changed, in the same session, without
+  needing a full page reload -- `Settings.tsx`'s `changePassword()` now
+  calls it. Verified end-to-end in a real Playwright/Chromium session
+  against the actual built frontend: logged in as the seeded admin, saw
+  the password-nudge banner appear once the shop-details one was
+  cleared, changed the password, confirmed the banner disappeared.
+  Backend: `test_default_admin_password_is_flagged_until_changed` and
+  `test_a_freshly_registered_account_is_never_flagged` in
+  `test_auth.py`. Full suite: **106 passed**.
+
+**The startup race, hardened without a confirmed root cause.** The
+customer's "127.0.0.1 refused to connect" report is still open -- no
+`app.log` has been supplied, so the specific crash isn't confirmed. But
+re-reading `desktop_app.py::_wait_until_up` surfaced a real, independent
+bug class worth fixing regardless: it only checked that uvicorn's TCP
+listen socket was *bound* (a raw `connect_ex`), which happens *before*
+FastAPI's own lifespan startup (`app/main.py`'s `create_all` +
+migrations) has actually run. If that startup work fails for any reason
+on a real customer machine (a locked database file mid-scan by security
+software, a slow first-run migration, anything), uvicorn tears the
+server down and closes that socket again -- but the old check could
+already have returned `True` in the window before that, opening a
+browser window pointed at a port that's *about* to stop accepting
+connections, landing on exactly the browser's own "refused to connect"
+page with nothing to explain why. Replaced the raw TCP check with a real
+`GET /api/health` request (stdlib `urllib`, no new dependency, 60s
+budget instead of 30s to tolerate a slow first-run on an unfamiliar
+machine) -- this only succeeds once a request has been served end to
+end, closing that whole race class outright, whether or not it's what
+this specific customer hit. Also: if startup still fails, the app used
+to print to the (invisible, console-hidden) log file and silently exit,
+leaving the shop owner staring at nothing -- added `_show_fatal_error()`,
+a native Windows `MessageBoxW` (stdlib `ctypes`, no dependency) naming
+the log file's exact path, so a genuine failure is now visible instead
+of silent. Verified the new readiness check functionally on this
+project's own Linux environment (real HTTP health check against a live
+uvicorn instance, confirmed it returns `True` correctly) -- the
+MessageBox path is Windows-only and, like the rest of this desktop
+build's Windows-specific code, could only be reviewed by hand here, not
+executed. **Still asking the customer for `app.log`** to confirm whether
+this was the actual cause or something else entirely -- this is a real
+hardening fix either way, not a claimed resolution of an unconfirmed bug.
+
 ## 5. What was NOT tested
 
 - **Real government portals were not scraped or called** — by design

@@ -86,3 +86,32 @@ def test_change_password_requires_correct_current_password(client):
     # Restore the well-known password so the rest of the suite (and any
     # other test file re-logging in) isn't affected by this test's change.
     session.put("/api/auth/change-password", json={"current_password": "newpass123", "new_password": "admin123"})
+
+
+def test_default_admin_password_is_flagged_until_changed(client):
+    # The seeded "admin123" is public (it's in this project's own README
+    # on a public repo) -- login/register/me all surface whether the
+    # signed-in account still uses it, so the frontend can nudge a real
+    # customer to change it (see layout/SetupBanner.tsx).
+    session = _fresh_client()
+    login = session.post("/api/auth/login", json={"username": "admin", "password": "admin123"})
+    assert login.json()["has_default_password"] is True
+    assert session.get("/api/auth/me").json()["has_default_password"] is True
+
+    session.put("/api/auth/change-password", json={"current_password": "admin123", "new_password": "a-real-password"})
+    assert session.get("/api/auth/me").json()["has_default_password"] is False
+
+    # Restore it so the rest of the suite isn't affected.
+    session.put("/api/auth/change-password", json={"current_password": "a-real-password", "new_password": "admin123"})
+
+
+def test_a_freshly_registered_account_is_never_flagged(client):
+    # Only the seeded "admin" username is ever checked against the known
+    # default -- a brand new self-signup account picked its own password,
+    # so there's nothing to compare it against.
+    session = _fresh_client()
+    resp = session.post(
+        "/api/auth/register", json={"username": "not-the-default-admin", "name": "Someone", "password": "admin123"}
+    )
+    assert resp.status_code == 200
+    assert resp.json()["has_default_password"] is False

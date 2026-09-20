@@ -5,7 +5,7 @@ import { useAuth } from "../auth/AuthContext";
 import type { AppUser } from "../api/types";
 
 export default function Settings() {
-  const { user } = useAuth();
+  const { user, refresh } = useAuth();
   const queryClient = useQueryClient();
   const [settings, setSettings] = useState<any>(null);
   const [currentPassword, setCurrentPassword] = useState("");
@@ -21,6 +21,10 @@ export default function Settings() {
       setCurrentPassword("");
       setNewPassword("");
       setPasswordMessage({ text: "Password updated.", ok: true });
+      // The setup banner's "still using the starter password" nudge reads
+      // AuthContext's own cached user, not a live fetch -- without this it
+      // wouldn't notice the change until some unrelated remount happened.
+      await refresh();
     } catch (e: any) {
       setPasswordMessage({ text: e.message || "Could not change password.", ok: false });
     } finally {

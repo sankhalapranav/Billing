@@ -490,6 +490,14 @@ class UserOut(ORMModel):
     is_active: bool
 
 
+class MeOut(UserOut):
+    # Only computed for the signed-in user's own /auth/me response, never
+    # exposed on another account via list_users -- whether someone else's
+    # password happens to match a specific string isn't this app's
+    # business to reveal.
+    has_default_password: bool = False
+
+
 class UserCreateIn(BaseModel):
     username: str
     name: str

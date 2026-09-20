@@ -3,12 +3,13 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import User
-from app.schemas import ChangePasswordIn, LoginIn, UserCreateIn, UserOut, UserRegisterIn
+from app.schemas import ChangePasswordIn, LoginIn, MeOut, UserCreateIn, UserOut, UserRegisterIn
 from app.services.auth import (
     SECURE_COOKIES,
     SESSION_COOKIE_NAME,
     create_session,
     delete_session,
+    has_default_password,
     hash_password,
     verify_password,
 )
@@ -48,7 +49,18 @@ def _start_session(response: Response, db: Session, user: User) -> None:
     )
 
 
-@router.post("/login", response_model=UserOut)
+def _me_out(user: User) -> MeOut:
+    return MeOut(
+        id=user.id,
+        username=user.username,
+        name=user.name,
+        role=user.role,
+        is_active=user.is_active,
+        has_default_password=has_default_password(user),
+    )
+
+
+@router.post("/login", response_model=MeOut)
 def login(payload: LoginIn, response: Response, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.username == payload.username).first()
     if not user or not verify_password(payload.password, user.password_hash):
@@ -56,10 +68,10 @@ def login(payload: LoginIn, response: Response, db: Session = Depends(get_db)):
     if not user.is_active:
         raise HTTPException(401, "Incorrect username or password")
     _start_session(response, db, user)
-    return user
+    return _me_out(user)
 
 
-@router.post("/register", response_model=UserOut)
+@router.post("/register", response_model=MeOut)
 def register(payload: UserRegisterIn, response: Response, db: Session = Depends(get_db)):
     """Public self-signup -- anyone reaching the Login screen can create
     their own account (no session required, see PUBLIC_API_PATHS in
@@ -81,7 +93,7 @@ def register(payload: UserRegisterIn, response: Response, db: Session = Depends(
     db.commit()
     db.refresh(user)
     _start_session(response, db, user)
-    return user
+    return _me_out(user)
 
 
 @router.post("/logout")
@@ -93,9 +105,9 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
     return {"ok": True}
 
 
-@router.get("/me", response_model=UserOut)
+@router.get("/me", response_model=MeOut)
 def me(user: User = Depends(current_user)):
-    return user
+    return _me_out(user)
 
 
 @router.put("/change-password")

@@ -22,6 +22,8 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
 import webbrowser
 from pathlib import Path
 
@@ -69,12 +71,31 @@ def _free_port(preferred: int = 8000) -> int:
     raise RuntimeError("No free local port found in 8000-8020")
 
 
-def _wait_until_up(port: int, timeout_s: float = 30.0) -> bool:
+def _wait_until_up(port: int, timeout_s: float = 60.0) -> bool:
+    # A raw TCP connect (the previous check here) only proves uvicorn's
+    # listening socket is bound -- which happens *before* FastAPI's own
+    # lifespan startup (app/main.py's `create_all` + migrations) has run.
+    # If that startup work raises for any reason (a locked/still-being-
+    # scanned database file, a slow first-run migration, anything),
+    # uvicorn tears the whole server down and closes that socket again --
+    # but a plain TCP check can already have returned True in the window
+    # before that happens, so the app opens a browser window pointing at
+    # a port that's *about* to stop accepting connections, landing on the
+    # browser's own "refused to connect" page with nothing in between to
+    # explain why. Hitting the real /api/health endpoint instead only
+    # succeeds once a request has actually been served end to end,
+    # closing that whole race -- if startup fails, this keeps retrying
+    # (getting connection-refused/reset itself) until it correctly times
+    # out instead of falsely reporting "up".
     deadline = time.monotonic() + timeout_s
+    url = f"http://127.0.0.1:{port}/api/health"
     while time.monotonic() < deadline:
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
-            if probe.connect_ex(("127.0.0.1", port)) == 0:
-                return True
+        try:
+            with urllib.request.urlopen(url, timeout=2) as resp:
+                if resp.status == 200:
+                    return True
+        except (urllib.error.URLError, OSError, TimeoutError):
+            pass
         time.sleep(0.25)
     return False
 
@@ -135,6 +156,24 @@ def _open_app_window(url: str) -> subprocess.Popen | None:
                 )
     webbrowser.open(url)
     return None
+
+
+def _show_fatal_error(message: str) -> None:
+    # The console is hidden and stdout/stderr already redirected to the
+    # log file by the time this can fire, so printing the error gets it
+    # nowhere visible -- a real dialog box is the only way the shop owner
+    # ever finds out startup failed at all, instead of double-clicking
+    # the icon and seeing nothing happen (or a bare browser "refused to
+    # connect" page with no explanation). MB_OK | MB_ICONERROR = 0x10.
+    if sys.platform == "win32":
+        try:
+            import ctypes
+
+            ctypes.windll.user32.MessageBoxW(None, message, "Pushkar Irrigation", 0x10)
+            return
+        except Exception:
+            pass
+    print(message)
 
 
 def _redirect_output_to_log_file() -> None:
@@ -227,6 +266,13 @@ def main() -> None:
 
     if not _wait_until_up(port):
         print("[ERROR] The server did not start in time.")
+        _show_fatal_error(
+            "Pushkar Irrigation couldn't start.\n\n"
+            f"Details were written to:\n{DATA_DIR / 'app.log'}\n\n"
+            "Common causes: another security program blocking the app the "
+            "first time it runs, or a previous copy of Pushkar Irrigation "
+            "still running in the background (check Task Manager)."
+        )
         return
 
     browser_proc = _open_app_window(url)

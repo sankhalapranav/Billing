@@ -26,6 +26,7 @@ from app.models import (
     Village,
 )
 from app.services.auth import hash_password
+from app.services.ledger import current_financial_year
 
 
 def _get_or_create(db: Session, model, defaults: dict | None = None, **kwargs):
@@ -273,7 +274,7 @@ def _seed_schemes(db: Session) -> None:
         db,
         SchemeSettings,
         scheme_id=pocra.id,
-        defaults=dict(hsn_no="8424", financial_year="2026-27", jurisdiction_town="Jamner", cgst_pct=2.5, sgst_pct=2.5),
+        defaults=dict(hsn_no="8424", financial_year=current_financial_year(), jurisdiction_town=None, cgst_pct=2.5, sgst_pct=2.5),
     )
 
     # Marathi name transcribed verbatim (anusvara-doubling from the source
@@ -310,7 +311,7 @@ def _seed_schemes(db: Session) -> None:
         db,
         SchemeSettings,
         scheme_id=pmksy.id,
-        defaults=dict(hsn_no="8424", financial_year="2026-27", jurisdiction_town="Jamner", cgst_pct=2.5, sgst_pct=2.5),
+        defaults=dict(hsn_no="8424", financial_year=current_financial_year(), jurisdiction_town=None, cgst_pct=2.5, sgst_pct=2.5),
     )
     _get_or_create(
         db,
