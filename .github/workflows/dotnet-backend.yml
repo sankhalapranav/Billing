@@ -1,10 +1,22 @@
 name: .NET backend build + test
 
 # Builds and tests the new ASP.NET Core / EF Core backend port under
-# dotnet/ on every push that touches it. This only covers the
-# Domain/Data/Api/Tests projects, which run fine on Linux -- the MAUI
-# Blazor UI project is not part of this workflow because the `maui`
-# workload cannot even be installed on a Linux runner (confirmed:
+# dotnet/ on every push that touches it.
+#
+# Runs on both ubuntu-latest and windows-latest, not just Linux: a real
+# Windows run of this exact test suite caught a genuine cross-platform
+# bug that never showed up on Linux -- Microsoft.Data.Sqlite pools
+# native file handles independently of the DbContext/host lifetime, and
+# POSIX lets you delete a file that's still open elsewhere (so the
+# original Linux-only version of TestApiFactory's cleanup "worked" by
+# accident), while Windows throws IOException on the same delete. Same
+# lesson this repo already learned once for the Python app's own
+# Windows .exe build (build-windows.yml exists for exactly this
+# reason) -- applied here before it bites a customer again instead of
+# after.
+#
+# The MAUI Blazor UI project is not part of this workflow because the
+# `maui` workload cannot even be installed on a Linux runner (confirmed:
 # `dotnet workload install maui` fails with "isn't supported on this
 # platform"). That needs its own workflow on windows-latest (Android +
 # Windows targets) and macos-latest (iOS + Mac Catalyst, since Apple's
@@ -22,7 +34,11 @@ on:
 
 jobs:
   build-and-test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     defaults:
       run:
         working-directory: dotnet
@@ -42,7 +58,14 @@ jobs:
       - name: Test
         run: dotnet test --no-build --configuration Release --logger "console;verbosity=normal"
 
+      # Only on Linux: the background-process + curl-loop pattern below
+      # is bash-specific and not worth reproducing for Windows here --
+      # dotnet test above already exercises the real ASP.NET Core
+      # pipeline via WebApplicationFactory on both OSes, which is what
+      # actually caught the SQLite-file-lock bug this workflow now
+      # guards against.
       - name: Smoke-test the API actually starts and serves
+        if: matrix.os == 'ubuntu-latest'
         shell: bash
         run: |
           rm -f /tmp/smoke_test.db

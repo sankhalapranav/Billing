@@ -52,7 +52,43 @@ sandbox (not just written):
   fresh SQLite file per test, the same idea as the Python backend's own
   `tests/conftest.py` TestClient fixture.
 - **CI**: `.github/workflows/dotnet-backend.yml` builds, tests, and
-  smoke-tests the API on every push touching `dotnet/`.
+  smoke-tests the API on every push touching `dotnet/`, on **both**
+  `ubuntu-latest` and `windows-latest` -- not just Linux, after a real
+  Windows run caught a bug Linux couldn't (next section).
+
+## A real cross-platform bug, caught by an actual Windows run
+
+The first version of this port passed 20/20 tests in this sandbox
+(Linux) and in CI (Linux-only at the time) -- then failed 8/20 on the
+customer's own Windows machine with:
+
+```
+System.IO.IOException: The process cannot access the file
+'...\Temp\pushkar_test_....db' because it is being used by another
+process.
+```
+
+Root cause: `Microsoft.Data.Sqlite` (via `SQLitePCLRaw`) pools native
+SQLite file handles for reuse across connections, independently of the
+`DbContext`/host lifetime -- disposing the test host does not release
+them. **POSIX lets you delete a file that something else still has
+open** (Linux/macOS `unlink` semantics), so `TestApiFactory`'s original
+cleanup (`File.Delete(DbPath)` right after disposing the host) worked
+by accident on Linux and would have kept silently "passing" in CI
+forever. Windows refuses to delete a file with any open handle, full
+stop -- so the very first real Windows run surfaced a bug that had been
+latent since the port's first commit.
+
+Fixed by calling `SqliteConnection.ClearAllPools()` before deleting the
+file (forces the native handles closed on every OS), plus a short retry
+loop as a second line of defense against Windows' own antivirus/search-
+indexer transiently locking a brand-new temp file. Re-verified: 20/20
+passing, 3 consecutive runs, no flakiness -- and CI now runs the whole
+suite on `windows-latest` too, so a regression of this exact class of
+bug fails the build instead of reaching a customer again. Same lesson
+this repo already learned once before for the Python app's own Windows
+`.exe` (`build-windows.yml` exists for exactly that reason) -- applied
+here proactively rather than after a second surprise.
 
 Run it yourself:
 
