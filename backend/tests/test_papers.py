@@ -189,6 +189,35 @@ def test_tax_invoice_shows_shop_header_and_computes_gst_without_a_quotation(clie
     assert cgst_match and cgst_match.group(1) != "0.00"
 
 
+def test_tax_invoice_shows_amount_in_words_matching_the_payable_total(client):
+    from app.db import SessionLocal
+    from app.models import BoqItem
+
+    sf = _build_test_file(client)
+    db = SessionLocal()
+    try:
+        item = db.query(BoqItem).filter(BoqItem.scheme_file_id == sf["id"], BoqItem.section == "fixed_cost").first()
+        item.rate_paise = 13000
+        item.amount_paise = round(item.quantity * item.rate_paise)
+        db.commit()
+    finally:
+        db.close()
+
+    html = _normalize(client.get(f"/api/scheme-files/{sf['id']}/papers/tax-invoice").text)
+    payable_match = re.search(r"देय रक्कम</b></td><td class=\"right\"><b>([\d,]+\.\d\d)</b>", html)
+    assert payable_match
+    payable_paise = round(float(payable_match.group(1).replace(",", "")) * 100)
+
+    from app.services.print_templates import amount_in_words
+
+    assert "रक्कम अक्षरी" in html
+    assert amount_in_words(payable_paise, "mr") in html
+
+    html_en = _normalize(client.get(f"/api/scheme-files/{sf['id']}/papers/tax-invoice?lang=en").text)
+    assert "Amount in Words" in html_en
+    assert amount_in_words(payable_paise, "en") in html_en
+
+
 def test_tax_invoice_shows_batch_and_cml_numbers_when_set(client):
     """Batch No. and CML No. columns already existed in the Tax Invoice
     template but were always rendered blank -- BoqItem has had batch_no/

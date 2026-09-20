@@ -49,6 +49,97 @@ def rupees(paise: int) -> str:
     return f"{paise / 100:,.2f}"
 
 
+# Indian numbering system (crore/lakh/thousand/hundred), not the Western
+# thousand/million grouping -- matches how amounts are conventionally
+# written out on Indian invoices/cheques. Written from general/standard
+# knowledge of Marathi numeral names, not checked against an external
+# authoritative source -- worth a spot-check before relying on it for a
+# real customer invoice (see TEST_REPORT.md).
+_ONES_EN = [
+    "", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine",
+    "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen",
+    "Seventeen", "Eighteen", "Nineteen",
+]
+_TENS_EN = [
+    "", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety",
+]
+
+_ONES_MR = [
+    "", "एक", "दोन", "तीन", "चार", "पाच", "सहा", "सात", "आठ", "नऊ", "दहा",
+    "अकरा", "बारा", "तेरा", "चौदा", "पंधरा", "सोळा", "सतरा", "अठरा", "एकोणीस",
+    "वीस", "एकवीस", "बावीस", "तेवीस", "चोवीस", "पंचवीस", "सव्वीस", "सत्तावीस", "अठ्ठावीस", "एकोणतीस",
+    "तीस", "एकतीस", "बत्तीस", "तेहतीस", "चौतीस", "पस्तीस", "छत्तीस", "सदतीस", "अडतीस", "एकोणचाळीस",
+    "चाळीस", "एक्केचाळीस", "बेचाळीस", "त्रेचाळीस", "चव्वेचाळीस", "पंचेचाळीस", "सेहेचाळीस", "सत्तेचाळीस", "अठ्ठेचाळीस", "एकोणपन्नास",
+    "पन्नास", "एक्कावन्न", "बावन्न", "त्रेपन्न", "चोपन्न", "पंचावन्न", "छप्पन्न", "सत्तावन्न", "अठ्ठावन्न", "एकोणसाठ",
+    "साठ", "एकसष्ट", "बासष्ट", "त्रेसष्ट", "चौसष्ट", "पासष्ट", "सहासष्ट", "सदुसष्ट", "अडुसष्ट", "एकोणसत्तर",
+    "सत्तर", "एक्काहत्तर", "बाहत्तर", "त्र्याहत्तर", "चौर्‍याहत्तर", "पंच्याहत्तर", "शहात्तर", "सत्याहत्तर", "अठ्ठ्याहत्तर", "एकोणऐंशी",
+    "ऐंशी", "एक्क्याऐंशी", "ब्याऐंशी", "त्र्याऐंशी", "चौऱ्याऐंशी", "पंच्याऐंशी", "श्याऐंशी", "सत्त्याऐंशी", "अठ्ठ्याऐंशी", "एकोणनव्वद",
+    "नव्वद", "एक्क्याण्णव", "ब्याण्णव", "त्र्याण्णव", "चौऱ्याण्णव", "पंच्याण्णव", "शहाण्णव", "सत्त्याण्णव", "अठ्ठ्याण्णव", "नव्याण्णव",
+]
+
+
+def _two_digit_en(n: int) -> str:
+    if n < 20:
+        return _ONES_EN[n]
+    tens, ones = divmod(n, 10)
+    return f"{_TENS_EN[tens]} {_ONES_EN[ones]}".strip()
+
+
+def words_en(n: int) -> str:
+    if n == 0:
+        return "Zero"
+    parts = []
+    crore, n = divmod(n, 1_00_00_000)
+    lakh, n = divmod(n, 1_00_000)
+    thousand, n = divmod(n, 1_000)
+    hundred, n = divmod(n, 100)
+    if crore:
+        parts.append(f"{_two_digit_en(crore)} Crore")
+    if lakh:
+        parts.append(f"{_two_digit_en(lakh)} Lakh")
+    if thousand:
+        parts.append(f"{_two_digit_en(thousand)} Thousand")
+    if hundred:
+        parts.append(f"{_ONES_EN[hundred]} Hundred")
+    if n:
+        parts.append(_two_digit_en(n))
+    return " ".join(parts)
+
+
+def words_mr(n: int) -> str:
+    if n == 0:
+        return "शून्य"
+    parts = []
+    crore, n = divmod(n, 1_00_00_000)
+    lakh, n = divmod(n, 1_00_000)
+    thousand, n = divmod(n, 1_000)
+    hundred, n = divmod(n, 100)
+    if crore:
+        parts.append(f"{_ONES_MR[crore]} कोटी")
+    if lakh:
+        parts.append(f"{_ONES_MR[lakh]} लाख")
+    if thousand:
+        parts.append(f"{_ONES_MR[thousand]} हजार")
+    if hundred:
+        parts.append(f"{_ONES_MR[hundred]}शे")
+    if n:
+        parts.append(_ONES_MR[n])
+    return " ".join(parts)
+
+
+def amount_in_words(paise: int, lang: str = "mr") -> str:
+    rupees_part, paise_part = divmod(round(paise), 100)
+    if lang == "en":
+        text = f"Rupees {words_en(rupees_part)}"
+        if paise_part:
+            text += f" and {words_en(paise_part)} Paise"
+        return text + " Only"
+    text = f"रुपये {words_mr(rupees_part)}"
+    if paise_part:
+        text += f" आणि {words_mr(paise_part)} पैसे"
+    return text + " फक्त"
+
+
 def render_quotation(quotation: Quotation, db: Session) -> str:
     farmer = db.get(Farmer, quotation.farmer_id)
     crop = db.get(Crop, quotation.crop_id) if quotation.crop_id else None

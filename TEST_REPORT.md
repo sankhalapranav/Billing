@@ -2527,6 +2527,54 @@ on the combined "all papers" document. Added `test_register_print_
 marathi.py` coverage for the corrected "एकूण" semantics and the new
 dealer-address/GST/GSTR-date fields. **108 passed.**
 
+## 4ac. Amount-in-words on the Tax Invoice
+
+Follow-up request: "In tax invice add aount in words as well."
+
+Added `amount_in_words(paise, lang)` in `print_templates.py`, using the
+**Indian numbering system** (crore/lakh/thousand/hundred grouping, e.g.
+"बावीस लाख" not "two million") rather than the Western thousand/million
+grouping -- this is the convention Indian invoices and cheques actually
+use, and the point of the feature. Built from two grouping helpers,
+`words_en`/`words_mr`, each recursing crore -> lakh -> thousand ->
+hundred -> the last two digits, plus a 100-entry lookup table of Marathi
+ones/tens names (`_ONES_MR`, covering every irregular Marathi form from
+"अकरा" (11) through "नव्याण्णव" (99) -- Marathi's tens don't compose
+regularly the way English's do, so these can't be generated
+algorithmically the way `_TENS_EN`/`_ONES_EN` are).
+
+**Flagging honestly, not just running the numbers and moving on:** the
+Marathi numeral wording (`_ONES_MR`, and the हजार/लाख/कोटी/शे grouping
+words) is written from general/standard knowledge of how Marathi numbers
+are conventionally spelled out, the same basis as the taluka-name
+transliterations flagged earlier in this document (§4x) -- it has not
+been checked against an external authoritative source (e.g. an existing
+government-approved invoice that itself prints an amount in words). It
+reads as correct and internally consistent, but is worth a spot-check
+by the shop owner against a real invoice before being relied on, exactly
+per this project's standing rule of never presenting a plausible guess
+as a verified fact.
+
+Wired into `render_tax_invoice()`: a new `<div class="amount-in-words">`
+line renders right below the totals table, showing `L['amount_in_words']`
+("रक्कम अक्षरी" / "Amount in Words") followed by `amount_in_words()` of
+the same `grand_total`/"Payable" figure the table above it already shows
+in digits -- so the words always match the digits by construction,
+they're computed from the same variable, never independently re-entered.
+Respects the existing `lang` query param the Tax Invoice already had, no
+new parameter needed.
+
+Tested: `test_amount_in_words.py` (new) locks in the Indian-grouping
+arithmetic itself (crore/lakh/thousand/hundred boundaries, the zero
+case, the paise-omitted-when-exact-rupees case) independent of the
+wording-verification caveat above -- these are checkable regardless of
+whether the Marathi words turn out to need a native-speaker correction
+later. `test_papers.py::test_tax_invoice_shows_amount_in_words_
+matching_the_payable_total` (new) renders a real invoice, parses the
+printed "देय रक्कम" digit total back out of the HTML, and asserts the
+words line is `amount_in_words()` of that exact same figure -- catching
+any future edit that lets the two drift apart. **115 passed.**
+
 ## 5. What was NOT tested
 
 - **Real government portals were not scraped or called** — by design

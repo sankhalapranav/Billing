@@ -34,7 +34,7 @@ from app.models import (
     Settings,
 )
 from app.services import geometry
-from app.services.print_templates import PRINT_CSS, PRINT_FONT_STACK, rupees
+from app.services.print_templates import PRINT_CSS, PRINT_FONT_STACK, amount_in_words, rupees
 
 # The Tax Invoice is the shop's own commercial document (unlike Annexure
 # 5/6/7, which are fixed government legal text and stay Marathi-only,
@@ -81,6 +81,7 @@ TAX_INVOICE_LABELS = {
         "cgst": "सी.जी.एस.टी.",
         "sgst": "एस.जी.एस.टी.",
         "payable": "देय रक्कम",
+        "amount_in_words": "रक्कम अक्षरी",
         "sig_farmer": "शेतकऱ्याची सही",
         "sig_owner": "मालकाची सही",
         "sig_engineer": "सेल्स इंजिनिअर शिक्का",
@@ -121,6 +122,7 @@ TAX_INVOICE_LABELS = {
         "cgst": "CGST",
         "sgst": "SGST",
         "payable": "Payable",
+        "amount_in_words": "Amount in Words",
         "sig_farmer": "Signature of Farmer",
         "sig_owner": "Signature of Owner",
         "sig_engineer": "Sales Engineer Stamp",
@@ -146,6 +148,7 @@ PAPERS_CSS = (
 .mr-doc h3 {{ text-align: center; font-size: 12.5px; margin: 0 0 10px; }}
 .blank {{ display: inline-block; min-width: 90px; border-bottom: 1px solid #333; text-align: center; }}
 .blank.wide {{ min-width: 220px; }}
+.amount-in-words {{ margin-top: 6px; font-size: 12px; }}
 .sig-row {{ display: flex; justify-content: space-between; margin-top: 40px; }}
 .sig-row .sig {{ text-align: center; width: 45%; }}
 .sig-line {{ border-top: 1px solid #333; margin-top: 40px; padding-top: 4px; font-size: 11px; }}
@@ -595,6 +598,7 @@ def render_tax_invoice(scheme_file: SchemeFile, db: Session, lang: str = "mr") -
 <tr><td colspan="4"></td><td>{L['sgst']} ({sgst_pct:g}%)</td><td class="right">{rupees(sgst)}</td></tr>
 <tr><td colspan="4"></td><td><b>{L['payable']}</b></td><td class="right"><b>{rupees(grand_total)}</b></td></tr>
 </table>
+<div class="amount-in-words"><b>{L['amount_in_words']}:</b> {amount_in_words(grand_total, lang)}</div>
 <div class="sig-row">
   <div class="sig"><div class="sig-line">{L['sig_farmer']}</div></div>
   <div class="sig"><div class="sig-line">{L['sig_owner']}</div></div>
