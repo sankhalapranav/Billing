@@ -1,0 +1,80 @@
+@page "/manufacturing-companies"
+@using Microsoft.EntityFrameworkCore
+@using PushkarIrrigation.Data
+@using PushkarIrrigation.Domain.Entities
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<h1>Manufacturing Companies</h1>
+
+@if (_companies is null)
+{
+    <p><em>Loading...</em></p>
+}
+else
+{
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Mobile</th>
+                <th>GSTIN</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var company in _companies)
+            {
+                <tr>
+                    <td>@company.Name</td>
+                    <td>@company.Mobile</td>
+                    <td>@company.Gstin</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    @if (_companies.Count == 0)
+    {
+        <p><em>No manufacturing companies yet -- add the first one below.</em></p>
+    }
+}
+
+<hr />
+
+<h2>Add manufacturing company</h2>
+
+<EditForm Model="_newCompany" OnValidSubmit="AddCompanyAsync">
+    <div class="mb-3">
+        <label class="form-label">Name</label>
+        <InputText class="form-control" @bind-Value="_newCompany.Name" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label">Mobile</label>
+        <InputText class="form-control" @bind-Value="_newCompany.Mobile" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label">GSTIN</label>
+        <InputText class="form-control" @bind-Value="_newCompany.Gstin" />
+    </div>
+    <button type="submit" class="btn btn-primary" disabled="@string.IsNullOrWhiteSpace(_newCompany.Name)">Add company</button>
+</EditForm>
+
+@code {
+    private List<ManufacturingCompany>? _companies;
+    private ManufacturingCompany _newCompany = new();
+
+    protected override Task OnInitializedAsync() => LoadCompaniesAsync();
+
+    private async Task LoadCompaniesAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _companies = await db.ManufacturingCompanies.OrderBy(c => c.Name).ToListAsync();
+    }
+
+    private async Task AddCompanyAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        db.ManufacturingCompanies.Add(_newCompany);
+        await db.SaveChangesAsync();
+        _newCompany = new ManufacturingCompany();
+        await LoadCompaniesAsync();
+    }
+}

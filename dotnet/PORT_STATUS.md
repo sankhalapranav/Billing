@@ -501,6 +501,17 @@ the Python app's simplest entity to port to the API earlier in this
 port: no foreign keys, no business-logic engine behind it, a genuine
 one-page vertical slice.
 
+Two more screens followed the same pattern once Farmers was confirmed
+working for real: `Components/Pages/ManufacturingCompanies.razor`
+(list + add, same three-field shape as Farmers) and
+`Components/Pages/Products.razor` (browses the real, seeded 18-category
+catalog grouped by category, with an inline rate editor per product --
+the MAUI equivalent of `ProductsController.Update`). Both are
+compile-verified on `windows-latest` CI; **not yet run/clicked through
+on a real machine** the way Farmers was -- that verification gap is
+explicitly called out, not assumed closed just because the pattern
+matches a screen that already worked.
+
 **Deliberately minimal, not the full Farmer Filing screen**: only
 Name/Mobile are on the form; Farmer's other real fields (Aadhaar,
 Farmer ID, Alt Mobile, Address, District/Taluka/Village) exist on the

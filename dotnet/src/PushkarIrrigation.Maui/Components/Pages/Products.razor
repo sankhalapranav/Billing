@@ -1,0 +1,87 @@
+@page "/products"
+@using Microsoft.EntityFrameworkCore
+@using PushkarIrrigation.Data
+@using PushkarIrrigation.Domain.Entities
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<h1>Products</h1>
+
+@if (_categories is null)
+{
+    <p><em>Loading...</em></p>
+}
+else
+{
+    @foreach (var category in _categories)
+    {
+        <h3>@category.Name</h3>
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Size / spec</th>
+                    <th>Unit</th>
+                    <th>Rate (Rs.)</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var product in category.Products.Where(p => p.IsActive).OrderBy(p => p.SortOrder))
+                {
+                    <tr>
+                        <td>@product.SizeSpec</td>
+                        <td>@product.Unit</td>
+                        <td style="width:10rem;">
+                            <input type="number" class="form-control" step="0.01"
+                                   value="@RupeesFor(product.Id)"
+                                   @onchange="e => OnRateChanged(product.Id, e.Value)" />
+                        </td>
+                        <td>
+                            <button class="btn btn-sm btn-primary" @onclick="() => SaveRateAsync(product.Id)">Save</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+
+@code {
+    private List<ProductCategory>? _categories;
+    private readonly Dictionary<int, decimal> _editedRupees = new();
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _categories = await db.ProductCategories
+            .Include(c => c.Products)
+            .OrderBy(c => c.SortOrder)
+            .ToListAsync();
+        _editedRupees.Clear();
+    }
+
+    private decimal RupeesFor(int productId)
+    {
+        if (_editedRupees.TryGetValue(productId, out var edited)) return edited;
+        var product = _categories!.SelectMany(c => c.Products).First(p => p.Id == productId);
+        return product.DefaultRatePaise / 100m;
+    }
+
+    private void OnRateChanged(int productId, object? value)
+    {
+        if (decimal.TryParse(value?.ToString(), out var rupees))
+            _editedRupees[productId] = rupees;
+    }
+
+    private async Task SaveRateAsync(int productId)
+    {
+        if (!_editedRupees.TryGetValue(productId, out var rupees)) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var product = await db.Products.FindAsync(productId);
+        if (product is null) return;
+        product.DefaultRatePaise = (long)Math.Round(rupees * 100m);
+        await db.SaveChangesAsync();
+        await LoadAsync();
+    }
+}
