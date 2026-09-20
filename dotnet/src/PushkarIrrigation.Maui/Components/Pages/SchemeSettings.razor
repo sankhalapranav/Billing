@@ -101,7 +101,7 @@ else
             </div>
             <div class="col-auto">
                 <label class="form-label">Effective from</label>
-                <input type="date" class="form-control" @bind="_newRateEffectiveFrom" />
+                <input type="date" class="form-control" @bind="_newRateEffectiveFromDate" />
             </div>
             <div class="col-auto">
                 <label class="form-label">SC/ST %</label>
@@ -169,7 +169,7 @@ else
 
     private bool _showAddRate;
     private string _newRateLabel = "";
-    private string _newRateEffectiveFrom = DateTime.UtcNow.ToString("yyyy-MM-dd");
+    private DateTime _newRateEffectiveFromDate = DateTime.UtcNow.Date;
     private double _newRateScSt = 90;
     private double _newRateSmall = 80;
     private double _newRateOther = 75;
@@ -228,7 +228,7 @@ else
             OtherPct = _newRateOther,
             SmallFarmerThresholdHa = _newRateThresholdHa,
             IsActive = true,
-            EffectiveFrom = _newRateEffectiveFrom,
+            EffectiveFrom = _newRateEffectiveFromDate.ToString("yyyy-MM-dd"),
         });
         await db.SaveChangesAsync();
 
