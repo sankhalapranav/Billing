@@ -2,6 +2,7 @@
 @using Microsoft.EntityFrameworkCore
 @using PushkarIrrigation.Data
 @using PushkarIrrigation.Domain.Entities
+@using SchemeSettingsEntity = PushkarIrrigation.Domain.Entities.SchemeSettings
 @inject IDbContextFactory<AppDbContext> DbFactory
 
 <h1>Scheme Settings@(_scheme is not null ? $" -- {_scheme.NameEn}" : "")</h1>
@@ -99,7 +100,7 @@ else
     [Parameter] public int SchemeId { get; set; }
 
     private Scheme? _scheme;
-    private SchemeSettings? _settings;
+    private SchemeSettingsEntity? _settings;
     private List<GovernmentRecordsLink>? _links;
     private string? _savedMessage;
 
@@ -113,7 +114,7 @@ else
         _settings = await db.SchemeSettings.FirstOrDefaultAsync(s => s.SchemeId == SchemeId);
         if (_settings is null)
         {
-            _settings = new SchemeSettings { SchemeId = SchemeId, FinancialYear = "" };
+            _settings = new SchemeSettingsEntity { SchemeId = SchemeId, FinancialYear = "" };
             db.SchemeSettings.Add(_settings);
             await db.SaveChangesAsync();
         }
