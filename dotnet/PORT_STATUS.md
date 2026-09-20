@@ -805,3 +805,23 @@ Quotation counts, since all four now exist. Same purpose as
 originally documented (proving data actually flows end to end), just
 covering the entities added since. Not yet run on a real machine --
 CI-compile-verified only so far.
+
+## Farmers screen: more of Farmer's real fields exposed
+
+Closes part of the "deliberately minimal" gap flagged when Farmers
+first shipped (see "First real MAUI screen" above): the add form and
+list table now also cover Alt Mobile, Aadhaar Number, Farmer ID, and
+Address, plus a Category dropdown (General/SC/ST/OBC -- the same
+values `QuotationEngine`'s own subsidy-rate logic checks for). All
+four are plain columns on `Farmer` with no foreign-key dependency, so
+none of this needed new backend work.
+
+District/Taluka/Village stay out of the form -- those three are
+`int?` foreign keys into location-master tables (`District`/`Taluka`/
+`Village`) that this .NET port hasn't ported yet, same reasoning as
+every other location-master-dependent gap in this document. This is
+still not the full Farmer Filing 3-step wizard the Python reference
+has; it is Farmers' add form covering everything it honestly can
+without a location picker.
+
+**Not yet run on a real machine** -- CI-compile-verified only so far.

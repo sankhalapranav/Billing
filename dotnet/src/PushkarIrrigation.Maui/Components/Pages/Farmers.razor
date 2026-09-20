@@ -17,7 +17,11 @@ else
             <tr>
                 <th>Name</th>
                 <th>Mobile</th>
+                <th>Alt Mobile</th>
+                <th>Aadhaar</th>
+                <th>Farmer ID</th>
                 <th>Category</th>
+                <th>Address</th>
             </tr>
         </thead>
         <tbody>
@@ -26,7 +30,11 @@ else
                 <tr>
                     <td>@farmer.Name</td>
                     <td>@farmer.Mobile</td>
+                    <td>@farmer.AltMobile</td>
+                    <td>@farmer.AadhaarNumber</td>
+                    <td>@farmer.FarmerIdentityNumber</td>
                     <td>@farmer.Category</td>
+                    <td>@farmer.Address</td>
                 </tr>
             }
         </tbody>
@@ -49,6 +57,31 @@ else
     <div class="mb-3">
         <label class="form-label">Mobile</label>
         <InputText class="form-control" @bind-Value="_newFarmer.Mobile" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label">Alt Mobile</label>
+        <InputText class="form-control" @bind-Value="_newFarmer.AltMobile" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label">Aadhaar Number</label>
+        <InputText class="form-control" @bind-Value="_newFarmer.AadhaarNumber" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label">Farmer ID</label>
+        <InputText class="form-control" @bind-Value="_newFarmer.FarmerIdentityNumber" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label">Category</label>
+        <InputSelect class="form-select" @bind-Value="_newFarmer.Category">
+            <option value="General">General</option>
+            <option value="SC">SC</option>
+            <option value="ST">ST</option>
+            <option value="OBC">OBC</option>
+        </InputSelect>
+    </div>
+    <div class="mb-3">
+        <label class="form-label">Address</label>
+        <InputText class="form-control" @bind-Value="_newFarmer.Address" />
     </div>
     <button type="submit" class="btn btn-primary" disabled="@string.IsNullOrWhiteSpace(_newFarmer.Name)">Add farmer</button>
 </EditForm>
