@@ -123,4 +123,31 @@ public class SchemeFilesControllerTests : IDisposable
         Assert.Single(bySearch);
         Assert.Equal(target.Id, bySearch[0].Id);
     }
+
+    [Fact]
+    public async Task DashboardCountsFilesByStatusAndSumsIrrigationArea()
+    {
+        var farmerId = await CreateFarmerAsync("Dashboard Test Farmer");
+        var schemeId = await GetPocraSchemeIdAsync();
+
+        var open = (await (await _client.PostAsJsonAsync("/api/scheme-files",
+            new SchemeFileIn(farmerId, schemeId, IrrigationAreaHa: 1.5))).Content.ReadFromJsonAsync<SchemeFileOut>())!;
+        var presanctioned = (await (await _client.PostAsJsonAsync("/api/scheme-files",
+            new SchemeFileIn(farmerId, schemeId, IrrigationAreaHa: 2.5))).Content.ReadFromJsonAsync<SchemeFileOut>())!;
+        await _client.PostAsJsonAsync($"/api/scheme-files/{presanctioned.Id}/presanction", new PresanctionIn("PS-DASH", "2099-01-01"));
+
+        var dashboard = await _client.GetFromJsonAsync<SchemeDashboardOut>($"/api/schemes/{schemeId}/dashboard");
+
+        Assert.Equal(2, dashboard!.FilesCount);
+        Assert.Equal(4.0, dashboard.AreaCoveredHa);
+        Assert.Equal(1, dashboard.StageCounts["being_prepared"]);
+        Assert.Equal(1, dashboard.StageCounts["presanction_received"]);
+    }
+
+    [Fact]
+    public async Task DashboardReturnsNotFoundForUnknownScheme()
+    {
+        var response = await _client.GetAsync("/api/schemes/999999/dashboard");
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
+    }
 }

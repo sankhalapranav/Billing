@@ -1,0 +1,136 @@
+@page "/reports"
+@using Microsoft.EntityFrameworkCore
+@using PushkarIrrigation.Data
+@using PushkarIrrigation.Domain.Entities
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<h1>Reports</h1>
+
+<p><em>CSV export and printable views aren't built yet -- these are data-only for now, same as every other register/report in this port.</em></p>
+
+<div class="row mb-3">
+    <div class="col">
+        <label class="form-label">Date From</label>
+        <input type="date" class="form-control" @bind="_dateFrom" />
+    </div>
+    <div class="col">
+        <label class="form-label">Date To</label>
+        <input type="date" class="form-control" @bind="_dateTo" />
+    </div>
+    <div class="col d-flex align-items-end">
+        <button class="btn btn-primary" @onclick="LoadAllAsync">Load reports</button>
+    </div>
+</div>
+
+<h2>Sales Report</h2>
+@if (_sales is not null)
+{
+    <table class="table">
+        <thead><tr><th>Invoice No.</th><th>Date</th><th>Farmer</th><th>Total ₹</th></tr></thead>
+        <tbody>
+            @foreach (var row in _sales)
+            {
+                <tr><td>@row.InvoiceNumber</td><td>@row.Date</td><td>@row.FarmerName</td><td>@row.TotalRupees.ToString("N2")</td></tr>
+            }
+        </tbody>
+    </table>
+}
+
+<h2>Purchase Report</h2>
+@if (_purchases is not null)
+{
+    <table class="table">
+        <thead><tr><th>Bill No.</th><th>Date</th><th>Supplier</th><th>Total ₹</th></tr></thead>
+        <tbody>
+            @foreach (var row in _purchases)
+            {
+                <tr><td>@row.BillNo</td><td>@row.BillDate</td><td>@row.SupplierName</td><td>@row.TotalRupees.ToString("N2")</td></tr>
+            }
+        </tbody>
+    </table>
+}
+
+<h2>Quotations Report</h2>
+@if (_quotations is not null)
+{
+    <table class="table">
+        <thead><tr><th>Quotation No.</th><th>Date</th><th>Status</th><th>Grand Total ₹</th></tr></thead>
+        <tbody>
+            @foreach (var row in _quotations)
+            {
+                <tr><td>@row.QuotationNumber</td><td>@row.Date</td><td>@row.Status</td><td>@row.GrandTotalRupees.ToString("N2")</td></tr>
+            }
+        </tbody>
+    </table>
+}
+
+<h2>Farmers Report</h2>
+@if (_farmers is not null)
+{
+    <table class="table">
+        <thead><tr><th>Name</th><th>Mobile</th><th>Village</th></tr></thead>
+        <tbody>
+            @foreach (var row in _farmers)
+            {
+                <tr><td>@row.Name</td><td>@row.Mobile</td><td>@row.Village</td></tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private record SalesRow(string InvoiceNumber, string Date, string FarmerName, decimal TotalRupees);
+    private record PurchaseRow(string BillNo, string BillDate, string SupplierName, decimal TotalRupees);
+    private record QuotationRow(string QuotationNumber, string Date, string Status, decimal GrandTotalRupees);
+    private record FarmerRow(string Name, string? Mobile, string Village);
+
+    private DateTime? _dateFrom;
+    private DateTime? _dateTo;
+
+    private List<SalesRow>? _sales;
+    private List<PurchaseRow>? _purchases;
+    private List<QuotationRow>? _quotations;
+    private List<FarmerRow>? _farmers;
+
+    protected override Task OnInitializedAsync() => LoadAllAsync();
+
+    private bool InRange(string date)
+    {
+        if (_dateFrom is not null && string.CompareOrdinal(date, _dateFrom.Value.ToString("yyyy-MM-dd")) < 0) return false;
+        if (_dateTo is not null && string.CompareOrdinal(date, _dateTo.Value.ToString("yyyy-MM-dd")) > 0) return false;
+        return true;
+    }
+
+    private async Task LoadAllAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+
+        var farmerNames = await db.Farmers.ToDictionaryAsync(f => f.Id, f => f.Name);
+        var supplierNames = await db.Suppliers.ToDictionaryAsync(s => s.Id, s => s.Name);
+
+        _sales = (await db.Invoices.ToListAsync())
+            .Where(i => InRange(i.Date))
+            .OrderBy(i => i.Date)
+            .Select(i => new SalesRow(i.InvoiceNumber, i.Date, farmerNames.GetValueOrDefault(i.FarmerId, ""), i.TotalPaise / 100m))
+            .ToList();
+
+        _purchases = (await db.Purchases.ToListAsync())
+            .Where(p => InRange(p.BillDate))
+            .OrderBy(p => p.BillDate)
+            .Select(p => new PurchaseRow(p.BillNo, p.BillDate, supplierNames.GetValueOrDefault(p.SupplierId, ""), p.TotalPaise / 100m))
+            .ToList();
+
+        _quotations = (await db.Quotations.ToListAsync())
+            .Where(q => InRange(q.Date))
+            .OrderBy(q => q.Date)
+            .Select(q => new QuotationRow(q.QuotationNumber, q.Date, q.Status, q.GrandTotalPaise / 100m))
+            .ToList();
+
+        var farmers = await db.Farmers.ToListAsync();
+        var villageIds = farmers.Where(f => f.VillageId is not null).Select(f => f.VillageId!.Value).Distinct().ToList();
+        var villageNames = await db.Villages.Where(v => villageIds.Contains(v.Id)).ToDictionaryAsync(v => v.Id, v => v.NameEn);
+        _farmers = farmers
+            .Select(f => new FarmerRow(f.Name, f.Mobile, f.VillageId is null ? "" : villageNames.GetValueOrDefault(f.VillageId.Value, "")))
+            .ToList();
+    }
+}

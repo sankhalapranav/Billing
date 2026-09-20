@@ -1,0 +1,84 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using PushkarIrrigation.Api.Dtos;
+using PushkarIrrigation.Data;
+
+namespace PushkarIrrigation.Api.Controllers;
+
+/// <summary>
+/// Port of app/routers/reports.py's JSON slice -- sales/purchase/
+/// farmers/quotations. CSV export and the `print` HTML rendering
+/// aren't carried over yet, same "data view first, presentation
+/// later" pattern as every other register/report in this port. Stock
+/// Report (needs `current_stock`/`StockMovement`, not ported) and
+/// Design Materials Report (needs `BoqItem`/`Design`, explicitly out
+/// of scope) aren't ported either -- both real, not oversights.
+///
+/// Date-range filtering is done in memory after materializing the
+/// table, not via a translated SQL string comparison -- same
+/// reasoning as `SalesLedger.cs`'s own comment on why (uncertainty
+/// over whether EF Core's SQLite provider reliably translates string
+/// `CompareTo`/`&lt;=`/`&gt;=`), and these tables are nowhere near a
+/// size where that costs anything real for a single shop.
+/// </summary>
+[ApiController]
+[Route("api/reports")]
+public class ReportsController(AppDbContext db) : ControllerBase
+{
+    private static bool InRange(string value, string? from, string? to) =>
+        (from is null || string.CompareOrdinal(value, from) >= 0) &&
+        (to is null || string.CompareOrdinal(value, to) <= 0);
+
+    [HttpGet("sales")]
+    public async Task<List<SalesReportRow>> Sales(string? dateFrom, string? dateTo)
+    {
+        var invoices = await db.Invoices.ToListAsync();
+        var farmerNames = await db.Farmers.ToDictionaryAsync(f => f.Id, f => f.Name);
+        return invoices
+            .Where(i => InRange(i.Date, dateFrom, dateTo))
+            .OrderBy(i => i.Date)
+            .Select(i => new SalesReportRow(i.InvoiceNumber, i.Date, farmerNames.GetValueOrDefault(i.FarmerId, ""), i.TotalPaise / 100m))
+            .ToList();
+    }
+
+    [HttpGet("purchase")]
+    public async Task<List<PurchaseReportRow>> Purchase(string? dateFrom, string? dateTo)
+    {
+        var purchases = await db.Purchases.ToListAsync();
+        var supplierNames = await db.Suppliers.ToDictionaryAsync(s => s.Id, s => s.Name);
+        return purchases
+            .Where(p => InRange(p.BillDate, dateFrom, dateTo))
+            .OrderBy(p => p.BillDate)
+            .Select(p => new PurchaseReportRow(p.BillNo, p.BillDate, supplierNames.GetValueOrDefault(p.SupplierId, ""), p.TotalPaise / 100m))
+            .ToList();
+    }
+
+    [HttpGet("farmers")]
+    public async Task<List<FarmersReportRow>> Farmers(int? villageId)
+    {
+        var query = db.Farmers.AsQueryable();
+        if (villageId is not null) query = query.Where(f => f.VillageId == villageId);
+        var farmers = await query.ToListAsync();
+
+        var villageIds = farmers.Where(f => f.VillageId is not null).Select(f => f.VillageId!.Value).Distinct().ToList();
+        var villageNames = await db.Villages.Where(v => villageIds.Contains(v.Id)).ToDictionaryAsync(v => v.Id, v => v.NameEn);
+
+        return farmers
+            .Select(f => new FarmersReportRow(f.Name, f.Mobile, f.VillageId is null ? "" : villageNames.GetValueOrDefault(f.VillageId.Value, "")))
+            .ToList();
+    }
+
+    [HttpGet("quotations")]
+    public async Task<List<QuotationsReportRow>> Quotations(string? status, string? dateFrom, string? dateTo)
+    {
+        var query = db.Quotations.AsQueryable();
+        if (!string.IsNullOrEmpty(status)) query = query.Where(q => q.Status == status);
+        var quotations = await query.ToListAsync();
+
+        return quotations
+            .Where(q => InRange(q.Date, dateFrom, dateTo))
+            .OrderBy(q => q.Date)
+            .Select(q => new QuotationsReportRow(q.QuotationNumber, q.Date, q.Status, q.GrandTotalPaise / 100m))
+            .ToList();
+    }
+}

@@ -1215,3 +1215,54 @@ CI-compile-verified only (a static CSS file can't fail a C# build
 either way, so CI doesn't meaningfully test it); the next real run
 needs to actually confirm the layout now renders as designed, not
 just that the file exists.
+
+## Reports (JSON slice) and Scheme Dashboard ported
+
+Port of `app/routers/reports.py`'s JSON endpoints -- self-contained
+now that `Invoice`, `Purchase`, `Farmer`, `Village`, and `Quotation`
+are all ported. `ReportsController` (`api/reports`): Sales
+(`Invoice`-based), Purchase (`Purchase`-based), Farmers (`Farmer` +
+resolved `Village` name, optional `villageId` filter), Quotations
+(`Quotation`-based, optional `status` + date-range filters). Same
+in-memory date-range filtering as `SalesLedger.cs` already uses, for
+the same reason (given in that class's own comment).
+
+**Not ported, both real gaps, not oversights**: Stock Report (needs
+`current_stock`/`StockMovement`, not in this port) and Design
+Materials Report (needs `BoqItem`/`Design`, explicitly out of scope).
+CSV export and the `print` HTML rendering aren't carried over either
+-- same "data view first, presentation later" pattern as every
+register in this port.
+
+**Scheme Dashboard** (`GET /api/schemes/{schemeId}/dashboard`, added
+to the existing `SchemesController`) ports `app/routers/schemes.py`'s
+`dashboard` endpoint: file count per status bucket (the same
+`STATUS_STAGES` list used elsewhere, a dashboard grouping only, not an
+enforced transition -- see `SchemeFile.cs`'s own doc comment), total
+irrigation area covered, and a by-village breakdown (count + area),
+resolved via `SchemeFile.LandParcelId -> LandParcel.VillageId ->
+Village.NameEn`, the same chain `SalesLedger` already walks.
+`Scheme`/`SubsidyRate` settings endpoints aren't ported -- nothing
+yet needs to add a subsidy-rate revision or edit `SchemeSettings`
+through the API; `SeedData` already seeds the one PoCRA rate this
+port's own `SchemeFilesController` needs.
+
+Six new xUnit tests: four in `ReportsControllerTests.cs` (status/
+date-range filtering on the Quotations report, an unfiltered Farmers
+report row's shape, a Sales report row reflecting a real converted
+invoice, a Purchase report row reflecting a real purchase) and two in
+`SchemeFilesControllerTests.cs` (dashboard counts files by status and
+sums irrigation area correctly across two real scheme files; 404 on
+an unknown scheme). All 65 tests pass (59 existing + 6 new).
+
+**MAUI**: `Components/Pages/Reports.razor` -- optional date-range
+filter shared across the three date-bearing reports (Sales, Purchase,
+Quotations), plus the unfiltered Farmers report, all loaded together
+on one page rather than four separate screens (this port's own
+choice, not a copy of the Python reference's own page layout, which
+this session hasn't inspected screen-by-screen). No Scheme Dashboard
+MAUI screen yet -- the API endpoint exists and is tested, but nothing
+in the UI calls it yet; that's a small follow-up, not a blocked one.
+
+**Not yet run on a real machine** -- CI-compile-verified only so far,
+same as every screen before its first real run.

@@ -7,17 +7,61 @@ using PushkarIrrigation.Domain.Entities;
 
 namespace PushkarIrrigation.Api.Controllers;
 
-/// <summary>Port of the schemes-listing slice of app/routers/schemes.py
-/// -- just enough for a client to populate a scheme picker.</summary>
+/// <summary>Port of the schemes-listing and dashboard slice of
+/// app/routers/schemes.py -- just enough for a client to populate a
+/// scheme picker and show its dashboard. Settings/subsidy-rate
+/// endpoints aren't ported yet -- SeedData already seeds the one
+/// PoCRA rate this port needs elsewhere (SchemeFilesController), and
+/// nothing yet needs to add a revision or edit SchemeSettings through
+/// the API.</summary>
 [ApiController]
 [Route("api/schemes")]
 public class SchemesController(AppDbContext db) : ControllerBase
 {
+    // Same bucket list as Python's schemes.py::STATUS_STAGES -- a
+    // dashboard grouping, not an enforced state machine (see
+    // SchemeFile.cs's own doc comment).
+    private static readonly string[] StatusStages =
+        ["being_prepared", "presanction_received", "set_installed", "subsidy_claimed", "subsidy_received"];
+
     [HttpGet]
     public async Task<List<SchemeOut>> List() =>
         await db.Schemes.Where(s => s.IsActive).OrderBy(s => s.NameEn)
             .Select(s => new SchemeOut(s.Id, s.Code, s.NameEn, s.NameMr, s.IsBuilt, s.IsActive))
             .ToListAsync();
+
+    [HttpGet("{schemeId:int}/dashboard")]
+    public async Task<ActionResult<SchemeDashboardOut>> Dashboard(int schemeId)
+    {
+        var scheme = await db.Schemes.FindAsync(schemeId);
+        if (scheme is null) return NotFound("Scheme not found");
+
+        var files = await db.SchemeFiles.Where(f => f.SchemeId == schemeId).ToListAsync();
+
+        var stageCounts = StatusStages.ToDictionary(s => s, _ => 0);
+        foreach (var f in files)
+            if (stageCounts.ContainsKey(f.Status)) stageCounts[f.Status]++;
+
+        var totalArea = files.Sum(f => f.IrrigationAreaHa ?? 0);
+
+        var landParcelIds = files.Where(f => f.LandParcelId is not null).Select(f => f.LandParcelId!.Value).Distinct().ToList();
+        var parcels = await db.LandParcels.Where(p => landParcelIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p);
+        var villageIds = parcels.Values.Where(p => p.VillageId is not null).Select(p => p.VillageId!.Value).Distinct().ToList();
+        var villageNames = await db.Villages.Where(v => villageIds.Contains(v.Id)).ToDictionaryAsync(v => v.Id, v => v.NameEn);
+
+        var byVillage = new Dictionary<string, SchemeDashboardVillageRow>();
+        foreach (var f in files)
+        {
+            var villageName = "-";
+            if (f.LandParcelId is not null && parcels.TryGetValue(f.LandParcelId.Value, out var parcel) && parcel.VillageId is not null)
+                villageName = villageNames.GetValueOrDefault(parcel.VillageId.Value, "-");
+
+            var existing = byVillage.GetValueOrDefault(villageName, new SchemeDashboardVillageRow(villageName, 0, 0));
+            byVillage[villageName] = existing with { Count = existing.Count + 1, AreaHa = existing.AreaHa + (f.IrrigationAreaHa ?? 0) };
+        }
+
+        return new SchemeDashboardOut(files.Count, Math.Round(totalArea, 2), stageCounts, byVillage.Values.ToList());
+    }
 }
 
 /// <summary>
