@@ -510,20 +510,48 @@ core to the reference app's own UX -- deferred until more of the
 screen inventory exists, to avoid building a language-switching
 framework around just one page.
 
-**A real limit on how this was verified, stated plainly rather than
-glossed over**: everything above compiles and is proven to build for
-Windows on `windows-latest` CI (same as the bare scaffold was). It has
-**not** been run or clicked through on an actual device or emulator --
-this Linux sandbox cannot run a MAUI app at all, and CI here only
-builds, it doesn't launch and screenshot one. Compiling is real
-evidence the C#/Razor is syntactically and type-correct and that EF
-Core wiring resolves; it is not evidence the page renders correctly,
-that the SQLite file actually opens on a real device, or that the form
-round-trips data the way it's supposed to. That gap closes only when
-someone runs the app for real on Windows (or Android/iOS once those
-legs exist) and reports back, the same way the Python app's own
-Windows `.exe` bugs were only ever caught by a real run, never by
-local reasoning.
+**Update: actually run and functionally verified for real, not just
+compiled.** The customer ran `dotnet build -t:Run -f
+net10.0-windows10.0.19041.0` from `dotnet/src/PushkarIrrigation.Maui`
+on a real Windows machine. Two real bugs surfaced that no amount of
+compiling in CI could have caught (both now fixed, see
+`MauiProgram.cs`'s own comments):
+
+1. **`FileSystem.AppDataDirectory` crashed the app on startup**
+   (exit code 3, no console output at all -- WinUI apps launched this
+   way don't print unhandled exceptions). Root cause: that API resolves
+   through WinRT's `ApplicationData.Current`, which throws for an app
+   with `WindowsPackageType=None` (unpackaged -- this project's own
+   setting, inherited from the scaffold). Fixed by using
+   `Environment.SpecialFolder.LocalApplicationData` on Windows instead,
+   a plain Win32 API with no package-identity requirement. A
+   `try/catch` around the whole startup DB sequence, writing to
+   `%TEMP%\pushkar_maui_startup_crash.log`, was added at the same time
+   so the *next* silent startup crash (if any) is diagnosable instead
+   of just an opaque exit code -- exactly the visibility gap that made
+   this one take several round trips to pin down.
+2. Two separate false alarms during the same debugging session turned
+   out to be user error, not app bugs, worth recording so they don't
+   get re-diagnosed later: running `dotnet build -t:Run -f
+   net10.0-windows10.0.19041.0` from `dotnet/` (the repo root) uses
+   `PushkarIrrigation.slnx`, which deliberately excludes the MAUI
+   project (see below) -- none of Domain/Data/Api/Tests target that
+   TFM, so this produces confusing MSB3072/MSB3073 errors on the
+   *wrong* projects, not a real MAUI failure. Always run MAUI commands
+   from inside `dotnet/src/PushkarIrrigation.Maui` specifically. An
+   exit-code-9009 ("command not found") failure on a second attempt was
+   a stale/incremental build artifact issue, resolved by a `dotnet
+   clean -f net10.0-windows10.0.19041.0` followed by a fresh build.
+
+With those fixed, the customer confirmed **all of the following work
+for real**, not just compile: the app window opens; the Dashboard
+correctly shows live farmer/quotation counts (proving the SQLite file
+actually opens and EF Core queries actually run); the Farmers page
+lists and adds farmers; a newly-added farmer round-trips through a
+full app close and relaunch (proving data actually persists to disk,
+not just in-memory). This is the first genuinely, functionally
+verified slice of the entire MAUI UI -- not a build-only checkpoint
+like everything before it in this section.
 
 **Untested on mobile targets specifically**: `dotnet-maui.yml` only
 builds the `net10.0-windows10.0.19041.0` target framework. Whether
