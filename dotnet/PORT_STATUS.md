@@ -796,3 +796,12 @@ carries no `ManufacturingCompanyId` and `Invoice` carries no scheme
 link yet), same scoping decision as before, not narrowed by this pass.
 
 **Not yet run on a real machine** -- CI-compile-verified only so far.
+
+## Dashboard counts extended
+
+`Components/Pages/Home.razor` -- now counts Manufacturing Companies,
+Suppliers, Purchases and Invoices alongside the original Farmer/
+Quotation counts, since all four now exist. Same purpose as
+originally documented (proving data actually flows end to end), just
+covering the entities added since. Not yet run on a real machine --
+CI-compile-verified only so far.
