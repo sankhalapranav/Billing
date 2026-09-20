@@ -33,6 +33,13 @@ public class AppDbContext : DbContext
     public DbSet<Taluka> Talukas => Set<Taluka>();
     public DbSet<Village> Villages => Set<Village>();
     public DbSet<Crop> Crops => Set<Crop>();
+    public DbSet<Scheme> Schemes => Set<Scheme>();
+    public DbSet<SchemeSubsidyRate> SchemeSubsidyRates => Set<SchemeSubsidyRate>();
+    public DbSet<SchemeSettings> SchemeSettings => Set<SchemeSettings>();
+    public DbSet<LandParcel> LandParcels => Set<LandParcel>();
+    public DbSet<LandParcelCorner> LandParcelCorners => Set<LandParcelCorner>();
+    public DbSet<SchemeFile> SchemeFiles => Set<SchemeFile>();
+    public DbSet<JointHolder> JointHolders => Set<JointHolder>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -132,6 +139,78 @@ public class AppDbContext : DbContext
         // plain, unconfigured columns here -- no HasOne/WithMany, so EF
         // never infers a real FK constraint from them (see Farmer.cs's
         // own doc comment for why they're not real relationships yet).
+
+        modelBuilder.Entity<SchemeSubsidyRate>()
+            .HasOne<Scheme>()
+            .WithMany()
+            .HasForeignKey(r => r.SchemeId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<SchemeSettings>()
+            .HasOne<Scheme>()
+            .WithMany()
+            .HasForeignKey(s => s.SchemeId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<SchemeSettings>()
+            .HasIndex(s => s.SchemeId)
+            .IsUnique();
+
+        modelBuilder.Entity<LandParcel>()
+            .HasMany(p => p.Corners)
+            .WithOne()
+            .HasForeignKey(c => c.LandParcelId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // LandParcel.FarmerId/DistrictId/TalukaId/VillageId are plain,
+        // unconfigured columns -- same convention as Farmer's own
+        // location FKs above.
+
+        modelBuilder.Entity<SchemeFile>()
+            .HasOne<Scheme>()
+            .WithMany()
+            .HasForeignKey(f => f.SchemeId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<SchemeFile>()
+            .HasOne<LandParcel>()
+            .WithMany()
+            .HasForeignKey(f => f.LandParcelId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<SchemeFile>()
+            .HasOne<Crop>()
+            .WithMany()
+            .HasForeignKey(f => f.CropId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<SchemeFile>()
+            .HasOne<ManufacturingCompany>()
+            .WithMany()
+            .HasForeignKey(f => f.ManufacturingCompanyId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<SchemeFile>()
+            .HasOne<SchemeSubsidyRate>()
+            .WithMany()
+            .HasForeignKey(f => f.SubsidyRateId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<SchemeFile>()
+            .HasIndex(f => f.FileNumber)
+            .IsUnique();
+
+        modelBuilder.Entity<SchemeFile>()
+            .HasMany(f => f.JointHolders)
+            .WithOne()
+            .HasForeignKey(h => h.SchemeFileId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // SchemeFile.FarmerId and PresanctionRecordedByUserId are plain,
+        // unconfigured columns -- Farmer for the same reason as
+        // elsewhere in this file, PresanctionRecordedByUserId because
+        // there's no User entity in this port yet at all (multi-user
+        // auth isn't ported -- see PORT_STATUS.md).
     }
 
     /// <summary>

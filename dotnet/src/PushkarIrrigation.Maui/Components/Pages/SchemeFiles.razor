@@ -1,0 +1,180 @@
+@page "/scheme-files"
+@using Microsoft.EntityFrameworkCore
+@using PushkarIrrigation.Data
+@using PushkarIrrigation.Domain.Billing
+@using PushkarIrrigation.Domain.Entities
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<h1>Scheme Files</h1>
+
+<p><em>First vertical slice: farmer + scheme + presanction tracking. Drip design/BOQ, the land-parcel map, and the full Farmer Filing wizard are still separate, deferred features -- see PORT_STATUS.md.</em></p>
+
+@if (_files is null || _farmers is null || _schemes is null)
+{
+    <p><em>Loading...</em></p>
+}
+else
+{
+    <table class="table">
+        <thead>
+            <tr><th>File Number</th><th>Farmer</th><th>Scheme</th><th>Status</th><th>Presanction</th><th></th></tr>
+        </thead>
+        <tbody>
+            @foreach (var f in _files)
+            {
+                <tr>
+                    <td>@f.FileNumber</td>
+                    <td>@FarmerName(f.FarmerId)</td>
+                    <td>@SchemeName(f.SchemeId)</td>
+                    <td>@f.Status</td>
+                    <td>
+                        @if (f.PresanctionDate is not null)
+                        {
+                            <span>@f.PresanctionNumber (@PresanctionDaysRemaining(f) days left)</span>
+                        }
+                    </td>
+                    <td>
+                        @if (f.Status == "being_prepared")
+                        {
+                            <input class="form-control form-control-sm mb-1" placeholder="Presanction No." @bind="_presanctionNumber[f.Id]" />
+                            <input type="date" class="form-control form-control-sm mb-1" @bind="_presanctionDate[f.Id]" />
+                            <button class="btn btn-sm btn-primary" @onclick="() => RecordPresanctionAsync(f)">Record presanction</button>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    @if (_files.Count == 0)
+    {
+        <p><em>No scheme files yet -- create the first one below.</em></p>
+    }
+
+    <hr />
+    <h2>New scheme file</h2>
+
+    @if (_farmers.Count == 0)
+    {
+        <p><em>Add a farmer first (Farmers page) before creating a scheme file.</em></p>
+    }
+    else
+    {
+        <div class="row mb-3">
+            <div class="col">
+                <label class="form-label">Farmer</label>
+                <select class="form-select" @bind="_newFarmerId">
+                    <option value="0">-- select farmer --</option>
+                    @foreach (var f in _farmers)
+                    {
+                        <option value="@f.Id">@f.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col">
+                <label class="form-label">Scheme</label>
+                <select class="form-select" @bind="_newSchemeId">
+                    <option value="0">-- select scheme --</option>
+                    @foreach (var s in _schemes)
+                    {
+                        <option value="@s.Id">@s.NameEn</option>
+                    }
+                </select>
+            </div>
+        </div>
+        <button class="btn btn-primary" disabled="@(_newFarmerId == 0 || _newSchemeId == 0)" @onclick="CreateAsync">
+            Create scheme file
+        </button>
+    }
+}
+
+@code {
+    private List<SchemeFile>? _files;
+    private List<Farmer>? _farmers;
+    private List<Scheme>? _schemes;
+    private int _newFarmerId;
+    private int _newSchemeId;
+
+    private const int PresanctionValidityDays = 30;
+    private Dictionary<int, string> _presanctionNumber = new();
+    private Dictionary<int, DateTime> _presanctionDate = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _farmers = await db.Farmers.OrderBy(f => f.Name).ToListAsync();
+        _schemes = await db.Schemes.Where(s => s.IsActive).OrderBy(s => s.NameEn).ToListAsync();
+        await LoadFilesAsync();
+    }
+
+    private async Task LoadFilesAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _files = await db.SchemeFiles.OrderByDescending(f => f.Id).ToListAsync();
+        foreach (var f in _files)
+        {
+            _presanctionNumber.TryAdd(f.Id, "");
+            _presanctionDate.TryAdd(f.Id, DateTime.Today);
+        }
+    }
+
+    private string FarmerName(int farmerId) => _farmers!.FirstOrDefault(f => f.Id == farmerId)?.Name ?? "";
+    private string SchemeName(int schemeId) => _schemes!.FirstOrDefault(s => s.Id == schemeId)?.NameEn ?? "";
+
+    private static int? PresanctionDaysRemaining(SchemeFile f)
+    {
+        if (!DateOnly.TryParse(f.PresanctionDate, out var presanctionDate)) return null;
+        var until = presanctionDate.AddDays(PresanctionValidityDays);
+        return until.DayNumber - DateOnly.FromDateTime(DateTime.UtcNow).DayNumber;
+    }
+
+    /// <summary>Same numbering as SchemeFilesController.Create --
+    /// calendar-year-keyed file number, April-cutoff FinancialYear
+    /// (see that controller's own comment on why those two are
+    /// deliberately different conventions).</summary>
+    private async Task CreateAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var scheme = await db.Schemes.FindAsync(_newSchemeId);
+        if (scheme is null) return;
+
+        var year = DateTime.Now.Year;
+        var prefix = $"{scheme.Code}/{year}/";
+        var count = await db.SchemeFiles.CountAsync(f => f.FileNumber.StartsWith(prefix));
+        var fileNumber = $"{prefix}{count + 1:D3}";
+
+        var activeRate = await db.SchemeSubsidyRates
+            .Where(r => r.SchemeId == scheme.Id && r.IsActive)
+            .OrderByDescending(r => r.EffectiveFrom)
+            .FirstOrDefaultAsync();
+
+        db.SchemeFiles.Add(new SchemeFile
+        {
+            FarmerId = _newFarmerId,
+            SchemeId = _newSchemeId,
+            FileNumber = fileNumber,
+            FinancialYear = FinancialYear.Current(),
+            SubsidyRateId = activeRate?.Id,
+            LastSavedAt = DateTime.UtcNow.ToString("O"),
+        });
+        await db.SaveChangesAsync();
+
+        _newFarmerId = 0;
+        _newSchemeId = 0;
+        await LoadFilesAsync();
+    }
+
+    private async Task RecordPresanctionAsync(SchemeFile f)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var file = await db.SchemeFiles.FindAsync(f.Id);
+        if (file is null) return;
+
+        file.PresanctionNumber = _presanctionNumber[f.Id];
+        file.PresanctionDate = _presanctionDate[f.Id].ToString("yyyy-MM-dd");
+        file.Status = "presanction_received";
+        file.LastSavedAt = DateTime.UtcNow.ToString("O");
+        await db.SaveChangesAsync();
+
+        await LoadFilesAsync();
+    }
+}

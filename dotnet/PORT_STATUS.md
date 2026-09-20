@@ -922,3 +922,97 @@ means the first time the ~45,000-row seed actually executes against a
 real device's SQLite file rather than a CI runner's throwaway one --
 timing that one-time cost on real hardware is itself part of what
 still needs verifying.
+
+## SchemeFile/LandParcel/Scheme: first vertical slice ported
+
+The widest table in the whole app. Entities match the Python backend's
+`app/models/scheme_files.py`/`schemes.py`/`farmers.py` field-for-field
+(`Domain/Entities/SchemeFile.cs`): `Scheme`, `SchemeSubsidyRate`,
+`SchemeSettings`, `LandParcel`, `LandParcelCorner`, `SchemeFile`,
+`JointHolder`. Two things worth calling out about the data shapes
+specifically, since they weren't obvious from the deferred-feature
+notes elsewhere in this document:
+
+- **Land parcel geometry is not a JSON blob or WKT string** -- it's an
+  ordered child table, `LandParcelCorner` (Corner label like "NW"/
+  "vertex-N", Latitude, Longitude, Sequence), same as the Python
+  model. The Leaflet map UI that lets someone place these by tapping a
+  map stays a separate, still-deferred feature (see "Not started yet"
+  below) -- this only ports the data shape underneath it.
+- **Status is a plain string, not an enforced state machine** on the
+  Python side either -- `STATUS_STAGES` in Python's `schemes.py` is
+  just a dashboard bucket list, not a transition guard. Carried over
+  as-is: `SchemeFilesController` sets `Status` directly, same freedom
+  (and same lack of guardrails) as the original.
+
+**BOQ/Design (the drip layout engine hanging off a SchemeFile) are
+deliberately NOT ported here** -- explicitly out of scope for this
+pass, its own separate vertical slice later. `SchemeFile.cs`'s own doc
+comment flags this so it isn't mistaken for an oversight.
+
+**`SchemeFilesController`** (`api/scheme-files`) ports create/list/get
+and the presanction endpoint -- the same fields Python's
+`SchemeFileIn` requires (only `FarmerId`/`SchemeId`) vs. leaves
+optional. `SchemesController` (`api/schemes`) is new too, just enough
+to list the two seeded schemes for a picker. Two deliberate
+differences from a straight copy, both explained in the controller's
+own comments:
+
+- **File numbering keeps Python's plain-calendar-year convention**
+  (`{SchemeCode}/{year}/{seq:D3}`, e.g. `POCRA/2026/001`) rather than
+  the April-cutoff financial-year label used everywhere else in this
+  port -- that's a different, deliberate numbering scheme for file
+  numbers specifically, not the same bug `FinancialYear.cs`'s own doc
+  comment already flagged and corrected for quotation/invoice
+  numbering. The `FinancialYear` *column* on `SchemeFile` itself does
+  use the corrected `FinancialYear.Current()`, same as everywhere
+  else.
+- **The presanction endpoint's file upload isn't carried over** --
+  Python's version accepts a multipart letter upload and stores it as
+  a `FarmerDocument` row; this only sets `PresanctionNumber`/
+  `PresanctionDate`/`Status` (the fields the 30-day-countdown logic
+  actually needs), no document storage yet. `PresanctionValidUntil`/
+  `PresanctionDaysRemaining` are computed on every read, never
+  persisted -- same as Python's own `SchemeFileOut` model validator.
+  `PresanctionRecordedByUserId` has no FK/User entity behind it at all
+  yet, since multi-user auth (`Users`/roles) isn't ported to this .NET
+  port -- a plain, unstamped nullable int for now.
+
+Seeded: both real schemes from Python's own `_seed_schemes` --
+PoCRA (`SchemeSubsidyRate` 90/80/75% + `SchemeSettings`, HSN 8424) and
+PMKSY (`SchemeSettings` only, deliberately no subsidy rate seeded --
+same as Python, because the real percentages couldn't be sourced from
+an official government page in this build environment; a fabricated
+number would be worse than none).
+
+Six new xUnit tests (`SchemeFilesControllerTests.cs`) cover: both
+schemes list, file numbering (format and per-scheme sequencing), 404
+on an unknown farmer, the presanction status transition and its
+30-day window math, and status/search filtering on the list endpoint.
+All 52 tests pass (46 existing + 6 new).
+
+**MAUI**: `Components/Pages/SchemeFiles.razor` -- list scheme files
+(farmer/scheme names resolved, status, presanction info), create one
+against a Farmer + Scheme picker, and record a presanction inline per
+row. Same numbering/subsidy-rate logic as `SchemeFilesController`,
+run directly against the local database (no HTTP), consistent with
+every other MAUI screen in this port.
+
+**What this does and doesn't unblock**: this is the SchemeFile/
+LandParcel data model and its most basic lifecycle (create ->
+presanction), not the full Farmer Filing 3-step wizard, not the
+Leaflet map, not BOQ/Design. Sales Register and Stock Book still need
+more than this alone -- `ledger.py`'s own `_sales_row` joins
+`Invoice.SchemeFileId -> SchemeFile.ManufacturingCompanyId` to
+attribute a sale to a company, which needs `Invoice` to actually carry
+a real `SchemeFileId` (it's currently always null -- Invoices are only
+created via `QuotationsController.ConvertToInvoice`/the MAUI
+Quotations page's own `ConvertToInvoiceAsync`, neither of which link a
+Quotation to a SchemeFile yet, since Quotations don't have a SchemeFile
+picker either). That wiring -- Quotation/Invoice actually pointing at
+a real SchemeFile -- is the next piece needed before Sales Register/
+Stock Book can be ported for real, not just "location master done,
+therefore unblocked."
+
+**Not yet run on a real machine** -- CI-compile-verified only so far,
+same as every screen before its first real run.

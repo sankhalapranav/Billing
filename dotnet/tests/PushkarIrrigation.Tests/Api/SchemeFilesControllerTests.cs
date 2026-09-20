@@ -1,0 +1,126 @@
+using System.Net.Http.Json;
+using PushkarIrrigation.Api.Dtos;
+using Xunit;
+
+namespace PushkarIrrigation.Tests.Api;
+
+/// <summary>
+/// First vertical slice of app/routers/scheme_files.py -- create/list/get
+/// and the presanction status transition. BOQ/Design aren't ported (see
+/// SchemeFile.cs's own doc comment), so nothing here exercises them.
+/// </summary>
+public class SchemeFilesControllerTests : IDisposable
+{
+    private readonly TestApiFactory _factory = new();
+    private readonly HttpClient _client;
+
+    public SchemeFilesControllerTests()
+    {
+        _client = _factory.CreateClient();
+    }
+
+    public void Dispose() => _factory.Dispose();
+
+    private async Task<int> CreateFarmerAsync(string name = "Scheme File Test Farmer")
+    {
+        var response = await _client.PostAsJsonAsync("/api/farmers", new FarmerIn(name, "9000000001", null, null, null));
+        var farmer = (await response.Content.ReadFromJsonAsync<FarmerOut>())!;
+        return farmer.Id;
+    }
+
+    private async Task<int> GetPocraSchemeIdAsync()
+    {
+        var schemes = (await _client.GetFromJsonAsync<List<SchemeOut>>("/api/schemes"))!;
+        return schemes.Single(s => s.Code == "POCRA").Id;
+    }
+
+    [Fact]
+    public async Task SchemesEndpointListsBothSeededSchemes()
+    {
+        var schemes = (await _client.GetFromJsonAsync<List<SchemeOut>>("/api/schemes"))!;
+        Assert.Contains(schemes, s => s.Code == "POCRA");
+        Assert.Contains(schemes, s => s.Code == "PMKSY");
+    }
+
+    [Fact]
+    public async Task CreateAssignsAFileNumberAndTheActivePocraSubsidyRate()
+    {
+        var farmerId = await CreateFarmerAsync();
+        var schemeId = await GetPocraSchemeIdAsync();
+
+        var response = await _client.PostAsJsonAsync("/api/scheme-files", new SchemeFileIn(farmerId, schemeId));
+        response.EnsureSuccessStatusCode();
+        var file = (await response.Content.ReadFromJsonAsync<SchemeFileOut>())!;
+
+        Assert.StartsWith("POCRA/", file.FileNumber);
+        Assert.EndsWith("/001", file.FileNumber);
+        Assert.Equal("being_prepared", file.Status);
+        Assert.Null(file.PresanctionValidUntil);
+    }
+
+    [Fact]
+    public async Task CreateNumbersSequentiallyPerScheme()
+    {
+        var farmerId = await CreateFarmerAsync();
+        var schemeId = await GetPocraSchemeIdAsync();
+
+        var first = (await (await _client.PostAsJsonAsync("/api/scheme-files", new SchemeFileIn(farmerId, schemeId)))
+            .Content.ReadFromJsonAsync<SchemeFileOut>())!;
+        var second = (await (await _client.PostAsJsonAsync("/api/scheme-files", new SchemeFileIn(farmerId, schemeId)))
+            .Content.ReadFromJsonAsync<SchemeFileOut>())!;
+
+        Assert.EndsWith("/001", first.FileNumber);
+        Assert.EndsWith("/002", second.FileNumber);
+    }
+
+    [Fact]
+    public async Task CreateWithUnknownFarmerReturnsNotFound()
+    {
+        var schemeId = await GetPocraSchemeIdAsync();
+        var response = await _client.PostAsJsonAsync("/api/scheme-files", new SchemeFileIn(999999, schemeId));
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task PresanctionSetsStatusAndComputesA30DayWindow()
+    {
+        var farmerId = await CreateFarmerAsync();
+        var schemeId = await GetPocraSchemeIdAsync();
+        var created = (await (await _client.PostAsJsonAsync("/api/scheme-files", new SchemeFileIn(farmerId, schemeId)))
+            .Content.ReadFromJsonAsync<SchemeFileOut>())!;
+
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var response = await _client.PostAsJsonAsync(
+            $"/api/scheme-files/{created.Id}/presanction",
+            new PresanctionIn("PS-001", today.ToString("yyyy-MM-dd")));
+        response.EnsureSuccessStatusCode();
+        var updated = (await response.Content.ReadFromJsonAsync<SchemeFileOut>())!;
+
+        Assert.Equal("presanction_received", updated.Status);
+        Assert.Equal("PS-001", updated.PresanctionNumber);
+        Assert.Equal(today.AddDays(30).ToString("yyyy-MM-dd"), updated.PresanctionValidUntil);
+        Assert.Equal(30, updated.PresanctionDaysRemaining);
+    }
+
+    [Fact]
+    public async Task ListFiltersByStatusAndSearch()
+    {
+        var farmerId = await CreateFarmerAsync("Findable Scheme Farmer");
+        var otherFarmerId = await CreateFarmerAsync("Someone Else Farmer");
+        var schemeId = await GetPocraSchemeIdAsync();
+
+        var target = (await (await _client.PostAsJsonAsync("/api/scheme-files", new SchemeFileIn(farmerId, schemeId)))
+            .Content.ReadFromJsonAsync<SchemeFileOut>())!;
+        await _client.PostAsJsonAsync("/api/scheme-files", new SchemeFileIn(otherFarmerId, schemeId));
+
+        await _client.PostAsJsonAsync($"/api/scheme-files/{target.Id}/presanction", new PresanctionIn("PS-100", "2099-01-01"));
+
+        var byStatus = (await _client.GetFromJsonAsync<List<SchemeFileOut>>("/api/scheme-files?status=presanction_received"))!;
+        Assert.Single(byStatus);
+        Assert.Equal(target.Id, byStatus[0].Id);
+
+        var bySearch = (await _client.GetFromJsonAsync<List<SchemeFileOut>>("/api/scheme-files?search=Findable"))!;
+        Assert.Single(bySearch);
+        Assert.Equal(target.Id, bySearch[0].Id);
+    }
+}

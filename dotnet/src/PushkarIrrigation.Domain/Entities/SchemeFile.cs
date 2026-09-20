@@ -1,0 +1,137 @@
+namespace PushkarIrrigation.Domain.Entities;
+
+/// <summary>Port of Python's Scheme (app/models/schemes.py).</summary>
+public class Scheme : EntityBase
+{
+    public string Code { get; set; } = "";
+    public string NameEn { get; set; } = "";
+    public string NameMr { get; set; } = "";
+    public string? DescriptionEn { get; set; }
+    public string? DescriptionMr { get; set; }
+    public string? AuthorityNote { get; set; }
+    public string? ReferenceUrl { get; set; }
+    public bool IsBuilt { get; set; }
+    public bool IsActive { get; set; } = true;
+}
+
+/// <summary>Port of Python's SchemeSubsidyRate (app/models/schemes.py).</summary>
+public class SchemeSubsidyRate : EntityBase
+{
+    public int SchemeId { get; set; }
+    public string RevisionLabel { get; set; } = "";
+    public double ScStPct { get; set; } = 90.0;
+    public double SmallFarmerPct { get; set; } = 80.0;
+    public double OtherPct { get; set; } = 75.0;
+    public double SmallFarmerThresholdHa { get; set; } = 2.0;
+    public bool IsActive { get; set; } = true;
+    public string? EffectiveFrom { get; set; }
+}
+
+/// <summary>Port of Python's SchemeSettings (app/models/schemes.py).</summary>
+public class SchemeSettings : EntityBase
+{
+    public int SchemeId { get; set; }
+    public string? HsnNo { get; set; }
+    public string FinancialYear { get; set; } = "";
+    public string? JurisdictionTown { get; set; }
+    public double CgstPct { get; set; } = 2.5;
+    public double SgstPct { get; set; } = 2.5;
+}
+
+/// <summary>
+/// Port of Python's LandParcel (app/models/farmers.py). District/Taluka/
+/// VillageId are plain nullable ints, same convention Farmer.cs already
+/// uses -- see that file's own doc comment.
+/// </summary>
+public class LandParcel : EntityBase
+{
+    public int FarmerId { get; set; }
+    public int? DistrictId { get; set; }
+    public int? TalukaId { get; set; }
+    public int? VillageId { get; set; }
+    public string? SurveyGatNo { get; set; }
+    public string? Subdivision { get; set; }
+    public double? Area712Ha { get; set; }
+    public double? AreaMapHa { get; set; }
+    public bool JointHolding { get; set; }
+    public string? SevenTwelvePdfPath { get; set; }
+
+    public List<LandParcelCorner> Corners { get; set; } = new();
+}
+
+/// <summary>
+/// Port of Python's LandParcelCorner (app/models/farmers.py) -- the
+/// field boundary is an ordered list of named lat/lng vertices, not a
+/// JSON blob or WKT string. The Leaflet map UI that lets a user place
+/// these by tapping/drawing on a map is a separate, still-deferred
+/// feature (see PORT_STATUS.md) -- this is just the data shape.
+/// </summary>
+public class LandParcelCorner : EntityBase
+{
+    public int LandParcelId { get; set; }
+    public string Corner { get; set; } = "";
+    public double Latitude { get; set; }
+    public double Longitude { get; set; }
+    public int Sequence { get; set; }
+}
+
+/// <summary>
+/// Port of Python's SchemeFile (app/models/scheme_files.py) -- the
+/// widest table in the app, tying a farmer's application to a scheme,
+/// crop, land parcel, and (once billed) a manufacturing company. Status
+/// is a plain string with no enforced state machine on the Python side
+/// either (STATUS_STAGES in schemes.py is just a dashboard bucket list,
+/// not a transition guard) -- carried over as-is, not tightened.
+///
+/// BOQ/Design (the drip layout engine hanging off a SchemeFile) are
+/// deliberately NOT ported here -- explicitly out of scope for this
+/// pass, same "needs its own vertical slice" reasoning as everywhere
+/// else deferred work is flagged in PORT_STATUS.md.
+///
+/// PresanctionRecordedByUserId has no FK/User entity yet -- this .NET
+/// port hasn't ported multi-user auth (Users/roles), so it's a plain
+/// nullable int for now, same convention as Farmer's location FKs
+/// before the location master existed.
+/// </summary>
+public class SchemeFile : EntityBase
+{
+    public int FarmerId { get; set; }
+    public int? LandParcelId { get; set; }
+    public int SchemeId { get; set; }
+    public string FileNumber { get; set; } = "";
+    public string FinancialYear { get; set; } = "";
+    public string Status { get; set; } = "being_prepared";
+    public int? CropId { get; set; }
+    public double? IrrigationAreaHa { get; set; }
+    public double? RowSpacingM { get; set; }
+    public double? PlantSpacingM { get; set; }
+    public string? IrrigationSetType { get; set; }
+    public string? IrrigationSource { get; set; }
+    public string? PowerSource { get; set; }
+    public string? SoilType { get; set; }
+    public double? PumpCapacityHp { get; set; }
+    public int? ManufacturingCompanyId { get; set; }
+    public string? ApplicationDate { get; set; }
+    public string? PresanctionNumber { get; set; }
+    public string? PresanctionDate { get; set; }
+    public int? PresanctionRecordedByUserId { get; set; }
+    public string? BillNumber { get; set; }
+    public string? BillDate { get; set; }
+    public string? CompletionDate { get; set; }
+    public string? Witness1Name { get; set; }
+    public string? Witness1Village { get; set; }
+    public string? Witness2Name { get; set; }
+    public string? Witness2Village { get; set; }
+    public int? SubsidyRateId { get; set; }
+    public string? LastSavedAt { get; set; }
+
+    public List<JointHolder> JointHolders { get; set; } = new();
+}
+
+/// <summary>Port of Python's JointHolder (app/models/scheme_files.py).</summary>
+public class JointHolder : EntityBase
+{
+    public int SchemeFileId { get; set; }
+    public string Name { get; set; } = "";
+    public string? ShareNote { get; set; }
+}

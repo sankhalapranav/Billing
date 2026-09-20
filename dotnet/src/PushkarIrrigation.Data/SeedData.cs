@@ -1,4 +1,5 @@
 using System.Text;
+using PushkarIrrigation.Domain.Billing;
 using PushkarIrrigation.Domain.Entities;
 
 namespace PushkarIrrigation.Data;
@@ -28,6 +29,7 @@ public static class SeedData
         SeedQuotationSettings(db);
         SeedCatalog(db);
         SeedCrops(db);
+        SeedSchemes(db);
         db.SaveChanges();
         if (seedLocations) SeedLocations(db); // its own transaction/SaveChanges -- see below
     }
@@ -205,6 +207,112 @@ public static class SeedData
                     DefaultPlantSpacingM = plantSpacing,
                 });
             }
+        }
+    }
+
+    /// <summary>
+    /// Direct port of Python's `_seed_schemes` -- same two schemes, same
+    /// English/Marathi text (the Marathi transcribed verbatim from a
+    /// real MahaDBT-generated Annexure 5, not translated/guessed), same
+    /// PoCRA subsidy rate and both schemes' SchemeSettings. PMKSY's own
+    /// subsidy rate is deliberately NOT seeded here either, same as
+    /// Python: it couldn't be sourced from an official page (government
+    /// domains network-blocked in this build environment) -- entering a
+    /// fabricated percentage would be worse than leaving it for the shop
+    /// to type in by hand once a verified rate is available.
+    /// </summary>
+    private static void SeedSchemes(AppDbContext db)
+    {
+        var pocra = db.Schemes.FirstOrDefault(s => s.Code == "POCRA");
+        if (pocra is null)
+        {
+            pocra = new Scheme
+            {
+                Code = "POCRA",
+                NameMr = "नानाजी देशमुख कृषि संजीवनी प्रकल्प",
+                NameEn = "Nanaji Deshmukh Krishi Sanjivani Prakalp",
+                DescriptionMr = "सूक्ष्म सिंचन घटक · महाराष्ट्र शासन · जागतिक बँक सहाय्यित",
+                DescriptionEn = "Micro-irrigation component · Government of Maharashtra · World Bank assisted",
+                AuthorityNote = "Drip and sprinkler. 90 / 80 / 75 % subsidy across the project's 21 districts.",
+                ReferenceUrl = "https://dbt.mahapocra.gov.in",
+                IsBuilt = true,
+                IsActive = true,
+            };
+            db.Schemes.Add(pocra);
+            db.SaveChanges(); // assign pocra.Id before the rows below reference it
+        }
+
+        if (!db.SchemeSubsidyRates.Any(r => r.SchemeId == pocra.Id && r.RevisionLabel == "2024-06"))
+        {
+            db.SchemeSubsidyRates.Add(new SchemeSubsidyRate
+            {
+                SchemeId = pocra.Id,
+                RevisionLabel = "2024-06",
+                ScStPct = 90.0,
+                SmallFarmerPct = 80.0,
+                OtherPct = 75.0,
+                SmallFarmerThresholdHa = 2.0,
+                IsActive = true,
+                EffectiveFrom = "2024-06-01",
+            });
+        }
+
+        if (!db.SchemeSettings.Any(s => s.SchemeId == pocra.Id))
+        {
+            db.SchemeSettings.Add(new SchemeSettings
+            {
+                SchemeId = pocra.Id,
+                HsnNo = "8424",
+                FinancialYear = FinancialYear.Current(),
+                JurisdictionTown = null,
+                CgstPct = 2.5,
+                SgstPct = 2.5,
+            });
+        }
+
+        var pmksy = db.Schemes.FirstOrDefault(s => s.Code == "PMKSY");
+        if (pmksy is null)
+        {
+            pmksy = new Scheme
+            {
+                Code = "PMKSY",
+                NameMr = "प्रधानमंत्री कृषि सिंचाई योजना — प्रति थेंब अधिक पीक",
+                NameEn = "Pradhan Mantri Krishi Sinchayee Yojana — Per Drop More Crop",
+                DescriptionMr = "सूक्ष्म सिंचन · केंद्र पुरस्कृत",
+                DescriptionEn = "Micro-irrigation · Centrally sponsored",
+                AuthorityNote =
+                    "Runs on PoCRA's own paper layout (Annexure 5/6/7 + tax invoice), confirmed " +
+                    "against a real filled MahaDBT set. Subsidy-rate categories/percentages " +
+                    "couldn't be sourced from an official page in this build environment " +
+                    "(government domains are network-blocked here) -- no subsidy rate is seeded; " +
+                    "enter the current MahaDBT-approved % by hand on each quotation until a " +
+                    "verified rate is added under Scheme Settings.",
+                IsBuilt = true,
+                IsActive = true,
+            };
+            db.Schemes.Add(pmksy);
+            db.SaveChanges(); // assign pmksy.Id before SchemeSettings below references it
+        }
+        else
+        {
+            // Backfill on a re-run too, same as Python -- a database
+            // seeded before this scheme was enabled picks up the
+            // corrected name/is_built without needing to be recreated.
+            pmksy.NameMr = "प्रधानमंत्री कृषि सिंचाई योजना — प्रति थेंब अधिक पीक";
+            pmksy.IsBuilt = true;
+        }
+
+        if (!db.SchemeSettings.Any(s => s.SchemeId == pmksy.Id))
+        {
+            db.SchemeSettings.Add(new SchemeSettings
+            {
+                SchemeId = pmksy.Id,
+                HsnNo = "8424",
+                FinancialYear = FinancialYear.Current(),
+                JurisdictionTown = null,
+                CgstPct = 2.5,
+                SgstPct = 2.5,
+            });
         }
     }
 
