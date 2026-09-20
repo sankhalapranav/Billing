@@ -15,6 +15,65 @@
 }
 else
 {
+    <h2>Scheme Dashboard</h2>
+    <div class="row mb-3">
+        <div class="col-auto">
+            <select class="form-select" @bind="_dashboardSchemeId" @bind:after="LoadDashboardAsync">
+                @foreach (var s in _schemes)
+                {
+                    <option value="@s.Id">@s.NameEn</option>
+                }
+            </select>
+        </div>
+    </div>
+    @if (_dashboard is not null)
+    {
+        <div class="row mb-3">
+            <div class="col"><b>Files</b><br />@_dashboard.FilesCount</div>
+            <div class="col"><b>Area Covered</b><br />@_dashboard.AreaCoveredHa.ToString("0.##") ha</div>
+            @foreach (var (status, count) in _dashboard.StageCounts)
+            {
+                <div class="col"><b>@status</b><br />@count</div>
+            }
+        </div>
+
+        <h4>Held on the Register <small class="text-muted">-- across every manufacturer</small></h4>
+        @if (_dashboard.HeldOnRegister.Count == 0)
+        {
+            <p><em>No purchase activity recorded this financial year yet.</em></p>
+        }
+        else
+        {
+            <table class="table table-sm">
+                <thead>
+                    <tr>
+                        <th>Make</th><th>PVC Pipe</th><th>Lateral</th><th>Emitter (online)</th><th>Emitter (inline)</th>
+                        <th>Filter</th><th>Dripper</th><th>Sprinkler Pipe (Polyethylene)</th><th>Sprinkler Pipe (QCPP)</th><th>Rotating Sprinkler Nozzle</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in _dashboard.HeldOnRegister)
+                    {
+                        <tr>
+                            <td>@row.Make</td>
+                            <td>@row.PvcPipe</td>
+                            <td>@row.Lateral</td>
+                            <td>@row.EmitterOnline</td>
+                            <td>@row.EmitterInline</td>
+                            <td>@row.Filter</td>
+                            <td>@row.Dripper</td>
+                            <td>@row.SprinklerPipePolyethylene</td>
+                            <td>@row.SprinklerPipeQcpp</td>
+                            <td>@row.RotatingNozzle</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    }
+
+    <hr />
+    <h2>Scheme Files</h2>
     <table class="table">
         <thead>
             <tr><th>File Number</th><th>Farmer</th><th>Scheme</th><th>Status</th><th>Presanction</th><th></th></tr>
@@ -114,12 +173,72 @@ else
     private Dictionary<int, string> _presanctionNumber = new();
     private Dictionary<int, DateTime> _presanctionDate = new();
 
+    private int _dashboardSchemeId;
+    private SchemeDashboard? _dashboard;
+
+    private sealed record SchemeDashboard(
+        int FilesCount, double AreaCoveredHa, Dictionary<string, int> StageCounts, List<HeldOnRegisterRow> HeldOnRegister);
+    private sealed record HeldOnRegisterRow(
+        string Make, double PvcPipe, double Lateral, double EmitterOnline, double EmitterInline,
+        double Filter, double Dripper, double SprinklerPipePolyethylene, double SprinklerPipeQcpp, double RotatingNozzle);
+
+    private static readonly string[] StatusStages =
+        ["being_prepared", "presanction_received", "set_installed", "subsidy_claimed", "subsidy_received"];
+
     protected override async Task OnInitializedAsync()
     {
         await using var db = await DbFactory.CreateDbContextAsync();
         _farmers = await db.Farmers.OrderBy(f => f.Name).ToListAsync();
         _schemes = await db.Schemes.Where(s => s.IsActive).OrderBy(s => s.NameEn).ToListAsync();
         await LoadFilesAsync();
+
+        if (_schemes.Count > 0)
+        {
+            _dashboardSchemeId = _schemes[0].Id;
+            await LoadDashboardAsync();
+        }
+    }
+
+    /// <summary>Same computation as SchemesController.Dashboard/
+    /// HeldOnRegisterAsync (PurchaseLedger.PurchaseRegister's own
+    /// ClosingBalances), just read directly against the database
+    /// instead of over HTTP -- same MAUI-direct-DB pattern as every
+    /// other page in this port.</summary>
+    private async Task LoadDashboardAsync()
+    {
+        if (_dashboardSchemeId == 0) { _dashboard = null; return; }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var files = await db.SchemeFiles.Where(f => f.SchemeId == _dashboardSchemeId).ToListAsync();
+        var stageCounts = StatusStages.ToDictionary(s => s, _ => 0);
+        foreach (var f in files)
+            if (stageCounts.ContainsKey(f.Status)) stageCounts[f.Status]++;
+        var totalArea = files.Sum(f => f.IrrigationAreaHa ?? 0);
+
+        var fy = FinancialYear.Current();
+        var companies = await db.ManufacturingCompanies.OrderBy(c => c.Name).ToListAsync();
+        var heldOnRegister = new List<HeldOnRegisterRow>();
+        foreach (var company in companies)
+        {
+            var hasActivity = await db.Purchases.AnyAsync(p => p.FinancialYear == fy && p.ManufacturingCompanyId == company.Id);
+            if (!hasActivity) continue;
+
+            var closing = PurchaseLedger.PurchaseRegister(db, company.Id, fy).ClosingBalances;
+            heldOnRegister.Add(new HeldOnRegisterRow(
+                company.Name,
+                closing.GetValueOrDefault("pvc_pipe", 0.0),
+                closing.GetValueOrDefault("lateral", 0.0),
+                closing.GetValueOrDefault("emitter_online", 0.0),
+                closing.GetValueOrDefault("emitter_inline", 0.0),
+                closing.GetValueOrDefault("filter", 0.0),
+                closing.GetValueOrDefault("dripper", 0.0),
+                closing.GetValueOrDefault("sprinkler_pipe_1", 0.0),
+                closing.GetValueOrDefault("sprinkler_pipe_2", 0.0),
+                closing.GetValueOrDefault("rotating_nozzle", 0.0)
+            ));
+        }
+
+        _dashboard = new SchemeDashboard(files.Count, Math.Round(totalArea, 2), stageCounts, heldOnRegister);
     }
 
     private async Task LoadFilesAsync()

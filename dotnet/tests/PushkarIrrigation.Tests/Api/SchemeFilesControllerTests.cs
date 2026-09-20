@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using PushkarIrrigation.Api.Dtos;
+using PushkarIrrigation.Domain.Billing;
 using Xunit;
 
 namespace PushkarIrrigation.Tests.Api;
@@ -149,5 +150,45 @@ public class SchemeFilesControllerTests : IDisposable
     {
         var response = await _client.GetAsync("/api/schemes/999999/dashboard");
         Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    /// <summary>The reference recording's own "Held on the Register"
+    /// table -- a manufacturer's current closing stock, straight from
+    /// PurchaseLedger, cross-linked onto the Scheme Dashboard.</summary>
+    [Fact]
+    public async Task DashboardIncludesHeldOnRegisterForCompaniesWithPurchaseActivityThisYear()
+    {
+        var supplier = (await (await _client.PostAsJsonAsync("/api/suppliers",
+            new SupplierIn("Register Test Supplier", null, null, null, null, null)))
+            .Content.ReadFromJsonAsync<SupplierOut>())!;
+        var company = (await (await _client.PostAsJsonAsync("/api/manufacturing-companies",
+            new ManufacturingCompanyIn("Register Test Co", null, null, null, null, null, null, null, null, null, null)))
+            .Content.ReadFromJsonAsync<ManufacturingCompanyOut>())!;
+
+        var fy = FinancialYear.Current();
+        var billDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+        await _client.PostAsJsonAsync("/api/purchases", new PurchaseIn(
+            supplier.Id, company.Id, "REG-1", billDate, fy,
+            new Dictionary<string, double> { ["pvc_pipe"] = 180, ["lateral"] = 30000 }));
+
+        var schemeId = await GetPocraSchemeIdAsync();
+        var dashboard = await _client.GetFromJsonAsync<SchemeDashboardOut>($"/api/schemes/{schemeId}/dashboard");
+
+        var row = dashboard!.HeldOnRegister.Single(r => r.Make == "Register Test Co");
+        Assert.Equal(180, row.PvcPipe);
+        Assert.Equal(30000, row.Lateral);
+        Assert.Equal(0, row.Filter);
+    }
+
+    [Fact]
+    public async Task DashboardOmitsCompaniesWithNoPurchaseActivityThisYear()
+    {
+        await _client.PostAsJsonAsync("/api/manufacturing-companies",
+            new ManufacturingCompanyIn("Idle Test Co", null, null, null, null, null, null, null, null, null, null));
+
+        var schemeId = await GetPocraSchemeIdAsync();
+        var dashboard = await _client.GetFromJsonAsync<SchemeDashboardOut>($"/api/schemes/{schemeId}/dashboard");
+
+        Assert.DoesNotContain(dashboard!.HeldOnRegister, r => r.Make == "Idle Test Co");
     }
 }

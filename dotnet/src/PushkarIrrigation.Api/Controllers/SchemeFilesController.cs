@@ -60,7 +60,45 @@ public class SchemesController(AppDbContext db) : ControllerBase
             byVillage[villageName] = existing with { Count = existing.Count + 1, AreaHa = existing.AreaHa + (f.IrrigationAreaHa ?? 0) };
         }
 
-        return new SchemeDashboardOut(files.Count, Math.Round(totalArea, 2), stageCounts, byVillage.Values.ToList());
+        var heldOnRegister = await HeldOnRegisterAsync();
+
+        return new SchemeDashboardOut(files.Count, Math.Round(totalArea, 2), stageCounts, byVillage.Values.ToList(), heldOnRegister);
+    }
+
+    /// <summary>
+    /// One row per manufacturer with any purchase activity this
+    /// financial year, its current closing stock balance across all
+    /// nine fixed BIS categories -- straight from PurchaseLedger, the
+    /// same arithmetic the Purchase Register/Stock Book pages already
+    /// use, just cross-linked onto the Scheme Dashboard the way the
+    /// reference recording's own "Held on the Register" table does.
+    /// </summary>
+    private async Task<List<HeldOnRegisterRow>> HeldOnRegisterAsync()
+    {
+        var fy = FinancialYear.Current();
+        var companies = await db.ManufacturingCompanies.OrderBy(c => c.Name).ToListAsync();
+        var rows = new List<HeldOnRegisterRow>();
+
+        foreach (var company in companies)
+        {
+            var hasActivity = await db.Purchases.AnyAsync(p => p.FinancialYear == fy && p.ManufacturingCompanyId == company.Id);
+            if (!hasActivity) continue;
+
+            var closing = PurchaseLedger.PurchaseRegister(db, company.Id, fy).ClosingBalances;
+            rows.Add(new HeldOnRegisterRow(
+                Make: company.Name,
+                PvcPipe: closing.GetValueOrDefault("pvc_pipe", 0.0),
+                Lateral: closing.GetValueOrDefault("lateral", 0.0),
+                EmitterOnline: closing.GetValueOrDefault("emitter_online", 0.0),
+                EmitterInline: closing.GetValueOrDefault("emitter_inline", 0.0),
+                Filter: closing.GetValueOrDefault("filter", 0.0),
+                Dripper: closing.GetValueOrDefault("dripper", 0.0),
+                SprinklerPipePolyethylene: closing.GetValueOrDefault("sprinkler_pipe_1", 0.0),
+                SprinklerPipeQcpp: closing.GetValueOrDefault("sprinkler_pipe_2", 0.0),
+                RotatingNozzle: closing.GetValueOrDefault("rotating_nozzle", 0.0)
+            ));
+        }
+        return rows;
     }
 }
 

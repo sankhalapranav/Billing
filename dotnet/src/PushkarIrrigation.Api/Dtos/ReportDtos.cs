@@ -7,9 +7,33 @@ public record QuotationsReportRow(string QuotationNumber, string Date, string St
 
 public record SchemeDashboardVillageRow(string Village, int Count, double AreaHa);
 
+/// <summary>
+/// One row of the reference recording's own "Held on the Register"
+/// table -- a manufacturer's current closing stock balance (this
+/// financial year) across all nine fixed BIS component categories,
+/// straight from PurchaseLedger.PurchaseRegister's own ClosingBalances.
+/// Not scoped to this scheme specifically (it's a cross-link into the
+/// stock ledger, same as the reference app's own "Stock Book" button
+/// next to this table) -- every manufacturer with any purchase
+/// activity this financial year gets a row.
+/// </summary>
+public record HeldOnRegisterRow(
+    string Make,
+    double PvcPipe,
+    double Lateral,
+    double EmitterOnline,
+    double EmitterInline,
+    double Filter,
+    double Dripper,
+    double SprinklerPipePolyethylene,
+    double SprinklerPipeQcpp,
+    double RotatingNozzle
+);
+
 public record SchemeDashboardOut(
     int FilesCount,
     double AreaCoveredHa,
     Dictionary<string, int> StageCounts,
-    List<SchemeDashboardVillageRow> ByVillage
+    List<SchemeDashboardVillageRow> ByVillage,
+    List<HeldOnRegisterRow> HeldOnRegister
 );

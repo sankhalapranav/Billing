@@ -1428,3 +1428,30 @@ Two new xUnit tests (`QuotationPdfGeneratesARealPdf` -- asserts the
 `%PDF-` magic header on a real generated document, not just a 200;
 `QuotationPdfForUnknownQuotationReturns404`). All 85 tests pass (83
 existing + 2 new).
+
+## Scheme Dashboard: "Held on the Register"
+
+Third item from VIDEO_UI_GAP_ANALYSIS.md's own recommended order
+("self-contained, reuses existing ledger code") -- the reference
+recording's Scheme Dashboard cross-links into the stock ledger with a
+table headed "Held on the Register — across every manufacturer",
+columns PVC Pipe / Lateral / Emitter (online) / Emitter (inline) /
+Filter / Dripper / Sprinkler Pipe (Polyethylene) / Sprinkler Pipe
+(QCPP) / Rotating Sprinkler Nozzle. `SchemesController.Dashboard` now
+adds a `HeldOnRegister` list to its response: one row per manufacturer
+with any Purchase activity this financial year, its current closing
+stock across all nine fixed BIS categories -- literally
+`PurchaseLedger.PurchaseRegister(...).ClosingBalances`, the exact same
+arithmetic the Purchase Register/Stock Book pages already run, just
+read here instead of computed fresh. A company with no purchases this
+year is omitted rather than shown as an all-zero row, matching the
+reference recording's own "only real activity shows up" framing.
+
+Wired into `SchemeFiles.razor` as a new "Scheme Dashboard" section
+above the existing file list/create form (a scheme picker, Files/Area
+Covered/per-stage counts, then the Held on the Register table) -- the
+first MAUI UI for this dashboard endpoint at all; previously only the
+API existed (see the Reports/Scheme Dashboard section above). Two new
+xUnit tests (`DashboardIncludesHeldOnRegisterForCompaniesWithPurchase
+ActivityThisYear`, `DashboardOmitsCompaniesWithNoPurchaseActivityThis
+Year`). All 87 tests pass (85 existing + 2 new).
