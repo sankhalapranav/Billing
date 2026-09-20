@@ -25,23 +25,52 @@ else
                 <th>Village</th>
                 <th>Taluka</th>
                 <th>District</th>
+                <th></th>
             </tr>
         </thead>
         <tbody>
             @foreach (var farmer in _farmers)
             {
-                <tr>
-                    <td>@farmer.Name</td>
-                    <td>@farmer.Mobile</td>
-                    <td>@farmer.AltMobile</td>
-                    <td>@farmer.AadhaarNumber</td>
-                    <td>@farmer.FarmerIdentityNumber</td>
-                    <td>@farmer.Category</td>
-                    <td>@farmer.Address</td>
-                    <td>@VillageName(farmer.VillageId)</td>
-                    <td>@TalukaName(farmer.TalukaId)</td>
-                    <td>@DistrictName(farmer.DistrictId)</td>
-                </tr>
+                if (_editingId == farmer.Id)
+                {
+                    <tr>
+                        <td><input class="form-control form-control-sm" @bind="_editModel!.Name" /></td>
+                        <td><input class="form-control form-control-sm" @bind="_editModel!.Mobile" /></td>
+                        <td><input class="form-control form-control-sm" @bind="_editModel!.AltMobile" /></td>
+                        <td><input class="form-control form-control-sm" @bind="_editModel!.AadhaarNumber" /></td>
+                        <td><input class="form-control form-control-sm" @bind="_editModel!.FarmerIdentityNumber" /></td>
+                        <td>
+                            <select class="form-select form-select-sm" @bind="_editModel!.Category">
+                                <option value="General">General</option>
+                                <option value="SC">SC</option>
+                                <option value="ST">ST</option>
+                                <option value="OBC">OBC</option>
+                            </select>
+                        </td>
+                        <td><input class="form-control form-control-sm" @bind="_editModel!.Address" /></td>
+                        <td colspan="3"><em class="text-muted">Village/Taluka/District aren't editable here yet.</em></td>
+                        <td style="white-space:nowrap;">
+                            <button class="btn btn-sm btn-primary" @onclick="SaveEditAsync">Save</button>
+                            <button class="btn btn-sm btn-secondary" @onclick="CancelEdit">Cancel</button>
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    <tr>
+                        <td>@farmer.Name</td>
+                        <td>@farmer.Mobile</td>
+                        <td>@farmer.AltMobile</td>
+                        <td>@farmer.AadhaarNumber</td>
+                        <td>@farmer.FarmerIdentityNumber</td>
+                        <td>@farmer.Category</td>
+                        <td>@farmer.Address</td>
+                        <td>@VillageName(farmer.VillageId)</td>
+                        <td>@TalukaName(farmer.TalukaId)</td>
+                        <td>@DistrictName(farmer.DistrictId)</td>
+                        <td><button class="btn btn-sm btn-secondary" @onclick="() => BeginEdit(farmer)">Edit</button></td>
+                    </tr>
+                }
             }
         </tbody>
     </table>
@@ -127,6 +156,8 @@ else
 @code {
     private List<Farmer>? _farmers;
     private Farmer _newFarmer = new();
+    private int? _editingId;
+    private Farmer? _editModel;
 
     // District/Taluka/Village are plain FK ints on Farmer, not real EF
     // navigation properties (see Farmer.cs's own doc comment), so the
@@ -213,6 +244,51 @@ else
         _newFarmerVillageId = 0;
         _talukas = null;
         _villages = null;
+        await LoadFarmersAsync();
+    }
+
+    private void BeginEdit(Farmer farmer)
+    {
+        _editingId = farmer.Id;
+        _editModel = new Farmer
+        {
+            Id = farmer.Id,
+            Name = farmer.Name,
+            Mobile = farmer.Mobile,
+            AltMobile = farmer.AltMobile,
+            AadhaarNumber = farmer.AadhaarNumber,
+            FarmerIdentityNumber = farmer.FarmerIdentityNumber,
+            Category = farmer.Category,
+            Address = farmer.Address,
+            DistrictId = farmer.DistrictId,
+            TalukaId = farmer.TalukaId,
+            VillageId = farmer.VillageId,
+        };
+    }
+
+    private void CancelEdit()
+    {
+        _editingId = null;
+        _editModel = null;
+    }
+
+    private async Task SaveEditAsync()
+    {
+        if (_editModel is null) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var farmer = await db.Farmers.FindAsync(_editModel.Id);
+        if (farmer is null) return;
+
+        farmer.Name = _editModel.Name;
+        farmer.Mobile = _editModel.Mobile;
+        farmer.AltMobile = _editModel.AltMobile;
+        farmer.AadhaarNumber = _editModel.AadhaarNumber;
+        farmer.FarmerIdentityNumber = _editModel.FarmerIdentityNumber;
+        farmer.Category = _editModel.Category;
+        farmer.Address = _editModel.Address;
+        await db.SaveChangesAsync();
+
+        CancelEdit();
         await LoadFarmersAsync();
     }
 }

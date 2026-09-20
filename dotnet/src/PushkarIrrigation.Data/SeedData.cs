@@ -1,4 +1,5 @@
 using System.Text;
+using PushkarIrrigation.Domain.Auth;
 using PushkarIrrigation.Domain.Billing;
 using PushkarIrrigation.Domain.Entities;
 
@@ -31,6 +32,7 @@ public static class SeedData
         SeedCrops(db);
         SeedSchemes(db);
         SeedGovernmentRecordsLinks(db);
+        SeedAdminUser(db);
         db.SaveChanges();
         if (seedLocations) SeedLocations(db); // its own transaction/SaveChanges -- see below
     }
@@ -341,6 +343,24 @@ public static class SeedData
                 LabelEn = labelEn, LabelMr = labelMr, Url = url, SortOrder = i + 1, IsActive = true,
             });
         }
+    }
+
+    /// <summary>
+    /// Port of Python's seed.py::_seed_admin_user -- a starter account
+    /// so the app is usable immediately after install. Never a real
+    /// credential; the login page should say so, same as the Python app.
+    /// </summary>
+    private static void SeedAdminUser(AppDbContext db)
+    {
+        if (db.Users.Any(u => u.Username == AuthService.SeededAdminUsername)) return;
+        db.Users.Add(new User
+        {
+            Username = AuthService.SeededAdminUsername,
+            Name = "Admin",
+            PasswordHash = AuthService.HashPassword(AuthService.SeededAdminPassword),
+            Role = "owner",
+            IsActive = true,
+        });
     }
 
     private const string LocationDataNamespace = "PushkarIrrigation.Data.SeedAssets";

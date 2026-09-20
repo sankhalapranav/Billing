@@ -43,6 +43,8 @@ public class AppDbContext : DbContext
     public DbSet<Design> Designs => Set<Design>();
     public DbSet<BoqItem> BoqItems => Set<BoqItem>();
     public DbSet<GovernmentRecordsLink> GovernmentRecordsLinks => Set<GovernmentRecordsLink>();
+    public DbSet<User> Users => Set<User>();
+    public DbSet<UserSession> UserSessions => Set<UserSession>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -223,6 +225,14 @@ public class AppDbContext : DbContext
         // plain, unconfigured columns -- same convention as elsewhere in
         // this file for FKs into a table this port hasn't given a real
         // relationship yet.
+
+        modelBuilder.Entity<User>()
+            .HasIndex(u => u.Username)
+            .IsUnique();
+
+        modelBuilder.Entity<UserSession>()
+            .HasIndex(s => s.Token)
+            .IsUnique();
     }
 
     /// <summary>

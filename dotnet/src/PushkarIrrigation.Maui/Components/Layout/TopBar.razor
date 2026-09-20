@@ -1,0 +1,65 @@
+@using Microsoft.EntityFrameworkCore
+@using PushkarIrrigation.Data
+@using PushkarIrrigation.Maui.Services
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject CurrentUserService CurrentUser
+@inject NavigationManager Nav
+
+<header class="pk-topbar">
+    <form @onsubmit="OnSearch" style="flex:1;display:flex;">
+        <input class="pk-search" placeholder="Search..." @bind="_query" @bind:event="oninput" />
+    </form>
+
+    <div class="pk-lang-switch">
+        <button type="button" class="@(_uiLanguage == "en" ? "active" : "")" @onclick='() => SetLanguageAsync("en")'>English</button>
+        <button type="button" class="@(_uiLanguage == "mr" ? "active" : "")" @onclick='() => SetLanguageAsync("mr")'>मराठी</button>
+    </div>
+
+    @if (CurrentUser.Current is not null)
+    {
+        <div class="pk-user-info">
+            <span>@CurrentUser.Current.Name</span>
+            <button class="btn btn-sm btn-secondary" @onclick="Logout">Logout</button>
+        </div>
+    }
+</header>
+
+@code {
+    private string _query = "";
+    // Full bilingual UI text isn't ported yet (see PORT_STATUS.md) --
+    // this toggle persists the preference to Settings.UiLanguage (the
+    // same field the real app reads), but most page text stays English
+    // until each page gets its own translated strings.
+    private string _uiLanguage = "en";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var settings = await db.Settings.FirstOrDefaultAsync();
+        if (settings is not null) _uiLanguage = settings.UiLanguage;
+    }
+
+    private async Task SetLanguageAsync(string language)
+    {
+        _uiLanguage = language;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var settings = await db.Settings.FirstOrDefaultAsync();
+        if (settings is not null)
+        {
+            settings.UiLanguage = language;
+            await db.SaveChangesAsync();
+        }
+    }
+
+    private void OnSearch()
+    {
+        if (!string.IsNullOrWhiteSpace(_query))
+            Nav.NavigateTo($"/search?q={Uri.EscapeDataString(_query.Trim())}");
+    }
+
+    private void Logout()
+    {
+        CurrentUser.Logout();
+        Nav.NavigateTo("/login", replace: true);
+    }
+}

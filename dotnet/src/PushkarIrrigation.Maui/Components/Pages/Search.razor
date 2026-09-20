@@ -1,0 +1,101 @@
+@page "/search"
+@using Microsoft.EntityFrameworkCore
+@using PushkarIrrigation.Data
+@using PushkarIrrigation.Domain.Entities
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject NavigationManager Nav
+
+<h1>Search</h1>
+
+@if (string.IsNullOrWhiteSpace(_query))
+{
+    <p><em>Type something into the search box at the top of the page.</em></p>
+}
+else
+{
+    <p class="text-muted">Results for "@_query"</p>
+
+    <h2>Farmers</h2>
+    @if (_farmers is null || _farmers.Count == 0)
+    {
+        <p><em>No matches.</em></p>
+    }
+    else
+    {
+        <ul>
+            @foreach (var f in _farmers)
+            {
+                <li>@f.Name @(string.IsNullOrEmpty(f.Mobile) ? "" : $"({f.Mobile})")</li>
+            }
+        </ul>
+    }
+
+    <h2>Scheme Files</h2>
+    @if (_schemeFiles is null || _schemeFiles.Count == 0)
+    {
+        <p><em>No matches.</em></p>
+    }
+    else
+    {
+        <ul>
+            @foreach (var sf in _schemeFiles)
+            {
+                <li><a href="/farmer-filing/@sf.Id">@sf.FileNumber</a> -- @sf.Status</li>
+            }
+        </ul>
+    }
+
+    <h2>Quotations</h2>
+    @if (_quotations is null || _quotations.Count == 0)
+    {
+        <p><em>No matches.</em></p>
+    }
+    else
+    {
+        <ul>
+            @foreach (var q in _quotations)
+            {
+                <li>@q.QuotationNumber</li>
+            }
+        </ul>
+    }
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "q")]
+    public string? Query { get; set; }
+
+    private string _query = "";
+    private List<Farmer>? _farmers;
+    private List<SchemeFile>? _schemeFiles;
+    private List<Quotation>? _quotations;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _query = Query ?? "";
+        if (string.IsNullOrWhiteSpace(_query)) return;
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _farmers = await db.Farmers
+            .Where(f => f.Name.Contains(_query) || (f.Mobile != null && f.Mobile.Contains(_query)))
+            .OrderBy(f => f.Name)
+            .Take(25)
+            .ToListAsync();
+
+        _schemeFiles = await db.SchemeFiles
+            .Where(sf => sf.FileNumber.Contains(_query) ||
+                db.Farmers.Any(farmer => farmer.Id == sf.FarmerId &&
+                    (farmer.Name.Contains(_query) || (farmer.Mobile != null && farmer.Mobile.Contains(_query)))))
+            .OrderByDescending(sf => sf.Id)
+            .Take(25)
+            .ToListAsync();
+
+        _quotations = await db.Quotations
+            .Where(q => q.QuotationNumber.Contains(_query) ||
+                db.Farmers.Any(farmer => farmer.Id == q.FarmerId &&
+                    (farmer.Name.Contains(_query) || (farmer.Mobile != null && farmer.Mobile.Contains(_query)))))
+            .OrderByDescending(q => q.Id)
+            .Take(25)
+            .ToListAsync();
+    }
+}

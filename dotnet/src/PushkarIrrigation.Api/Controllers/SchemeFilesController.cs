@@ -258,6 +258,41 @@ public class SchemeFilesController(AppDbContext db) : ControllerBase
         return ToDto(schemeFile);
     }
 
+    [HttpPut("{id:int}")]
+    public async Task<ActionResult<SchemeFileOut>> Update(int id, SchemeFileIn payload)
+    {
+        var file = await db.SchemeFiles.FindAsync(id);
+        if (file is null) return NotFound("Scheme file not found");
+
+        file.FarmerId = payload.FarmerId;
+        file.SchemeId = payload.SchemeId;
+        file.LandParcelId = payload.LandParcelId;
+        file.CropId = payload.CropId;
+        file.IrrigationAreaHa = payload.IrrigationAreaHa;
+        file.RowSpacingM = payload.RowSpacingM;
+        file.PlantSpacingM = payload.PlantSpacingM;
+        file.IrrigationSetType = payload.IrrigationSetType;
+        file.IrrigationSource = payload.IrrigationSource;
+        file.PowerSource = payload.PowerSource;
+        file.SoilType = payload.SoilType;
+        file.PumpCapacityHp = payload.PumpCapacityHp;
+        file.ManufacturingCompanyId = payload.ManufacturingCompanyId;
+        file.ApplicationDate = payload.ApplicationDate;
+        file.LastSavedAt = DateTime.UtcNow.ToString("O");
+        await db.SaveChangesAsync();
+        return ToDto(file);
+    }
+
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> Delete(int id)
+    {
+        var file = await db.SchemeFiles.FindAsync(id);
+        if (file is null) return NotFound("Scheme file not found");
+        db.SchemeFiles.Remove(file);
+        await db.SaveChangesAsync();
+        return Ok(new { ok = true });
+    }
+
     [HttpPost("{id:int}/presanction")]
     public async Task<ActionResult<SchemeFileOut>> RecordPresanction(int id, PresanctionIn payload)
     {

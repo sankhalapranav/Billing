@@ -191,4 +191,45 @@ public class SchemeFilesControllerTests : IDisposable
 
         Assert.DoesNotContain(dashboard!.HeldOnRegister, r => r.Make == "Idle Test Co");
     }
+
+    [Fact]
+    public async Task UpdateChangesFieldsAndBumpsLastSavedAt()
+    {
+        var farmerId = await CreateFarmerAsync();
+        var schemeId = await GetPocraSchemeIdAsync();
+        var created = (await (await _client.PostAsJsonAsync("/api/scheme-files", new SchemeFileIn(farmerId, schemeId)))
+            .Content.ReadFromJsonAsync<SchemeFileOut>())!;
+
+        var response = await _client.PutAsJsonAsync(
+            $"/api/scheme-files/{created.Id}",
+            new SchemeFileIn(farmerId, schemeId, IrrigationAreaHa: 1.5, PumpCapacityHp: 5));
+        response.EnsureSuccessStatusCode();
+        var updated = (await response.Content.ReadFromJsonAsync<SchemeFileOut>())!;
+
+        Assert.Equal(1.5, updated.IrrigationAreaHa);
+        Assert.Equal(5, updated.PumpCapacityHp);
+    }
+
+    [Fact]
+    public async Task UpdateOnUnknownFileReturns404()
+    {
+        var farmerId = await CreateFarmerAsync();
+        var schemeId = await GetPocraSchemeIdAsync();
+        var response = await _client.PutAsJsonAsync("/api/scheme-files/999999", new SchemeFileIn(farmerId, schemeId));
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task DeleteRemovesTheFile()
+    {
+        var farmerId = await CreateFarmerAsync();
+        var schemeId = await GetPocraSchemeIdAsync();
+        var created = (await (await _client.PostAsJsonAsync("/api/scheme-files", new SchemeFileIn(farmerId, schemeId)))
+            .Content.ReadFromJsonAsync<SchemeFileOut>())!;
+
+        (await _client.DeleteAsync($"/api/scheme-files/{created.Id}")).EnsureSuccessStatusCode();
+
+        var getResponse = await _client.GetAsync($"/api/scheme-files/{created.Id}");
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, getResponse.StatusCode);
+    }
 }

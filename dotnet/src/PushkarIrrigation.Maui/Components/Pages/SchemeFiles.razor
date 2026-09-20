@@ -120,6 +120,7 @@ else
                             <input type="date" class="form-control form-control-sm mb-1" @bind="_presanctionDate[f.Id]" />
                             <button class="btn btn-sm btn-primary" @onclick="() => RecordPresanctionAsync(f)">Record presanction</button>
                         }
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteFileAsync(f)">Delete</button>
                     </td>
                 </tr>
             }
@@ -343,6 +344,16 @@ else
         file.LastSavedAt = DateTime.UtcNow.ToString("O");
         await db.SaveChangesAsync();
 
+        await LoadFilesAsync();
+    }
+
+    private async Task DeleteFileAsync(SchemeFile f)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var file = await db.SchemeFiles.FindAsync(f.Id);
+        if (file is null) return;
+        db.SchemeFiles.Remove(file);
+        await db.SaveChangesAsync();
         await LoadFilesAsync();
     }
 }

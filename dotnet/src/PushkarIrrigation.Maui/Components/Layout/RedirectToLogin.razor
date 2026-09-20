@@ -1,0 +1,9 @@
+@inject NavigationManager Nav
+
+@code {
+    protected override void OnInitialized()
+    {
+        if (!Nav.Uri.EndsWith("/login"))
+            Nav.NavigateTo("/login", replace: true);
+    }
+}

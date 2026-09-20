@@ -20,8 +20,13 @@ public class FarmersController(AppDbContext db) : ControllerBase
     );
 
     [HttpGet]
-    public async Task<List<FarmerOut>> List() =>
-        await db.Farmers.OrderBy(f => f.Name).Select(f => ToDto(f)).ToListAsync();
+    public async Task<List<FarmerOut>> List(string? search)
+    {
+        var query = db.Farmers.AsQueryable();
+        if (!string.IsNullOrWhiteSpace(search))
+            query = query.Where(f => f.Name.Contains(search) || (f.Mobile != null && f.Mobile.Contains(search)));
+        return await query.OrderBy(f => f.Name).Select(f => ToDto(f)).ToListAsync();
+    }
 
     [HttpGet("{id:int}")]
     public async Task<ActionResult<FarmerOut>> Get(int id)
@@ -47,6 +52,26 @@ public class FarmersController(AppDbContext db) : ControllerBase
             VillageId = payload.VillageId,
         };
         db.Farmers.Add(farmer);
+        await db.SaveChangesAsync();
+        return ToDto(farmer);
+    }
+
+    [HttpPut("{id:int}")]
+    public async Task<ActionResult<FarmerOut>> Update(int id, FarmerIn payload)
+    {
+        var farmer = await db.Farmers.FindAsync(id);
+        if (farmer is null) return NotFound("Farmer not found");
+
+        farmer.Name = payload.Name;
+        farmer.Mobile = payload.Mobile;
+        farmer.AltMobile = payload.AltMobile;
+        farmer.AadhaarNumber = payload.AadhaarNumber;
+        farmer.FarmerIdentityNumber = payload.FarmerIdentityNumber;
+        farmer.Category = payload.Category;
+        farmer.Address = payload.Address;
+        farmer.DistrictId = payload.DistrictId;
+        farmer.TalukaId = payload.TalukaId;
+        farmer.VillageId = payload.VillageId;
         await db.SaveChangesAsync();
         return ToDto(farmer);
     }

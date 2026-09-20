@@ -1,15 +1,31 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
+@using PushkarIrrigation.Maui.Services
+@inject CurrentUserService CurrentUser
+@inject NavigationManager Nav
 
-<div class="page">
-    <div class="sidebar">
-        <NavMenu />
+@if (!CurrentUser.IsLoggedIn)
+{
+    // Blazor Hybrid has no server-enforced route guard the way a web
+    // app's auth middleware does -- this is a client-side redirect, not
+    // an access-control boundary. That's the right tradeoff here: the
+    // point of accounts on a single local desktop app is attributing
+    // who did what (see CurrentUserService's own doc comment), not
+    // keeping anyone out of their own machine.
+    <RedirectToLogin />
+}
+else
+{
+    <div class="page">
+        <div class="sidebar">
+            <NavMenu />
+        </div>
+
+        <main>
+            <TopBar />
+
+            <article class="content px-4">
+                @Body
+            </article>
+        </main>
     </div>
-
-    <main>
-        <div class="top-row px-4"></div>
-
-        <article class="content px-4">
-            @Body
-        </article>
-    </main>
-</div>
+}

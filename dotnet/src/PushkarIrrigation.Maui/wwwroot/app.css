@@ -85,6 +85,78 @@ a, .btn-link {
         margin-top: 0.15rem;
     }
 
+.login-page {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    background: linear-gradient(135deg, var(--pk-teal) 0%, var(--pk-blue) 100%);
+}
+
+.login-card {
+    background: var(--pk-card);
+    border-radius: 14px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+    padding: 2.5rem;
+    width: 100%;
+    max-width: 380px;
+}
+
+.pk-topbar {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    min-height: 3.5rem;
+    padding: 0 1rem;
+    background: var(--pk-card);
+    border-bottom: 1px solid var(--pk-border);
+}
+
+.pk-search {
+    flex: 1;
+    max-width: 22rem;
+    border: 1px solid var(--pk-border);
+    border-radius: 8px;
+    padding: 0.4rem 0.75rem;
+    font-size: 0.875rem;
+}
+
+.pk-search:focus {
+    outline: none;
+    border-color: var(--pk-teal);
+}
+
+.pk-lang-switch {
+    display: flex;
+    border: 1px solid var(--pk-border);
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+    .pk-lang-switch button {
+        border: none;
+        background: none;
+        padding: 0.35rem 0.75rem;
+        font-size: 0.8rem;
+        color: var(--pk-text-muted);
+        cursor: pointer;
+    }
+
+    .pk-lang-switch button.active {
+        background: var(--pk-teal);
+        color: white;
+        font-weight: 700;
+    }
+
+.pk-user-info {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 0.85rem;
+    color: var(--pk-text-muted);
+    margin-left: auto;
+}
+
 table.table th {
     text-transform: uppercase;
     font-size: 0.7rem;

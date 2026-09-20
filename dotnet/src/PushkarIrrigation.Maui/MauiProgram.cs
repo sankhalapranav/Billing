@@ -1,6 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using PushkarIrrigation.Data;
+using PushkarIrrigation.Maui.Services;
 
 namespace PushkarIrrigation.Maui;
 
@@ -52,6 +53,7 @@ public static class MauiProgram
 			: Path.Combine(FileSystem.AppDataDirectory, "pushkar_maui.db");
 		Directory.CreateDirectory(Path.GetDirectoryName(dbPath)!);
 		builder.Services.AddDbContextFactory<AppDbContext>(options => options.UseSqlite($"Data Source={dbPath}"));
+		builder.Services.AddSingleton<CurrentUserService>();
 
 #if DEBUG
 		builder.Services.AddBlazorWebViewDeveloperTools();
