@@ -280,7 +280,7 @@ else
                         <td><input class="form-control" @bind="item.Unit" /></td>
                         <td><input type="number" class="form-control" @bind="item.GovtRatePaise" /></td>
                         <td><input type="number" class="form-control" @bind="item.RatePaise" /></td>
-                        <td>@((item.Quantity * item.RatePaise / 100m).ToString("N2"))</td>
+                        <td>@BoqAmountDisplay(item)</td>
                         <td><button class="btn btn-sm btn-danger" @onclick="() => _boqItems.Remove(item)">Clear</button></td>
                     </tr>
                 }
@@ -303,7 +303,7 @@ else
                         <td><input class="form-control" @bind="item.Unit" /></td>
                         <td><input type="number" class="form-control" @bind="item.GovtRatePaise" /></td>
                         <td><input type="number" class="form-control" @bind="item.RatePaise" /></td>
-                        <td>@((item.Quantity * item.RatePaise / 100m).ToString("N2"))</td>
+                        <td>@BoqAmountDisplay(item)</td>
                         <td><button class="btn btn-sm btn-danger" @onclick="() => _boqItems.Remove(item)">Clear</button></td>
                     </tr>
                 }
@@ -349,15 +349,14 @@ else
         </div>
 
         <h3>Still to Complete</h3>
-        @{ var stillToComplete = StillToComplete(); }
-        @if (stillToComplete.Count == 0)
+        @if (StillToComplete().Count == 0)
         {
             <p class="text-success">Nothing outstanding.</p>
         }
         else
         {
             <ul>
-                @foreach (var item in stillToComplete)
+                @foreach (var item in StillToComplete())
                 {
                     <li class="text-warning">@item</li>
                 }
@@ -663,6 +662,8 @@ else
         await db.SaveChangesAsync();
         _boqItems = await db.BoqItems.Where(b => b.SchemeFileId == _file!.Id).OrderBy(b => b.Section).ThenBy(b => b.SortOrder).ToListAsync();
     }
+
+    private static string BoqAmountDisplay(BoqItem item) => ((decimal)item.Quantity * item.RatePaise / 100m).ToString("N2");
 
     private void AddFixedCostItem() => _boqItems.Add(new BoqItem { SchemeFileId = _file!.Id, Section = "fixed_cost", Unit = "No." });
     private void AddPvcFittingItem() => _boqItems.Add(new BoqItem { SchemeFileId = _file!.Id, Section = "pvc_fittings", Unit = "No." });
