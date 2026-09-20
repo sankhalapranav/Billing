@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
+import { CompanyPicker } from "../components/CompanyPicker";
 import { currentFinancialYear, financialYearOptions } from "../utils/fiscalYear";
 import type { ProductCategory } from "../api/types";
 
@@ -118,17 +119,7 @@ export default function Purchase() {
         )}
 
         <div className="pk-field-grid" style={{ marginTop: 14 }}>
-          <div className="pk-field">
-            <label>{t("common.authorisedCompany")}</label>
-            <select value={companyId} onChange={(e) => setCompanyId(e.target.value ? Number(e.target.value) : "")}>
-              <option value="">{t("common.nameCompanyFirst")}</option>
-              {(companies.data || []).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          <CompanyPicker companies={companies.data || []} value={companyId} onChange={setCompanyId} />
           <div className="pk-field">
             <label>{t("common.financialYear")}</label>
             <select value={financialYear} onChange={(e) => setFinancialYear(e.target.value)}>

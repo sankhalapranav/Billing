@@ -2575,6 +2575,66 @@ printed "देय रक्कम" digit total back out of the HTML, and assert
 words line is `amount_in_words()` of that exact same figure -- catching
 any future edit that lets the two drift apart. **115 passed.**
 
+## 4ad. Fixed: couldn't add a purchase bill with zero manufacturing companies
+
+Follow-up report: "Please delete the manug=facture datials from
+applications. I cant add purchase stock as well."
+
+**Root cause, confirmed by reading the code, not guessed:** the earlier
+fix that stopped seeding demo "Jain Irrigation"/"Finolex Plasson" rows
+(§4y) means a fresh install now starts with **zero** manufacturing
+companies. `Purchase.tsx`, `Sales.tsx`, and `StockRegister.tsx` all key
+their whole register view off a selected company (`companyId`), read
+from a `<select>` populated by `GET /api/manufacturing-companies`. With
+that list empty, the dropdown had nothing to select, and the *only* way
+forward was a small hint text on a disabled button ("Name a company in
+Scheme Settings first") -- easy to miss, and it sends the operator away
+from the page they're trying to use. On Purchase.tsx specifically, this
+made the whole "Add Bill" flow unreachable: `disabled={!companyId}`
+never lets go, and there's no way to get `companyId` set. That's the
+literal cause of "I cant add purchase stock as well."
+
+**What "delete the manufacture details" was taken to mean.** Read
+literally, deleting the Manufacturing Company entity would break the
+per-company Annexure 5(अ)/D/Stock Book register structure the whole
+Purchase/Sales/Stock module is legally organised around (§Phase 9,
+§4ab) -- these registers exist *per authorised company* because that's
+how the government scheme itself requires purchases to be tracked. Not
+implemented as a literal deletion for that reason. Read in context next
+to "I cant add purchase stock as well" in the same sentence, the much
+more likely intent is "the company-detail step is in my way, get rid of
+it as a blocker" -- i.e. the same underlying complaint as the purchase
+bug, not a second, separate request. Fixed on that reading; flagged here
+in case the shop owner meant something more literal, so it's easy to
+correct.
+
+**Fix:** a new shared `CompanyPicker` component
+(`frontend/src/components/CompanyPicker.tsx`) replaces the plain
+`<select>` on all three pages. It still shows the dropdown, but now
+sits next to a "+ Add company" toggle that opens a one-field inline
+form (name only -- every other `ManufacturingCompanyIn` field is
+already optional server-side, confirmed by reading
+`routers/crops.py::ManufacturingCompanyIn`) right there on the page.
+Saving posts to the existing `POST /api/manufacturing-companies`,
+invalidates the shared `["companies"]` query (all three pages re-fetch
+the now-non-empty list), and auto-selects the newly created company --
+so on a fresh install, the very first thing an operator sees is an
+already-open add-company form (`showAdd` initializes to `true` when the
+list is empty), and after one save they land straight on a working Add
+Bill screen without ever needing to know Scheme Settings exists. No
+backend changes needed -- `POST /api/manufacturing-companies` and its
+validation already existed (§4y added the matching delete endpoint).
+
+Verified: `npx tsc --noEmit` and `npm run build` both clean; i18n key
+parity checked (`common.selectCompany`, `common.noCompaniesYet`,
+`common.addCompany` added to both `en.json`/`mr.json`). Not covered by
+an automated frontend test -- this project has no frontend test runner
+configured (confirmed: no Vitest/Jest/Testing-Library in
+`package.json`); verified by reading the resulting component tree and
+the existing manufacturing-company backend tests
+(`test_manufacturing_company_cml.py`), which already cover the
+`POST`/`DELETE` endpoints this component calls.
+
 ## 5. What was NOT tested
 
 - **Real government portals were not scraped or called** — by design
