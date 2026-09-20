@@ -26,12 +26,32 @@ builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlite($"Data 
 
 var app = builder.Build();
 
-// Same pattern as the Python backend's own main.py: create any missing
-// tables and seed generic, dealer-agnostic defaults on every startup.
+// Migrate() rather than EnsureCreated(): EnsureCreated() treats any
+// database file that already has ANY tables as fully up to date and
+// silently does nothing further, unlike SQLAlchemy's own
+// `Base.metadata.create_all()` (used by the Python backend), which
+// creates whichever specific tables are still missing regardless of
+// what else already exists. That mismatch caused a real bug on a real
+// Windows run: "no such table: ProductCategories" after pulling in
+// Products/Purchases/Invoices against an already-seeded
+// pushkar_dotnet.db from an earlier version of this port. Migrate()
+// applies exactly the migrations a given database is missing -- the
+// correct, idiomatic EF Core equivalent of what the Python backend's
+// own hand-rolled `run_light_migrations()` (app/db.py) does for
+// SQLAlchemy, which has no first-party migration tool of its own.
+//
+// LegacyDatabaseBootstrap runs first because a bare switch to
+// Migrate() is not enough by itself: an existing database created by
+// the old EnsureCreated() code has no migrations history, so Migrate()
+// would try to apply InitialCreate from scratch too and fail with
+// "table Farmers already exists" -- a different failure, but still a
+// failure, confirmed by actually reproducing it. See that class's own
+// doc comment for the full story.
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    db.Database.EnsureCreated();
+    LegacyDatabaseBootstrap.ApplyIfNeeded(db);
+    db.Database.Migrate();
     SeedData.Seed(db);
 }
 

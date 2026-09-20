@@ -229,6 +229,76 @@ dotnet test
 dotnet run --project src/PushkarIrrigation.Api   # serves on :5000/:5001 by default
 ```
 
+## A real schema-upgrade bug, caught by a real dealer's existing database
+
+A second real Windows bug, this time from an existing database rather
+than a fresh one: a dealer already running an earlier build of this
+port (from before Products/Purchases/Invoices existed) pulled the
+latest code and hit `SQLite Error 1: 'no such table: ProductCategories'`
+on startup, then `dotnet run`ning straight from source hit the exact
+same error.
+
+Root cause: `Database.EnsureCreated()` (what `Program.cs` used until
+now) only creates the schema for a brand-new database file and treats
+any file that already has *any* tables as fully up to date, silently
+doing nothing further -- unlike SQLAlchemy's own
+`Base.metadata.create_all()` on the Python side, which creates whatever
+specific tables are still missing regardless of what else already
+exists. Every entity added to this port since its first commit
+(Products, Purchases, Invoices, ...) was therefore invisible to any
+database file that existed before that point.
+
+The obvious fix -- switch to EF Core migrations (`Database.Migrate()`)
+-- is necessary but not sufficient by itself: reproduced by actually
+building the pre-Products commit, running it to produce a genuine
+legacy database file, then running current code against that same
+file. `Migrate()` sees no `__EFMigrationsHistory` table on such a
+database and tries to apply the very first migration from scratch too,
+failing with `SQLite Error 1: 'table "Farmers" already exists'` -- a
+different error, but still a hard failure on every dealer's existing
+install.
+
+Fixed with two migrations instead of one, plus a small bootstrap step:
+`InitialCreate` was deliberately generated to recreate exactly the
+legacy six-table schema (Settings, QuotationSettings,
+ManufacturingCompanies, Farmers, Quotations, QuotationItems -- down to
+`QuotationItems.ProductId` still being a plain column with no FK,
+matching what a legacy database already has); `AddCatalogPurchasesAndInvoices`
+holds everything added since. `LegacyDatabaseBootstrap.ApplyIfNeeded`
+(`PushkarIrrigation.Data`) runs before `Migrate()` on every startup: if
+a database already has the legacy `Settings` table but no migrations
+history, it stamps `InitialCreate` as already applied (its tables
+already exist, so there's nothing to run) without touching any row
+data, so `Migrate()` then only applies the second migration for real --
+creating exactly the tables the original bug was missing, and
+rebuilding `QuotationItems` in place to add its `Products` FK (EF's own
+SQLite provider does this via the usual create-copy-drop-rename dance
+SQLite requires for adding a foreign key, not a hand-rolled step here).
+A genuinely brand-new database has no `Settings` table either, so the
+bootstrap is a no-op there and `Migrate()` applies both migrations
+from scratch, same as before.
+
+Re-verified against the real failure, not just reasoned about: rebuilt
+the pre-Products commit again, ran it to produce a fresh legacy
+database file, inserted a real farmer row into it, then ran current
+code against that same file -- it now starts cleanly, the farmer row
+is untouched, and every new table (`ProductCategories` included) exists
+and seeds correctly, confirmed by hitting the running API with `curl`.
+Three permanent regression tests (`LegacyDatabaseBootstrapTests`) pin
+this: upgrading a legacy database adds the missing tables and keeps
+existing data, a brand-new database is unaffected, and running the
+bootstrap twice (e.g. two app starts) is safe. 42/42 tests passing,
+run 3x for stability.
+
+Adding a new entity from here on needs one more step than before:
+after changing `AppDbContext`, run
+`dotnet ef migrations add <Name> --project src/PushkarIrrigation.Data`
+(needs the `dotnet-ef` tool: `dotnet tool install --global dotnet-ef`)
+to generate the migration, instead of just relying on `Migrate()` to
+infer it -- `PushkarIrrigation.Data/AppDbContextFactory.cs` lets that
+command build only the Data project, without needing Api's own
+dependencies to compile first.
+
 ## A bug found while porting (flagged, not silently fixed only here)
 
 Porting `numbering.py::next_quotation_number` surfaced a real latent bug
