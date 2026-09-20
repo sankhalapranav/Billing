@@ -56,13 +56,19 @@ jobs:
       - name: Scaffold a MAUI Blazor Hybrid project
         run: dotnet new maui-blazor -n PushkarIrrigation.Maui -o maui-scaffold-check
 
-      - name: Restore
-        working-directory: maui-scaffold-check
-        run: dotnet restore -f net10.0-windows10.0.19041.0
-
+      # `dotnet restore` -- unlike build/test/run -- does not support
+      # -f/--framework: passed a TFM there, it silently misparses it as
+      # a positional project-path argument and fails with "Project file
+      # does not exist" (confirmed by an actual failed run of this
+      # workflow, not assumed). `dotnet build` restores automatically,
+      # so building for just the Windows TFM below is both the restore
+      # and the build -- no separate restore step needed, and no need
+      # to restore the Android/iOS/Mac Catalyst TFMs this template also
+      # multi-targets (iOS/Mac Catalyst specifically can't build on a
+      # Windows runner at all).
       - name: Build for Windows
         working-directory: maui-scaffold-check
-        run: dotnet build -f net10.0-windows10.0.19041.0 --configuration Release --no-restore
+        run: dotnet build -f net10.0-windows10.0.19041.0 --configuration Release
 
       - name: Upload scaffolded project
         if: always()
