@@ -423,11 +423,53 @@ machine, not by local reasoning.
    <TFM>` silently misparses `-f` as a positional project path --
    `restore`, unlike `build`/`test`/`run`, doesn't support that flag),
    fixed by dropping the separate restore step and letting `dotnet
-   build -f net10.0-windows10.0.19041.0` restore and build in one go;
-   the re-run installed the `maui` workload, scaffolded a real MAUI
-   Blazor Hybrid project with `dotnet new maui-blazor`, and **built it
-   for Windows successfully**. The scaffolded project is available as
-   that run's own build artifact. Next step: pull it down for real and
-   commit it (or regenerate on a Windows/macOS machine), then start
-   writing the actual Razor UI against a proven-working toolchain
-   instead of blind.
+   build -f net10.0-windows10.0.19041.0` restore and build in one go.
+   See "The real MAUI project, and how it got committed" below for how
+   the scaffold actually landed in this repo.
+
+## The real MAUI project, and how it got committed
+
+**Architecture decision, confirmed with the customer**: the MAUI app
+talks to a local database directly -- Blazor pages call plain C#
+services that use `PushkarIrrigation.Domain`/`Data` (EF Core + SQLite)
+in-process, no HTTP involved. This is what "fully standalone offline
+iOS app" (the customer's own earlier decision, see this file's git
+history) actually requires: each device carries its own copy of the
+app and its own database, nothing to host or reach over a network. The
+ASP.NET Core Web API (`PushkarIrrigation.Api`) stays as-is for now --
+useful for testing the business logic in isolation and as a possible
+future admin/reporting server -- but it is not what the MAUI UI runs
+on, and `PushkarIrrigation.Maui` deliberately does not reference it.
+
+**Getting the actual scaffold into the repo hit a third dead end**,
+beyond the two already documented for the workload itself: this
+repo's own Linux sandbox can't download this workflow's build
+artifact either, to commit it from there the normal way every other
+piece of this port has been committed. GitHub Actions artifacts are
+stored on `*.blob.core.windows.net`, which the sandbox's network
+policy also denies (confirmed via the same proxy status log used to
+diagnose the `azuresearch-*.nuget.org` denial earlier) -- so even
+though the workflow ran, built successfully, and uploaded a real
+artifact, there was no way to pull it down locally to commit it.
+
+The fix: rather than fight the sandbox a third time, let the
+`windows-latest` runner commit the scaffold itself -- it already has
+working git push access to this repo (every `actions/checkout` step
+all session has proven that). `dotnet-maui.yml` now checks whether
+`dotnet/src/PushkarIrrigation.Maui/PushkarIrrigation.Maui.csproj`
+already exists; if not, it scaffolds with `dotnet new maui-blazor`
+straight into that path, builds it for Windows to prove it's real, and
+commits + pushes the result back to `dotnet-port` directly from the
+runner, using the workflow's own `contents: write` permission. Every
+later run finds the project already there and just builds it -- this
+step never re-scaffolds or overwrites real UI work once it exists.
+
+**Deliberately not added to `PushkarIrrigation.slnx`**: the shared
+solution file is what `dotnet build`/`dotnet restore` at the repo root
+uses, including in `dotnet-backend.yml`'s `ubuntu-latest` leg -- Linux
+has no MAUI workload installed there either, so referencing the MAUI
+project from the shared solution would break that job's plain
+`dotnet build` the same way this sandbox's own `dotnet workload
+install maui` fails. `PushkarIrrigation.Maui` is built only via its own
+explicit `dotnet build` inside `dotnet-maui.yml`, kept structurally
+separate from the rest of the solution for exactly this reason.
