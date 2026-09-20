@@ -1491,3 +1491,48 @@ item-table columns). Two new tests in `QuotationEngineTests`
 pre-discount two-arg `LineItem`) and one new test in
 `QuotationsControllerTests` (full round trip of every new field
 through the real HTTP API). All 90 tests pass (87 existing + 3 new).
+
+## Real bug found on a second real-machine recording: Material List Rate reverted to 0
+
+The customer sent a screen recording of the actual Farmer Filing
+wizard running on their Windows machine (all three steps, the Fixed
+Cost/PVC Fittings tables, Purchases, Sales Register, Reports,
+Settings, etc.) -- almost everything matched exactly. One real,
+reproducible bug: on Step 2's Material List, typing a realistic rate
+like "12.50" into the Rate column, then clicking anywhere else (the
+Save button included), silently reverted the field to "0". The
+Products page's own Rate field, right next to it in the sidebar,
+saved the same kind of value correctly -- the discrepancy was the
+clue.
+
+Root cause: `FarmerFiling.razor`'s Fixed Cost/PVC Fittings tables
+bound the Rate and Govt Rate `<input>`s directly to
+`BoqItem.RatePaise`/`GovtRatePaise` -- both `long` (paise), not
+rupees. Blazor's numeric `@bind` for a `long` input rejects a string
+containing a decimal point outright and silently keeps the old bound
+value, so "12.50" never reached the model at all; the visible revert
+to 0 was Blazor re-rendering with the never-updated (still-zero)
+value once the input blurred. `Quotations.razor`'s own item table
+already avoids exactly this by binding to a `decimal RateRupees` view-
+model field and converting to paise only at save time -- FarmerFiling
+never got that same treatment when its Material List tables were
+built.
+
+Fixed by adding `FarmerFiling.razor`'s own `BoqItemRow` (a `RateRupees`/
+`GovtRateRupees` decimal view of a `BoqItem`, converted to/from paise
+at load and at save), replacing `List<BoqItem>` with
+`List<BoqItemRow>` for `_boqItems` everywhere it's read, filled (area
+lookup, calculated counts), edited, or saved. Not caught by any
+existing test, since this is pure Razor-binding behaviour with no
+backend involvement -- a real, standing gap in this port's test
+coverage for MAUI-only bugs, flagged here rather than left implicit.
+
+Also added, from the same recording: the Scheme Files list had no way
+to get back into an in-progress Farmer Filing wizard once you
+navigated away from it (no link from that list into
+`/farmer-filing/{id}`) -- a genuine discoverability gap, not
+something the recording showed failing outright, but a real one all
+the same. Fixed with an "Open in wizard" link per row.
+
+Not yet re-verified on a real machine -- CI-compile-verified only so
+far, same as every fix in this port until its next real run.

@@ -278,8 +278,8 @@ else
                         <td><input class="form-control" @bind="item.SizeSpec" /></td>
                         <td><input type="number" step="0.01" class="form-control" @bind="item.Quantity" /></td>
                         <td><input class="form-control" @bind="item.Unit" /></td>
-                        <td><input type="number" class="form-control" @bind="item.GovtRatePaise" /></td>
-                        <td><input type="number" class="form-control" @bind="item.RatePaise" /></td>
+                        <td><input type="number" step="0.01" class="form-control" @bind="item.GovtRateRupees" /></td>
+                        <td><input type="number" step="0.01" class="form-control" @bind="item.RateRupees" /></td>
                         <td>@BoqAmountDisplay(item)</td>
                         <td><button class="btn btn-sm btn-danger" @onclick="() => _boqItems.Remove(item)">Clear</button></td>
                     </tr>
@@ -301,8 +301,8 @@ else
                         <td><input class="form-control" @bind="item.SizeSpec" /></td>
                         <td><input type="number" step="0.01" class="form-control" @bind="item.Quantity" /></td>
                         <td><input class="form-control" @bind="item.Unit" /></td>
-                        <td><input type="number" class="form-control" @bind="item.GovtRatePaise" /></td>
-                        <td><input type="number" class="form-control" @bind="item.RatePaise" /></td>
+                        <td><input type="number" step="0.01" class="form-control" @bind="item.GovtRateRupees" /></td>
+                        <td><input type="number" step="0.01" class="form-control" @bind="item.RateRupees" /></td>
                         <td>@BoqAmountDisplay(item)</td>
                         <td><button class="btn btn-sm btn-danger" @onclick="() => _boqItems.Remove(item)">Clear</button></td>
                     </tr>
@@ -386,7 +386,7 @@ else
     private SchemeFile? _file;
     private LandParcel? _parcel;
     private Design _design = new();
-    private List<BoqItem> _boqItems = new();
+    private List<BoqItemRow> _boqItems = new();
     private string _farmerName = "";
     private List<Crop>? _crops;
     private List<ManufacturingCompany>? _companies;
@@ -405,6 +405,45 @@ else
         public double? Longitude { get; set; }
     }
     private List<CornerRow> _corners = new();
+
+    /// <summary>
+    /// UI-side view of a BoqItem with money in rupees, not paise -- a
+    /// real bug found on a customer real-machine recording: binding a
+    /// number input directly to BoqItem.RatePaise (a `long`) meant
+    /// typing a realistic rate like "12.50" failed Blazor's numeric
+    /// parse for `long` and silently reverted to 0 on blur. Same
+    /// RateRupees-wrapper pattern Quotations.razor's own ItemRow
+    /// already uses correctly.
+    /// </summary>
+    private sealed class BoqItemRow
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = "";
+        public string? BatchNo { get; set; }
+        public string? CmlNo { get; set; }
+        public string? SizeSpec { get; set; }
+        public double Quantity { get; set; }
+        public string Unit { get; set; } = "No.";
+        public decimal? GovtRateRupees { get; set; }
+        public decimal RateRupees { get; set; }
+        public string Section { get; set; } = "fixed_cost";
+        public int SortOrder { get; set; }
+
+        public static BoqItemRow FromEntity(BoqItem b) => new()
+        {
+            Id = b.Id,
+            Name = b.Name,
+            BatchNo = b.BatchNo,
+            CmlNo = b.CmlNo,
+            SizeSpec = b.SizeSpec,
+            Quantity = b.Quantity,
+            Unit = b.Unit,
+            GovtRateRupees = b.GovtRatePaise is long g ? g / 100m : null,
+            RateRupees = b.RatePaise / 100m,
+            Section = b.Section,
+            SortOrder = b.SortOrder,
+        };
+    }
     private double? _mapAreaHa;
     private double? _lastAreaHa;
     private string _lateralSpacing = PipeLookup.LateralSpacings.First();
@@ -453,7 +492,8 @@ else
         _mapAreaHa = _parcel.AreaMapHa;
 
         _design = await db2.Designs.FirstOrDefaultAsync(d => d.SchemeFileId == _file.Id) ?? new Design { SchemeFileId = _file.Id };
-        _boqItems = await db2.BoqItems.Where(b => b.SchemeFileId == _file.Id).OrderBy(b => b.Section).ThenBy(b => b.SortOrder).ToListAsync();
+        _boqItems = (await db2.BoqItems.Where(b => b.SchemeFileId == _file.Id).OrderBy(b => b.Section).ThenBy(b => b.SortOrder).ToListAsync())
+            .Select(BoqItemRow.FromEntity).ToList();
         _lastAreaHa = _parcel.AreaMapHa ?? _file.IrrigationAreaHa;
 
         _applicationDate = ParseDate(_file.ApplicationDate);
@@ -636,7 +676,8 @@ else
             db.BoqItems.Add(new BoqItem { SchemeFileId = _file.Id, Name = line.CategoryName, Quantity = line.Quantity, Unit = line.Unit, Section = line.Section, SortOrder = sortOrder++ });
         }
         await db.SaveChangesAsync();
-        _boqItems = await db.BoqItems.Where(b => b.SchemeFileId == _file.Id).OrderBy(b => b.Section).ThenBy(b => b.SortOrder).ToListAsync();
+        _boqItems = (await db.BoqItems.Where(b => b.SchemeFileId == _file.Id).OrderBy(b => b.Section).ThenBy(b => b.SortOrder).ToListAsync())
+            .Select(BoqItemRow.FromEntity).ToList();
     }
 
     private async Task UseCalculatedCountsAsync()
@@ -660,26 +701,40 @@ else
             db.BoqItems.Add(new BoqItem { SchemeFileId = _file!.Id, DesignId = _design.Id, Name = s.CategoryName, Quantity = s.Quantity, Unit = s.Unit, Section = s.Section, SortOrder = i++ });
         }
         await db.SaveChangesAsync();
-        _boqItems = await db.BoqItems.Where(b => b.SchemeFileId == _file!.Id).OrderBy(b => b.Section).ThenBy(b => b.SortOrder).ToListAsync();
+        _boqItems = (await db.BoqItems.Where(b => b.SchemeFileId == _file!.Id).OrderBy(b => b.Section).ThenBy(b => b.SortOrder).ToListAsync())
+            .Select(BoqItemRow.FromEntity).ToList();
     }
 
-    private static string BoqAmountDisplay(BoqItem item) => ((decimal)item.Quantity * item.RatePaise / 100m).ToString("N2");
+    private static string BoqAmountDisplay(BoqItemRow item) => ((decimal)item.Quantity * item.RateRupees).ToString("N2");
 
-    private void AddFixedCostItem() => _boqItems.Add(new BoqItem { SchemeFileId = _file!.Id, Section = "fixed_cost", Unit = "No." });
-    private void AddPvcFittingItem() => _boqItems.Add(new BoqItem { SchemeFileId = _file!.Id, Section = "pvc_fittings", Unit = "No." });
+    private void AddFixedCostItem() => _boqItems.Add(new BoqItemRow { Section = "fixed_cost", Unit = "No." });
+    private void AddPvcFittingItem() => _boqItems.Add(new BoqItemRow { Section = "pvc_fittings", Unit = "No." });
 
     private async Task SaveBoqAsync()
     {
         await using var db = await DbFactory.CreateDbContextAsync();
         db.BoqItems.RemoveRange(db.BoqItems.Where(b => b.SchemeFileId == _file!.Id));
-        foreach (var item in _boqItems)
+        foreach (var row in _boqItems)
         {
-            item.Id = 0;
-            item.AmountPaise = (long)Math.Round(item.Quantity * item.RatePaise);
-            db.BoqItems.Add(item);
+            db.BoqItems.Add(new BoqItem
+            {
+                SchemeFileId = _file!.Id,
+                Name = row.Name,
+                BatchNo = row.BatchNo,
+                CmlNo = row.CmlNo,
+                SizeSpec = row.SizeSpec,
+                Quantity = row.Quantity,
+                Unit = row.Unit,
+                GovtRatePaise = row.GovtRateRupees is decimal g ? (long)Math.Round(g * 100m) : null,
+                RatePaise = (long)Math.Round(row.RateRupees * 100m),
+                AmountPaise = (long)Math.Round((decimal)row.Quantity * row.RateRupees * 100m),
+                Section = row.Section,
+                SortOrder = row.SortOrder,
+            });
         }
         await db.SaveChangesAsync();
-        _boqItems = await db.BoqItems.Where(b => b.SchemeFileId == _file!.Id).OrderBy(b => b.Section).ThenBy(b => b.SortOrder).ToListAsync();
+        _boqItems = (await db.BoqItems.Where(b => b.SchemeFileId == _file!.Id).OrderBy(b => b.Section).ThenBy(b => b.SortOrder).ToListAsync())
+            .Select(BoqItemRow.FromEntity).ToList();
     }
 
     private List<string> StillToComplete()

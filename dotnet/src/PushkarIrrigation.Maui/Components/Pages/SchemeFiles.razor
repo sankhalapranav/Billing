@@ -76,7 +76,7 @@ else
     <h2>Scheme Files</h2>
     <table class="table">
         <thead>
-            <tr><th>File Number</th><th>Farmer</th><th>Scheme</th><th>Status</th><th>Presanction</th><th></th></tr>
+            <tr><th>File Number</th><th>Farmer</th><th>Scheme</th><th>Status</th><th>Presanction</th><th></th><th></th></tr>
         </thead>
         <tbody>
             @foreach (var f in _files)
@@ -86,6 +86,9 @@ else
                     <td>@FarmerName(f.FarmerId)</td>
                     <td>@SchemeName(f.SchemeId)</td>
                     <td>@f.Status</td>
+                    <td>
+                        <a href="/farmer-filing/@f.Id">Open in wizard</a>
+                    </td>
                     <td>
                         @if (f.PresanctionDate is not null)
                         {
