@@ -416,11 +416,18 @@ machine, not by local reasoning.
    Quotation, the registers) remain, once their own dependency chains
    are ported (see "QuestPDF stood up..." above).
 5. ~~Get a `windows-latest` CI job actually scaffolding and building a
-   MAUI Blazor Hybrid project for real~~ -- workflow added, this
-   branch (`.github/workflows/dotnet-maui.yml`); its own run on
-   `windows-latest` is what actually proves it, not local reasoning
-   here (this Linux sandbox can't scaffold or build it at all -- see
-   "Not started yet" above for both confirmed reasons why). Once that
-   run is green, pull the scaffolded project down for real and commit
-   it, then start writing the actual Razor UI against a working
-   toolchain instead of blind.
+   MAUI Blazor Hybrid project for real~~ -- done, this branch
+   (`.github/workflows/dotnet-maui.yml`). Confirmed green on a real
+   `windows-latest` run, not just written and assumed to work: the
+   first attempt did fail for a real reason (`dotnet restore -f
+   <TFM>` silently misparses `-f` as a positional project path --
+   `restore`, unlike `build`/`test`/`run`, doesn't support that flag),
+   fixed by dropping the separate restore step and letting `dotnet
+   build -f net10.0-windows10.0.19041.0` restore and build in one go;
+   the re-run installed the `maui` workload, scaffolded a real MAUI
+   Blazor Hybrid project with `dotnet new maui-blazor`, and **built it
+   for Windows successfully**. The scaffolded project is available as
+   that run's own build artifact. Next step: pull it down for real and
+   commit it (or regenerate on a Windows/macOS machine), then start
+   writing the actual Razor UI against a proven-working toolchain
+   instead of blind.
