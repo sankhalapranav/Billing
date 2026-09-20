@@ -1,0 +1,104 @@
+@page "/stock-book"
+@using Microsoft.EntityFrameworkCore
+@using PushkarIrrigation.Data
+@using PushkarIrrigation.Domain.Billing
+@using PushkarIrrigation.Domain.Entities
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<h1>Stock Book</h1>
+
+@if (_companies is null)
+{
+    <p><em>Loading...</em></p>
+}
+else
+{
+    <div class="row mb-3">
+        <div class="col">
+            <label class="form-label">Manufacturing Company</label>
+            <select class="form-select" @bind="_companyId">
+                <option value="0">-- select company --</option>
+                @foreach (var c in _companies)
+                {
+                    <option value="@c.Id">@c.Name</option>
+                }
+            </select>
+        </div>
+        <div class="col">
+            <label class="form-label">Financial Year</label>
+            <input class="form-control" @bind="_financialYear" />
+        </div>
+        <div class="col d-flex align-items-end">
+            <button class="btn btn-primary" disabled="@(_companyId == 0)" @onclick="LoadAsync">Load stock book</button>
+        </div>
+    </div>
+
+    @if (_book is not null)
+    {
+        <h2>@_book.CompanyName -- @_book.FinancialYear</h2>
+
+        <h3>Balance (opening + purchases - sales)</h3>
+        <table class="table">
+            <thead><tr><th>Category</th><th>Opening</th><th>Closing</th></tr></thead>
+            <tbody>
+                @foreach (var category in BisCategories.StockBookCategories)
+                {
+                    <tr>
+                        <td>@category.Label</td>
+                        <td>@_book.OpeningBalances.GetValueOrDefault(category.Code, 0.0)</td>
+                        <td>@_book.ClosingBalances.GetValueOrDefault(category.Code, 0.0)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        <h3>Purchase bills this year (@_book.PurchaseBills.Count)</h3>
+        <table class="table">
+            <thead><tr><th>Bill No.</th><th>Date</th></tr></thead>
+            <tbody>
+                @foreach (var bill in _book.PurchaseBills)
+                {
+                    <tr><td>@bill.BillNo</td><td>@bill.BillDate</td></tr>
+                }
+            </tbody>
+        </table>
+
+        <h3>Sales bills this year (@_book.SalesBills.Count)</h3>
+        <table class="table">
+            <thead><tr><th>Invoice</th><th>Farmer</th><th>Village</th><th>Date</th><th>Amount</th></tr></thead>
+            <tbody>
+                @foreach (var bill in _book.SalesBills)
+                {
+                    <tr>
+                        <td>@bill.InvoiceNumber</td>
+                        <td>@bill.FarmerName</td>
+                        <td>@bill.VillageEn</td>
+                        <td>@bill.BillDate</td>
+                        <td>@Rupees(bill.BillAmountPaise)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+
+@code {
+    private List<ManufacturingCompany>? _companies;
+    private int _companyId;
+    private string _financialYear = FinancialYear.Current();
+    private SalesLedger.StockBookResult? _book;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _companies = await db.ManufacturingCompanies.OrderBy(c => c.Name).ToListAsync();
+    }
+
+    private static string Rupees(long paise) => (paise / 100m).ToString("N2");
+
+    private async Task LoadAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _book = SalesLedger.StockBook(db, _companyId, _financialYear);
+    }
+}

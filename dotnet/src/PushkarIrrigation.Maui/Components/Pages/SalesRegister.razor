@@ -1,0 +1,111 @@
+@page "/sales-register"
+@using Microsoft.EntityFrameworkCore
+@using PushkarIrrigation.Data
+@using PushkarIrrigation.Domain.Billing
+@using PushkarIrrigation.Domain.Entities
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<h1>Sales Register (Annexure D)</h1>
+
+<p><em>Leave company unselected to see every invoice regardless of Scheme File; pick a company to scope to invoices whose Scheme File names it (same as the Python reference).</em></p>
+
+@if (_companies is null)
+{
+    <p><em>Loading...</em></p>
+}
+else
+{
+    <div class="row mb-3">
+        <div class="col">
+            <label class="form-label">Manufacturing Company (optional)</label>
+            <select class="form-select" @bind="_companyId">
+                <option value="0">-- all invoices --</option>
+                @foreach (var c in _companies)
+                {
+                    <option value="@c.Id">@c.Name</option>
+                }
+            </select>
+        </div>
+        <div class="col">
+            <label class="form-label">Financial Year</label>
+            <input class="form-control" @bind="_financialYear" />
+        </div>
+        <div class="col d-flex align-items-end">
+            <button class="btn btn-primary" @onclick="LoadAsync">Load register</button>
+        </div>
+    </div>
+
+    @if (_register is not null)
+    {
+        <h3>Monthly summary</h3>
+        <table class="table">
+            <thead><tr><th>Month</th><th>Invoices</th><th>Nil?</th><th>Sales Amount</th><th>Running Total</th></tr></thead>
+            <tbody>
+                @foreach (var m in _register.Months)
+                {
+                    <tr>
+                        <td>@m.NameEn @m.CalendarYear</td>
+                        <td>@m.Rows.Count</td>
+                        <td>@(m.IsNil ? "Nil" : "")</td>
+                        <td>@Rupees(m.SalesAmountPaise)</td>
+                        <td>@Rupees(m.TotalSalesAmountPaise)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        <h3>Category totals for the year</h3>
+        <table class="table">
+            <thead><tr><th>Category</th><th>Quantity Sold</th></tr></thead>
+            <tbody>
+                @foreach (var category in BisCategories.All)
+                {
+                    <tr>
+                        <td>@category.Label</td>
+                        <td>@_register.GrandTotalQty.GetValueOrDefault(category.Code, 0.0)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <p><b>Grand total sales: @Rupees(_register.GrandTotalAmountPaise)</b></p>
+
+        <h3>Invoices this year</h3>
+        <table class="table">
+            <thead><tr><th>Invoice</th><th>Farmer</th><th>Scheme</th><th>Village</th><th>Date</th><th>Amount</th></tr></thead>
+            <tbody>
+                @foreach (var row in _register.Months.SelectMany(m => m.Rows))
+                {
+                    <tr>
+                        <td>@row.InvoiceNumber</td>
+                        <td>@row.FarmerName</td>
+                        <td>@row.SchemeNameEn</td>
+                        <td>@row.VillageEn</td>
+                        <td>@row.BillDate</td>
+                        <td>@Rupees(row.BillAmountPaise)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+
+@code {
+    private List<ManufacturingCompany>? _companies;
+    private int _companyId;
+    private string _financialYear = FinancialYear.Current();
+    private SalesLedger.SalesRegisterResult? _register;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _companies = await db.ManufacturingCompanies.OrderBy(c => c.Name).ToListAsync();
+    }
+
+    private static string Rupees(long paise) => (paise / 100m).ToString("N2");
+
+    private async Task LoadAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _register = SalesLedger.SalesRegister(db, _financialYear, _companyId == 0 ? null : _companyId);
+    }
+}

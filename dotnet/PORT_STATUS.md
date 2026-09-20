@@ -1016,3 +1016,102 @@ therefore unblocked."
 
 **Not yet run on a real machine** -- CI-compile-verified only so far,
 same as every screen before its first real run.
+
+## Quotations linked to a real SchemeFile; Sales Register/Stock Book ported for real
+
+Closes the concrete next blocking piece the SchemeFile section above
+flagged: `Quotations.razor` gained a "Scheme File (optional)" picker
+(scoped to the selected farmer's own scheme files -- a scheme file
+belongs to one farmer, so there's no reason to show every farmer's)
+whose selection now actually gets stamped onto `Quotation.SchemeFileId`
+on save, not just accepted by the API's own `QuotationIn` and silently
+dropped by every client. The Quotations list table shows the linked
+file number too. `ConvertToInvoiceAsync` already copied
+`SchemeFileId` onto the new `Invoice` (it was written that way from
+the start, see the Invoices screen section above) -- it just never had
+a real value to copy before now.
+
+With that wiring in place, `SalesLedger.cs` (`PushkarIrrigation.Data`)
+ports Python's `sales_register`/`stock_book`/`_sales_row`/
+`_merge_sprinkler` (`app/services/ledger.py`) directly, self-contained
+now that `Invoice`, `SchemeFile`, `LandParcel`, and the location
+master are all ported:
+
+- **`SalesRegister`** -- the real join path: `Invoice.SchemeFileId ->
+  SchemeFile.ManufacturingCompanyId` when a company filter is given, or
+  every invoice in the financial year when it isn't (an unscoped
+  register includes cash/non-subsidized sales with no SchemeFile at
+  all, labeled "Non-subsidized / cash sale" -- same as Python's
+  `NON_SUBSIDIZED_LABEL_EN/MR`). Per-invoice rows resolve Scheme name,
+  Farmer name, and Village/Taluka (via SchemeFile -> LandParcel) the
+  same way `_sales_row` does, and quantities are attributed to a BIS
+  category via `InvoiceItem.ProductId -> Product.CategoryId ->
+  ProductCategory.ComponentCategory` -- an `InvoiceItem` with no linked
+  `Product`, or a `Product` whose category has no `ComponentCategory`
+  mapping, simply doesn't count toward any category, same as Python.
+- **`StockBook`** -- `PurchaseLedger.PurchaseRegister` +
+  `SalesRegister` combined: `closing = opening + purchased - sold`,
+  same formula as Python, now with a real (not always-zero) sales
+  term -- the exact gap `PurchaseLedger.cs`'s own doc comment flagged
+  as needing revisiting "the day Invoice/sales_register is ported."
+  That revisit didn't touch `PurchaseLedger.cs` itself; `StockBook`
+  reads its `Receipts`/`OpeningBalances` and does the subtraction
+  itself, leaving `PurchaseLedger`'s own (still-correct-for-what-it-
+  computes) opening-balance carry-forward alone.
+
+One real limitation carried over faithfully, not smoothed over:
+date-range filtering for the financial year is done in memory after
+materializing a company's invoices, not via a translated SQL string
+range comparison -- documented in `SalesLedger.cs`'s own comment as a
+deliberate choice given uncertainty over whether EF Core's SQLite
+provider reliably translates `string.CompareTo`/`<=`/`>=` on strings,
+not a performance concern at realistic single-shop invoice volumes.
+
+**`SalesController`** (`api/sales/annexure-d`) and **`StockController`**
+(`api/stock/book`) expose these -- print/CSV export and
+`StockMovement`-based current/low-stock views aren't carried over yet,
+same "register view first, presentation later" pattern as
+`PurchasesController.Annexure5A`.
+
+Three new end-to-end xUnit tests
+(`SalesAndStockControllerTests.cs`) -- deliberately exercising the
+real join path and arithmetic together, not the pieces in isolation,
+since the join *is* the point of this port:
+
+1. Create a farmer, two manufacturing companies, a SchemeFile naming
+   one of them, a quotation against that SchemeFile with a real
+   pvc_pipe-mapped product, convert it to an invoice -- confirm the
+   Sales Register scoped to the right company shows it (with the
+   correct Scheme name resolved) and the register scoped to the
+   *other* company doesn't.
+2. A quotation with no SchemeFile at all, converted to invoice --
+   confirm the unscoped register still counts it, labeled "Non-
+   subsidized / cash sale."
+3. A Purchase (opening balance 100 + 40 received) and a Sale (30) for
+   the same company/category/year -- confirm Stock Book's closing
+   balance is exactly 100 + 40 - 30 = 110, and both bill lists have
+   exactly one row each.
+
+All 55 tests pass (52 existing + 3 new).
+
+**MAUI**: `Components/Pages/SalesRegister.razor` (optional company
+filter, monthly summary, year category totals, and a flat invoice
+list -- deliberately simplified vs. the Python reference's fuller
+per-row rendering, same "monthly summary instead of the full matrix"
+pattern already used for Purchase Register) and
+`Components/Pages/StockBook.razor` (opening/closing balance per
+Stock-Book category -- the sprinkler-merged nine-minus-two-plus-one
+set, not the raw nine -- plus both bills lists). Both call
+`SalesLedger` directly against the local database, no HTTP, same as
+every other MAUI screen.
+
+**What this still doesn't cover**: print/CSV export for either
+register, `StockMovement`-based current/low-stock views, and -- since
+BOQ/Design remain explicitly out of scope -- nothing here reads or
+writes a `BoqItem`. The Farmer Filing 3-step wizard and the Leaflet
+map for `LandParcelCorner` are still separate, unstarted work; this
+pass only needed a farmer, a scheme file, and a quotation, not the
+full wizard around them.
+
+**Not yet run on a real machine** -- CI-compile-verified only so far,
+same as every screen before its first real run.

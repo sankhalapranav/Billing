@@ -15,7 +15,7 @@ else
 {
     <table class="table">
         <thead>
-            <tr><th>Number</th><th>Farmer</th><th>Date</th><th>Grand Total</th><th>Status</th><th></th></tr>
+            <tr><th>Number</th><th>Farmer</th><th>Scheme File</th><th>Date</th><th>Grand Total</th><th>Status</th><th></th></tr>
         </thead>
         <tbody>
             @foreach (var q in _quotations)
@@ -23,6 +23,7 @@ else
                 <tr>
                     <td>@q.QuotationNumber</td>
                     <td>@FarmerName(q.FarmerId)</td>
+                    <td>@(q.SchemeFileId is null ? "" : SchemeFileNumber(q.SchemeFileId.Value))</td>
                     <td>@q.Date</td>
                     <td>@Rupees(q.GrandTotalPaise)</td>
                     <td>@q.Status</td>
@@ -50,15 +51,27 @@ else
     }
     else
     {
-        <div class="mb-3">
-            <label class="form-label">Farmer</label>
-            <select class="form-select" @bind="_farmerId">
-                <option value="0">-- select farmer --</option>
-                @foreach (var f in _farmers)
-                {
-                    <option value="@f.Id">@f.Name</option>
-                }
-            </select>
+        <div class="row mb-3">
+            <div class="col">
+                <label class="form-label">Farmer</label>
+                <select class="form-select" @bind="_farmerId" @bind:after="OnFarmerChangedAsync">
+                    <option value="0">-- select farmer --</option>
+                    @foreach (var f in _farmers)
+                    {
+                        <option value="@f.Id">@f.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col">
+                <label class="form-label">Scheme File (optional)</label>
+                <select class="form-select" @bind="_schemeFileId" disabled="@(_farmerSchemeFiles is null || _farmerSchemeFiles.Count == 0)">
+                    <option value="0">-- none --</option>
+                    @foreach (var sf in _farmerSchemeFiles ?? [])
+                    {
+                        <option value="@sf.Id">@sf.FileNumber</option>
+                    }
+                </select>
+            </div>
         </div>
 
         <div class="row mb-3">
@@ -121,6 +134,8 @@ else
     private List<Quotation>? _quotations;
     private List<Farmer>? _farmers;
     private int _farmerId;
+    private int _schemeFileId;
+    private List<SchemeFile>? _farmerSchemeFiles;
     private DateTime _date = DateTime.Today;
     private double _cgstPct = 2.5;
     private double _sgstPct = 2.5;
@@ -159,13 +174,34 @@ else
         await LoadQuotationsAsync();
     }
 
+    private Dictionary<int, string> _schemeFileNumbers = new();
+
     private async Task LoadQuotationsAsync()
     {
         await using var db = await DbFactory.CreateDbContextAsync();
         _quotations = await db.Quotations.OrderByDescending(q => q.Id).ToListAsync();
+
+        var schemeFileIds = _quotations.Where(q => q.SchemeFileId is not null).Select(q => q.SchemeFileId!.Value).Distinct().ToList();
+        _schemeFileNumbers = await db.SchemeFiles.Where(sf => schemeFileIds.Contains(sf.Id)).ToDictionaryAsync(sf => sf.Id, sf => sf.FileNumber);
     }
 
     private string FarmerName(int farmerId) => _farmers!.FirstOrDefault(f => f.Id == farmerId)?.Name ?? "";
+    private string SchemeFileNumber(int schemeFileId) => _schemeFileNumbers.GetValueOrDefault(schemeFileId, "");
+
+    /// <summary>Linking a quotation (and, on conversion, its invoice) to
+    /// a SchemeFile is what Sales Register/Stock Book will eventually
+    /// need to attribute a sale to a manufacturing company -- see
+    /// PORT_STATUS.md's own SchemeFile section on why this was the
+    /// concrete next blocking piece, not just "SchemeFile exists
+    /// now."</summary>
+    private async Task OnFarmerChangedAsync()
+    {
+        _schemeFileId = 0;
+        if (_farmerId == 0) { _farmerSchemeFiles = null; return; }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _farmerSchemeFiles = await db.SchemeFiles.Where(sf => sf.FarmerId == _farmerId).OrderByDescending(sf => sf.Id).ToListAsync();
+    }
 
     private static string Rupees(long paise) => (paise / 100m).ToString("N2");
 
@@ -209,6 +245,7 @@ else
         var quotation = new Quotation
         {
             FarmerId = _farmerId,
+            SchemeFileId = _schemeFileId == 0 ? null : _schemeFileId,
             QuotationNumber = await NextQuotationNumberAsync(db),
             Date = _date.ToString("yyyy-MM-dd"),
             CgstPct = _cgstPct,
@@ -246,6 +283,8 @@ else
         await db.SaveChangesAsync();
 
         _farmerId = 0;
+        _schemeFileId = 0;
+        _farmerSchemeFiles = null;
         _items = new();
         AddItem();
         await LoadQuotationsAsync();
