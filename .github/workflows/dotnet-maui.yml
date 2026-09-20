@@ -1,0 +1,73 @@
+name: MAUI Blazor Hybrid scaffold + build
+
+# Proves the MAUI Blazor Hybrid toolchain actually works before any
+# Razor UI code gets written against it blind (dotnet/PORT_STATUS.md's
+# own "Suggested order" item 5).
+#
+# This repo's Linux dev sandbox hit two separate, confirmed dead ends
+# trying to prepare for this locally, neither a transient error:
+#   1. `dotnet workload install maui --skip-sign-check` fails outright
+#      with "Workload ID maui isn't supported on this platform" --
+#      MAUI's Windows/Android/iOS/Mac Catalyst workload packs require a
+#      Windows or macOS host even to install.
+#   2. `dotnet new install Microsoft.Maui.Templates` (which doesn't
+#      need the workload, just the project templates) also fails, but
+#      for an unrelated reason: the sandbox's own network egress policy
+#      allows nuget.org's package-content endpoints (api.nuget.org,
+#      used by `dotnet add package`) but explicitly denies the separate
+#      azuresearch-*.nuget.org search endpoints that `dotnet new
+#      install` also queries for package metadata -- confirmed via the
+#      proxy's own status endpoint logging "gateway answered 403 to
+#      CONNECT (policy denial)" for that host, not a flaky network.
+#
+# A real windows-latest runner has neither restriction, so this
+# workflow does the real thing there: install the workload, scaffold a
+# real MAUI Blazor Hybrid project with `dotnet new maui-blazor`, and
+# build it for Windows.
+#
+# Scaffolds fresh into the workspace on every run rather than building
+# a project already committed to the repo -- this is a feasibility
+# check for the toolchain itself, not the real project yet. Once a run
+# here is green, the generated project should be created for real
+# (downloaded from this run's own build artifact, or regenerated on a
+# Windows/macOS machine) and committed like every other piece of this
+# port, at which point this workflow should be pointed at that
+# committed project instead of scaffolding a throwaway copy.
+
+on:
+  workflow_dispatch: {}
+  push:
+    paths:
+      - ".github/workflows/dotnet-maui.yml"
+
+jobs:
+  scaffold-and-build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Install MAUI workload
+        run: dotnet workload install maui --skip-sign-check
+
+      - name: Scaffold a MAUI Blazor Hybrid project
+        run: dotnet new maui-blazor -n PushkarIrrigation.Maui -o maui-scaffold-check
+
+      - name: Restore
+        working-directory: maui-scaffold-check
+        run: dotnet restore -f net10.0-windows10.0.19041.0
+
+      - name: Build for Windows
+        working-directory: maui-scaffold-check
+        run: dotnet build -f net10.0-windows10.0.19041.0 --configuration Release --no-restore
+
+      - name: Upload scaffolded project
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maui-scaffold-check
+          path: maui-scaffold-check
+          retention-days: 14

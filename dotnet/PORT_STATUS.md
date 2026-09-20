@@ -289,20 +289,44 @@ Invoice -- see "QuestPDF stood up..." above for what Tax Invoice
 paper is and isn't ported). None of this has C# code yet.
 
 The entire MAUI/Blazor UI has not been started, and **cannot even be
-scaffolded from this Linux sandbox**: `dotnet workload install maui`
-fails outright with "Workload ID maui isn't supported on this
-platform" -- confirmed by actually trying it, not assumed. MAUI's
-iOS/Mac Catalyst/Windows workload packs require a Windows or macOS
-host even to install, before any question of building for a specific
-target arises; iOS builds specifically need Xcode, which only runs on
-macOS. The `dotnet-backend.yml` CI workflow deliberately excludes the
-MAUI project for this reason. The concrete next step is a second CI
-workflow on `windows-latest` (for the Android/Windows workloads, which
-that runner supports) and eventually `macos-latest` (for iOS/Mac
-Catalyst) -- mirroring exactly how `build-windows.yml` was built for
-the Python app's own PyInstaller `.exe`, where real bugs (an
-`--icon` path, a missing `--add-data` entry) were only caught by an
-actual run on a real Windows machine, not by local reasoning.
+scaffolded from this Linux sandbox** -- confirmed by actually trying
+it, twice, not assumed, two separate dead ends:
+
+1. `dotnet workload install maui --skip-sign-check` fails outright
+   with "Workload ID maui isn't supported on this platform". MAUI's
+   iOS/Mac Catalyst/Windows workload packs require a Windows or macOS
+   host even to install, before any question of building for a
+   specific target arises; iOS builds specifically need Xcode, which
+   only runs on macOS.
+2. `dotnet new install Microsoft.Maui.Templates` -- which only needs
+   the project templates, not the full build workload -- also fails,
+   but for an unrelated reason: this sandbox's own network egress
+   policy allows nuget.org's package-content endpoints (`api.nuget.org`,
+   what `dotnet add package` successfully used for QuestPDF above) but
+   explicitly denies the separate `azuresearch-*.nuget.org` search
+   endpoints that `dotnet new install` also queries for package
+   metadata. Confirmed via the proxy's own status log: "gateway
+   answered 403 to CONNECT (policy denial)" for that host, on retry,
+   not a flaky network blip.
+
+The `dotnet-backend.yml` CI workflow deliberately excludes the MAUI
+project for this reason. `.github/workflows/dotnet-maui.yml` is the
+concrete next step instead: a `windows-latest` job (a real Windows host
+has neither restriction above) that installs the workload, scaffolds a
+real MAUI Blazor Hybrid project with `dotnet new maui-blazor`, and
+builds it for Windows -- proving the toolchain for real before any
+Razor UI code gets written against it blind. It scaffolds fresh into
+the workspace each run rather than building something already
+committed, since this is a feasibility check for the toolchain itself;
+once a run is green, the generated project should be pulled down from
+that run's own build artifact (or regenerated on a real Windows/macOS
+machine) and committed for real, same as every other piece of this
+port -- see the workflow file's own header comment. `macos-latest` (for
+iOS/Mac Catalyst) is the same idea, once the Windows leg is proven.
+Mirrors exactly how `build-windows.yml` was built for the Python app's
+own PyInstaller `.exe`, where real bugs (an `--icon` path, a missing
+`--add-data` entry) were only caught by an actual run on a real Windows
+machine, not by local reasoning.
 
 ## Suggested order for continuing this port
 
@@ -321,6 +345,12 @@ actual run on a real Windows machine, not by local reasoning.
    integrated Tax Invoice paper and every other paper (Annexures,
    Quotation, the registers) remain, once their own dependency chains
    are ported (see "QuestPDF stood up..." above).
-5. Get a `windows-latest` CI job actually scaffolding and building a
-   MAUI Blazor Hybrid project for real, before writing much Razor UI
-   code blind.
+5. ~~Get a `windows-latest` CI job actually scaffolding and building a
+   MAUI Blazor Hybrid project for real~~ -- workflow added, this
+   branch (`.github/workflows/dotnet-maui.yml`); its own run on
+   `windows-latest` is what actually proves it, not local reasoning
+   here (this Linux sandbox can't scaffold or build it at all -- see
+   "Not started yet" above for both confirmed reasons why). Once that
+   run is green, pull the scaffolded project down for real and commit
+   it, then start writing the actual Razor UI against a working
+   toolchain instead of blind.
