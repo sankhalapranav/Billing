@@ -754,3 +754,45 @@ and write straight back to the local database on save, no HTTP
 involved.
 
 **Not yet run on a real machine** -- CI-compile-verified only so far.
+
+## Purchase Register (Annexure 5A) screen
+
+`Components/Pages/PurchaseRegister.razor` -- the register view itself,
+closing the gap flagged in the Suppliers/Purchases section above
+(create/list existed; the register/report reading it back didn't).
+Calls `PurchaseLedger.PurchaseRegister`/`SetOpeningBalances`/
+`SetGstrFiling` (`PushkarIrrigation.Data`) directly against the local
+database -- the exact same static methods
+`PurchasesController.Annexure5A`/`PutOpeningBalance`/`PutGstrFiling`
+call, so there's no separate copy of the register arithmetic to drift
+from the API's own. Pick a Manufacturing Company + Financial Year,
+load the register, and it shows:
+
+- The April 1 opening balance per BIS category, editable and saved via
+  `SetOpeningBalances` (same "explicit vs. carried-forward" distinction
+  `PurchaseLedger.GetOpeningBalances` already makes, surfaced as a
+  plain sentence rather than replicated UI logic).
+- A monthly summary (bill count, Nil flag, GSTR-3B/GSTR-1 filed-on
+  dates, each row independently saveable) rather than the full
+  month-by-category receipts matrix the Python reference's own
+  Purchase.tsx renders -- deliberately simplified for this first pass,
+  not a claim of pixel parity with that page.
+- Year-total Opening/Receipts/Closing per category, reading
+  `PurchaseRegisterResult.OpeningBalances`/`ClosingBalances` and
+  summing `Months[].Receipts` -- the same numbers the full matrix would
+  show, just rolled up instead of broken out by month.
+
+Still out of scope, same reasoning as `PurchaseLedger`'s own doc
+comment: the closing-balance carry-forward formula's sales term is
+definitionally zero (no `Invoice`-to-company link exists to compute a
+real one from), CSV import/export, and the Annexure-5A print/PDF view.
+Sales Register (Annexure D) and Stock Book stay deferred entirely --
+confirmed still blocked even with `Invoice` now ported for Invoices/
+Convert-to-Invoice above, because both still need `SchemeFile`,
+`Farmer`'s land-parcel links, `LandParcel`, `Village` and `Taluka` to
+produce a real row (there's no way to attribute an `InvoiceItem` sale
+to a specific manufacturing company without that chain -- `Product`
+carries no `ManufacturingCompanyId` and `Invoice` carries no scheme
+link yet), same scoping decision as before, not narrowed by this pass.
+
+**Not yet run on a real machine** -- CI-compile-verified only so far.

@@ -1,0 +1,152 @@
+@page "/purchase-register"
+@using Microsoft.EntityFrameworkCore
+@using PushkarIrrigation.Data
+@using PushkarIrrigation.Domain.Billing
+@using PushkarIrrigation.Domain.Entities
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<h1>Purchase Register (Annexure 5A)</h1>
+
+@if (_companies is null)
+{
+    <p><em>Loading...</em></p>
+}
+else
+{
+    <div class="row mb-3">
+        <div class="col">
+            <label class="form-label">Manufacturing Company</label>
+            <select class="form-select" @bind="_companyId">
+                <option value="0">-- select company --</option>
+                @foreach (var c in _companies)
+                {
+                    <option value="@c.Id">@c.Name</option>
+                }
+            </select>
+        </div>
+        <div class="col">
+            <label class="form-label">Financial Year</label>
+            <input class="form-control" @bind="_financialYear" />
+        </div>
+        <div class="col d-flex align-items-end">
+            <button class="btn btn-primary" disabled="@(_companyId == 0)" @onclick="LoadAsync">Load register</button>
+        </div>
+    </div>
+
+    @if (_register is not null)
+    {
+        <h2>@_register.CompanyName -- @_register.FinancialYear</h2>
+        <p class="text-muted">
+            Opening balance is @(_register.OpeningIsExplicit ? "explicitly entered" : "carried forward from the previous year (or zero, with no history)").
+        </p>
+
+        <h3>Opening balance (April 1)</h3>
+        <table class="table">
+            <thead><tr><th>Category</th><th>Unit</th><th>Quantity</th></tr></thead>
+            <tbody>
+                @foreach (var category in BisCategories.All)
+                {
+                    <tr>
+                        <td>@category.Label</td>
+                        <td>@category.Unit</td>
+                        <td>
+                            <input type="number" step="0.01" class="form-control"
+                                   value="@_openingEdits[category.Code]"
+                                   @onchange="e => _openingEdits[category.Code] = ParseQuantity(e.Value)" />
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <button class="btn btn-secondary mb-4" @onclick="SaveOpeningBalanceAsync">Save opening balance</button>
+
+        <h3>Monthly summary</h3>
+        <table class="table">
+            <thead>
+                <tr><th>Month</th><th>Bills</th><th>Nil?</th><th>GSTR-3B Filed On</th><th>GSTR-1 Filed On</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var m in _register.Months)
+                {
+                    <tr>
+                        <td>@m.NameEn @m.CalendarYear</td>
+                        <td>@m.Bills.Count</td>
+                        <td>@(m.IsNil ? "Nil" : "")</td>
+                        <td><input type="date" class="form-control" @bind="_gstr3bEdits[m.Month]" /></td>
+                        <td><input type="date" class="form-control" @bind="_gstr1Edits[m.Month]" /></td>
+                        <td><button class="btn btn-sm btn-secondary" @onclick="() => SaveGstrFilingAsync(m.Month)">Save</button></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        <h3>Category totals for the year</h3>
+        <table class="table">
+            <thead><tr><th>Category</th><th>Opening</th><th>Receipts</th><th>Closing</th></tr></thead>
+            <tbody>
+                @foreach (var category in BisCategories.All)
+                {
+                    var receipts = _register.Months.Sum(m => m.Receipts.GetValueOrDefault(category.Code, 0.0));
+                    <tr>
+                        <td>@category.Label</td>
+                        <td>@_register.OpeningBalances.GetValueOrDefault(category.Code, 0.0)</td>
+                        <td>@receipts</td>
+                        <td>@_register.ClosingBalances.GetValueOrDefault(category.Code, 0.0)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+
+@code {
+    private List<ManufacturingCompany>? _companies;
+    private int _companyId;
+    private string _financialYear = FinancialYear.Current();
+    private PurchaseLedger.PurchaseRegisterResult? _register;
+    private Dictionary<string, double> _openingEdits = BisCategories.ZeroByCategory();
+    private Dictionary<int, DateTime> _gstr3bEdits = new();
+    private Dictionary<int, DateTime> _gstr1Edits = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _companies = await db.ManufacturingCompanies.OrderBy(c => c.Name).ToListAsync();
+    }
+
+    private static double ParseQuantity(object? value) =>
+        double.TryParse(value?.ToString(), out var qty) ? qty : 0;
+
+    private async Task LoadAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _register = PurchaseLedger.PurchaseRegister(db, _companyId, _financialYear);
+
+        _openingEdits = new Dictionary<string, double>(_register.OpeningBalances);
+
+        _gstr3bEdits = new();
+        _gstr1Edits = new();
+        foreach (var m in _register.Months)
+        {
+            _gstr3bEdits[m.Month] = DateTime.TryParse(m.Gstr3bFiledOn, out var d1) ? d1 : DateTime.Today;
+            _gstr1Edits[m.Month] = DateTime.TryParse(m.Gstr1FiledOn, out var d2) ? d2 : DateTime.Today;
+        }
+    }
+
+    private async Task SaveOpeningBalanceAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        PurchaseLedger.SetOpeningBalances(db, _companyId, _financialYear, _openingEdits);
+        await LoadAsync();
+    }
+
+    private async Task SaveGstrFilingAsync(int month)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        PurchaseLedger.SetGstrFiling(
+            db, _companyId, _financialYear, month,
+            _gstr3bEdits[month].ToString("yyyy-MM-dd"),
+            _gstr1Edits[month].ToString("yyyy-MM-dd"));
+        await LoadAsync();
+    }
+}
