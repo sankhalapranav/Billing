@@ -1156,3 +1156,62 @@ the new farmerId list filter. All 59 tests pass (55 existing + 4 new).
 
 **Not yet run on a real machine** -- CI-compile-verified only so far,
 same as every screen before its first real run.
+
+## Real bug found on first real-machine screenshot: Bootstrap CSS was never actually there
+
+The customer sent the first real screenshot of the app running on
+their machine (Farmers page). It confirmed the app genuinely works --
+data loads, the cascading location dropdowns render, farmers list and
+save -- but the layout was plain, unstyled HTML: labels and inputs
+stacked with no spacing or borders, the District/Taluka/Village
+`row`/`col` grid not laying out side by side, the "Add farmer" button
+a bare rectangle instead of a real Bootstrap button. Every page in
+this port uses real Bootstrap classes (`form-control`, `form-select`,
+`row`/`col`, `btn btn-primary`, `table`, `mb-3`, ...), so this couldn't
+be a missing custom-style problem -- it meant Bootstrap's own base
+CSS wasn't loading at all, and `app.css`'s teal/navy overrides (the
+sidebar, in the same screenshot) render fine on their own regardless,
+which is exactly why only *those* looked right.
+
+Root cause, confirmed with `git check-ignore -v`, not guessed: this
+repository's own root `.gitignore` had a bare `dist/` line -- meant
+for the frontend's Vite build output (`frontend/dist/`) -- with no
+leading `/` to anchor it there. Git's own matching rules treat an
+unanchored pattern as matching a directory of that name *anywhere* in
+the tree, so it also silently matched `wwwroot/lib/bootstrap/dist/`,
+the completely unrelated, legitimate static-asset folder the MAUI
+scaffold's own `wwwroot/index.html` has referenced
+(`<link rel="stylesheet" href="lib/bootstrap/dist/css/
+bootstrap.min.css" />`) since its very first commit (`6fc9b77`, the
+one CI itself committed when `dotnet new maui-blazor` first ran on
+`windows-latest`). Whether or not that scaffold run actually generated
+the file on disk, `git add` would have silently dropped it either way
+-- so Bootstrap's base CSS has never once been part of this
+repository, and every screen in this port has been rendering without
+it for this entire session. Nothing caught it sooner because this
+sandbox cannot run a MAUI app to look at, and CI only compiles; it
+took the customer's own first real screenshot to surface it. Fixed the
+`.gitignore` line itself too (anchored to `/frontend/dist/`
+specifically), not just the missing file -- otherwise a future
+scaffold recommit (or anyone adding another `dist/`-named static-asset
+folder) would silently lose it again the same way.
+
+Fixed by fetching the real, official Bootstrap 5.3.3 CSS -- extracted
+from the `bootstrap` NuGet package (published by the Bootstrap team,
+MIT-licensed, verified from its own header comment and file hash, not
+reconstructed or approximated) rather than hand-writing anything that
+could subtly differ from the genuine file -- into `wwwroot/lib/
+bootstrap/dist/css/bootstrap.min.css` (plus its `.map` file, so the
+existing `sourceMappingURL` comment resolves instead of a harmless but
+confusing 404 in DevTools). No `index.html` or code change needed --
+the reference was always correct, the file just needed to exist. No
+`bootstrap.bundle.min.js` was added: nothing in this port uses a
+Bootstrap JS component (modal, dropdown-with-JS, etc.) -- every
+interactive element is a plain HTML control wired to a Blazor
+`@onclick`/`@bind` handler instead.
+
+**Not yet re-verified on a real machine** -- this fix is
+CI-compile-verified only (a static CSS file can't fail a C# build
+either way, so CI doesn't meaningfully test it); the next real run
+needs to actually confirm the layout now renders as designed, not
+just that the file exists.

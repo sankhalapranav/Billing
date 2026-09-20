@@ -5,7 +5,15 @@ backend/pushkar.db
 backend/uploads/
 backend/.venv/
 node_modules/
-dist/
+# Anchored to the frontend's own Vite build output specifically --
+# a bare "dist/" here silently matched (and dropped) any directory
+# named dist anywhere in the repo, including the real Bootstrap NuGet
+# package's own wwwroot/lib/bootstrap/dist/css/ static asset the .NET
+# MAUI app's index.html has referenced since its first scaffold commit
+# -- a real bug, not a hypothetical, found via the customer's own
+# first real screenshot of the running app with no Bootstrap styling
+# applied at all. See PORT_STATUS.md.
+/frontend/dist/
 .env
 *.local
 
