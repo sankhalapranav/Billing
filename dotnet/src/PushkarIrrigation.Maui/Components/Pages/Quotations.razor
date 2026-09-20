@@ -1,0 +1,247 @@
+@page "/quotations"
+@using Microsoft.EntityFrameworkCore
+@using PushkarIrrigation.Data
+@using PushkarIrrigation.Domain.Billing
+@using PushkarIrrigation.Domain.Entities
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<h1>Quotations</h1>
+
+@if (_quotations is null || _farmers is null)
+{
+    <p><em>Loading...</em></p>
+}
+else
+{
+    <table class="table">
+        <thead>
+            <tr><th>Number</th><th>Farmer</th><th>Date</th><th>Grand Total</th><th>Status</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var q in _quotations)
+            {
+                <tr>
+                    <td>@q.QuotationNumber</td>
+                    <td>@FarmerName(q.FarmerId)</td>
+                    <td>@q.Date</td>
+                    <td>@Rupees(q.GrandTotalPaise)</td>
+                    <td>@q.Status</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    @if (_quotations.Count == 0)
+    {
+        <p><em>No quotations yet -- create the first one below.</em></p>
+    }
+
+    <hr />
+    <h2>New quotation</h2>
+
+    @if (_farmers.Count == 0)
+    {
+        <p><em>Add a farmer first (Farmers page) before creating a quotation.</em></p>
+    }
+    else
+    {
+        <div class="mb-3">
+            <label class="form-label">Farmer</label>
+            <select class="form-select" @bind="_farmerId">
+                <option value="0">-- select farmer --</option>
+                @foreach (var f in _farmers)
+                {
+                    <option value="@f.Id">@f.Name</option>
+                }
+            </select>
+        </div>
+
+        <div class="row mb-3">
+            <div class="col">
+                <label class="form-label">Date</label>
+                <input type="date" class="form-control" @bind="_date" />
+            </div>
+            <div class="col">
+                <label class="form-label">CGST %</label>
+                <input type="number" step="0.01" class="form-control" @bind="_cgstPct" @bind:after="Recompute" />
+            </div>
+            <div class="col">
+                <label class="form-label">SGST %</label>
+                <input type="number" step="0.01" class="form-control" @bind="_sgstPct" @bind:after="Recompute" />
+            </div>
+            <div class="col">
+                <label class="form-label">Subsidy %</label>
+                <input type="number" step="0.01" class="form-control" @bind="_subsidyPct" @bind:after="Recompute" />
+            </div>
+            <div class="col">
+                <label class="form-label">File expense (Rs.)</label>
+                <input type="number" step="0.01" class="form-control" @bind="_fileExpenseRupees" @bind:after="Recompute" />
+            </div>
+        </div>
+
+        <table class="table">
+            <thead>
+                <tr><th>Description</th><th>Qty</th><th>Unit</th><th>Rate (Rs.)</th><th>Amount</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var item in _items)
+                {
+                    <tr>
+                        <td><input class="form-control" @bind="item.Description" @bind:after="Recompute" /></td>
+                        <td><input type="number" step="0.01" class="form-control" @bind="item.Quantity" @bind:after="Recompute" /></td>
+                        <td><input class="form-control" @bind="item.Unit" /></td>
+                        <td><input type="number" step="0.01" class="form-control" @bind="item.RateRupees" @bind:after="Recompute" /></td>
+                        <td>@Rupees(ItemAmountPaise(item))</td>
+                        <td><button class="btn btn-sm btn-danger" @onclick="() => RemoveItem(item)">Remove</button></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <button class="btn btn-secondary mb-3" @onclick="AddItem">Add item</button>
+
+        <div class="mb-3">
+            <p>Subtotal: @Rupees(_totals.SubtotalPaise)</p>
+            <p>CGST: @Rupees(_totals.CgstPaise)</p>
+            <p>SGST: @Rupees(_totals.SgstPaise)</p>
+            <p>Grand Total: @Rupees(_totals.GrandTotalPaise)</p>
+            <p>Subsidy: @Rupees(_totals.SubsidyPaise)</p>
+            <p><b>Farmer Payable: @Rupees(_totals.FarmerPayablePaise)</b></p>
+        </div>
+
+        <button class="btn btn-primary" disabled="@(_farmerId == 0 || _items.Count == 0)" @onclick="SaveAsync">Save quotation</button>
+    }
+}
+
+@code {
+    private List<Quotation>? _quotations;
+    private List<Farmer>? _farmers;
+    private int _farmerId;
+    private DateTime _date = DateTime.Today;
+    private double _cgstPct = 2.5;
+    private double _sgstPct = 2.5;
+    private double _subsidyPct = 0;
+    private decimal _fileExpenseRupees = 0;
+    private List<ItemRow> _items = new();
+    private QuotationEngine.QuotationTotals _totals = new(0, 0, 0, 0, 0, 0);
+
+    private class ItemRow
+    {
+        public string Description { get; set; } = "";
+        public double Quantity { get; set; } = 1;
+        public string Unit { get; set; } = "No.";
+        public decimal RateRupees { get; set; } = 0;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _farmers = await db.Farmers.OrderBy(f => f.Name).ToListAsync();
+
+        // Same defaults QuotationSettings already seeds for the API's
+        // own Quotation Settings screen -- the .NET port's own
+        // QuotationsController.Create doesn't apply these server-side
+        // (the client is expected to prefill them), so this page does
+        // what a client is meant to do.
+        var settings = await db.QuotationSettings.FirstOrDefaultAsync();
+        if (settings is not null)
+        {
+            _cgstPct = settings.DefaultCgstPct;
+            _sgstPct = settings.DefaultSgstPct;
+            _fileExpenseRupees = settings.DefaultFileExpensePaise / 100m;
+        }
+
+        AddItem();
+        await LoadQuotationsAsync();
+    }
+
+    private async Task LoadQuotationsAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _quotations = await db.Quotations.OrderByDescending(q => q.Id).ToListAsync();
+    }
+
+    private string FarmerName(int farmerId) => _farmers!.FirstOrDefault(f => f.Id == farmerId)?.Name ?? "";
+
+    private static string Rupees(long paise) => (paise / 100m).ToString("N2");
+
+    private static long ItemAmountPaise(ItemRow item) =>
+        new QuotationEngine.LineItem(item.Quantity, (long)Math.Round(item.RateRupees * 100m)).AmountPaise;
+
+    private void AddItem()
+    {
+        _items.Add(new ItemRow());
+        Recompute();
+    }
+
+    private void RemoveItem(ItemRow item)
+    {
+        _items.Remove(item);
+        Recompute();
+    }
+
+    private void Recompute()
+    {
+        var lineItems = _items.Select(i => new QuotationEngine.LineItem(i.Quantity, (long)Math.Round(i.RateRupees * 100m))).ToList();
+        var fileExpensePaise = (long)Math.Round(_fileExpenseRupees * 100m);
+        _totals = QuotationEngine.ComputeTotals(lineItems, _cgstPct, _sgstPct, _subsidyPct, fileExpensePaise);
+    }
+
+    /// <summary>Same "{prefix}/{fy}/{seq:0000}" numbering
+    /// QuotationsController.NextQuotationNumberAsync uses.</summary>
+    private async Task<string> NextQuotationNumberAsync(AppDbContext db)
+    {
+        var settings = await db.Settings.FirstOrDefaultAsync();
+        var fy = FinancialYear.Current();
+        var stub = $"{settings?.InvoicePrefix ?? "PSH"}/{fy}/";
+        var count = await db.Quotations.CountAsync(q => q.QuotationNumber.StartsWith(stub));
+        return $"{stub}{count + 1:D4}";
+    }
+
+    private async Task SaveAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+
+        var quotation = new Quotation
+        {
+            FarmerId = _farmerId,
+            QuotationNumber = await NextQuotationNumberAsync(db),
+            Date = _date.ToString("yyyy-MM-dd"),
+            CgstPct = _cgstPct,
+            SgstPct = _sgstPct,
+            SubsidyPct = _subsidyPct,
+            FileExpensePaise = (long)Math.Round(_fileExpenseRupees * 100m),
+            Status = "open",
+        };
+
+        var sortOrder = 0;
+        foreach (var item in _items)
+        {
+            quotation.Items.Add(new QuotationItem
+            {
+                Description = item.Description,
+                Quantity = item.Quantity,
+                Unit = item.Unit,
+                RatePaise = (long)Math.Round(item.RateRupees * 100m),
+                SortOrder = sortOrder++,
+            });
+        }
+
+        var lineItems = quotation.Items.Select(i => new QuotationEngine.LineItem(i.Quantity, i.RatePaise)).ToList();
+        var totals = QuotationEngine.ComputeTotals(lineItems, quotation.CgstPct, quotation.SgstPct, quotation.SubsidyPct, quotation.FileExpensePaise);
+        quotation.SubtotalPaise = totals.SubtotalPaise;
+        quotation.CgstPaise = totals.CgstPaise;
+        quotation.SgstPaise = totals.SgstPaise;
+        quotation.GrandTotalPaise = totals.GrandTotalPaise;
+        quotation.SubsidyPaise = totals.SubsidyPaise;
+        quotation.FarmerPayablePaise = totals.FarmerPayablePaise;
+        foreach (var item in quotation.Items)
+            item.AmountPaise = QuotationEngine.RoundToPaise(item.Quantity * item.RatePaise);
+
+        db.Quotations.Add(quotation);
+        await db.SaveChangesAsync();
+
+        _farmerId = 0;
+        _items = new();
+        AddItem();
+        await LoadQuotationsAsync();
+    }
+}

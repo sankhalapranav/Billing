@@ -506,11 +506,35 @@ working for real: `Components/Pages/ManufacturingCompanies.razor`
 (list + add, same three-field shape as Farmers) and
 `Components/Pages/Products.razor` (browses the real, seeded 18-category
 catalog grouped by category, with an inline rate editor per product --
-the MAUI equivalent of `ProductsController.Update`). Both are
-compile-verified on `windows-latest` CI; **not yet run/clicked through
-on a real machine** the way Farmers was -- that verification gap is
-explicitly called out, not assumed closed just because the pattern
-matches a screen that already worked.
+the MAUI equivalent of `ProductsController.Update`). **Both since
+confirmed working for real** on the customer's own machine (compiled,
+launched, nav links worked) -- the same functional bar Farmers cleared,
+not just a CI compile.
+
+Along the way, `dotnet build -t:Run -f net10.0-windows10.0.19041.0`
+itself turned out to be unreliable on a real machine: it intermittently
+skips a real rebuild and tries to launch a stale/already-deleted `.exe`,
+failing with exit code 9009 in ~0.1s (nowhere near real build time).
+Confirmed by isolating each step (`dotnet clean` then a plain `dotnet
+build`, timed at 25-30+ seconds each time it actually recompiles, then
+launching the built `.exe` directly) -- reproduced twice, same
+symptom both times. `run_maui_windows.bat` was changed to use that
+clean-build-then-launch sequence instead of relying on `-t:Run`, and
+this port's own guidance to the customer does the same.
+
+Next, the same list+add pattern was extended to real business logic
+rather than plain CRUD: `Components/Pages/Quotations.razor` lists
+quotations and creates new ones with a dynamic item-row table, live
+totals recomputed via the actual `QuotationEngine.ComputeTotals` (the
+same formula already cross-checked against the Python source in
+`QuotationEngineTests`), and quotation numbering that reproduces
+`QuotationsController.NextQuotationNumberAsync`'s own
+`"{prefix}/{fy}/{seq:0000}"` scheme directly against the local
+database. Defaults for CGST/SGST/file-expense are pulled from
+`QuotationSettings` on load, same as a client is expected to do (the
+API's own `Create` endpoint doesn't apply them server-side either).
+**Not yet run on a real machine** -- CI-compile-verified only so far,
+same explicitly-open gap as every screen before its first real run.
 
 **Deliberately minimal, not the full Farmer Filing screen**: only
 Name/Mobile are on the form; Farmer's other real fields (Aadhaar,
