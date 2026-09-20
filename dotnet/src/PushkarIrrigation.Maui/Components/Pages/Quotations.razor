@@ -15,7 +15,7 @@ else
 {
     <table class="table">
         <thead>
-            <tr><th>Number</th><th>Farmer</th><th>Date</th><th>Grand Total</th><th>Status</th></tr>
+            <tr><th>Number</th><th>Farmer</th><th>Date</th><th>Grand Total</th><th>Status</th><th></th></tr>
         </thead>
         <tbody>
             @foreach (var q in _quotations)
@@ -26,6 +26,12 @@ else
                     <td>@q.Date</td>
                     <td>@Rupees(q.GrandTotalPaise)</td>
                     <td>@q.Status</td>
+                    <td>
+                        @if (q.Status == "open")
+                        {
+                            <button class="btn btn-sm btn-primary" @onclick="() => ConvertToInvoiceAsync(q)">Convert to Invoice</button>
+                        }
+                    </td>
                 </tr>
             }
         </tbody>
@@ -242,6 +248,60 @@ else
         _farmerId = 0;
         _items = new();
         AddItem();
+        await LoadQuotationsAsync();
+    }
+
+    /// <summary>Same "{prefix}/{fy}/{seq:0000}" numbering
+    /// QuotationsController.NextInvoiceNumberAsync uses.</summary>
+    private async Task<string> NextInvoiceNumberAsync(AppDbContext db)
+    {
+        var settings = await db.Settings.FirstOrDefaultAsync();
+        var fy = FinancialYear.Current();
+        var stub = $"{settings?.InvoicePrefix ?? "PSH"}/{fy}/";
+        var count = await db.Invoices.CountAsync(i => i.InvoiceNumber.StartsWith(stub));
+        return $"{stub}{count + 1:D4}";
+    }
+
+    /// <summary>Same MAUI-direct-database version of
+    /// QuotationsController.ConvertToInvoice -- StockMovement
+    /// (post_invoice_stock_out) stays deferred, same as there.</summary>
+    private async Task ConvertToInvoiceAsync(Quotation q)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var quotation = await db.Quotations.Include(x => x.Items).FirstAsync(x => x.Id == q.Id);
+
+        var invoice = new Invoice
+        {
+            QuotationId = quotation.Id,
+            SchemeFileId = quotation.SchemeFileId,
+            FarmerId = quotation.FarmerId,
+            InvoiceNumber = await NextInvoiceNumberAsync(db),
+            Date = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd"),
+            SubtotalPaise = quotation.SubtotalPaise,
+            CgstPaise = quotation.CgstPaise,
+            SgstPaise = quotation.SgstPaise,
+            TotalPaise = quotation.GrandTotalPaise,
+            PaidPaise = 0,
+            BalancePaise = quotation.GrandTotalPaise,
+            Status = "unpaid",
+        };
+        foreach (var item in quotation.Items)
+        {
+            invoice.Items.Add(new InvoiceItem
+            {
+                ProductId = item.ProductId,
+                Description = item.Description,
+                Quantity = item.Quantity,
+                Unit = item.Unit,
+                RatePaise = item.RatePaise,
+                AmountPaise = item.AmountPaise,
+            });
+        }
+        quotation.Status = "billed";
+
+        db.Invoices.Add(invoice);
+        await db.SaveChangesAsync();
+
         await LoadQuotationsAsync();
     }
 }

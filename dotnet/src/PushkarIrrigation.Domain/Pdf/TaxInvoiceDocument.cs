@@ -3,7 +3,7 @@ using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
 
-namespace PushkarIrrigation.Api.Pdf;
+namespace PushkarIrrigation.Domain.Pdf;
 
 /// <summary>
 /// QuestPDF port of the simple Tax Invoice print view

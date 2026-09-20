@@ -676,3 +676,81 @@ The Annexure 5(A) register view itself
 (`PurchasesController.Annexure5A`, opening balances, GSTR filing
 dates) has no MAUI screen yet either -- only the underlying
 create/list slice that feeds it.
+
+## Invoices screen and Convert to Invoice
+
+`TaxInvoiceDocument.cs` moved from `PushkarIrrigation.Api/Pdf/` to
+`PushkarIrrigation.Domain/Pdf/` (namespace `PushkarIrrigation.Domain.Pdf`,
+QuestPDF package reference moved to `PushkarIrrigation.Domain.csproj`
+with it) so both `InvoicesController.TaxInvoicePdf` and the new MAUI
+Invoices screen render the exact same PDF from one copy of the code,
+rather than the MAUI app needing a project reference to the whole
+ASP.NET Core Web API just to reach one PDF class. Full backend build
+and all 42 existing tests re-verified green after the move (the class
+itself only ever depended on `PushkarIrrigation.Domain.Entities` and
+QuestPDF, no ASP.NET Core or `AppDbContext` types, so the move is
+purely mechanical).
+
+The Python reference and this port's own API both only ever create an
+Invoice by converting a Quotation (`QuotationsController.
+ConvertToInvoice`) -- there's no direct "add invoice" form anywhere,
+so neither does this screen. Instead:
+
+- `Components/Pages/Quotations.razor` gained a "Convert to Invoice"
+  button per listed quotation still in `open` status, running the
+  same logic as `QuotationsController.ConvertToInvoice` directly
+  against the local database (copy the quotation's totals and items
+  onto a new `Invoice`/`InvoiceItem` set, number it with the same
+  `"{prefix}/{fy}/{seq:0000}"` scheme, flip the quotation to `billed`).
+  `StockMovement` (`post_invoice_stock_out` in the Python original)
+  stays deferred, same as on the API side.
+- `Components/Pages/Invoices.razor` lists invoices (number, farmer,
+  date, total, balance, status) and a "Save Tax Invoice PDF" button
+  per row that renders the same `TaxInvoiceDocument` the API's own
+  `GET /api/invoices/{id}/tax-invoice.pdf` does, writes the bytes to a
+  local file, and opens it with the device's default PDF viewer via
+  `Launcher.Default.OpenAsync` -- there's no HTTP response to stream
+  from here, so this is the direct-database equivalent of that
+  endpoint. Same `FileSystem.CacheDirectory`-crashes-unpackaged-Windows
+  -apps reasoning as `MauiProgram.cs`'s own SQLite path applies here
+  too (see "First real MAUI screen" above): Windows gets a plain
+  `Environment.SpecialFolder.LocalApplicationData` folder instead,
+  not `FileSystem.CacheDirectory`, to avoid the same WinRT
+  package-identity crash by construction rather than finding it the
+  hard way a second time.
+
+**Not yet run on a real machine** -- CI-compile-verified only so far.
+The PDF-open-with-default-viewer step in particular has no CI coverage
+at all (CI only compiles; `Launcher.OpenAsync` needs a real device),
+so it's the least-verified part of this batch until the customer
+actually clicks the button.
+
+## Settings screen
+
+`Components/Pages/Settings.razor` -- two independent forms on one
+page, matching the two independent singleton-row settings tables the
+API already exposes as separate endpoints:
+
+- Shop settings (`SettingsController`'s own fields): Shop Name,
+  Mobile, Address, GSTIN, Default CGST/SGST %, Invoice Prefix, UI
+  Language. `FyStartMonth` stays out of the form, same as
+  `SettingsController.Update` itself never accepts it -- fixed at 4
+  (April) by law, not a real setting, carried over rather than
+  re-decided.
+- Quotation defaults (`QuotationSettingsController`'s own fields):
+  Default CGST/SGST %, Default File Expense, and the Terms Text
+  printed at the foot of every quotation. `DefaultCropId`/
+  `DefaultSpacingLabel`/`DefaultIrrigationSetType` stay out of the
+  form -- `Crop` itself isn't ported to this .NET port at all yet (no
+  entity, no seed data), so there's nothing for a crop picker to pick
+  from; exposing a bare crop-ID number field with no lookup would be
+  worse than leaving it out.
+
+Both forms read-or-initialize their singleton row on load (same
+`GetOrInitAsync` pattern as `SettingsController`/
+`QuotationSettingsController` -- create the one row if it doesn't
+exist yet rather than assuming `SeedData.Seed` already put one there)
+and write straight back to the local database on save, no HTTP
+involved.
+
+**Not yet run on a real machine** -- CI-compile-verified only so far.

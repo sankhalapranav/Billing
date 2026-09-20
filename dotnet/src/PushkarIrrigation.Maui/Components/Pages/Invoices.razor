@@ -1,0 +1,103 @@
+@page "/invoices"
+@using Microsoft.EntityFrameworkCore
+@using PushkarIrrigation.Data
+@using PushkarIrrigation.Domain.Entities
+@using PushkarIrrigation.Domain.Pdf
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<h1>Invoices</h1>
+
+<p><em>Invoices are created from the Quotations page (Convert to Invoice) -- there's no direct "add" form here, same as the API this screen talks to.</em></p>
+
+@if (_invoices is null || _farmers is null)
+{
+    <p><em>Loading...</em></p>
+}
+else
+{
+    <table class="table">
+        <thead>
+            <tr><th>Number</th><th>Farmer</th><th>Date</th><th>Total</th><th>Balance</th><th>Status</th><th></th></tr>
+        </thead>
+        <tbody>
+            @foreach (var invoice in _invoices)
+            {
+                <tr>
+                    <td>@invoice.InvoiceNumber</td>
+                    <td>@FarmerName(invoice.FarmerId)</td>
+                    <td>@invoice.Date</td>
+                    <td>@Rupees(invoice.TotalPaise)</td>
+                    <td>@Rupees(invoice.BalancePaise)</td>
+                    <td>@invoice.Status</td>
+                    <td>
+                        <button class="btn btn-sm btn-secondary" @onclick="() => SaveTaxInvoicePdfAsync(invoice)">
+                            Save Tax Invoice PDF
+                        </button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    @if (_invoices.Count == 0)
+    {
+        <p><em>No invoices yet -- convert a quotation to an invoice on the Quotations page.</em></p>
+    }
+    @if (!string.IsNullOrEmpty(_lastSavedPath))
+    {
+        <p class="text-muted">Saved to: @_lastSavedPath</p>
+    }
+}
+
+@code {
+    private List<Invoice>? _invoices;
+    private List<Farmer>? _farmers;
+    private string? _lastSavedPath;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _farmers = await db.Farmers.ToListAsync();
+        await LoadInvoicesAsync();
+    }
+
+    private async Task LoadInvoicesAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _invoices = await db.Invoices.Include(i => i.Items).OrderByDescending(i => i.Id).ToListAsync();
+    }
+
+    private string FarmerName(int farmerId) => _farmers!.FirstOrDefault(f => f.Id == farmerId)?.Name ?? "";
+
+    private static string Rupees(long paise) => (paise / 100m).ToString("N2");
+
+    /// <summary>Same TaxInvoiceDocument (PushkarIrrigation.Domain.Pdf,
+    /// shared with InvoicesController.TaxInvoicePdf) the API renders --
+    /// this just writes the bytes to a local file and opens it with the
+    /// device's default PDF viewer instead of streaming an HTTP
+    /// response, since there's no server here to stream from.</summary>
+    private async Task SaveTaxInvoicePdfAsync(Invoice invoice)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var full = await db.Invoices.Include(i => i.Items).FirstAsync(i => i.Id == invoice.Id);
+        var farmer = await db.Farmers.FindAsync(full.FarmerId);
+        var settings = await db.Settings.FirstOrDefaultAsync();
+
+        var pdfBytes = new TaxInvoiceDocument(full, farmer, settings).GeneratePdf();
+
+        var fileName = $"tax-invoice-{full.InvoiceNumber.Replace('/', '-')}.pdf";
+        // Same reasoning as MauiProgram.cs's own dbPath: Microsoft.Maui.
+        // Storage.FileSystem.CacheDirectory resolves through the same
+        // WinRT ApplicationData family that crashes on an unpackaged
+        // (WindowsPackageType=None) Windows app, so Windows gets a plain
+        // Win32 folder instead, same fix as the SQLite file.
+        var dir = OperatingSystem.IsWindows()
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PushkarIrrigation", "invoices")
+            : Path.Combine(FileSystem.CacheDirectory, "invoices");
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, fileName);
+        await File.WriteAllBytesAsync(path, pdfBytes);
+        _lastSavedPath = path;
+
+        await Launcher.Default.OpenAsync(new OpenFileRequest(fileName, new ReadOnlyFile(path)));
+    }
+}

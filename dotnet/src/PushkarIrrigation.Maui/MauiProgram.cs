@@ -18,6 +18,13 @@ public static class MauiProgram
 
 		builder.Services.AddMauiBlazorWebView();
 
+		// Same QuestPDF license declaration PushkarIrrigation.Api's own
+		// Program.cs makes -- required since QuestPDF 2023.12, and this
+		// project renders the same TaxInvoiceDocument (now in
+		// PushkarIrrigation.Domain.Pdf, shared with the API) on the
+		// Invoices page.
+		QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
+
 		// Each device carries its own copy of the app and its own
 		// database -- no server, no HTTP, per the "fully standalone
 		// offline iOS app" decision (see PORT_STATUS.md). Registered as

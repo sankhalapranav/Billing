@@ -6,4 +6,12 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <!-- Pdf/TaxInvoiceDocument.cs lives here (not in the Api project) so
+       both PushkarIrrigation.Api and PushkarIrrigation.Maui can render
+       the same Tax Invoice PDF without Maui needing a project reference
+       to the whole ASP.NET Core Web API. -->
+  <ItemGroup>
+    <PackageReference Include="QuestPDF" Version="2026.9.0" />
+  </ItemGroup>
+
 </Project>

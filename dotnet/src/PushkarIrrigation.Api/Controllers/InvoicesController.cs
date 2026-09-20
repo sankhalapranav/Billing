@@ -1,9 +1,9 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using PushkarIrrigation.Api.Dtos;
-using PushkarIrrigation.Api.Pdf;
 using PushkarIrrigation.Data;
 using PushkarIrrigation.Domain.Entities;
+using PushkarIrrigation.Domain.Pdf;
 using QuestPDF.Fluent;
 
 namespace PushkarIrrigation.Api.Controllers;

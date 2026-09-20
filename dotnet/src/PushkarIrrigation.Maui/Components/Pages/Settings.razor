@@ -1,0 +1,144 @@
+@page "/settings"
+@using Microsoft.EntityFrameworkCore
+@using PushkarIrrigation.Data
+@using SettingsEntity = PushkarIrrigation.Domain.Entities.Settings
+@using QuotationSettingsEntity = PushkarIrrigation.Domain.Entities.QuotationSettings
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<h1>Settings</h1>
+
+@if (_settings is null || _quotationSettings is null)
+{
+    <p><em>Loading...</em></p>
+}
+else
+{
+    <h2>Shop</h2>
+    <EditForm Model="_settings" OnValidSubmit="SaveSettingsAsync">
+        <div class="mb-3">
+            <label class="form-label">Shop Name</label>
+            <InputText class="form-control" @bind-Value="_settings.ShopName" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Mobile</label>
+            <InputText class="form-control" @bind-Value="_settings.Mobile" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Address</label>
+            <InputText class="form-control" @bind-Value="_settings.Address" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label">GSTIN</label>
+            <InputText class="form-control" @bind-Value="_settings.Gstin" />
+        </div>
+        <div class="row mb-3">
+            <div class="col">
+                <label class="form-label">Default CGST %</label>
+                <InputNumber class="form-control" @bind-Value="_settings.DefaultCgstPct" />
+            </div>
+            <div class="col">
+                <label class="form-label">Default SGST %</label>
+                <InputNumber class="form-control" @bind-Value="_settings.DefaultSgstPct" />
+            </div>
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Invoice Prefix</label>
+            <InputText class="form-control" @bind-Value="_settings.InvoicePrefix" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label">UI Language</label>
+            <InputSelect class="form-select" @bind-Value="_settings.UiLanguage">
+                <option value="mr">Marathi (mr)</option>
+                <option value="en">English (en)</option>
+            </InputSelect>
+        </div>
+        <button type="submit" class="btn btn-primary">Save shop settings</button>
+    </EditForm>
+
+    <hr />
+
+    <h2>Quotation defaults</h2>
+    <EditForm Model="_quotationSettings" OnValidSubmit="SaveQuotationSettingsAsync">
+        <div class="row mb-3">
+            <div class="col">
+                <label class="form-label">Default CGST %</label>
+                <InputNumber class="form-control" @bind-Value="_quotationSettings.DefaultCgstPct" />
+            </div>
+            <div class="col">
+                <label class="form-label">Default SGST %</label>
+                <InputNumber class="form-control" @bind-Value="_quotationSettings.DefaultSgstPct" />
+            </div>
+            <div class="col">
+                <label class="form-label">Default File Expense (Rs.)</label>
+                <input type="number" step="0.01" class="form-control" @bind="_defaultFileExpenseRupees" />
+            </div>
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Terms Text (printed at the foot of every quotation)</label>
+            <InputTextArea class="form-control" rows="4" @bind-Value="_quotationSettings.TermsText" />
+        </div>
+        <button type="submit" class="btn btn-primary">Save quotation defaults</button>
+    </EditForm>
+
+    @if (_savedMessage is not null)
+    {
+        <p class="text-muted mt-3">@_savedMessage</p>
+    }
+}
+
+@code {
+    private SettingsEntity? _settings;
+    private QuotationSettingsEntity? _quotationSettings;
+    private decimal _defaultFileExpenseRupees;
+    private string? _savedMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+
+        _settings = await db.Settings.FirstOrDefaultAsync();
+        if (_settings is null)
+        {
+            _settings = new SettingsEntity();
+            db.Settings.Add(_settings);
+            await db.SaveChangesAsync();
+        }
+
+        _quotationSettings = await db.QuotationSettings.FirstOrDefaultAsync();
+        if (_quotationSettings is null)
+        {
+            _quotationSettings = new QuotationSettingsEntity();
+            db.QuotationSettings.Add(_quotationSettings);
+            await db.SaveChangesAsync();
+        }
+        _defaultFileExpenseRupees = _quotationSettings.DefaultFileExpensePaise / 100m;
+    }
+
+    private async Task SaveSettingsAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var settings = await db.Settings.FirstAsync(s => s.Id == _settings!.Id);
+        settings.ShopName = _settings!.ShopName;
+        settings.Mobile = _settings.Mobile;
+        settings.Address = _settings.Address;
+        settings.Gstin = _settings.Gstin;
+        settings.DefaultCgstPct = _settings.DefaultCgstPct;
+        settings.DefaultSgstPct = _settings.DefaultSgstPct;
+        settings.InvoicePrefix = _settings.InvoicePrefix;
+        settings.UiLanguage = _settings.UiLanguage;
+        await db.SaveChangesAsync();
+        _savedMessage = "Shop settings saved.";
+    }
+
+    private async Task SaveQuotationSettingsAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var settings = await db.QuotationSettings.FirstAsync(s => s.Id == _quotationSettings!.Id);
+        settings.TermsText = _quotationSettings!.TermsText;
+        settings.DefaultCgstPct = _quotationSettings.DefaultCgstPct;
+        settings.DefaultSgstPct = _quotationSettings.DefaultSgstPct;
+        settings.DefaultFileExpensePaise = (long)Math.Round(_defaultFileExpenseRupees * 100m);
+        await db.SaveChangesAsync();
+        _savedMessage = "Quotation defaults saved.";
+    }
+}
