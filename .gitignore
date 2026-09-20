@@ -13,3 +13,9 @@ dist/
 dist_exe/
 build/
 backend/frontend_dist
+
+# .NET build output
+dotnet/**/bin/
+dotnet/**/obj/
+dotnet/**/*.db
+dotnet/**/TestResults/

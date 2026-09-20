@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PushkarIrrigation.Api/PushkarIrrigation.Api.csproj" />
+    <Project Path="src/PushkarIrrigation.Data/PushkarIrrigation.Data.csproj" />
+    <Project Path="src/PushkarIrrigation.Domain/PushkarIrrigation.Domain.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PushkarIrrigation.Tests/PushkarIrrigation.Tests.csproj" />
+  </Folder>
+</Solution>

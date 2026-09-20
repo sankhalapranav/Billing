@@ -1,0 +1,173 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using PushkarIrrigation.Api.Dtos;
+using PushkarIrrigation.Data;
+using PushkarIrrigation.Domain.Billing;
+using PushkarIrrigation.Domain.Entities;
+
+namespace PushkarIrrigation.Api.Controllers;
+
+/// <summary>Port of app/routers/quotations.py -- list/create/get/update
+/// and the totals recompute. Printing (QuestPDF) and convert-to-invoice
+/// are not ported yet -- see PORT_STATUS.md.</summary>
+[ApiController]
+[Route("api/quotations")]
+public class QuotationsController(AppDbContext db) : ControllerBase
+{
+    private static QuotationOut ToDto(Quotation q) => new(
+        q.Id, q.SchemeFileId, q.SchemeId, q.FarmerId, q.QuotationNumber, q.Date,
+        q.CropId, q.SpacingLabel, q.IrrigationSetType, q.AreaHa,
+        q.CgstPct, q.SgstPct, q.SubsidyPct, q.FileExpensePaise, q.AmountDepositedPaise,
+        q.SubtotalPaise, q.CgstPaise, q.SgstPaise, q.GrandTotalPaise, q.SubsidyPaise, q.FarmerPayablePaise,
+        q.Status,
+        q.Items.OrderBy(i => i.SortOrder).Select(i => new QuotationItemOut(
+            i.Id, i.ProductId, i.Description, i.Quantity, i.Unit, i.RatePaise, i.AmountPaise, i.SortOrder
+        )).ToList()
+    );
+
+    private static void RecomputeTotals(Quotation q)
+    {
+        var lineItems = q.Items.Select(i => new QuotationEngine.LineItem(i.Quantity, i.RatePaise)).ToList();
+        var totals = QuotationEngine.ComputeTotals(lineItems, q.CgstPct, q.SgstPct, q.SubsidyPct, q.FileExpensePaise);
+        q.SubtotalPaise = totals.SubtotalPaise;
+        q.CgstPaise = totals.CgstPaise;
+        q.SgstPaise = totals.SgstPaise;
+        q.GrandTotalPaise = totals.GrandTotalPaise;
+        q.SubsidyPaise = totals.SubsidyPaise;
+        q.FarmerPayablePaise = totals.FarmerPayablePaise;
+        foreach (var item in q.Items)
+            item.AmountPaise = QuotationEngine.RoundToPaise(item.Quantity * item.RatePaise);
+    }
+
+    private async Task<string> NextQuotationNumberAsync(string prefix, string fyLabel)
+    {
+        var stub = $"{prefix}/{fyLabel}/";
+        var count = await db.Quotations.CountAsync(q => q.QuotationNumber.StartsWith(stub));
+        return $"{stub}{count + 1:D4}";
+    }
+
+    [HttpGet]
+    public async Task<List<QuotationOut>> List(string? search, string? status, int? schemeFileId)
+    {
+        var query = db.Quotations.Include(q => q.Items).AsQueryable();
+        if (!string.IsNullOrEmpty(status)) query = query.Where(q => q.Status == status);
+        if (schemeFileId is not null) query = query.Where(q => q.SchemeFileId == schemeFileId);
+        if (!string.IsNullOrEmpty(search))
+        {
+            query = query.Where(q =>
+                q.QuotationNumber.Contains(search) ||
+                db.Farmers.Any(f => f.Id == q.FarmerId && (f.Name.Contains(search) || (f.Mobile != null && f.Mobile.Contains(search)))));
+        }
+        var list = await query.OrderByDescending(q => q.Id).ToListAsync();
+        return list.Select(ToDto).ToList();
+    }
+
+    [HttpGet("{id:int}")]
+    public async Task<ActionResult<QuotationOut>> Get(int id)
+    {
+        var quotation = await db.Quotations.Include(q => q.Items).FirstOrDefaultAsync(q => q.Id == id);
+        return quotation is null ? NotFound("Quotation not found") : ToDto(quotation);
+    }
+
+    [HttpPost]
+    public async Task<ActionResult<QuotationOut>> Create(QuotationIn payload)
+    {
+        var farmer = await db.Farmers.FindAsync(payload.FarmerId);
+        if (farmer is null) return NotFound("Farmer not found");
+
+        var settings = await db.Settings.FirstOrDefaultAsync();
+        var fy = FinancialYear.Current();
+        var number = await NextQuotationNumberAsync(settings?.InvoicePrefix ?? "PSH", fy);
+
+        var quotation = new Quotation
+        {
+            SchemeFileId = payload.SchemeFileId,
+            SchemeId = payload.SchemeId,
+            FarmerId = payload.FarmerId,
+            QuotationNumber = number,
+            Date = payload.Date,
+            CropId = payload.CropId,
+            SpacingLabel = payload.SpacingLabel,
+            IrrigationSetType = payload.IrrigationSetType,
+            AreaHa = payload.AreaHa,
+            CgstPct = payload.CgstPct,
+            SgstPct = payload.SgstPct,
+            SubsidyPct = payload.SubsidyPct,
+            FileExpensePaise = payload.FileExpensePaise,
+            AmountDepositedPaise = payload.AmountDepositedPaise,
+            Status = "open",
+            ExpiresAt = DateTime.UtcNow.AddDays(30).ToString("O"),
+        };
+
+        // Sort order is trusted as sent (matching the Python router's own
+        // behaviour: `item.setdefault("sort_order", i)` never actually
+        // fires there either, since Pydantic's model_dump() always
+        // includes sort_order with its own default of 0 when the client
+        // omits it -- the real ordering guarantee comes from the React
+        // frontend always sending an explicit, incrementing sort_order
+        // per item, not from any server-side fallback).
+        foreach (var item in payload.Items)
+        {
+            quotation.Items.Add(new QuotationItem
+            {
+                ProductId = item.ProductId,
+                Description = item.Description,
+                Quantity = item.Quantity,
+                Unit = item.Unit,
+                RatePaise = item.RatePaise,
+                SortOrder = item.SortOrder,
+            });
+        }
+
+        RecomputeTotals(quotation);
+        db.Quotations.Add(quotation);
+        await db.SaveChangesAsync();
+        return ToDto(quotation);
+    }
+
+    [HttpPut("{id:int}")]
+    public async Task<ActionResult<QuotationOut>> Update(int id, QuotationIn payload)
+    {
+        var quotation = await db.Quotations.Include(q => q.Items).FirstOrDefaultAsync(q => q.Id == id);
+        if (quotation is null) return NotFound("Quotation not found");
+
+        quotation.SchemeFileId = payload.SchemeFileId;
+        quotation.SchemeId = payload.SchemeId;
+        quotation.FarmerId = payload.FarmerId;
+        quotation.Date = payload.Date;
+        quotation.CropId = payload.CropId;
+        quotation.SpacingLabel = payload.SpacingLabel;
+        quotation.IrrigationSetType = payload.IrrigationSetType;
+        quotation.AreaHa = payload.AreaHa;
+        quotation.CgstPct = payload.CgstPct;
+        quotation.SgstPct = payload.SgstPct;
+        quotation.SubsidyPct = payload.SubsidyPct;
+        quotation.FileExpensePaise = payload.FileExpensePaise;
+        quotation.AmountDepositedPaise = payload.AmountDepositedPaise;
+
+        quotation.Items.Clear();
+        // Sort order is trusted as sent (matching the Python router's own
+        // behaviour: `item.setdefault("sort_order", i)` never actually
+        // fires there either, since Pydantic's model_dump() always
+        // includes sort_order with its own default of 0 when the client
+        // omits it -- the real ordering guarantee comes from the React
+        // frontend always sending an explicit, incrementing sort_order
+        // per item, not from any server-side fallback).
+        foreach (var item in payload.Items)
+        {
+            quotation.Items.Add(new QuotationItem
+            {
+                ProductId = item.ProductId,
+                Description = item.Description,
+                Quantity = item.Quantity,
+                Unit = item.Unit,
+                RatePaise = item.RatePaise,
+                SortOrder = item.SortOrder,
+            });
+        }
+
+        RecomputeTotals(quotation);
+        await db.SaveChangesAsync();
+        return ToDto(quotation);
+    }
+}
