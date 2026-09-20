@@ -9,26 +9,39 @@ from sqlalchemy.orm import Session
 
 from app.models import Crop, Farmer, LandParcel, ManufacturingCompany, Quotation, Scheme, SchemeFile, Settings
 
-PRINT_CSS = """
-@page { size: A4; margin: 14mm; }
-body { font-family: 'Noto Sans', Arial, sans-serif; font-size: 12px; color: #1a1a1a; }
-h1 { text-align: center; font-size: 18px; margin: 2px 0; }
-.dealer-badge { text-align: center; font-size: 10px; letter-spacing: 1px; margin-bottom: 4px; }
-.dealer-badge span { border: 1px solid #333; padding: 3px 10px; }
-.dealer-badge div { font-size: 11px; font-weight: bold; margin-top: 3px; letter-spacing: normal; }
-.subtitle { text-align: center; font-size: 12px; color: #444; margin-bottom: 12px; }
-table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-th, td { border: 1px solid #999; padding: 4px 6px; font-size: 11px; text-align: left; }
-th { background: #f0f0f0; }
-.right { text-align: right; }
-.totals td { border: none; padding: 2px 6px; }
-.section-title { font-weight: bold; background: #f7f7f7; }
-.terms { font-size: 10px; margin-top: 10px; }
-.no-print { display: none; }
-@media screen { body { max-width: 210mm; margin: 12px auto; border: 1px solid #ddd; padding: 14mm; }
-  .no-print { display: block; margin-bottom: 12px; } }
-.btn { padding: 6px 14px; margin-right: 6px; border: 1px solid #0a7; background: #0a7; color: #fff;
-  border-radius: 4px; cursor: pointer; font-size: 13px; }
+# Font stack: Calibri first (a real Windows/Office font, present on
+# every customer PC this desktop build actually ships to -- see
+# build_exe.bat/README) for the clean, roomier look a dealer expects a
+# "proper" printed government paper to have, matching the reference
+# output this was checked against (see TEST_REPORT.md's papers-styling
+# entry). Devanagari text has no glyphs in Calibri at all, so the
+# browser/renderer automatically falls through per-character to Noto
+# Sans Devanagari for that -- Latin/numerals render in Calibri, Marathi
+# text in Noto Sans Devanagari, in the same document, with no extra code
+# needed for that split. Arial/sans-serif are the last-resort fallback
+# on a machine with neither (e.g. this project's own Linux dev/CI boxes).
+PRINT_FONT_STACK = "'Calibri', 'Noto Sans Devanagari', 'Noto Sans', Arial, sans-serif"
+
+PRINT_CSS = f"""
+@page {{ size: A4; margin: 14mm; }}
+body {{ font-family: {PRINT_FONT_STACK}; font-size: 12.5px; color: #1a1a1a; }}
+h1 {{ text-align: center; font-size: 19px; margin: 2px 0; }}
+.dealer-badge {{ text-align: center; font-size: 10px; letter-spacing: 1.5px; margin-bottom: 4px; }}
+.dealer-badge span {{ border: 1px solid #333; padding: 4px 12px; font-weight: bold; }}
+.dealer-badge div {{ font-size: 11px; font-weight: bold; margin-top: 3px; letter-spacing: normal; }}
+.subtitle {{ text-align: center; font-size: 12px; color: #444; margin-bottom: 12px; }}
+table {{ width: 100%; border-collapse: collapse; margin-top: 8px; }}
+th, td {{ border: 1px solid #888; padding: 6px 9px; font-size: 11.5px; text-align: left; }}
+th {{ background: #eef0f2; font-weight: bold; }}
+.right {{ text-align: right; }}
+.totals td {{ border: none; padding: 3px 9px; }}
+.section-title {{ font-weight: bold; background: #eef0f2; }}
+.terms {{ font-size: 10px; margin-top: 10px; }}
+.no-print {{ display: none; }}
+@media screen {{ body {{ max-width: 210mm; margin: 12px auto; border: 1px solid #ddd; padding: 14mm; }}
+  .no-print {{ display: block; margin-bottom: 12px; }} }}
+.btn {{ padding: 6px 14px; margin-right: 6px; border: 1px solid #0a7; background: #0a7; color: #fff;
+  border-radius: 4px; cursor: pointer; font-size: 13px; }}
 """
 
 

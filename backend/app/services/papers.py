@@ -34,7 +34,7 @@ from app.models import (
     Settings,
 )
 from app.services import geometry
-from app.services.print_templates import PRINT_CSS, rupees
+from app.services.print_templates import PRINT_CSS, PRINT_FONT_STACK, rupees
 
 IRRIGATION_SOURCE_MR = {
     "Well": "विहीर",
@@ -46,24 +46,27 @@ IRRIGATION_SOURCE_MR = {
 
 PAPERS_CSS = (
     PRINT_CSS
-    + """
-.paper { page-break-after: always; }
-.paper:last-child { page-break-after: auto; }
-.mr-doc { font-family: 'Noto Sans Devanagari', 'Noto Sans', Arial, sans-serif; line-height: 1.55; }
-.mr-doc h1 { text-align: center; font-size: 15px; margin: 0 0 2px; }
-.mr-doc h2 { text-align: center; font-size: 13px; margin: 0 0 14px; font-weight: normal; }
-.mr-doc h3 { text-align: center; font-size: 12.5px; margin: 0 0 10px; }
-.blank { display: inline-block; min-width: 90px; border-bottom: 1px solid #333; text-align: center; }
-.blank.wide { min-width: 220px; }
-.sig-row { display: flex; justify-content: space-between; margin-top: 40px; }
-.sig-row .sig { text-align: center; width: 45%; }
-.sig-line { border-top: 1px solid #333; margin-top: 40px; padding-top: 4px; font-size: 11px; }
-.clause { margin: 8px 0; text-align: justify; }
-.legend-cert { display: flex; gap: 20px; margin-top: 14px; }
-.legend-cert .legend { width: 42%; }
-.legend-cert .cert { width: 58%; font-size: 11.5px; text-align: justify; }
-.legend-table td { border: 1px solid #999; padding: 3px 8px; font-size: 11.5px; }
-.witness-row { display: flex; gap: 40px; margin-top: 6px; font-size: 11px; }
+    + f"""
+.paper {{ page-break-after: always; }}
+.paper:last-child {{ page-break-after: auto; }}
+.mr-doc {{ font-family: {PRINT_FONT_STACK}; line-height: 1.6; }}
+.mr-doc h1 {{ text-align: center; font-size: 16px; margin: 0 0 3px; letter-spacing: 0.5px; }}
+.mr-doc h2 {{ text-align: center; font-size: 13.5px; margin: 0 0 16px; font-weight: normal; }}
+.mr-doc h3 {{ text-align: center; font-size: 12.5px; margin: 0 0 10px; }}
+.blank {{ display: inline-block; min-width: 90px; border-bottom: 1px solid #333; text-align: center; }}
+.blank.wide {{ min-width: 220px; }}
+.sig-row {{ display: flex; justify-content: space-between; margin-top: 40px; }}
+.sig-row .sig {{ text-align: center; width: 45%; }}
+.sig-line {{ border-top: 1px solid #333; margin-top: 40px; padding-top: 4px; font-size: 11px; }}
+.clause {{ margin: 8px 0; text-align: justify; }}
+.legend-cert {{ display: flex; gap: 22px; margin-top: 16px; }}
+.legend-cert .legend {{ width: 42%; }}
+.legend-cert .cert {{ width: 58%; font-size: 11.5px; text-align: justify; }}
+.legend-cert .section-heading {{ font-weight: bold; margin-bottom: 6px; color: #7a1f2b; }}
+.legend-table {{ border: 1px solid #888; }}
+.legend-table td {{ border: 1px solid #888; padding: 5px 9px; font-size: 11.5px; }}
+.legend-table tr:nth-child(even) {{ background: #f7f7f8; }}
+.witness-row {{ display: flex; gap: 40px; margin-top: 6px; font-size: 11px; }}
 """
 )
 
@@ -133,8 +136,12 @@ def render_annexure_6(scheme_file: SchemeFile, db: Session) -> str:
     # --- diagram: real rectangle from the marked corners, with a small
     # representative (not exhaustive -- the source document itself only
     # draws a handful of illustrative laterals, not all of them) set of
-    # submain/lateral tick marks, matching the reference's own drawing
-    # convention rather than rendering every one of hundreds of laterals.
+    # submain/lateral tick marks. Styling (grid backdrop, navy ink, a
+    # dashed main line distinct from the solid submains, all four corner
+    # GPS pins) matches a real reference technical-drawing layout checked
+    # against this build -- see TEST_REPORT.md's papers-styling entry --
+    # the survey geometry itself (corners, side lengths, projection) is
+    # untouched, only how it's drawn.
     diagram_svg = ""
     corners_info = ""
     if parcel and len(parcel.corners) >= 3:
@@ -147,35 +154,62 @@ def render_annexure_6(scheme_file: SchemeFile, db: Session) -> str:
         w, h = max_x - min_x, max_y - min_y
         pad = max(w, h) * 0.12 + 2
         view_box = f"{min_x - pad} {-(max_y + pad)} {w + 2*pad} {h + 2*pad}"
+        ink = "#1c3f6e"
 
         submain_lines = db.query(DesignLine).filter(DesignLine.design_id == design.id, DesignLine.line_type == "submain").all() if design else []
         n_sub = max(len(submain_lines), 1)
         sub_svg = ""
         for i in range(n_sub):
             x = min_x + w * (i + 1) / (n_sub + 1)
-            sub_svg += f'<line x1="{x}" y1="{-min_y}" x2="{x}" y2="{-max_y}" stroke="#14302c" stroke-width="{w/300}" />'
+            sub_svg += f'<line x1="{x}" y1="{-min_y}" x2="{x}" y2="{-max_y}" stroke="{ink}" stroke-width="{w/220}" />'
             for k in range(1, 6):
                 y = min_y + h * k / 6
-                sub_svg += f'<line x1="{x}" y1="{-y}" x2="{x - w*0.08}" y2="{-y}" stroke="#14302c" stroke-width="{w/500}" marker-end="none" />'
-                sub_svg += f'<line x1="{x}" y1="{-y}" x2="{x + w*0.08}" y2="{-y}" stroke="#14302c" stroke-width="{w/500}" />'
-            sub_svg += f'<line x1="{x - w*0.015}" y1="{-min_y}" x2="{x + w*0.015}" y2="{-(min_y - h*0.02)}" stroke="#14302c" stroke-width="{w/300}" />'
+                sub_svg += f'<line x1="{x}" y1="{-y}" x2="{x - w*0.08}" y2="{-y}" stroke="{ink}" stroke-width="{w/500}" />'
+                sub_svg += f'<line x1="{x}" y1="{-y}" x2="{x + w*0.08}" y2="{-y}" stroke="{ink}" stroke-width="{w/500}" />'
+            sub_svg += f'<line x1="{x - w*0.015}" y1="{-min_y}" x2="{x + w*0.015}" y2="{-(min_y - h*0.02)}" stroke="{ink}" stroke-width="{w/300}" />'
 
         well_x, well_y = min_x, min_y
-        well_svg = f'<circle cx="{well_x}" cy="{-well_y}" r="{w/60}" fill="none" stroke="#14302c" stroke-width="{w/300}" />'
+        # Main line: dashed, well -> field edge -- visually distinct from
+        # the solid submains, matching the legend's own "मेन लाईन" symbol.
+        main_line_svg = f'<line x1="{well_x}" y1="{-well_y}" x2="{well_x}" y2="{-(min_y + h*0.18)}" stroke="{ink}" stroke-width="{w/280}" stroke-dasharray="{w/45},{w/90}" />'
+        well_svg = (
+            f'<circle cx="{well_x}" cy="{-well_y}" r="{w/55}" fill="#fff" stroke="{ink}" stroke-width="{w/280}" />'
+            f'<circle cx="{well_x}" cy="{-well_y}" r="{w/260}" fill="{ink}" />'
+        )
 
         fs = max(w, h) / 45
+        grid_step = max(w, h) / 22
+        corner_labels = ""
+        if len(parcel.corners) >= 4:
+            corner_labels = (
+                f'<text x="{min_x}" y="{-(min_y - pad*0.3)}" font-size="{fs*0.8}" fill="{ink}">{parcel.corners[3].latitude:.5f}, {parcel.corners[3].longitude:.5f}</text>'
+                f'<text x="{max_x}" y="{-(min_y - pad*0.3)}" font-size="{fs*0.8}" fill="{ink}" text-anchor="end">{parcel.corners[2].latitude:.5f}, {parcel.corners[2].longitude:.5f}</text>'
+            )
         diagram_svg = f"""
-<svg viewBox="{view_box}" style="width:100%; height:340px; background:#fff;">
-  <rect x="{min_x}" y="{-max_y}" width="{w}" height="{h}" fill="none" stroke="#14302c" stroke-width="{w/250}" />
+<svg viewBox="{view_box}" style="width:100%; height:360px; background:#fff;">
+  <defs>
+    <pattern id="fieldGrid" width="{grid_step}" height="{grid_step}" patternUnits="userSpaceOnUse">
+      <path d="M {grid_step} 0 L 0 0 0 {grid_step}" fill="none" stroke="#dfe6ee" stroke-width="{w/1200}" />
+    </pattern>
+  </defs>
+  <rect x="{min_x - pad}" y="{-(max_y + pad)}" width="{w + 2*pad}" height="{h + 2*pad}" fill="url(#fieldGrid)" />
+  <rect x="{min_x}" y="{-max_y}" width="{w}" height="{h}" fill="none" stroke="{ink}" stroke-width="{w/220}" />
+  {main_line_svg}
   {sub_svg}
   {well_svg}
-  <text x="{well_x}" y="{-well_y + h*0.05}" font-size="{fs}" text-anchor="middle">विहीर</text>
-  <text x="{min_x}" y="{-(max_y + pad*0.3)}" font-size="{fs*0.8}">{parcel.corners[0].latitude:.5f}, {parcel.corners[0].longitude:.5f}</text>
-  <text x="{max_x}" y="{-(max_y + pad*0.3)}" font-size="{fs*0.8}" text-anchor="end">{parcel.corners[1].latitude:.5f}, {parcel.corners[1].longitude:.5f}</text>
-  <text x="{min_x + w/2}" y="{-(max_y + pad*0.55)}" font-size="{fs}" text-anchor="middle">{side_lengths[0]:.3f} मी.</text>
-  <text x="{min_x + w/2}" y="{-(min_y - pad*0.3)}" font-size="{fs}" text-anchor="middle">{side_lengths[2]:.3f} मी.</text>
-  <text x="{max_x + pad*0.15}" y="{-(min_y + h/2)}" font-size="{fs}" text-anchor="middle" transform="rotate(90 {max_x + pad*0.15} {-(min_y + h/2)})">{side_lengths[1]:.3f} मी.</text>
-  <text x="{max_x + pad*0.5}" y="{-(max_y - pad*0.1)}" font-size="{fs*1.1}" font-weight="bold">N</text>
+  <text x="{well_x + w*0.02}" y="{-(well_y + h*0.04)}" font-size="{fs}" fill="{ink}">विहीर</text>
+  <text x="{min_x}" y="{-(max_y + pad*0.3)}" font-size="{fs*0.8}" fill="{ink}">{parcel.corners[0].latitude:.5f}, {parcel.corners[0].longitude:.5f}</text>
+  <text x="{max_x}" y="{-(max_y + pad*0.3)}" font-size="{fs*0.8}" fill="{ink}" text-anchor="end">{parcel.corners[1].latitude:.5f}, {parcel.corners[1].longitude:.5f}</text>
+  {corner_labels}
+  <text x="{min_x + w/2}" y="{-(max_y + pad*0.55)}" font-size="{fs}" text-anchor="middle" fill="{ink}" font-weight="bold">{side_lengths[0]:.3f} मी.</text>
+  <text x="{min_x + w/2}" y="{-(min_y - pad*0.5)}" font-size="{fs}" text-anchor="middle" fill="{ink}" font-weight="bold">{side_lengths[2]:.3f} मी.</text>
+  <text x="{min_x - pad*0.35}" y="{-(min_y + h/2)}" font-size="{fs}" text-anchor="middle" fill="{ink}" font-weight="bold" transform="rotate(-90 {min_x - pad*0.35} {-(min_y + h/2)})">{side_lengths[3] if len(side_lengths) > 3 else side_lengths[1]:.3f} मी.</text>
+  <text x="{max_x + pad*0.35}" y="{-(min_y + h/2)}" font-size="{fs}" text-anchor="middle" fill="{ink}" font-weight="bold" transform="rotate(90 {max_x + pad*0.35} {-(min_y + h/2)})">{side_lengths[1]:.3f} मी.</text>
+  <g transform="translate({max_x + pad*0.55} {-(max_y - pad*0.05)})">
+    <line x1="0" y1="0" x2="0" y2="{-pad*0.5}" stroke="{ink}" stroke-width="{w/400}" />
+    <path d="M {-w/220} {-pad*0.35} L 0 {-pad*0.55} L {w/220} {-pad*0.35} Z" fill="{ink}" />
+    <text x="0" y="{pad*0.15}" font-size="{fs*1.1}" text-anchor="middle" font-weight="bold" fill="{ink}">N</text>
+  </g>
 </svg>"""
         corners_info = f"क्षेत्र : {area_ha:g} हे."
 
@@ -199,7 +233,7 @@ def render_annexure_6(scheme_file: SchemeFile, db: Session) -> str:
 {diagram_svg}
 <div class="legend-cert">
   <div class="legend">
-    <div style="font-weight:bold; margin-bottom:4px;">सूची</div>
+    <div class="section-heading">सूची</div>
     <table class="legend-table" style="width:100%;">
       <tr><td>विहीर</td><td>○</td></tr>
       <tr><td>फिल्टर</td><td>□</td></tr>
@@ -215,7 +249,7 @@ def render_annexure_6(scheme_file: SchemeFile, db: Session) -> str:
     </table>
   </div>
   <div class="cert">
-    <div style="font-weight:bold; margin-bottom:4px; text-align:center;">प्रमाणपत्र</div>
+    <div class="section-heading" style="text-align:center;">प्रमाणपत्र</div>
     वरीलप्रमाणे आराखडा शेतक-यांने दिलेला पाणी परिक्षण अहवाल तसेच पाणी उपलब्धता, डिझेल/ विद्युत मोटारीची क्षमता,
     मातीचा प्रकार, घ्यावयाचे पीक, जमिनीचा चढउतार, पाण्याच्या सुविधेपासुन ठिबक/तुषार सिंचन संचाचे अंतर इ.
     माहितीच्या आधारे व प्रत्यक्ष पाहणी करून तयार केलेले आहे. ठिबक सिंचन संच व्यवस्थित चालण्याच्या दृष्टीने वरील
