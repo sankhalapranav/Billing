@@ -17,7 +17,9 @@ a single Marathi-labelled page.
 """
 from __future__ import annotations
 
-from app.services.ledger import MONTH_NAMES_MR
+import calendar
+
+from app.services.ledger import MONTH_NAMES_MR, fy_calendar_year
 
 REGISTER_PRINT_CSS = """
 @page { size: A4 landscape; margin: 10mm; }
@@ -63,6 +65,12 @@ def _num(v: float) -> str:
 
 def _rupees(paise: int) -> str:
     return f"{paise / 100:,.2f}"
+
+
+def _month_date_range(financial_year: str, month: int) -> str:
+    year = fy_calendar_year(financial_year, month)
+    last_day = calendar.monthrange(year, month)[1]
+    return f"दि. 01/{month:02d}/{year} ते {last_day:02d}/{month:02d}/{year}"
 
 
 def _page(title: str, body: str) -> str:
@@ -141,22 +149,43 @@ def render_sales_register(reg: dict, shop_name: str | None = None) -> str:
     return _page(f"परिशिष्ट ड — {reg['financial_year']}", "".join(pages))
 
 
-def render_purchase_register(reg: dict, shop_name: str | None = None) -> str:
+def render_purchase_register(
+    reg: dict,
+    shop_name: str | None = None,
+    shop_address: str | None = None,
+    shop_gstin: str | None = None,
+) -> str:
+    # Header fields, row/column layout, the "OPNING BALANCE" row (its
+    # exact spelling, not a typo fixed here) and the final row reading
+    # "एकूण" (a plain sum of this month's own receipts -- see
+    # ledger.py's `receipts`, not the running `closing` balance this
+    # used to show here) all match a real Parishisht 5(अ) Excel workbook
+    # the shop owner supplied as the reference (see TEST_REPORT.md's
+    # register-format entry) -- this is a different, more detailed
+    # header than Parishisht ड's own (render_sales_register, above),
+    # which is why it isn't built from the shared _header_fields helper.
     cats = reg["categories"]
     col_header = "".join(
         f"<th>प्राप्त झालेले<br>{c['label_mr']}<br>{c['unit_mr']}</th>" for c in cats
     )
-    n_cols = 3 + len(cats)
-
-    gstin_extra = f" <span>जीएसटी क्रमांक :- {reg['company_gstin']}</span>" if reg.get("company_gstin") else ""
+    n_cols = 5 + len(cats)
+    company_name = reg.get("company_name") or ""
+    company_gstin = reg.get("company_gstin") or ""
 
     pages = []
     for m in reg["months"]:
         month_mr = MONTH_NAMES_MR[m["month"]]
+        opening_row = (
+            "<tr><td colspan='5' class='text-cell'>OPNING BALANCE</td>"
+            + "".join(f"<td>{_num(m['opening'].get(c['code'], 0))}</td>" for c in cats)
+            + "</tr>"
+        )
         rows_html = ""
         for i, b in enumerate(m["bills"], start=1):
             rows_html += (
                 f"<tr><td>{_mr_num(i)}</td>"
+                f"<td class='text-cell'>{company_name}</td>"
+                f"<td>{company_gstin}</td>"
                 f"<td>{b['bill_no']}</td>"
                 f"<td>{b['bill_date']}</td>"
                 + "".join(f"<td>{_num(b['quantities'][c['code']])}</td>" for c in cats)
@@ -166,22 +195,33 @@ def render_purchase_register(reg: dict, shop_name: str | None = None) -> str:
             rows_html += f"<tr><td>{_mr_num(i)}</td>" + "<td>&nbsp;</td>" * (n_cols - 1) + "</tr>"
 
         month_banner = f'<div class="month-banner">{month_mr} निरंकर</div>' if m["is_nil"] else ""
+        gstr3b = m.get("gstr3b_filed_on") or ""
+        gstr1 = m.get("gstr1_filed_on") or ""
 
         pages.append(f"""<section class="month-page">
 <div class="annexure-label">परिशिष्ट ५ (अ)</div>
 <h1>सूक्ष्म सिंचन योजनेअंतर्गत {reg['financial_year']} मध्ये कंपनीकडून प्राप्त झालेल्या सूक्ष्म सिंचन संच घटकांचा महिनावार तपशील</h1>
-{_header_fields(shop_name, reg.get('company_name'), gstin_extra)}
-<div class="header-fields">महिना :- {month_mr}</div>
+<div class="header-fields">वितरकाचे नाव व पत्ता :- {shop_name or ''}{f', {shop_address}' if shop_address else ''}</div>
+<div class="header-fields">वितरकाचे जिएसटी क्र.:- {shop_gstin or ''}</div>
+<div class="header-fields">प्राधिकृत केलेल्या सूक्ष्म सिंचन कंपनीचे नाव :- {company_name}{f' <span>जीएसटी क्रमांक :- {company_gstin}</span>' if company_gstin else ''}</div>
+<div class="header-fields">महिना /तिमाही :- {month_mr}</div>
+<div class="header-fields">जिएसटीआर ३ बी फाईल केल्याची दि. :- {gstr3b}</div>
+<div class="header-fields">जिएसटीआर १ फाईल केल्याची दि. :- {gstr1}</div>
+<div class="header-fields">{_month_date_range(reg['financial_year'], m['month'])}</div>
 {month_banner}
 <table>
 <thead><tr>
 <th>अ.<br>क्र.</th>
+<th>कंपनीचे नाव</th>
+<th>जिएसटी क्र.</th>
 <th>बिल क्रमांक</th>
 <th>बिल तारीख</th>
 {col_header}
 </tr></thead>
-<tbody>{rows_html}
-<tr class="total-row"><td colspan="3" class="text-cell">महिना अखेर शिल्लक</td>{"".join(f"<td>{_num(m['closing'][c['code']])}</td>" for c in cats)}</tr>
+<tbody>
+{opening_row}
+{rows_html}
+<tr class="total-row"><td colspan="5" class="text-cell">एकूण</td>{"".join(f"<td>{_num(m['receipts'][c['code']])}</td>" for c in cats)}</tr>
 </tbody>
 </table>
 </section>""")

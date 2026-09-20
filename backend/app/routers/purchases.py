@@ -132,7 +132,12 @@ def annexure_5a(company_id: int, financial_year: str | None = None, db: Session 
 def annexure_5a_print(company_id: int, financial_year: str | None = None, db: Session = Depends(get_db)):
     fy = financial_year or ledger.current_financial_year()
     settings = db.query(Settings).first()
-    return render_purchase_register(ledger.purchase_register(db, company_id, fy), settings.shop_name if settings else None)
+    return render_purchase_register(
+        ledger.purchase_register(db, company_id, fy),
+        settings.shop_name if settings else None,
+        settings.address if settings else None,
+        settings.gstin if settings else None,
+    )
 
 
 @router.get("/api/purchases/annexure-5a/csv")

@@ -132,10 +132,24 @@ def test_annexure_7_has_all_13_clauses_and_farmer_id(client):
 def test_tax_invoice_marathi_has_boq_rows(client):
     sf = _build_test_file(client)
     html = _normalize(client.get(f"/api/scheme-files/{sf['id']}/papers/tax-invoice").text)
-    assert "TAX INVOICE" in html
+    assert "कर पावती" in html  # Marathi is the default language, not English
     assert "Main / Sub Main Line" in html
     assert "63mm X 4 KG" in html
     assert "10083" in html  # lateral quantity
+
+
+def test_tax_invoice_can_be_printed_in_english_on_request(client):
+    sf = _build_test_file(client)
+    html = _normalize(client.get(f"/api/scheme-files/{sf['id']}/papers/tax-invoice?lang=en").text)
+    assert "TAX INVOICE" in html
+    assert "AUTHORIZED DEALER" in html
+    assert "Customer Details" in html
+    assert "Fixed Cost" in html
+    assert "कर पावती" not in html
+    assert "अधिकृत वितरक" not in html
+    # An unrecognised lang value falls back to Marathi rather than 500ing.
+    fallback = _normalize(client.get(f"/api/scheme-files/{sf['id']}/papers/tax-invoice?lang=fr").text)
+    assert "कर पावती" in fallback
 
 
 def test_tax_invoice_shows_shop_header_and_computes_gst_without_a_quotation(client):
@@ -203,8 +217,11 @@ def test_tax_invoice_shows_batch_and_cml_numbers_when_set(client):
 def test_tax_invoice_shows_authorized_dealer_with_company_name(client):
     sf = _build_test_file(client)
     html = _normalize(client.get(f"/api/scheme-files/{sf['id']}/papers/tax-invoice").text)
-    assert "AUTHORIZED DEALER" in html
-    assert "अधिकृत वितरक: Jain Irrigation" in html
+    # The badge itself now translates too -- it used to always say the
+    # English "AUTHORIZED DEALER" even on an otherwise-Marathi invoice.
+    assert "अधिकृत वितरक" in html
+    assert "Jain Irrigation" in html
+    assert "AUTHORIZED DEALER" not in html
 
 
 def test_witness_and_date_fields_substitute_when_set(client):
@@ -244,7 +261,12 @@ def test_all_papers_combined_has_all_four_documents(client):
     assert "परिशिष्ट - ६" in html
     assert "परिशिष्ट ५" in html
     assert "परिशिष्ट -७" in html
-    assert "TAX INVOICE" in html
+    assert "कर पावती" in html
+
+    english_invoice = _normalize(client.get(f"/api/scheme-files/{sf['id']}/papers/all?tax_invoice_lang=en").text)
+    # The Annexures stay Marathi-only even when the Tax Invoice is English.
+    assert "परिशिष्ट - ६" in english_invoice
+    assert "TAX INVOICE" in english_invoice
 
 
 def test_unset_technical_rep_prints_blank_not_a_guess(client):

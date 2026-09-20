@@ -36,6 +36,97 @@ from app.models import (
 from app.services import geometry
 from app.services.print_templates import PRINT_CSS, PRINT_FONT_STACK, rupees
 
+# The Tax Invoice is the shop's own commercial document (unlike Annexure
+# 5/6/7, which are fixed government legal text and stay Marathi-only,
+# see this module's own docstring) -- printable in either language on
+# request. "AUTHORIZED DEALER" used to be hardcoded English even when
+# the rest of the invoice printed in Marathi; both the badge and every
+# other label now come from here, keyed by the same `lang` the caller
+# picks. Location names (village/taluka/district) stay English in both
+# languages -- that's `_context()`'s own existing choice, not new here.
+TAX_INVOICE_LABELS = {
+    "mr": {
+        "authorized_dealer": "अधिकृत वितरक",
+        "title": "कर पावती",
+        "date": "दिनांक",
+        "customer_details": "ग्राहकाचा तपशील",
+        "bill_no": "देयक क्र.",
+        "name": "नाव",
+        "mobile": "मोबाईल",
+        "address": "पत्ता",
+        "gat_no": "गट क्रमांक",
+        "area": "क्षेत्र",
+        "ha": "हे.",
+        "village_prefix": "मु.",
+        "taluka_prefix": "ता.",
+        "district_prefix": "जि.",
+        "crop": "पीक",
+        "spacing": "अंतर",
+        "system": "प्रणाली",
+        "sr_no": "अ.क्र.",
+        "item_name": "बाबीचे नाव",
+        "batch_no": "बॅच नं.",
+        "cml_no": "सीएमएल नं.",
+        "size": "साईज",
+        "quantity": "परिमाण",
+        "unit": "एकक",
+        "govt_rate": "शासकीय दर",
+        "rate": "दर",
+        "amount": "रक्कम",
+        "fixed_cost": "स्थिर खर्च (Fixed Cost)",
+        "fixed_cost_total": "स्थिर खर्च एकूण",
+        "fittings": "पीव्हीसी फिटिंग व ॲक्सेसरीज",
+        "fittings_total": "फिटिंग व ॲक्सेसरीज एकूण",
+        "subtotal": "एकूण रक्कम",
+        "cgst": "सी.जी.एस.टी.",
+        "sgst": "एस.जी.एस.टी.",
+        "payable": "देय रक्कम",
+        "sig_farmer": "शेतकऱ्याची सही",
+        "sig_owner": "मालकाची सही",
+        "sig_engineer": "सेल्स इंजिनिअर शिक्का",
+    },
+    "en": {
+        "authorized_dealer": "AUTHORIZED DEALER",
+        "title": "TAX INVOICE",
+        "date": "Date",
+        "customer_details": "Customer Details",
+        "bill_no": "Bill No.",
+        "name": "Name",
+        "mobile": "Mobile",
+        "address": "Address",
+        "gat_no": "Survey/Gat No.",
+        "area": "Area",
+        "ha": "ha",
+        "village_prefix": "Village",
+        "taluka_prefix": "Tal.",
+        "district_prefix": "Dist.",
+        "crop": "Crop",
+        "spacing": "Spacing",
+        "system": "System",
+        "sr_no": "Sr. No.",
+        "item_name": "Item Name",
+        "batch_no": "Batch No.",
+        "cml_no": "CML No.",
+        "size": "Size",
+        "quantity": "Quantity",
+        "unit": "Unit",
+        "govt_rate": "Government Rate",
+        "rate": "Rate",
+        "amount": "Amount",
+        "fixed_cost": "Fixed Cost",
+        "fixed_cost_total": "Fixed Cost Total",
+        "fittings": "PVC Fittings & Accessories",
+        "fittings_total": "Fittings & Accessories Total",
+        "subtotal": "Total Amount",
+        "cgst": "CGST",
+        "sgst": "SGST",
+        "payable": "Payable",
+        "sig_farmer": "Signature of Farmer",
+        "sig_owner": "Signature of Owner",
+        "sig_engineer": "Sales Engineer Stamp",
+    },
+}
+
 IRRIGATION_SOURCE_MR = {
     "Well": "विहीर",
     "Borewell": "बोअरवेल",
@@ -395,7 +486,8 @@ def _boq_qty(db: Session, scheme_file_id: int, name: str) -> str:
     return f"{item.quantity:g}"
 
 
-def render_tax_invoice_marathi(scheme_file: SchemeFile, db: Session) -> str:
+def render_tax_invoice(scheme_file: SchemeFile, db: Session, lang: str = "mr") -> str:
+    L = TAX_INVOICE_LABELS["en" if lang == "en" else "mr"]
     ctx = _context(scheme_file, db)
     farmer, parcel, crop, company = ctx["farmer"], ctx["parcel"], ctx["crop"], ctx["company"]
     invoice = (
@@ -462,60 +554,63 @@ def render_tax_invoice_marathi(scheme_file: SchemeFile, db: Session) -> str:
     settings = db.query(Settings).first()
 
     invoice_date = invoice.date if invoice else (quotation.date if quotation else scheme_file.bill_date)
+    crop_name = (crop.name_en if lang == "en" else crop.name_mr) if crop else ""
 
     return f"""<div class="paper mr-doc">
 <div style="text-align:center; margin-bottom:6px;">
-  <span style="border:1px solid #333; padding:3px 10px; font-size:10px; letter-spacing:1px;">AUTHORIZED DEALER</span>
-  {f'<div style="font-size:11px; font-weight:bold; margin-top:3px;">अधिकृत वितरक: {company.name}</div>' if company else ''}
+  <span style="border:1px solid #333; padding:3px 10px; font-size:10px; letter-spacing:1px;">{L['authorized_dealer']}</span>
+  {f'<div style="font-size:11px; font-weight:bold; margin-top:3px;">{company.name}</div>' if company else ''}
 </div>
-<h1 style="letter-spacing:3px;">TAX INVOICE</h1>
+<h1 style="letter-spacing:3px;">{L['title']}</h1>
 <div style="text-align:center; font-size:13px; font-weight:bold; margin-bottom:2px;">{settings.shop_name if settings else ''}</div>
 <div style="text-align:center; font-size:11px; color:#555;">{settings.address if settings and settings.address else ''}</div>
 <div style="text-align:center; font-size:11px; color:#555; margin-bottom:8px;">
-{f"मोबाईल: {settings.mobile}" if settings and settings.mobile else ''}{' · ' if settings and settings.mobile and settings.gstin else ''}{f"GSTIN: {settings.gstin}" if settings and settings.gstin else ''}
+{f"{L['mobile']}: {settings.mobile}" if settings and settings.mobile else ''}{' · ' if settings and settings.mobile and settings.gstin else ''}{f"GSTIN: {settings.gstin}" if settings and settings.gstin else ''}
 </div>
-<div style="text-align:center; font-size:11px; color:#555; margin-bottom:8px;">{invoice_no}{f" · दिनांक {invoice_date}" if invoice_date else ""}</div>
+<div style="text-align:center; font-size:11px; color:#555; margin-bottom:8px;">{invoice_no}{f" · {L['date']} {invoice_date}" if invoice_date else ""}</div>
 <table>
-<tr><td colspan="4" style="font-weight:bold;">ग्राहकाचा तपशील</td></tr>
-<tr><td>देयक क्र.</td><td>1</td><td>नाव</td><td>{farmer.name if farmer else ''}</td></tr>
-<tr><td>मोबाईल</td><td colspan="3">{farmer.mobile if farmer else ''}</td></tr>
-<tr><td>पत्ता</td><td colspan="3">मु. {ctx['village_name'] or ''}, ता. {ctx['taluka_name'] or ''}, जि. {ctx['district_name'] or ''}</td></tr>
-<tr><td>गट क्रमांक</td><td>{gat_no}</td><td>क्षेत्र</td><td>{area_str} हे.</td></tr>
-<tr><td>पीक</td><td>{crop.name_mr if crop else ''}</td><td>अंतर</td><td>{scheme_file.row_spacing_m or ''} x {scheme_file.plant_spacing_m or ''} m</td></tr>
-<tr><td>प्रणाली</td><td colspan="3">{scheme_file.irrigation_set_type or ''}</td></tr>
+<tr><td colspan="4" style="font-weight:bold;">{L['customer_details']}</td></tr>
+<tr><td>{L['bill_no']}</td><td>1</td><td>{L['name']}</td><td>{farmer.name if farmer else ''}</td></tr>
+<tr><td>{L['mobile']}</td><td colspan="3">{farmer.mobile if farmer else ''}</td></tr>
+<tr><td>{L['address']}</td><td colspan="3">{L['village_prefix']} {ctx['village_name'] or ''}, {L['taluka_prefix']} {ctx['taluka_name'] or ''}, {L['district_prefix']} {ctx['district_name'] or ''}</td></tr>
+<tr><td>{L['gat_no']}</td><td>{gat_no}</td><td>{L['area']}</td><td>{area_str} {L['ha']}</td></tr>
+<tr><td>{L['crop']}</td><td>{crop_name}</td><td>{L['spacing']}</td><td>{scheme_file.row_spacing_m or ''} x {scheme_file.plant_spacing_m or ''} m</td></tr>
+<tr><td>{L['system']}</td><td colspan="3">{scheme_file.irrigation_set_type or ''}</td></tr>
 </table>
 <table>
-<thead><tr><th>अ.क्र.</th><th>बाबीचे नाव</th><th>बॅच नं.</th><th>सीएमएल नं.</th><th>साईज</th>
-<th>परिमाण</th><th>एकक</th><th>शासकीय दर</th><th>दर</th><th>रक्कम</th></tr></thead>
+<thead><tr><th>{L['sr_no']}</th><th>{L['item_name']}</th><th>{L['batch_no']}</th><th>{L['cml_no']}</th><th>{L['size']}</th>
+<th>{L['quantity']}</th><th>{L['unit']}</th><th>{L['govt_rate']}</th><th>{L['rate']}</th><th>{L['amount']}</th></tr></thead>
 <tbody>
-<tr><td colspan="10" class="section-title">स्थिर खर्च (Fixed Cost)</td></tr>
+<tr><td colspan="10" class="section-title">{L['fixed_cost']}</td></tr>
 {fixed_html}
-<tr><td colspan="9" style="text-align:right; font-weight:bold;">स्थिर खर्च एकूण</td><td style="font-weight:bold;">{rupees(fixed_total)}</td></tr>
-<tr><td colspan="10" class="section-title">पीव्हीसी फिटिंग व ॲक्सेसरीज</td></tr>
+<tr><td colspan="9" style="text-align:right; font-weight:bold;">{L['fixed_cost_total']}</td><td style="font-weight:bold;">{rupees(fixed_total)}</td></tr>
+<tr><td colspan="10" class="section-title">{L['fittings']}</td></tr>
 {fitting_html}
-<tr><td colspan="9" style="text-align:right; font-weight:bold;">फिटिंग व ॲक्सेसरीज एकूण</td><td style="font-weight:bold;">{rupees(fitting_total)}</td></tr>
+<tr><td colspan="9" style="text-align:right; font-weight:bold;">{L['fittings_total']}</td><td style="font-weight:bold;">{rupees(fitting_total)}</td></tr>
 </tbody>
 </table>
 <table class="totals">
-<tr><td colspan="4"></td><td>एकूण रक्कम</td><td class="right">{rupees(subtotal)}</td></tr>
-<tr><td colspan="4"></td><td>सी.जी.एस.टी. ({cgst_pct:g}%)</td><td class="right">{rupees(cgst)}</td></tr>
-<tr><td colspan="4"></td><td>एस.जी.एस.टी. ({sgst_pct:g}%)</td><td class="right">{rupees(sgst)}</td></tr>
-<tr><td colspan="4"></td><td><b>देय रक्कम</b></td><td class="right"><b>{rupees(grand_total)}</b></td></tr>
+<tr><td colspan="4"></td><td>{L['subtotal']}</td><td class="right">{rupees(subtotal)}</td></tr>
+<tr><td colspan="4"></td><td>{L['cgst']} ({cgst_pct:g}%)</td><td class="right">{rupees(cgst)}</td></tr>
+<tr><td colspan="4"></td><td>{L['sgst']} ({sgst_pct:g}%)</td><td class="right">{rupees(sgst)}</td></tr>
+<tr><td colspan="4"></td><td><b>{L['payable']}</b></td><td class="right"><b>{rupees(grand_total)}</b></td></tr>
 </table>
 <div class="sig-row">
-  <div class="sig"><div class="sig-line">शेतकऱ्याची सही</div></div>
-  <div class="sig"><div class="sig-line">मालकाची सही</div></div>
-  <div class="sig"><div class="sig-line">सेल्स इंजिनिअर शिक्का</div></div>
+  <div class="sig"><div class="sig-line">{L['sig_farmer']}</div></div>
+  <div class="sig"><div class="sig-line">{L['sig_owner']}</div></div>
+  <div class="sig"><div class="sig-line">{L['sig_engineer']}</div></div>
 </div>
 </div>"""
 
 
-def render_all_papers(scheme_file: SchemeFile, db: Session) -> str:
+def render_all_papers(scheme_file: SchemeFile, db: Session, tax_invoice_lang: str = "mr") -> str:
+    # Annexure 5/6/7 are fixed government legal text -- Marathi only,
+    # regardless of tax_invoice_lang (see this module's own docstring).
     body = (
         render_annexure_6(scheme_file, db)
         + render_annexure_5(scheme_file, db)
         + render_annexure_7(scheme_file, db)
-        + render_tax_invoice_marathi(scheme_file, db)
+        + render_tax_invoice(scheme_file, db, tax_invoice_lang)
     )
     return f"""<!doctype html><html><head><meta charset="utf-8">
 <title>Papers — {scheme_file.file_number}</title>
@@ -525,14 +620,16 @@ def render_all_papers(scheme_file: SchemeFile, db: Session) -> str:
 </body></html>"""
 
 
-def render_single(paper_type: str, scheme_file: SchemeFile, db: Session) -> str:
-    renderers = {
-        "annexure-5": render_annexure_5,
-        "annexure-6": render_annexure_6,
-        "annexure-7": render_annexure_7,
-        "tax-invoice": render_tax_invoice_marathi,
-    }
-    body = renderers[paper_type](scheme_file, db)
+def render_single(paper_type: str, scheme_file: SchemeFile, db: Session, lang: str = "mr") -> str:
+    if paper_type == "tax-invoice":
+        body = render_tax_invoice(scheme_file, db, lang)
+    else:
+        renderers = {
+            "annexure-5": render_annexure_5,
+            "annexure-6": render_annexure_6,
+            "annexure-7": render_annexure_7,
+        }
+        body = renderers[paper_type](scheme_file, db)
     return f"""<!doctype html><html><head><meta charset="utf-8">
 <title>{paper_type} — {scheme_file.file_number}</title>
 <style>{PAPERS_CSS}</style></head><body>

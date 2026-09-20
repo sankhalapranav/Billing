@@ -2418,6 +2418,115 @@ Full backend suite: **106 passed**, unchanged from before this pass,
 confirming none of this touched the actual legal wording or computed
 figures, only how they're drawn.
 
+## 4ab. Tax Invoice bilingual printing, and matching a real government Excel register template
+
+Follow-up: three `.xlsx` files attached ("This three excels sheets are
+expoerted from purchase, sale, stock book") plus "Bill should have
+option print in marathi or english. Authorised Dealrer : Name ... should
+be in marathi when trasaltae in marathi."
+
+**What the three files actually were.** Unlike the previous round's PDF
+(a competitor trial export), these are genuine government Excel
+templates: file 1 is Parishisht 5(अ) (Purchase Register) with **12
+month tabs**, each a full page (dealer name+address, dealer's own GST,
+month/quarter, GSTR-3B/GSTR-1 filed-on dates, an explicit date range, an
+"OPNING BALANCE" row, up to 12 bill rows, a bottom "एकूण" row with live
+`=SUM(...)` formulas); file 2 is Parishisht ड (Sales Register), same
+month-tab structure; file 3 is the Stock Book, matching what was already
+checked pixel-for-pixel earlier this session (§Phase 9). Read with
+`openpyxl`, both `data_only=True` (values) and `data_only=False`
+(formulas) -- the formula read mattered: it's what revealed "एकूण"
+sums only that sheet's own bill rows (`SUM(G15:G27)`, where row 15 is
+the always-blank "OPNING BALANCE" label row), i.e. a **plain monthly
+total**, not a running closing balance.
+
+**Purchase register print (`register_print.py::render_purchase_register`)
+had real, fixable gaps against this reference, found by diffing field by
+field:**
+- The bottom row was labelled "महिना अखेर शिल्लक" (end-of-month closing
+  balance) and used `ledger.py`'s `closing` figure (cumulative across
+  months) -- the reference's own formula proves this row should be a
+  **plain sum of that month's receipts alone**. This was a real
+  correctness bug, not a cosmetic one: a government reviewer comparing
+  this figure against their own expectation would see the wrong number.
+  Fixed by switching to `receipts` (already computed by `ledger.py`,
+  just not the field this template was printing) and relabelling "एकूण".
+- GSTR-3B / GSTR-1 filed-on dates: `ledger.py::purchase_register` already
+  computes these per month (`get_gstr_filing`, from the `GstrFiling`
+  model built earlier this session) -- they simply weren't rendered
+  anywhere. Added both lines.
+- Added the dealer's own name+address (`वितरकाचे नाव व पत्ता`) and the
+  dealer's own GST number (`वितरकाचे जिएसटी क्र.`) -- two fields distinct
+  from the authorised *company*'s own name/GST (already shown), which
+  this template didn't have a place for before. Both come from
+  `Settings.address`/`Settings.gstin`, threaded through from the router.
+- Added the "OPNING BALANCE" row (spelling kept exactly as the reference
+  has it -- likely the official template's own wording, not a typo to
+  silently correct) using the real `opening` figures `ledger.py` already
+  tracks, and the month's explicit date range line (`01/04/2026 ते
+  30/04/2026`, computed from `fy_calendar_year` + `calendar.monthrange`,
+  new).
+- Added "कंपनीचे नाव"/"जिएसटी क्र." as per-row table columns (the
+  reference repeats these per bill row even though the page header
+  already states them once) -- populated with the real values, not left
+  blank the way the reference's own sample happened to be.
+
+**Deliberately not changed, flagged rather than guessed:** the Sales
+register reference also has a "BALANCE MATERIAL" row after "TOTAL
+SALES" that Purchase's counterpart doesn't -- computing it correctly
+would mean pulling in Purchase-register totals too (this project's
+existing Stock Book already does exactly that), and guessing at its
+exact formula from a cell dump without a clearer worked example risked
+printing a wrong number on a document meant for the department. Left
+Sales register as-is rather than ship an unverified figure; flagging
+this open rather than claiming full parity. Also kept "जिएसटीआर १" over
+the reference's own "जिएसटीआर १ बी" label -- "GSTR-1B" is a real, different
+return from "GSTR-1", and the field this project tracks
+(`GstrFiling.gstr1_filed_on`) is paired with GSTR-3B the way GSTR-1
+normally is, so the reference's "बी" reads as a copy-paste slip from the
+line above rather than what it says on the tin -- a judgment call
+documented here rather than silently reproduced.
+
+**Tax Invoice bilingual printing.** Previously always Marathi-labelled
+except the "AUTHORIZED DEALER" badge, which was hardcoded English
+regardless -- exactly the inconsistency flagged ("Authorised Dealer ...
+should be in marathi when translate in marathi"). `render_tax_invoice_
+marathi` became `render_tax_invoice(scheme_file, db, lang="mr")`, with
+every label (badge, "TAX INVOICE"/"कर पावती", every table header,
+section title, and signature line) drawn from a new `TAX_INVOICE_LABELS`
+dict keyed by language, plus the crop name switching between
+`name_en`/`name_mr`. `GET .../papers/tax-invoice` and `.../papers/all`
+both take a language query param (`lang`, `tax_invoice_lang`), defaulting
+to Marathi; an unrecognised value falls back to Marathi rather than
+erroring. Annexure 5/6/7 stay Marathi-only regardless -- they're fixed
+government legal text, not a style choice (§4aa already covered why).
+`PapersPanel.tsx` gained a मराठी/English selector next to the Tax
+Invoice's own print button (the other three papers keep a plain button,
+no language choice to make). Verified visually via Playwright screenshots
+of both languages for the same test file -- the badge, title, and every
+table column genuinely swap language; location names (village/taluka/
+district) stay English in both, which is `_context()`'s own pre-existing
+choice, not new here.
+
+**Explicitly not touched, flagged rather than silently left
+inconsistent:** the separate Quotation print (`print_templates.py::
+render_quotation`) has its own hardcoded-English "AUTHORIZED DEALER"
+badge with the same issue this round fixed on the Tax Invoice -- out of
+scope for this round (only the Tax Invoice was asked about) but a real,
+known follow-up. BOQ line-item names (e.g. "Main / Sub Main Line",
+"Control Ball Valve") come from the shop's own product catalog, which
+only has English names -- these print as-is regardless of the selected
+invoice language; giving the catalog real Marathi names is a separate,
+larger undertaking not attempted here.
+
+Backend suite: rewrote three assertions in `test_papers.py` that had
+hard-coded the old English-always defaults ("TAX INVOICE"/"AUTHORIZED
+DEALER" appearing with no `lang` param), added coverage for the English
+mode, the unrecognised-`lang` fallback, and the `tax_invoice_lang` param
+on the combined "all papers" document. Added `test_register_print_
+marathi.py` coverage for the corrected "एकूण" semantics and the new
+dealer-address/GST/GSTR-date fields. **108 passed.**
+
 ## 5. What was NOT tested
 
 - **Real government portals were not scraped or called** — by design

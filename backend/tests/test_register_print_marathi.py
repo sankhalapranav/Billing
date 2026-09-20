@@ -80,12 +80,51 @@ def test_purchase_register_print_has_one_page_per_month_with_marathi_headers(cli
     assert text.count('class="month-page"') == 12
     assert "बिल क्रमांक" in text
     assert "प्राप्त झालेले" in text
-    assert "महिना अखेर शिल्लक" in text
+    # "एकूण" is a plain sum of the month's own receipts (see ledger.py's
+    # `receipts`) -- not "महिना अखेर शिल्लक", a running closing balance
+    # this used to show here, which isn't what a real Parishisht 5(अ)
+    # form's bottom row means (see TEST_REPORT.md's register-format entry).
+    assert "एकूण" in text
+    assert "महिना अखेर शिल्लक" not in text
+    assert "OPNING BALANCE" in text
+    assert "जिएसटीआर ३ बी फाईल केल्याची दि." in text
     assert "PB-MR-1" in text
     # April had a real bill -- must not show the nil banner.
     assert "एप्रिल निरंकर" not in text
     # Every other month in a company with only an April bill stays nil.
     assert "मे निरंकर" in text
+
+
+def test_purchase_register_print_shows_dealer_address_gst_and_gstr_filing_dates(client):
+    supplier_id = _supplier(client)
+    company_id = _company(client)
+    _purchase(client, supplier_id, company_id, "PB-MR-2", "2099-04-20", {"dripper": 4})
+    original_settings = client.get("/api/settings").json()
+    client.put(
+        "/api/settings",
+        json={**original_settings, "address": "Near the market, Jamner", "gstin": "27SHOPTEST1Z5"},
+    )
+    client.put(
+        "/api/purchases/gstr-filing",
+        json={
+            "company_id": company_id,
+            "financial_year": FY,
+            "month": 4,
+            "gstr3b_filed_on": "2099-05-10",
+            "gstr1_filed_on": "2099-05-12",
+        },
+    )
+
+    printed = client.get(f"/api/purchases/annexure-5a/print?company_id={company_id}&financial_year={FY}")
+    text = printed.text
+    assert "Near the market, Jamner" in text
+    assert "27SHOPTEST1Z5" in text
+    assert "2099-05-10" in text
+    assert "2099-05-12" in text
+
+    # Restore Settings so no other test file (which may share the seeded
+    # default) is affected by this test's changes.
+    client.put("/api/settings", json=original_settings)
 
 
 def test_stock_book_print_uses_marathi_labels(client):
