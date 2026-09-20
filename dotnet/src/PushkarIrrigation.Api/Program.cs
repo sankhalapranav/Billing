@@ -40,6 +40,16 @@ app.MapControllers();
 
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
 
+// This is an API-only project so far -- no UI has been built yet (see
+// dotnet/PORT_STATUS.md). Without this, hitting the bare root URL in a
+// browser 404s with no explanation, which looks like the app failed to
+// start when it didn't. A short, honest landing message beats a bare 404.
+app.MapGet("/", () => Results.Ok(new
+{
+    status = "ok",
+    message = "Pushkar Irrigation API is running. There is no UI here yet -- see /api/health or the /api/* endpoints.",
+}));
+
 app.Run();
 
 // Exposed so PushkarIrrigation.Tests can spin up an in-memory-configured
