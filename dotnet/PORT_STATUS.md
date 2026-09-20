@@ -1115,3 +1115,44 @@ full wizard around them.
 
 **Not yet run on a real machine** -- CI-compile-verified only so far,
 same as every screen before its first real run.
+
+## LandParcel CRUD: closing a real gap the Sales Register work exposed
+
+Building the Sales Register surfaced a concrete hole: `SchemeFile.
+LandParcelId` existed on the entity and was read by `SalesLedger`'s
+own `BuildSalesRow` (to resolve Village/Taluka for the register), but
+nothing anywhere -- API or MAUI -- could ever create a `LandParcel` in
+the first place, so `LandParcelId` was always null and Sales
+Register's Village/Taluka columns were always blank in practice. This
+closes that gap without attempting the larger Farmer Filing wizard or
+the Leaflet map it belongs in.
+
+`LandParcelsController` (`api/land-parcels`) ports Python's
+`app/routers/land_parcels.py` create/get/update. Deliberately not
+carried over, same reasoning as everywhere else corner-geometry or
+file uploads come up in this document: `PUT .../corners`/
+`GET .../geometry` (needs the map UI, which doesn't exist here) and the
+7/12 PDF upload endpoint. One genuinely new addition, not a port of
+anything Python has: `GET /api/land-parcels?farmerId=`, since Python's
+own frontend always already knows a parcel's id (created inline during
+the Farmer Filing wizard this port hasn't built) and never needed to
+list a farmer's parcels standalone -- this port's own SchemeFiles
+screen does, for its picker.
+
+**MAUI**: `Components/Pages/LandParcels.razor` -- list + add, same
+cascading District -> Taluka -> Village pattern already established in
+`Farmers.razor`, plus Survey/Gat No., Subdivision, 7/12 recorded area,
+and joint-holding. `SchemeFiles.razor`'s create form gained a
+"Land Parcel (optional)" picker scoped to the selected farmer's own
+parcels (loaded fresh on farmer selection, same pattern as its
+existing Scheme File picker on Quotations.razor) -- selecting one now
+actually populates `SchemeFile.LandParcelId`, which is what makes the
+Sales Register's Village/Taluka columns show real data end to end for
+the first time.
+
+Four new xUnit tests (`LandParcelsControllerTests.cs`): create/get
+round-trip, 404 on an unknown farmer, update overwrites fields, and
+the new farmerId list filter. All 59 tests pass (55 existing + 4 new).
+
+**Not yet run on a real machine** -- CI-compile-verified only so far,
+same as every screen before its first real run.

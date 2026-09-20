@@ -1,0 +1,212 @@
+@page "/land-parcels"
+@using Microsoft.EntityFrameworkCore
+@using PushkarIrrigation.Data
+@using PushkarIrrigation.Domain.Entities
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<h1>Land Parcels</h1>
+
+<p><em>Corner geometry (the Leaflet map) and 7/12 PDF upload are separate, still-deferred features -- this covers the farmer/location/survey-number/area fields only.</em></p>
+
+@if (_parcels is null || _farmers is null)
+{
+    <p><em>Loading...</em></p>
+}
+else
+{
+    <table class="table">
+        <thead>
+            <tr><th>Farmer</th><th>Survey/Gat No.</th><th>Village</th><th>Taluka</th><th>7/12 Area (Ha)</th><th>Map Area (Ha)</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var p in _parcels)
+            {
+                <tr>
+                    <td>@FarmerName(p.FarmerId)</td>
+                    <td>@p.SurveyGatNo</td>
+                    <td>@(p.VillageId is null ? "" : VillageName(p.VillageId.Value))</td>
+                    <td>@(p.TalukaId is null ? "" : TalukaName(p.TalukaId.Value))</td>
+                    <td>@p.Area712Ha</td>
+                    <td>@p.AreaMapHa</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    @if (_parcels.Count == 0)
+    {
+        <p><em>No land parcels yet -- add the first one below.</em></p>
+    }
+
+    <hr />
+    <h2>Add land parcel</h2>
+
+    @if (_farmers.Count == 0)
+    {
+        <p><em>Add a farmer first (Farmers page) before adding a land parcel.</em></p>
+    }
+    else
+    {
+        <div class="mb-3">
+            <label class="form-label">Farmer</label>
+            <select class="form-select" @bind="_farmerId">
+                <option value="0">-- select farmer --</option>
+                @foreach (var f in _farmers)
+                {
+                    <option value="@f.Id">@f.Name</option>
+                }
+            </select>
+        </div>
+
+        <div class="row mb-3">
+            <div class="col">
+                <label class="form-label">District</label>
+                <select class="form-select" @bind="_districtId" @bind:after="OnDistrictChangedAsync">
+                    <option value="0">-- select district --</option>
+                    @foreach (var d in _districts ?? [])
+                    {
+                        <option value="@d.Id">@d.NameEn</option>
+                    }
+                </select>
+            </div>
+            <div class="col">
+                <label class="form-label">Taluka</label>
+                <select class="form-select" @bind="_talukaId" @bind:after="OnTalukaChangedAsync" disabled="@(_talukas is null || _talukas.Count == 0)">
+                    <option value="0">-- select taluka --</option>
+                    @foreach (var t in _talukas ?? [])
+                    {
+                        <option value="@t.Id">@t.NameEn</option>
+                    }
+                </select>
+            </div>
+            <div class="col">
+                <label class="form-label">Village</label>
+                <select class="form-select" @bind="_villageId" disabled="@(_villages is null || _villages.Count == 0)">
+                    <option value="0">-- select village --</option>
+                    @foreach (var v in _villages ?? [])
+                    {
+                        <option value="@v.Id">@v.NameEn</option>
+                    }
+                </select>
+            </div>
+        </div>
+
+        <div class="row mb-3">
+            <div class="col">
+                <label class="form-label">Survey/Gat No.</label>
+                <input class="form-control" @bind="_surveyGatNo" />
+            </div>
+            <div class="col">
+                <label class="form-label">Subdivision</label>
+                <input class="form-control" @bind="_subdivision" />
+            </div>
+            <div class="col">
+                <label class="form-label">7/12 Recorded Area (Ha)</label>
+                <input type="number" step="0.01" class="form-control" @bind="_area712Ha" />
+            </div>
+            <div class="col d-flex align-items-end">
+                <div class="form-check">
+                    <input type="checkbox" class="form-check-input" id="jointHolding" @bind="_jointHolding" />
+                    <label class="form-check-label" for="jointHolding">Joint holding</label>
+                </div>
+            </div>
+        </div>
+
+        <button class="btn btn-primary" disabled="@(_farmerId == 0)" @onclick="AddAsync">Add land parcel</button>
+    }
+}
+
+@code {
+    private List<LandParcel>? _parcels;
+    private List<Farmer>? _farmers;
+    private List<District>? _districts;
+    private List<Taluka>? _talukas;
+    private List<Village>? _villages;
+
+    private int _farmerId;
+    private int _districtId;
+    private int _talukaId;
+    private int _villageId;
+    private string? _surveyGatNo;
+    private string? _subdivision;
+    private double? _area712Ha;
+    private bool _jointHolding;
+
+    private Dictionary<int, string> _farmerNames = new();
+    private Dictionary<int, string> _villageNames = new();
+    private Dictionary<int, string> _talukaNames = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _farmers = await db.Farmers.OrderBy(f => f.Name).ToListAsync();
+        _districts = await db.Districts.OrderBy(d => d.NameEn).ToListAsync();
+        await LoadParcelsAsync();
+    }
+
+    private async Task LoadParcelsAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _parcels = await db.LandParcels.OrderByDescending(p => p.Id).ToListAsync();
+
+        var farmerIds = _parcels.Select(p => p.FarmerId).Distinct().ToList();
+        _farmerNames = await db.Farmers.Where(f => farmerIds.Contains(f.Id)).ToDictionaryAsync(f => f.Id, f => f.Name);
+
+        var villageIds = _parcels.Where(p => p.VillageId is not null).Select(p => p.VillageId!.Value).Distinct().ToList();
+        _villageNames = await db.Villages.Where(v => villageIds.Contains(v.Id)).ToDictionaryAsync(v => v.Id, v => v.NameEn);
+
+        var talukaIds = _parcels.Where(p => p.TalukaId is not null).Select(p => p.TalukaId!.Value).Distinct().ToList();
+        _talukaNames = await db.Talukas.Where(t => talukaIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.NameEn);
+    }
+
+    private string FarmerName(int farmerId) => _farmerNames.GetValueOrDefault(farmerId, "");
+    private string VillageName(int villageId) => _villageNames.GetValueOrDefault(villageId, "");
+    private string TalukaName(int talukaId) => _talukaNames.GetValueOrDefault(talukaId, "");
+
+    private async Task OnDistrictChangedAsync()
+    {
+        _talukaId = 0;
+        _villageId = 0;
+        if (_districtId == 0) { _talukas = null; _villages = null; return; }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _talukas = await db.Talukas.Where(t => t.DistrictId == _districtId).OrderBy(t => t.NameEn).ToListAsync();
+    }
+
+    private async Task OnTalukaChangedAsync()
+    {
+        _villageId = 0;
+        if (_talukaId == 0) { _villages = null; return; }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _villages = await db.Villages.Where(v => v.TalukaId == _talukaId).OrderBy(v => v.NameEn).ToListAsync();
+    }
+
+    private async Task AddAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        db.LandParcels.Add(new LandParcel
+        {
+            FarmerId = _farmerId,
+            DistrictId = _districtId == 0 ? null : _districtId,
+            TalukaId = _talukaId == 0 ? null : _talukaId,
+            VillageId = _villageId == 0 ? null : _villageId,
+            SurveyGatNo = _surveyGatNo,
+            Subdivision = _subdivision,
+            Area712Ha = _area712Ha,
+            JointHolding = _jointHolding,
+        });
+        await db.SaveChangesAsync();
+
+        _farmerId = 0;
+        _districtId = 0;
+        _talukaId = 0;
+        _villageId = 0;
+        _surveyGatNo = null;
+        _subdivision = null;
+        _area712Ha = null;
+        _jointHolding = false;
+        _talukas = null;
+        _villages = null;
+        await LoadParcelsAsync();
+    }
+}
