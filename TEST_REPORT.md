@@ -2635,6 +2635,55 @@ the existing manufacturing-company backend tests
 (`test_manufacturing_company_cml.py`), which already cover the
 `POST`/`DELETE` endpoints this component calls.
 
+## 4ae. §4ad's fix wasn't enough: a second empty-list trap, plus a silent no-op
+
+Follow-up report, after §4ad shipped: "Still I cant add purchase bbill."
+
+**§4ad only fixed the first of two identical traps in the same form.**
+`AddBillForm` (and `ImportCsvForm`) also require a `Supplier`, picked
+from a second dropdown fed by `GET /api/suppliers` -- and nothing in
+this app ever seeds a supplier, so that list is *also* empty on a fresh
+install, same as the manufacturing-company list was before §4ad. Worse,
+`save()` was `if (!supplierId || !billNo) return;` -- picking no
+supplier and clicking "Save Bill" did **nothing at all**, no error, no
+disabled-state explanation, indistinguishable from the button being
+broken. This is almost certainly the literal, still-reproducing cause
+of the report: §4ad let an operator get as far as opening the Add Bill
+form, and then this second, un-noticed trap stopped them going any
+further, with no feedback telling them why.
+
+**Fix, generalizing §4ad instead of copy-pasting it:**
+- Factored `CompanyPicker`'s dropdown-plus-inline-add pattern into a
+  shared `PickerWithAdd` (`frontend/src/components/PickerWithAdd.tsx`),
+  then rebuilt `CompanyPicker` on top of it and added a matching
+  `SupplierPicker` (`POST /api/suppliers`, needs only `name`, confirmed
+  from `SupplierIn` in `schemas.py`). Wired into both `AddBillForm`'s
+  and `ImportCsvForm`'s supplier field in `Purchase.tsx`.
+- `AddBillForm.save()` no longer fails silently: missing supplier or
+  bill number now sets a visible inline message
+  (`purchase.pickSupplierFirst` / `purchase.enterBillNoFirst`) instead
+  of a bare `return`, and a failed `POST /api/purchases` (e.g. a
+  duplicate bill number, which the backend rejects) now surfaces the
+  server's own error text instead of throwing into the void. The Save
+  button also disables and reads "Saving..." while the request is in
+  flight, matching the pattern already used elsewhere in this app.
+
+**Verified end-to-end against the real backend**, starting from the
+exact fresh-install state (both `manufacturing-companies` and
+`suppliers` empty) that produced both this report and the original
+one: `POST /api/manufacturing-companies {"name": "Test Co"}` -> `POST
+/api/suppliers {"name": "Test Supplier"}` -> `POST /api/purchases`
+referencing the two new ids -- confirmed `200` with the created
+purchase, exactly the sequence the fixed UI now performs when an
+operator uses "+ Add company" and "+ Add supplier" inline and then
+saves. `npx tsc --noEmit` and `npm run build` both clean; i18n parity
+re-checked after adding `common.selectSupplier` / `common.noSuppliersYet`
+/ `common.addSupplier` / `common.supplierName` and the three new
+`purchase.*` error strings to both `en.json`/`mr.json` (and removing
+the now-unused `purchase.importSupplier`, superseded by `SupplierPicker`'s
+own label). Backend test suite unaffected (no backend changes this
+round) -- still **115 passed**.
+
 ## 5. What was NOT tested
 
 - **Real government portals were not scraped or called** — by design

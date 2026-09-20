@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { CompanyPicker } from "../components/CompanyPicker";
+import { SupplierPicker } from "../components/SupplierPicker";
 import { currentFinancialYear, financialYearOptions } from "../utils/fiscalYear";
 import type { ProductCategory } from "../api/types";
 
@@ -398,17 +399,7 @@ function ImportCsvForm({
         </div>
       )}
       <div className="pk-field-grid">
-        <div className="pk-field">
-          <label>{t("purchase.importSupplier")}</label>
-          <select value={supplierId} onChange={(e) => setSupplierId(Number(e.target.value))}>
-            <option value="">--</option>
-            {suppliers.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        <SupplierPicker suppliers={suppliers} value={supplierId} onChange={setSupplierId} />
         <div className="pk-field">
           <label>{t("purchase.importFile")}</label>
           <input type="file" accept=".csv,text/csv" onChange={(e) => setFile(e.target.files?.[0] || null)} />
@@ -448,6 +439,8 @@ function AddBillForm({
   const [billDate, setBillDate] = useState(new Date().toISOString().slice(0, 10));
   const [quantities, setQuantities] = useState<Record<string, string>>({});
   const [stockRows, setStockRows] = useState<StockInRow[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   function addStockRow() {
     setStockRows([...stockRows, { product_id: "", quantity: "", rate_paise: "", gst_pct: "", batch_no: "" }]);
@@ -462,7 +455,15 @@ function AddBillForm({
   }
 
   async function save() {
-    if (!supplierId || !billNo) return;
+    setError(null);
+    if (!supplierId) {
+      setError(t("purchase.pickSupplierFirst"));
+      return;
+    }
+    if (!billNo) {
+      setError(t("purchase.enterBillNoFirst"));
+      return;
+    }
     const component_quantities: Record<string, number> = {};
     for (const c of categories) {
       const v = Number(quantities[c.code] || 0);
@@ -477,32 +478,29 @@ function AddBillForm({
         gst_pct: Number(r.gst_pct || 0),
         batch_no: r.batch_no || null,
       }));
-    await api.post("/api/purchases", {
-      supplier_id: supplierId,
-      manufacturing_company_id: companyId,
-      bill_no: billNo,
-      bill_date: billDate,
-      financial_year: financialYear,
-      items,
-      component_quantities,
-    });
-    onSaved();
+    setSaving(true);
+    try {
+      await api.post("/api/purchases", {
+        supplier_id: supplierId,
+        manufacturing_company_id: companyId,
+        bill_no: billNo,
+        bill_date: billDate,
+        financial_year: financialYear,
+        items,
+        component_quantities,
+      });
+      onSaved();
+    } catch (e: any) {
+      setError(e.message || t("purchase.saveBillFailed"));
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
     <div style={{ marginTop: 14, borderTop: "1px solid var(--pk-border)", paddingTop: 14 }}>
       <div className="pk-field-grid">
-        <div className="pk-field">
-          <label>{t("common.supplier")}</label>
-          <select value={supplierId} onChange={(e) => setSupplierId(Number(e.target.value))}>
-            <option value="">--</option>
-            {suppliers.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        <SupplierPicker suppliers={suppliers} value={supplierId} onChange={setSupplierId} />
         <div className="pk-field">
           <label>{t("common.billNo")}</label>
           <input value={billNo} onChange={(e) => setBillNo(e.target.value)} />
@@ -613,8 +611,11 @@ function AddBillForm({
         </button>
       </div>
 
-      <button className="pk-btn" style={{ marginTop: 14 }} onClick={save}>
-        {t("purchase.saveBill")}
+      {error && (
+        <div style={{ color: "var(--pk-danger)", fontSize: 12.5, marginTop: 10 }}>{error}</div>
+      )}
+      <button className="pk-btn" style={{ marginTop: 14 }} onClick={save} disabled={saving}>
+        {saving ? t("common.saving") : t("purchase.saveBill")}
       </button>
     </div>
   );
