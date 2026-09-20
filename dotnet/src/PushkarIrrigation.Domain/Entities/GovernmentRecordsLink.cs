@@ -1,16 +1,22 @@
 namespace PushkarIrrigation.Domain.Entities;
 
 /// <summary>
-/// The 4 shortcut buttons shown under Land/Farm Details on a scheme file
-/// (Digital 7/12, View 7/12 Online, Find Survey/CTS Number, View Land
-/// Records in the reference recording) -- genuinely new vs. the Python
-/// original, which has no such table at all. Global, not per-scheme:
-/// these are generic government record lookups a dealer needs regardless
-/// of which scheme a file is under, editable from Scheme Settings.
+/// Port of Python's GovtRecordLink (app/models/core.py) -- an earlier
+/// pass on this port (before actually reading the real React
+/// SchemeSettings.tsx/Products.tsx) mistakenly treated the reference
+/// video's 4 Land/Farm Details buttons as a genuinely new feature and
+/// seeded them with blank URLs "since the correct one can't be
+/// guessed" -- but this table, its bilingual labels, and its real,
+/// already-verified Maharashtra land-records URLs all already exist in
+/// the Python original (SeedData.SeedGovernmentRecordsLinks carries
+/// them over exactly, not guessed). Global, not per-scheme, same as
+/// Python.
 /// </summary>
 public class GovernmentRecordsLink : EntityBase
 {
-    public string Label { get; set; } = "";
+    public string LabelMr { get; set; } = "";
+    public string LabelEn { get; set; } = "";
     public string Url { get; set; } = "";
     public int SortOrder { get; set; } = 0;
+    public bool IsActive { get; set; } = true;
 }

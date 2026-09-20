@@ -318,28 +318,29 @@ public static class SeedData
     }
 
     /// <summary>
-    /// The 4 labels the reference recording's Land/Farm Details section
-    /// links out to -- genuinely new vs. the Python original (no such
-    /// table exists there at all). URLs are deliberately left blank
-    /// rather than guessed: the correct portal often depends on the
-    /// dealer's own district, and a wrong government URL is worse than
-    /// none -- same "don't fabricate a dealer-specific value" convention
-    /// as SeedSchemes leaving JurisdictionTown null above. Editable from
-    /// Scheme Settings once seeded.
+    /// Direct port of Python's seed.py::_seed_govt_links -- the exact
+    /// same 4 rows, bilingual labels and real Maharashtra land-records
+    /// URLs, not reproduced from memory but copied from that function.
     /// </summary>
     private static void SeedGovernmentRecordsLinks(AppDbContext db)
     {
         if (db.GovernmentRecordsLinks.Any()) return;
 
-        string[] labels =
+        (string LabelEn, string LabelMr, string Url)[] links =
         [
-            "Digital 7/12",
-            "View 7/12 Online",
-            "Find Survey/CTS Number",
-            "View Land Records",
+            ("Digital 7/12", "डिजिटल ७/१२", "https://digitalsatbara.mahabhumi.gov.in/dslr"),
+            ("View 7/12 Online — FREE", "७/१२ ऑनलाईन पहा — मोफत", "https://bhulekh.mahabhumi.gov.in/"),
+            ("Find Survey / CTS Number", "सर्वे / सिटीएस क्रमांक शोधा", "https://mahabhunakasha.mahabhumi.gov.in/"),
+            ("View Land Records", "जमीन अभिलेख पहा", "https://bhulekh.mahabhumi.gov.in/"),
         ];
-        for (var i = 0; i < labels.Length; i++)
-            db.GovernmentRecordsLinks.Add(new GovernmentRecordsLink { Label = labels[i], Url = "", SortOrder = i });
+        for (var i = 0; i < links.Length; i++)
+        {
+            var (labelEn, labelMr, url) = links[i];
+            db.GovernmentRecordsLinks.Add(new GovernmentRecordsLink
+            {
+                LabelEn = labelEn, LabelMr = labelMr, Url = url, SortOrder = i + 1, IsActive = true,
+            });
+        }
     }
 
     private const string LocationDataNamespace = "PushkarIrrigation.Data.SeedAssets";

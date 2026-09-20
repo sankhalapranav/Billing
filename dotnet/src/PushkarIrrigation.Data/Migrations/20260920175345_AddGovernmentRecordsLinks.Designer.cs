@@ -11,7 +11,7 @@ using PushkarIrrigation.Data;
 namespace PushkarIrrigation.Data.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20260920172648_AddGovernmentRecordsLinks")]
+    [Migration("20260920175345_AddGovernmentRecordsLinks")]
     partial class AddGovernmentRecordsLinks
     {
         /// <inheritdoc />
@@ -303,7 +303,14 @@ namespace PushkarIrrigation.Data.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("Label")
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("LabelEn")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LabelMr")
                         .IsRequired()
                         .HasColumnType("TEXT");
 

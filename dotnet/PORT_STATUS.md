@@ -1602,3 +1602,78 @@ had no way to actually change it. This pass wires all of it up:
 `GovernmentRecordsLinksControllerTests`, 2 reorder tests added to
 `ProductsControllerTests`) -- 101 total, all passing. Not yet
 re-verified on a real machine.
+
+## Correction: the Scheme Settings page above was built without checking the real app's own SchemeSettings.tsx first
+
+The Scheme Settings page was designed almost entirely from
+`VIDEO_UI_GAP_ANALYSIS.md`'s description of the reference recording,
+without first re-reading `frontend/src/pages/SchemeSettings.tsx` --
+the real, already-built React page for this exact screen in the
+Python-backed application this whole port is of. Asked directly
+whether that check had actually happened, it hadn't, and reading the
+real page turned up three concrete mistakes, not just polish:
+
+1. **The single biggest gap: Subsidy Rates was missing entirely.**
+   The real page's most important section -- add a subsidy rate
+   revision (SC/ST %, Small farmer %, Other %, threshold, effective
+   date), newest becomes active, older ones retire but are never
+   edited or deleted -- wasn't built at all. `SchemeSubsidyRate` and
+   its `is_active`/retire-on-add semantics already existed in this
+   port's domain and DB (used by `SchemeFilesController` to pick the
+   active rate at file-creation time) and even had a whole Python test
+   file (`test_subsidy_rates.py`) to port faithfully, but no API
+   endpoint or UI ever surfaced it. Fixed: `SchemesController` gained
+   `GET`/`POST api/schemes/{id}/subsidy-rates` (direct port, including
+   the retire-old-before-adding-new transaction), and
+   `SchemeSettings.razor` gained a Subsidy Rates table + add-revision
+   form. 2 new tests ported from `test_subsidy_rates.py`.
+2. **Government Records Links was invented with fabricated blank
+   data when real data already existed.** The previous pass treated
+   the reference video's 4 Land/Farm Details buttons as a wholly new
+   feature (reasoning "the correct URL can't be guessed, so leave it
+   blank") -- but this table, `GovtRecordLink`
+   (`app/models/core.py`), its bilingual `label_en`/`label_mr`
+   columns, and its real, already-seeded Maharashtra land-records URLs
+   (`digitalsatbara.mahabhumi.gov.in`, `bhulekh.mahabhumi.gov.in`,
+   `mahabhunakasha.mahabhumi.gov.in`) all already exist in
+   `backend/app/seed.py::_seed_govt_links` -- not a guess, a direct
+   copy. Fixed: `GovernmentRecordsLink` gained `LabelMr`/`IsActive`
+   (dropping the single non-bilingual `Label`), `SeedData` now carries
+   over the exact 4 real rows, and the API route was renamed
+   `api/government-records-links` -> `api/govt-record-links` to match
+   Python's own route. Delete is now a soft `is_active = false`
+   (Python's own convention for this table) instead of a hard row
+   delete. The regenerated `AddGovernmentRecordsLinks` migration
+   replaces the previous one outright (never shipped anywhere real,
+   so squashed rather than patched).
+3. **HSN No./Financial Year were made editable when the real app
+   deliberately keeps them read-only.** `SchemeSettings.tsx` renders
+   both as `readOnly` inputs -- Python's own `schemes.py` router never
+   gained a PUT for this table at all (`seed.py` is its only writer).
+   The MAUI page's own "Save File Defaults" button and inputs for
+   these two fields were removed; they now render as read-only text.
+   Jurisdiction Town/CGST/SGST are kept editable, since those fields
+   -- unlike HSN/FY -- are genuinely consumed with no edit path
+   anywhere in the real app either (`papers.py` reads
+   `SchemeSettings.cgst_pct`/`sgst_pct` as its fallback GST rate before
+   a real quotation/invoice exists): providing an edit surface for an
+   already-real, already-consumed value is a legitimate gap-fill, not
+   a fabrication, so that part of the previous pass's design stands.
+
+Also confirmed and left as-is, since they're deliberate, defensible
+adaptations rather than mistakes: the Material List reorder arrows
+(genuinely not in the Python/React original at all -- a video-sourced
+UI addition, not a misread of the real app) and linking out to the
+now-fully-featured Manufacturing Companies page instead of embedding
+that table inline the way `SchemeSettings.tsx` does (avoids a second
+copy of the same edit UI; the target page already has full field
+parity as of the entry above).
+
+2 more new tests (`SubsidyRatesControllerTests`) -- 103 total, all
+passing. The general lesson, not just this page's: before building
+new .NET UI/API surface for a feature this port is meant to replicate,
+check the real `frontend/src/pages/*.tsx` and its `backend/` model/
+router/tests first -- the reference video is a supplementary UI/
+workflow guide for gaps in the *original* Python/React product, not a
+substitute for reading that product's own real, working implementation
+of the same screen.

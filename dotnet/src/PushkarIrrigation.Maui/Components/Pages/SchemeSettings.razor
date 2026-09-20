@@ -7,7 +7,7 @@
 
 <h1>Scheme Settings@(_scheme is not null ? $" -- {_scheme.NameEn}" : "")</h1>
 
-@if (_scheme is null || _settings is null || _links is null)
+@if (_scheme is null || _settings is null || _links is null || _rates is null)
 {
     <p><em>Loading...</em></p>
 }
@@ -18,11 +18,11 @@ else
     <div class="row mb-3">
         <div class="col-auto">
             <label class="form-label">HSN No.</label>
-            <input class="form-control" @bind="_settings.HsnNo" />
+            <input class="form-control" value="@_settings.HsnNo" readonly />
         </div>
         <div class="col-auto">
             <label class="form-label">Financial Year</label>
-            <input class="form-control" @bind="_settings.FinancialYear" />
+            <input class="form-control" value="@_settings.FinancialYear" readonly />
         </div>
     </div>
     <p>
@@ -49,7 +49,7 @@ else
         </div>
     </div>
 
-    <button class="btn btn-primary mb-3" @onclick="SaveSettingsAsync">Save File Defaults &amp; Printed Material List</button>
+    <button class="btn btn-primary mb-3" @onclick="SaveSettingsAsync">Save Printed Material List</button>
     @if (_savedMessage is not null)
     {
         <p class="text-muted">@_savedMessage</p>
@@ -66,11 +66,70 @@ else
 
     <hr />
 
+    <h2>Subsidy Rates -- what the department pays</h2>
+    <table class="table table-sm">
+        <thead>
+            <tr><th>Revision</th><th>SC/ST</th><th>Small (&le;2 ha)</th><th>Others (&gt;2 ha)</th><th>Effective from</th><th></th></tr>
+        </thead>
+        <tbody>
+            @foreach (var rate in _rates)
+            {
+                <tr>
+                    <td>@rate.RevisionLabel</td>
+                    <td>@rate.ScStPct%</td>
+                    <td>@rate.SmallFarmerPct%</td>
+                    <td>@rate.OtherPct%</td>
+                    <td>@rate.EffectiveFrom</td>
+                    <td>@(rate.IsActive ? "IN USE" : "")</td>
+                </tr>
+            }
+            @if (_rates.Count == 0)
+            {
+                <tr><td colspan="6"><em>No rate on file yet -- enter the subsidy % by hand on each quotation until a verified one is added here.</em></td></tr>
+            }
+        </tbody>
+    </table>
+    <p class="text-muted"><em>Each file keeps the revision it was claimed under. Rates are added, never edited -- adding a new one below retires the current one. Only enter a rate confirmed against the department's own current notification.</em></p>
+
+    <button class="btn btn-secondary mb-3" @onclick="() => _showAddRate = !_showAddRate">+ Add subsidy rate</button>
+    @if (_showAddRate)
+    {
+        <div class="row mb-3">
+            <div class="col-auto">
+                <label class="form-label">Revision label</label>
+                <input class="form-control" placeholder="e.g. 2026-06" @bind="_newRateLabel" />
+            </div>
+            <div class="col-auto">
+                <label class="form-label">Effective from</label>
+                <input type="date" class="form-control" @bind="_newRateEffectiveFrom" />
+            </div>
+            <div class="col-auto">
+                <label class="form-label">SC/ST %</label>
+                <input type="number" class="form-control" @bind="_newRateScSt" />
+            </div>
+            <div class="col-auto">
+                <label class="form-label">Small farmer %</label>
+                <input type="number" class="form-control" @bind="_newRateSmall" />
+            </div>
+            <div class="col-auto">
+                <label class="form-label">Other farmer %</label>
+                <input type="number" class="form-control" @bind="_newRateOther" />
+            </div>
+            <div class="col-auto">
+                <label class="form-label">Small farmer threshold (ha)</label>
+                <input type="number" class="form-control" @bind="_newRateThresholdHa" />
+            </div>
+        </div>
+        <button class="btn btn-primary mb-3" @onclick="AddSubsidyRateAsync" disabled="@string.IsNullOrWhiteSpace(_newRateLabel)">Save rate</button>
+    }
+
+    <hr />
+
     <h2>Government Records Links</h2>
     <p><em>The Digital 7/12 / View 7/12 / Find Survey Number / View Land Records buttons shown under Land/Farm Details.</em></p>
     <table class="table table-sm">
         <thead>
-            <tr><th></th><th>Label</th><th>URL</th><th></th></tr>
+            <tr><th></th><th>Label (English)</th><th>Label (Marathi)</th><th>URL</th><th></th></tr>
         </thead>
         <tbody>
             @foreach (var link in _links)
@@ -81,7 +140,10 @@ else
                         <button class="btn btn-sm btn-secondary" title="Move down" @onclick="() => MoveLinkAsync(link.Id, up: false)">&darr;</button>
                     </td>
                     <td style="width:14rem;">
-                        <input class="form-control form-control-sm" @bind="link.Label" @bind:after="() => SaveLinkAsync(link)" />
+                        <input class="form-control form-control-sm" @bind="link.LabelEn" @bind:after="() => SaveLinkAsync(link)" />
+                    </td>
+                    <td style="width:14rem;">
+                        <input class="form-control form-control-sm" @bind="link.LabelMr" @bind:after="() => SaveLinkAsync(link)" />
                     </td>
                     <td>
                         <input class="form-control form-control-sm" placeholder="https://..." @bind="link.Url" @bind:after="() => SaveLinkAsync(link)" />
@@ -102,7 +164,16 @@ else
     private Scheme? _scheme;
     private SchemeSettingsEntity? _settings;
     private List<GovernmentRecordsLink>? _links;
+    private List<SchemeSubsidyRate>? _rates;
     private string? _savedMessage;
+
+    private bool _showAddRate;
+    private string _newRateLabel = "";
+    private string _newRateEffectiveFrom = DateTime.UtcNow.ToString("yyyy-MM-dd");
+    private double _newRateScSt = 90;
+    private double _newRateSmall = 80;
+    private double _newRateOther = 75;
+    private double _newRateThresholdHa = 2.0;
 
     protected override Task OnParametersSetAsync() => LoadAsync();
 
@@ -119,20 +190,54 @@ else
             await db.SaveChangesAsync();
         }
 
-        _links = await db.GovernmentRecordsLinks.OrderBy(l => l.SortOrder).ToListAsync();
+        _rates = await db.SchemeSubsidyRates
+            .Where(r => r.SchemeId == SchemeId)
+            .OrderByDescending(r => r.EffectiveFrom)
+            .ToListAsync();
+
+        _links = await db.GovernmentRecordsLinks.Where(l => l.IsActive).OrderBy(l => l.SortOrder).ToListAsync();
     }
 
     private async Task SaveSettingsAsync()
     {
         await using var db = await DbFactory.CreateDbContextAsync();
         var settings = await db.SchemeSettings.FirstAsync(s => s.Id == _settings!.Id);
-        settings.HsnNo = _settings!.HsnNo;
-        settings.FinancialYear = _settings.FinancialYear;
-        settings.JurisdictionTown = _settings.JurisdictionTown;
+        settings.JurisdictionTown = _settings!.JurisdictionTown;
         settings.CgstPct = _settings.CgstPct;
         settings.SgstPct = _settings.SgstPct;
         await db.SaveChangesAsync();
         _savedMessage = "Saved.";
+    }
+
+    private async Task AddSubsidyRateAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_newRateLabel)) return;
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        // Port of app/routers/schemes.py::add_subsidy_rate -- rates are
+        // added, never edited, so retire every existing one first.
+        foreach (var existing in await db.SchemeSubsidyRates.Where(r => r.SchemeId == SchemeId).ToListAsync())
+            existing.IsActive = false;
+
+        db.SchemeSubsidyRates.Add(new SchemeSubsidyRate
+        {
+            SchemeId = SchemeId,
+            RevisionLabel = _newRateLabel,
+            ScStPct = _newRateScSt,
+            SmallFarmerPct = _newRateSmall,
+            OtherPct = _newRateOther,
+            SmallFarmerThresholdHa = _newRateThresholdHa,
+            IsActive = true,
+            EffectiveFrom = _newRateEffectiveFrom,
+        });
+        await db.SaveChangesAsync();
+
+        _showAddRate = false;
+        _newRateLabel = "";
+        _rates = await db.SchemeSubsidyRates
+            .Where(r => r.SchemeId == SchemeId)
+            .OrderByDescending(r => r.EffectiveFrom)
+            .ToListAsync();
     }
 
     private async Task SaveLinkAsync(GovernmentRecordsLink link)
@@ -140,7 +245,8 @@ else
         await using var db = await DbFactory.CreateDbContextAsync();
         var row = await db.GovernmentRecordsLinks.FindAsync(link.Id);
         if (row is null) return;
-        row.Label = link.Label;
+        row.LabelEn = link.LabelEn;
+        row.LabelMr = link.LabelMr;
         row.Url = link.Url;
         await db.SaveChangesAsync();
     }
@@ -148,10 +254,10 @@ else
     private async Task AddLinkAsync()
     {
         await using var db = await DbFactory.CreateDbContextAsync();
-        var maxSortOrder = await db.GovernmentRecordsLinks.Select(l => (int?)l.SortOrder).MaxAsync() ?? -1;
-        db.GovernmentRecordsLinks.Add(new GovernmentRecordsLink { Label = "New link", Url = "", SortOrder = maxSortOrder + 1 });
+        var maxSortOrder = await db.GovernmentRecordsLinks.Select(l => (int?)l.SortOrder).MaxAsync() ?? 0;
+        db.GovernmentRecordsLinks.Add(new GovernmentRecordsLink { LabelEn = "New link", LabelMr = "", Url = "", SortOrder = maxSortOrder + 1 });
         await db.SaveChangesAsync();
-        _links = await db.GovernmentRecordsLinks.OrderBy(l => l.SortOrder).ToListAsync();
+        _links = await db.GovernmentRecordsLinks.Where(l => l.IsActive).OrderBy(l => l.SortOrder).ToListAsync();
     }
 
     private async Task DeleteLinkAsync(int id)
@@ -159,9 +265,9 @@ else
         await using var db = await DbFactory.CreateDbContextAsync();
         var row = await db.GovernmentRecordsLinks.FindAsync(id);
         if (row is null) return;
-        db.GovernmentRecordsLinks.Remove(row);
+        row.IsActive = false; // soft delete, same as GovernmentRecordsLinksController
         await db.SaveChangesAsync();
-        _links = await db.GovernmentRecordsLinks.OrderBy(l => l.SortOrder).ToListAsync();
+        _links = await db.GovernmentRecordsLinks.Where(l => l.IsActive).OrderBy(l => l.SortOrder).ToListAsync();
     }
 
     private async Task MoveLinkAsync(int id, bool up)
@@ -170,13 +276,14 @@ else
         var link = await db.GovernmentRecordsLinks.FindAsync(id);
         if (link is null) return;
 
+        var siblings = db.GovernmentRecordsLinks.Where(l => l.IsActive);
         var neighbor = up
-            ? await db.GovernmentRecordsLinks.Where(l => l.SortOrder < link.SortOrder).OrderByDescending(l => l.SortOrder).FirstOrDefaultAsync()
-            : await db.GovernmentRecordsLinks.Where(l => l.SortOrder > link.SortOrder).OrderBy(l => l.SortOrder).FirstOrDefaultAsync();
+            ? await siblings.Where(l => l.SortOrder < link.SortOrder).OrderByDescending(l => l.SortOrder).FirstOrDefaultAsync()
+            : await siblings.Where(l => l.SortOrder > link.SortOrder).OrderBy(l => l.SortOrder).FirstOrDefaultAsync();
         if (neighbor is null) return;
 
         (link.SortOrder, neighbor.SortOrder) = (neighbor.SortOrder, link.SortOrder);
         await db.SaveChangesAsync();
-        _links = await db.GovernmentRecordsLinks.OrderBy(l => l.SortOrder).ToListAsync();
+        _links = await db.GovernmentRecordsLinks.Where(l => l.IsActive).OrderBy(l => l.SortOrder).ToListAsync();
     }
 }

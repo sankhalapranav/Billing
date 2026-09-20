@@ -1,5 +1,5 @@
 namespace PushkarIrrigation.Api.Dtos;
 
-public record GovernmentRecordsLinkOut(int Id, string Label, string Url, int SortOrder);
+public record GovernmentRecordsLinkOut(int Id, string LabelEn, string LabelMr, string Url, int SortOrder);
 
-public record GovernmentRecordsLinkIn(string Label, string Url);
+public record GovernmentRecordsLinkIn(string LabelEn, string LabelMr, string Url);

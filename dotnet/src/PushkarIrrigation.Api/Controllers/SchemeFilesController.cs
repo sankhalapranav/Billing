@@ -7,13 +7,11 @@ using PushkarIrrigation.Domain.Entities;
 
 namespace PushkarIrrigation.Api.Controllers;
 
-/// <summary>Port of the schemes-listing and dashboard slice of
-/// app/routers/schemes.py -- just enough for a client to populate a
-/// scheme picker and show its dashboard. Settings/subsidy-rate
-/// endpoints aren't ported yet -- SeedData already seeds the one
-/// PoCRA rate this port needs elsewhere (SchemeFilesController), and
-/// nothing yet needs to add a revision or edit SchemeSettings through
-/// the API.</summary>
+/// <summary>Port of the schemes-listing, dashboard, and subsidy-rate
+/// slice of app/routers/schemes.py -- enough for a client to populate a
+/// scheme picker, show its dashboard, and manage subsidy rate
+/// revisions. SchemeSettings' own GET/PUT live in
+/// SchemeSettingsController.</summary>
 [ApiController]
 [Route("api/schemes")]
 public class SchemesController(AppDbContext db) : ControllerBase
@@ -99,6 +97,48 @@ public class SchemesController(AppDbContext db) : ControllerBase
             ));
         }
         return rows;
+    }
+
+    private static SubsidyRateOut ToDto(SchemeSubsidyRate r) => new(
+        r.Id, r.SchemeId, r.RevisionLabel, r.ScStPct, r.SmallFarmerPct, r.OtherPct,
+        r.SmallFarmerThresholdHa, r.IsActive, r.EffectiveFrom ?? ""
+    );
+
+    [HttpGet("{schemeId:int}/subsidy-rates")]
+    public async Task<List<SubsidyRateOut>> ListSubsidyRates(int schemeId) =>
+        await db.SchemeSubsidyRates
+            .Where(r => r.SchemeId == schemeId)
+            .OrderByDescending(r => r.EffectiveFrom)
+            .Select(r => ToDto(r))
+            .ToListAsync();
+
+    // Port of app/routers/schemes.py::add_subsidy_rate -- rates are
+    // added, never edited, so an old file keeps the figures the
+    // department was given under. Retires every existing rate for this
+    // scheme before adding the new one as the sole active rate.
+    [HttpPost("{schemeId:int}/subsidy-rates")]
+    public async Task<ActionResult<SubsidyRateOut>> AddSubsidyRate(int schemeId, SubsidyRateIn payload)
+    {
+        if (!await db.Schemes.AnyAsync(s => s.Id == schemeId)) return NotFound("Scheme not found");
+
+        await db.SchemeSubsidyRates
+            .Where(r => r.SchemeId == schemeId)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.IsActive, false));
+
+        var rate = new SchemeSubsidyRate
+        {
+            SchemeId = schemeId,
+            RevisionLabel = payload.RevisionLabel,
+            ScStPct = payload.ScStPct,
+            SmallFarmerPct = payload.SmallFarmerPct,
+            OtherPct = payload.OtherPct,
+            SmallFarmerThresholdHa = payload.SmallFarmerThresholdHa,
+            IsActive = true,
+            EffectiveFrom = payload.EffectiveFrom,
+        };
+        db.SchemeSubsidyRates.Add(rate);
+        await db.SaveChangesAsync();
+        return ToDto(rate);
     }
 }
 
