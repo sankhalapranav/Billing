@@ -51,6 +51,69 @@ namespace PushkarIrrigation.Data.Migrations
                     b.ToTable("ComponentOpeningBalances");
                 });
 
+            modelBuilder.Entity("PushkarIrrigation.Domain.Entities.Crop", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("DefaultPlantSpacingM")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("DefaultRowSpacingM")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("NameEn")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NameMr")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Crops");
+                });
+
+            modelBuilder.Entity("PushkarIrrigation.Domain.Entities.District", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LgdCode")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NameEn")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NameMr")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Districts");
+                });
+
             modelBuilder.Entity("PushkarIrrigation.Domain.Entities.Farmer", b =>
                 {
                     b.Property<int>("Id")
@@ -694,6 +757,75 @@ namespace PushkarIrrigation.Data.Migrations
                     b.ToTable("Suppliers");
                 });
 
+            modelBuilder.Entity("PushkarIrrigation.Domain.Entities.Taluka", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("DistrictId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("LgdCode")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NameEn")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NameMr")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DistrictId");
+
+                    b.ToTable("Talukas");
+                });
+
+            modelBuilder.Entity("PushkarIrrigation.Domain.Entities.Village", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("BhunakashaCode")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LgdCode")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NameEn")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NameMr")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("TalukaId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TalukaId");
+
+                    b.ToTable("Villages");
+                });
+
             modelBuilder.Entity("PushkarIrrigation.Domain.Entities.ComponentOpeningBalance", b =>
                 {
                     b.HasOne("PushkarIrrigation.Domain.Entities.ManufacturingCompany", null)
@@ -772,6 +904,29 @@ namespace PushkarIrrigation.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("PushkarIrrigation.Domain.Entities.Taluka", b =>
+                {
+                    b.HasOne("PushkarIrrigation.Domain.Entities.District", null)
+                        .WithMany("Talukas")
+                        .HasForeignKey("DistrictId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PushkarIrrigation.Domain.Entities.Village", b =>
+                {
+                    b.HasOne("PushkarIrrigation.Domain.Entities.Taluka", null)
+                        .WithMany("Villages")
+                        .HasForeignKey("TalukaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PushkarIrrigation.Domain.Entities.District", b =>
+                {
+                    b.Navigation("Talukas");
+                });
+
             modelBuilder.Entity("PushkarIrrigation.Domain.Entities.Invoice", b =>
                 {
                     b.Navigation("Items");
@@ -790,6 +945,11 @@ namespace PushkarIrrigation.Data.Migrations
             modelBuilder.Entity("PushkarIrrigation.Domain.Entities.Quotation", b =>
                 {
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("PushkarIrrigation.Domain.Entities.Taluka", b =>
+                {
+                    b.Navigation("Villages");
                 });
 #pragma warning restore 612, 618
         }

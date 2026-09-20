@@ -22,6 +22,9 @@ else
                 <th>Farmer ID</th>
                 <th>Category</th>
                 <th>Address</th>
+                <th>Village</th>
+                <th>Taluka</th>
+                <th>District</th>
             </tr>
         </thead>
         <tbody>
@@ -35,6 +38,9 @@ else
                     <td>@farmer.FarmerIdentityNumber</td>
                     <td>@farmer.Category</td>
                     <td>@farmer.Address</td>
+                    <td>@VillageName(farmer.VillageId)</td>
+                    <td>@TalukaName(farmer.TalukaId)</td>
+                    <td>@DistrictName(farmer.DistrictId)</td>
                 </tr>
             }
         </tbody>
@@ -83,6 +89,38 @@ else
         <label class="form-label">Address</label>
         <InputText class="form-control" @bind-Value="_newFarmer.Address" />
     </div>
+    <div class="row mb-3">
+        <div class="col">
+            <label class="form-label">District</label>
+            <select class="form-select" @bind="_selectedDistrictId" @bind:after="OnDistrictChangedAsync">
+                <option value="0">-- select district --</option>
+                @foreach (var d in _districts ?? [])
+                {
+                    <option value="@d.Id">@d.NameEn</option>
+                }
+            </select>
+        </div>
+        <div class="col">
+            <label class="form-label">Taluka</label>
+            <select class="form-select" @bind="_selectedTalukaId" @bind:after="OnTalukaChangedAsync" disabled="@(_talukas is null || _talukas.Count == 0)">
+                <option value="0">-- select taluka --</option>
+                @foreach (var t in _talukas ?? [])
+                {
+                    <option value="@t.Id">@t.NameEn</option>
+                }
+            </select>
+        </div>
+        <div class="col">
+            <label class="form-label">Village</label>
+            <select class="form-select" @bind="_newFarmerVillageId" disabled="@(_villages is null || _villages.Count == 0)">
+                <option value="0">-- select village --</option>
+                @foreach (var v in _villages ?? [])
+                {
+                    <option value="@v.Id">@v.NameEn</option>
+                }
+            </select>
+        </div>
+    </div>
     <button type="submit" class="btn btn-primary" disabled="@string.IsNullOrWhiteSpace(_newFarmer.Name)">Add farmer</button>
 </EditForm>
 
@@ -90,20 +128,91 @@ else
     private List<Farmer>? _farmers;
     private Farmer _newFarmer = new();
 
-    protected override Task OnInitializedAsync() => LoadFarmersAsync();
+    // District/Taluka/Village are plain FK ints on Farmer, not real EF
+    // navigation properties (see Farmer.cs's own doc comment), so the
+    // cascading selects here are driven by three separate id fields
+    // rather than bound directly to _newFarmer's own FK properties --
+    // _newFarmerVillageId is copied onto _newFarmer.VillageId only at
+    // save time, same as _selectedDistrictId/_selectedTalukaId feed
+    // _newFarmer.DistrictId/TalukaId there too.
+    private List<District>? _districts;
+    private List<Taluka>? _talukas;
+    private List<Village>? _villages;
+    private int _selectedDistrictId;
+    private int _selectedTalukaId;
+    private int _newFarmerVillageId;
+
+    // Only the villages/talukas/districts actually referenced by a
+    // listed farmer are looked up -- there are 44,595 villages in all,
+    // far too many to load wholesale just to print a handful of names
+    // in this table.
+    private Dictionary<int, string> _villageNames = new();
+    private Dictionary<int, string> _talukaNames = new();
+    private Dictionary<int, string> _districtNames = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _districts = await db.Districts.OrderBy(d => d.NameEn).ToListAsync();
+        await LoadFarmersAsync();
+    }
 
     private async Task LoadFarmersAsync()
     {
         await using var db = await DbFactory.CreateDbContextAsync();
         _farmers = await db.Farmers.OrderByDescending(f => f.Id).ToListAsync();
+
+        var villageIds = _farmers.Where(f => f.VillageId is not null).Select(f => f.VillageId!.Value).Distinct().ToList();
+        var talukaIds = _farmers.Where(f => f.TalukaId is not null).Select(f => f.TalukaId!.Value).Distinct().ToList();
+        var districtIds = _farmers.Where(f => f.DistrictId is not null).Select(f => f.DistrictId!.Value).Distinct().ToList();
+
+        _villageNames = await db.Villages.Where(v => villageIds.Contains(v.Id)).ToDictionaryAsync(v => v.Id, v => v.NameEn);
+        _talukaNames = await db.Talukas.Where(t => talukaIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.NameEn);
+        _districtNames = await db.Districts.Where(d => districtIds.Contains(d.Id)).ToDictionaryAsync(d => d.Id, d => d.NameEn);
+    }
+
+    private string VillageName(int? id) => id is null ? "" : _villageNames.GetValueOrDefault(id.Value, "");
+    private string TalukaName(int? id) => id is null ? "" : _talukaNames.GetValueOrDefault(id.Value, "");
+    private string DistrictName(int? id) => id is null ? "" : _districtNames.GetValueOrDefault(id.Value, "");
+
+    private async Task OnDistrictChangedAsync()
+    {
+        _selectedTalukaId = 0;
+        _newFarmerVillageId = 0;
+        _villages = null;
+
+        if (_selectedDistrictId == 0) { _talukas = null; return; }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _talukas = await db.Talukas.Where(t => t.DistrictId == _selectedDistrictId).OrderBy(t => t.NameEn).ToListAsync();
+    }
+
+    private async Task OnTalukaChangedAsync()
+    {
+        _newFarmerVillageId = 0;
+
+        if (_selectedTalukaId == 0) { _villages = null; return; }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _villages = await db.Villages.Where(v => v.TalukaId == _selectedTalukaId).OrderBy(v => v.NameEn).ToListAsync();
     }
 
     private async Task AddFarmerAsync()
     {
+        _newFarmer.DistrictId = _selectedDistrictId == 0 ? null : _selectedDistrictId;
+        _newFarmer.TalukaId = _selectedTalukaId == 0 ? null : _selectedTalukaId;
+        _newFarmer.VillageId = _newFarmerVillageId == 0 ? null : _newFarmerVillageId;
+
         await using var db = await DbFactory.CreateDbContextAsync();
         db.Farmers.Add(_newFarmer);
         await db.SaveChangesAsync();
+
         _newFarmer = new Farmer();
+        _selectedDistrictId = 0;
+        _selectedTalukaId = 0;
+        _newFarmerVillageId = 0;
+        _talukas = null;
+        _villages = null;
         await LoadFarmersAsync();
     }
 }

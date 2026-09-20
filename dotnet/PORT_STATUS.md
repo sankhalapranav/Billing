@@ -825,3 +825,100 @@ has; it is Farmers' add form covering everything it honestly can
 without a location picker.
 
 **Not yet run on a real machine** -- CI-compile-verified only so far.
+
+## District/Taluka/Village/Crop location master ported
+
+The gap flagged everywhere in this document as "needs the location
+master" is now partly closed. Ported, matching the Python backend's
+`app/models/core.py` field-for-field:
+
+- `District` (NameEn/NameMr/LgdCode/State), `Taluka` (DistrictId FK,
+  NameEn/NameMr/LgdCode), `Village` (TalukaId FK, NameEn/NameMr/
+  LgdCode/BhunakashaCode -- no District FK directly, same as the
+  Python model; resolve via Taluka) in `Domain/Entities/Location.cs`.
+- `Crop` (NameEn/NameMr/DefaultRowSpacingM/DefaultPlantSpacingM), same
+  file -- referenced by `QuotationSettings.DefaultCropId`/
+  `SchemeFile.CropId` in the Python original, neither of which read it
+  yet on this port's side (`SchemeFile` isn't ported; `QuotationSettings`
+  doesn't expose a crop picker in its own screen either, see the
+  Settings screen section above).
+
+**Real data, not a placeholder subset**: the exact same three CSV
+files the Python backend's own `_seed_locations` reads
+(`backend/app/data/mh_{districts,talukas,villages}.csv` -- India's
+Local Government Directory, Government Open Data License) are copied
+byte-for-byte into `PushkarIrrigation.Data/SeedAssets/` and embedded
+as assembly resources (so they ship inside the DLL regardless of
+working directory, which matters for a packaged MAUI app the same way
+it already mattered for the SQLite path in `MauiProgram.cs`). 36
+districts, 355 talukas, 44,595 villages -- `SeedData.SeedLocations`
+parses them with a small hand-rolled quote-aware CSV line parser (a
+few village names have a literal comma inside a quoted field, e.g.
+"घाटशावली," at LGD code 559634 -- a naive `Split(',')` would silently
+corrupt that row) and bulk-inserts in 2,000-row batches inside one
+transaction. Same one-time guard as Python (`Village` count >= 40000
+skips the whole pass on every later launch, since re-scanning ~45,000
+rows on every app start would be needlessly slow) -- simplified in one
+way from the Python version: this always inserts straight through on
+a fresh database rather than Python's per-row duplicate check for a
+partial/resumed import, since that check only matters after an
+interrupted run and this port's guard means a normal run either skips
+entirely or starts from empty.
+
+Same Marathi-name caveat as the Python source carries, not improved on
+or silently hidden here either: LGD's own data has no taluka Marathi
+names, so a taluka whose name doesn't happen to match a real village's
+name in the dataset (roughly 40% of them, mostly taluka headquarters
+that are towns, not villages) gets its English spelling as a
+placeholder `NameMr` rather than a guessed transliteration. Fixing one
+means re-adding it with the correct spelling -- this port doesn't
+have the Python API's `POST /api/locations/*` "upgrade a placeholder
+in place" escape hatch yet (no `LocationsController` on this side),
+so for now that's a direct database edit, not a UI action.
+
+**Farmers screen wired up**: `Farmers.razor` gained three cascading
+selects (District -> Taluka -> Village, each level's options loaded
+only after its parent is picked, never all 44,595 villages loaded at
+once) and now shows Village/Taluka/District names in the list table
+too -- resolved via a small per-load lookup keyed only to the
+villages/talukas/districts actually referenced by listed farmers, not
+a wholesale load of the location tables.
+
+**Test-suite performance, not a correctness issue**: seeding ~45,000
+rows against `TestApiFactory`'s own fresh-SQLite-file-per-test-class
+design (6 API test classes) turned a ~6s test run into over a minute
+the first time this was wired up, for no benefit -- nothing under
+test touches District/Taluka/Village. `SeedData.Seed` now takes an
+optional `seedLocations` parameter (default `true` for every real run,
+API and MAUI alike); `TestApiFactory` injects
+`PUSHKAR_SKIP_LOCATION_SEED=true` via per-factory in-memory
+configuration (not a shared env var -- that class's own doc comment
+already flags why those are avoided here) to opt out. The location
+import itself is still genuinely exercised, just in one dedicated
+place instead of six: `tests/PushkarIrrigation.Tests/Data/
+SeedDataLocationsTests.cs` asserts the exact row counts (36/355/44,595,
+counted independently from the CSVs via `wc -l`, not copied from the
+seeding code), that Taluka/Village foreign keys resolve to their real
+parents (Pune -> Haveli -> a real village), that the quoted-comma
+village name parses correctly, and that a second `Seed` call doesn't
+duplicate rows. All 46 tests (42 existing + 4 new) pass; full test
+suite back to ~6s with location seeding skipped, ~19s for the 4
+location-specific tests, which is genuine one-time verification cost,
+not padding.
+
+**Not a Farmer Filing wizard yet, and Sales Register/Stock Book are
+still blocked on more than this**: this closes the location-master
+gap specifically, not the larger deferred items that also depend on
+it. The full Farmer Filing 3-step wizard, `LandParcel`, and
+`SchemeFile` are still not ported, and Sales Register/Stock Book
+(see "Purchase Register ported, Sales Register/Stock Book deferred"
+above) still need `SchemeFile`/`LandParcel` specifically to attribute
+an `Invoice`'s sale to a manufacturing company -- District/Taluka/
+Village alone don't unblock those, only Farmer's own address fields.
+
+**Not yet run on a real machine** -- CI-compile-verified only so far,
+same as every screen before its first real run. First real run also
+means the first time the ~45,000-row seed actually executes against a
+real device's SQLite file rather than a CI runner's throwaway one --
+timing that one-time cost on real hardware is itself part of what
+still needs verifying.

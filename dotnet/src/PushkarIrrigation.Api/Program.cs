@@ -52,7 +52,14 @@ using (var scope = app.Services.CreateScope())
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     LegacyDatabaseBootstrap.ApplyIfNeeded(db);
     db.Database.Migrate();
-    SeedData.Seed(db);
+    // PushkarIrrigation.Tests' own TestApiFactory injects
+    // PUSHKAR_SKIP_LOCATION_SEED=true via in-memory configuration (not
+    // a process-wide env var -- see that class's own doc comment on
+    // why it avoids those); every real run leaves this unset, so
+    // seedLocations defaults to true. See SeedData.Seed's own doc
+    // comment for why tests skip it.
+    var skipLocationSeed = builder.Configuration.GetValue<bool>("PUSHKAR_SKIP_LOCATION_SEED");
+    SeedData.Seed(db, seedLocations: !skipLocationSeed);
 }
 
 // Configure the HTTP request pipeline.

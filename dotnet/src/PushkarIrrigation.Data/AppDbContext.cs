@@ -29,6 +29,10 @@ public class AppDbContext : DbContext
     public DbSet<GstrFiling> GstrFilings => Set<GstrFiling>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<InvoiceItem> InvoiceItems => Set<InvoiceItem>();
+    public DbSet<District> Districts => Set<District>();
+    public DbSet<Taluka> Talukas => Set<Taluka>();
+    public DbSet<Village> Villages => Set<Village>();
+    public DbSet<Crop> Crops => Set<Crop>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -111,6 +115,23 @@ public class AppDbContext : DbContext
             .WithMany()
             .HasForeignKey(i => i.ProductId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Taluka>()
+            .HasOne<District>()
+            .WithMany(d => d.Talukas)
+            .HasForeignKey(t => t.DistrictId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Village>()
+            .HasOne<Taluka>()
+            .WithMany(t => t.Villages)
+            .HasForeignKey(v => v.TalukaId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // Farmer.DistrictId/TalukaId/VillageId are deliberately left as
+        // plain, unconfigured columns here -- no HasOne/WithMany, so EF
+        // never infers a real FK constraint from them (see Farmer.cs's
+        // own doc comment for why they're not real relationships yet).
     }
 
     /// <summary>

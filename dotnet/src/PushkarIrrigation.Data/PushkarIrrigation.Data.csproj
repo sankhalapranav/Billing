@@ -4,6 +4,18 @@
     <ProjectReference Include="..\PushkarIrrigation.Domain\PushkarIrrigation.Domain.csproj" />
   </ItemGroup>
 
+  <!-- India's Local Government Directory (LGD) data for Maharashtra:
+       same source the Python backend's own seed.py reads from
+       (backend/app/data/mh_*.csv), embedded here rather than read from
+       a loose file on disk so it ships inside the assembly regardless
+       of the app's working directory (matters for a packaged MAUI app,
+       not just the API). See SeedData.cs's own SeedLocations. -->
+  <ItemGroup>
+    <EmbeddedResource Include="SeedAssets\mh_districts.csv" />
+    <EmbeddedResource Include="SeedAssets\mh_talukas.csv" />
+    <EmbeddedResource Include="SeedAssets\mh_villages.csv" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.0">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

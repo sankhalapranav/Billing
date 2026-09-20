@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using PushkarIrrigation.Data;
@@ -30,6 +31,22 @@ public class TestApiFactory : WebApplicationFactory<Program>
         {
             services.RemoveAll<DbContextOptions<AppDbContext>>();
             services.AddDbContext<AppDbContext>(options => options.UseSqlite($"Data Source={DbPath}"));
+        });
+
+        // Per-factory in-memory configuration, not a process-wide env
+        // var -- same reasoning as this class's own DbContext override
+        // above (concurrent xUnit test classes must never race on
+        // shared mutable state). Nothing under test touches District/
+        // Taluka/Village yet, and seeding ~45,000 location rows into
+        // every one of this factory's several fresh per-test-class
+        // databases would cost a real minute-plus for no benefit -- see
+        // SeedData.Seed's own doc comment.
+        builder.ConfigureAppConfiguration((_, config) =>
+        {
+            config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["PUSHKAR_SKIP_LOCATION_SEED"] = "true",
+            });
         });
     }
 
