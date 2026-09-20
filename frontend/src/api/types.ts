@@ -139,13 +139,28 @@ export interface ProductCategory {
   products: Product[];
 }
 
+export interface QuotationSettings {
+  id: number;
+  terms_text: string | null;
+  default_crop_id: number | null;
+  default_spacing_label: string | null;
+  default_irrigation_set_type: string | null;
+  default_cgst_pct: number;
+  default_sgst_pct: number;
+  default_file_expense_paise: number;
+}
+
 export interface ManufacturingCompany {
   id: number;
   name: string;
   technical_representative_name: string | null;
+  layout_prepared_by: string | null;
+  mobile: string | null;
   cml_pipe: string | null;
+  cml_sub_main_line: string | null;
   cml_lateral: string | null;
   cml_filter: string | null;
+  cml_sand_filter: string | null;
   gstin: string | null;
   address: string | null;
 }
@@ -164,6 +179,8 @@ export interface Quotation {
   cgst_pct: number;
   sgst_pct: number;
   subsidy_pct: number;
+  file_expense_paise: number;
+  amount_deposited_paise: number;
   subtotal_paise: number;
   cgst_paise: number;
   sgst_paise: number;

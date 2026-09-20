@@ -296,6 +296,8 @@ class QuotationIn(BaseModel):
     cgst_pct: float = 2.5
     sgst_pct: float = 2.5
     subsidy_pct: float = 0.0
+    file_expense_paise: int = 0
+    amount_deposited_paise: int = 0
     items: list[QuotationItemIn] = []
 
 
@@ -313,6 +315,8 @@ class QuotationOut(ORMModel):
     cgst_pct: float
     sgst_pct: float
     subsidy_pct: float
+    file_expense_paise: int
+    amount_deposited_paise: int
     subtotal_paise: int
     cgst_paise: int
     sgst_paise: int
@@ -469,6 +473,28 @@ class SettingsIn(BaseModel):
     fy_start_month: int | None = None
     invoice_prefix: str | None = None
     ui_language: str | None = None
+
+
+# ---- Quotation Settings ----
+class QuotationSettingsOut(ORMModel):
+    id: int
+    terms_text: str | None
+    default_crop_id: int | None
+    default_spacing_label: str | None
+    default_irrigation_set_type: str | None
+    default_cgst_pct: float
+    default_sgst_pct: float
+    default_file_expense_paise: int
+
+
+class QuotationSettingsIn(BaseModel):
+    terms_text: str | None = None
+    default_crop_id: int | None = None
+    default_spacing_label: str | None = None
+    default_irrigation_set_type: str | None = None
+    default_cgst_pct: float | None = None
+    default_sgst_pct: float | None = None
+    default_file_expense_paise: int | None = None
 
 
 # ---- Auth ----

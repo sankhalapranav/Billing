@@ -27,6 +27,14 @@ class Quotation(TimestampedBase):
     sgst_paise: Mapped[int] = mapped_column(Integer, default=0)
     grand_total_paise: Mapped[int] = mapped_column(Integer, default=0)
     subsidy_paise: Mapped[int] = mapped_column(Integer, default=0)
+    # A one-time paperwork/filing charge some shops pass on to the farmer,
+    # on top of the material cost -- not GST-taxed, so it sits outside
+    # subtotal/cgst/sgst and is added straight onto what the farmer owes.
+    file_expense_paise: Mapped[int] = mapped_column(Integer, default=0)
+    # What the farmer has actually paid toward this quotation so far --
+    # tracked separately from farmer_payable_paise (what they owe), since
+    # a quotation is often paid in more than one instalment.
+    amount_deposited_paise: Mapped[int] = mapped_column(Integer, default=0)
     farmer_payable_paise: Mapped[int] = mapped_column(Integer, default=0)
     status: Mapped[str] = mapped_column(String, default="open")
     expires_at: Mapped[str | None] = mapped_column(String, nullable=True)

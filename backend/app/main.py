@@ -21,6 +21,7 @@ from app.routers import (
     papers,
     products,
     purchases,
+    quotation_settings,
     quotations,
     reports,
     sales,
@@ -98,6 +99,7 @@ app.include_router(boq.router)
 app.include_router(papers.router)
 app.include_router(products.router)
 app.include_router(quotations.router)
+app.include_router(quotation_settings.router)
 app.include_router(invoices.router)
 app.include_router(purchases.router)
 app.include_router(purchases.suppliers_router)

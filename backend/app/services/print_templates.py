@@ -165,6 +165,15 @@ def render_quotation(quotation: Quotation, db: Session) -> str:
     area_ha = (parcel.area_712_ha if parcel else None) or quotation.area_ha
     area = f"{area_ha:g} ha" if area_ha else "-"
 
+    from app.models import QuotationSettings
+
+    quotation_settings = db.query(QuotationSettings).first()
+    terms_text = (quotation_settings.terms_text if quotation_settings else None) or (
+        "This quotation is valid for 30 days. Rates are as of today's price list and may change.\n"
+        "Transport and unloading are the buyer's responsibility. Goods are warranted on the manufacturer's terms."
+    )
+    terms_html = "<br>".join(line.strip() for line in terms_text.splitlines() if line.strip())
+
     return f"""<!doctype html><html><head><meta charset="utf-8">
 <title>Quotation {quotation.quotation_number}</title>
 <style>{PRINT_CSS}</style></head><body>
@@ -194,10 +203,9 @@ def render_quotation(quotation: Quotation, db: Session) -> str:
 <tr><td colspan="4"></td><td>SGST ({quotation.sgst_pct:g}%)</td><td class="right">{rupees(quotation.sgst_paise)}</td></tr>
 <tr><td colspan="4"></td><td><b>Grand Total</b></td><td class="right"><b>{rupees(quotation.grand_total_paise)}</b></td></tr>
 <tr><td colspan="4"></td><td>Subsidy ({quotation.subsidy_pct:g}%)</td><td class="right">{rupees(quotation.subsidy_paise)}</td></tr>
+{f'<tr><td colspan="4"></td><td>File Expense</td><td class="right">{rupees(quotation.file_expense_paise)}</td></tr>' if quotation.file_expense_paise else ''}
 <tr><td colspan="4"></td><td><b>Farmer Payable</b></td><td class="right"><b>{rupees(quotation.farmer_payable_paise)}</b></td></tr>
+{f'<tr><td colspan="4"></td><td>Deposited by Farmer</td><td class="right">{rupees(quotation.amount_deposited_paise)}</td></tr><tr><td colspan="4"></td><td><b>Balance Due</b></td><td class="right"><b>{rupees(quotation.farmer_payable_paise - quotation.amount_deposited_paise)}</b></td></tr>' if quotation.amount_deposited_paise else ''}
 </table>
-<div class="terms">
-This quotation is valid for 30 days. Rates are as of today's price list and may change.
-Transport and unloading are the buyer's responsibility. Goods are warranted on the manufacturer's terms.
-</div>
+<div class="terms">{terms_html}</div>
 </body></html>"""

@@ -36,9 +36,13 @@ export default function SchemeSettings() {
     await api.put(`/api/manufacturing-companies/${company.id}`, {
       name: company.name,
       technical_representative_name: company.technical_representative_name || null,
+      layout_prepared_by: company.layout_prepared_by || null,
+      mobile: company.mobile || null,
       cml_pipe: company.cml_pipe || null,
+      cml_sub_main_line: company.cml_sub_main_line || null,
       cml_lateral: company.cml_lateral || null,
       cml_filter: company.cml_filter || null,
+      cml_sand_filter: company.cml_sand_filter || null,
       gstin: company.gstin || null,
       address: company.address || null,
     });
@@ -75,27 +79,36 @@ export default function SchemeSettings() {
         <div className="pk-card-title">Manufacturing Companies</div>
         <div style={{ fontSize: 11.5, color: "var(--pk-text-muted)", marginBottom: 10 }}>
           The technical representative's name prints on Annexure 6 ("मी .......... या कंपनीचा तांत्रिक प्रतिनिधी") and
-          Annexure 5 — leave it blank to print an open line for hand-signing instead. The three CML numbers, when
-          on file, suggest themselves into a BOQ row's CML No. once a matching product (Pipe/Lateral/Filter) is
-          linked — never overwriting one already typed.
+          Annexure 5 — leave it blank to print an open line for hand-signing instead. The Pipe/Lateral/Filter CML
+          numbers, when on file, suggest themselves into a BOQ row's CML No. once a matching product is linked —
+          never overwriting one already typed. Sub Main Line and Sand Filter CML numbers are recorded here for
+          reference (the company's own certificate for that product line) but aren't auto-suggested yet, since
+          the material list doesn't currently distinguish a submain run or a sand filter from the main line /
+          plain filter it's grouped with.
         </div>
-        <table className="pk-table">
-          <thead>
-            <tr>
-              <th>Company</th>
-              <th>Technical Representative</th>
-              <th>CML — Pipe</th>
-              <th>CML — Lateral</th>
-              <th>CML — Filter</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {(companies.data || []).map((c) => (
-              <CompanyRow key={c.id} company={c} onSave={saveCompany} onDelete={deleteCompany} />
-            ))}
-          </tbody>
-        </table>
+        <div style={{ overflowX: "auto" }}>
+          <table className="pk-table">
+            <thead>
+              <tr>
+                <th>Company</th>
+                <th>Technical Representative</th>
+                <th>Layout Prepared By</th>
+                <th>Mobile</th>
+                <th>CML — Pipe</th>
+                <th>CML — Sub Main Line</th>
+                <th>CML — Lateral</th>
+                <th>CML — Filter</th>
+                <th>CML — Sand Filter</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {(companies.data || []).map((c) => (
+                <CompanyRow key={c.id} company={c} onSave={saveCompany} onDelete={deleteCompany} />
+              ))}
+            </tbody>
+          </table>
+        </div>
         <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
           <input placeholder="Company name" value={companyName} onChange={(e) => setCompanyName(e.target.value)} style={{ flex: 1 }} />
           <input
@@ -293,23 +306,39 @@ function CompanyRow({
   onDelete: (company: ManufacturingCompany) => void;
 }) {
   const [rep, setRep] = useState(company.technical_representative_name || "");
+  const [layoutBy, setLayoutBy] = useState(company.layout_prepared_by || "");
+  const [mobile, setMobile] = useState(company.mobile || "");
   const [cmlPipe, setCmlPipe] = useState(company.cml_pipe || "");
+  const [cmlSubMain, setCmlSubMain] = useState(company.cml_sub_main_line || "");
   const [cmlLateral, setCmlLateral] = useState(company.cml_lateral || "");
   const [cmlFilter, setCmlFilter] = useState(company.cml_filter || "");
+  const [cmlSandFilter, setCmlSandFilter] = useState(company.cml_sand_filter || "");
   return (
     <tr>
       <td>{company.name}</td>
       <td>
-        <input value={rep} onChange={(e) => setRep(e.target.value)} style={{ width: "100%" }} />
+        <input value={rep} onChange={(e) => setRep(e.target.value)} style={{ width: 140 }} />
+      </td>
+      <td>
+        <input value={layoutBy} onChange={(e) => setLayoutBy(e.target.value)} style={{ width: 140 }} />
+      </td>
+      <td>
+        <input value={mobile} onChange={(e) => setMobile(e.target.value)} style={{ width: 110 }} />
       </td>
       <td>
         <input value={cmlPipe} onChange={(e) => setCmlPipe(e.target.value)} style={{ width: 100 }} />
+      </td>
+      <td>
+        <input value={cmlSubMain} onChange={(e) => setCmlSubMain(e.target.value)} style={{ width: 100 }} />
       </td>
       <td>
         <input value={cmlLateral} onChange={(e) => setCmlLateral(e.target.value)} style={{ width: 100 }} />
       </td>
       <td>
         <input value={cmlFilter} onChange={(e) => setCmlFilter(e.target.value)} style={{ width: 100 }} />
+      </td>
+      <td>
+        <input value={cmlSandFilter} onChange={(e) => setCmlSandFilter(e.target.value)} style={{ width: 100 }} />
       </td>
       <td style={{ display: "flex", gap: 6 }}>
         <button
@@ -319,9 +348,13 @@ function CompanyRow({
             onSave({
               ...company,
               technical_representative_name: rep,
+              layout_prepared_by: layoutBy,
+              mobile,
               cml_pipe: cmlPipe,
+              cml_sub_main_line: cmlSubMain,
               cml_lateral: cmlLateral,
               cml_filter: cmlFilter,
+              cml_sand_filter: cmlSandFilter,
             })
           }
         >

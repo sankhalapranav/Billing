@@ -17,6 +17,7 @@ from app.models import (
     GovtRecordLink,
     Product,
     ProductCategory,
+    QuotationSettings,
     Scheme,
     SchemeSettings,
     SchemeSubsidyRate,
@@ -42,6 +43,7 @@ def _get_or_create(db: Session, model, defaults: dict | None = None, **kwargs):
 
 def seed(db: Session) -> None:
     _seed_settings(db)
+    _seed_quotation_settings(db)
     _seed_locations(db)
     _seed_crops(db)
     # No manufacturing companies are seeded (used to be "Jain Irrigation" /
@@ -59,6 +61,18 @@ def seed(db: Session) -> None:
     _seed_catalog(db)
     _seed_admin_user(db)
     db.commit()
+
+
+def _seed_quotation_settings(db: Session) -> None:
+    """Generic GST-split defaults only (matching the model's own column
+    defaults) -- no default crop/spacing seeded here, same reasoning as
+    Scheme Settings' blank jurisdiction_town: this app ships to other
+    dealers who don't all plant the same crop at the same spacing, so a
+    seeded "कापूस"/"1.20 x 0.60 m" default would be this shop's own
+    original reference data leaking into every other install."""
+    if db.query(QuotationSettings).first():
+        return
+    db.add(QuotationSettings(default_cgst_pct=2.5, default_sgst_pct=2.5, default_file_expense_paise=0))
 
 
 def _seed_admin_user(db: Session) -> None:

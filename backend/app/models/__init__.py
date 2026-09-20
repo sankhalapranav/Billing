@@ -5,6 +5,7 @@ from app.models.core import (  # noqa: F401
     District,
     GovtRecordLink,
     ManufacturingCompany,
+    QuotationSettings,
     Settings,
     Taluka,
     Village,

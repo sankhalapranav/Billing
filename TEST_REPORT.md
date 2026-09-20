@@ -2684,6 +2684,119 @@ the now-unused `purchase.importSupplier`, superseded by `SupplierPicker`'s
 own label). Backend test suite unaffected (no backend changes this
 round) -- still **115 passed**.
 
+## 4af. Reference video re-verification, and closing four gaps it found
+
+The customer sent a fresh screen recording of the reference product
+("DRIP" by KrushiSoft Technologies) walking through Quotation Dashboard,
+Quotation, Quotation Settings, Scheme Dashboard, Purchase, Sales, Stock
+Book, Farmer Files (all 3 steps, including the papers screen), Scheme
+Settings, and Shop Details, asking for a "COMPLETE, fully functional"
+rebuild matching it and every module in a long feature list, and offered
+to change programming language if that would help.
+
+**Frame-by-frame comparison against the current app, not a rebuild.**
+Extracted 56 frames (`ffmpeg -vf fps=1/5`) from the ~4:40 recording and
+read each one. Confirmed this is the same reference product the whole
+app has been built against all along (matching the "KrushiSoft-Drip"
+watermark identified earlier, §4aa) -- and that the current app already
+mirrors it closely: identical sidebar structure and page names, the
+same Annexure 5(A)/D/Stock Book math and month-tab layout already
+verified in §4ab, the same 3-step Farmer Files wizard with the same
+GPS-corner-picker and drip-design-engine fields, the same 9 BIS
+component categories, and the same "How it adds up" explanatory text
+already carried over near-verbatim in §Phase 9. Rebuilding any of this
+from scratch, in this stack or a different one, would have thrown away
+a real, tested (115+ passing tests before this round), already-released
+Windows product (v1.0.0–v1.0.2) for no functional gain -- so the
+customer was asked directly whether to keep building on FastAPI +
+SQLAlchemy/SQLite + React/TypeScript, and confirmed yes, plus asked
+separately about a future standalone offline iOS app (their answer: a
+real backend port to TypeScript/Node is wanted eventually, so the
+backend and the existing React frontend end up in one language -- a
+large, separate undertaking not started this round, tracked as a future
+initiative rather than folded into today's fixes).
+
+**Four concrete, confirmed gaps found by the frame comparison, all
+closed this round** (a fifth item the video showed -- financial year
+"Year starts in" as a user-configurable month -- was deliberately
+**not** built: India's financial year is fixed by law to April–March,
+every Annexure/register in this app already hard-depends on that
+(`fy_start_month` sits unused in `Settings`/`seed.py` for exactly this
+reason, per `utils/fiscalYear.ts`'s own comment from an earlier pass),
+and letting a dealer change it would risk generating wrong government
+paperwork -- flagging this rather than silently building a footgun,
+same anti-fabrication standard held throughout this document):
+
+1. **Quotation: File Expense + Amount Deposited by Farmer.** The
+   reference's Quotation screen has two fields this app's didn't: a
+   one-time paperwork charge added on top of what the farmer owes
+   (never GST-taxed), and a running record of what the farmer has
+   actually paid. Added `file_expense_paise`/`amount_deposited_paise`
+   to the `Quotation` model (light-migration-safe, both integer
+   defaults, per `db.py::run_light_migrations`'s own backfill
+   guarantee), updated `quotation_engine.compute_totals()`'s formula
+   to `farmer_payable = grand_total - subsidy + file_expense` (doc'd
+   inline, same as the file's existing "validated against the
+   reference" formula comment), wired both into `QuotationDetail.tsx`'s
+   form and totals table (a Balance Due row only appears once something
+   is actually deposited), and into the printed quotation
+   (`render_quotation`), with rows that only print when non-zero so an
+   old quotation's printout doesn't sprout blank new lines.
+2. **Quotation Settings: extended, not rebuilt.** The page already
+   existed (a per-size rate-card editor) but was missing three things
+   the reference has: an editable Government Rate per size (the
+   `Product.govt_rate_paise` column already existed but had no UI or
+   endpoint support -- added `govt_rate_paise` as an optional param on
+   `PUT /api/products/{id}` and a second input column), an editable
+   terms-text block for the foot of every quotation (new
+   `QuotationSettings` singleton model/router, same GET/PUT pattern as
+   the existing `/api/settings`; `render_quotation` now reads it and
+   falls back to the exact previously-hardcoded terms text when blank,
+   so nothing changes for a dealer who never visits the new section),
+   and default values a new quotation opens with (crop, spacing,
+   inline/online, CGST/SGST, file expense) -- deliberately seeded with
+   only the generic GST-split defaults, no default crop/spacing, same
+   "don't leak this shop's own reference data into every other install"
+   reasoning as Scheme Settings' blank `jurisdiction_town` (§4z).
+3. **Manufacturing Company: CML fields expanded from 3 to 5, plus two
+   contact fields.** The reference's Scheme Settings screen records six
+   CML numbers per company (Main Line, Sub Main Line, Lateral, Filter,
+   Sand Filter) plus who prepared the layout and the company's mobile
+   number; this app only had three (pipe/lateral/filter). Added
+   `cml_sub_main_line`, `cml_sand_filter`, `layout_prepared_by`,
+   `mobile` to the model/router/frontend table (wrapped in a horizontal
+   scroll, same pattern already used elsewhere for wide government-form
+   tables). Deliberately **not** wired into the BOQ auto-suggestion
+   logic (`BoqTable.tsx`) the way Pipe/Lateral/Filter already are: that
+   logic keys off a BOQ row's `component_category`, which has no
+   distinct code for "submain" vs "main line" (both are just
+   `pvc_pipe`) or for "sand filter" vs "filter" -- auto-suggesting
+   correctly would need the material list to distinguish those first,
+   which it doesn't yet. Recorded as reference-only for now, said so in
+   the UI's own hint text rather than leaving it unexplained.
+4. **Government Rates master list.** Covered by item 2's
+   `govt_rate_paise` column/UI -- no separate module needed; the
+   reference's own "Government Rates" concept is this same per-product
+   field, just not editable from this app's Quotation Settings page
+   until now.
+
+**Tested:** `test_quotation_file_expense.py` (new, 6 tests) covers the
+engine formula directly (file expense added after subsidy, never
+taxed), a full create/fetch/update round trip, and the printed view
+both showing the new rows when set and omitting them entirely when
+zero. `test_quotation_settings.py` (new, 5 tests) covers the singleton
+GET/PUT pattern, partial-update semantics, custom terms text actually
+reaching the printed quotation, and the seeded no-crop/no-spacing
+defaults. `test_manufacturing_company_cml.py` gained a round-trip test
+for the four new fields. All light-migration-safe -- confirmed by
+running the full suite (which recreates the schema fresh) rather than
+assuming; a real existing database picks up the new columns via
+`run_light_migrations()` on next launch, same mechanism already
+covering every prior column addition in this project. `npx tsc
+--noEmit` and `npm run build` both clean; i18n parity re-checked after
+adding the new `quotation.*` keys to both `en.json`/`mr.json`. **127
+passed** (backend).
+
 ## 5. What was NOT tested
 
 - **Real government portals were not scraped or called** — by design

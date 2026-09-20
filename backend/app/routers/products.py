@@ -27,9 +27,13 @@ def list_products(category: int | None = None, db: Session = Depends(get_db)):
 
 
 @router.put("/{product_id}", response_model=ProductOut)
-def update_product(product_id: int, default_rate_paise: int, db: Session = Depends(get_db)):
+def update_product(
+    product_id: int, default_rate_paise: int, govt_rate_paise: int | None = None, db: Session = Depends(get_db)
+):
     product = db.get(Product, product_id)
     product.default_rate_paise = default_rate_paise
+    if govt_rate_paise is not None:
+        product.govt_rate_paise = govt_rate_paise
     db.commit()
     db.refresh(product)
     return product

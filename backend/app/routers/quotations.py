@@ -18,7 +18,9 @@ router = APIRouter(prefix="/api/quotations", tags=["quotations"])
 
 def _recompute_and_save(quotation: Quotation, db: Session) -> None:
     line_items = [LineItem(quantity=i.quantity, rate_paise=i.rate_paise) for i in quotation.items]
-    totals = compute_totals(line_items, quotation.cgst_pct, quotation.sgst_pct, quotation.subsidy_pct)
+    totals = compute_totals(
+        line_items, quotation.cgst_pct, quotation.sgst_pct, quotation.subsidy_pct, quotation.file_expense_paise
+    )
     quotation.subtotal_paise = totals.subtotal_paise
     quotation.cgst_paise = totals.cgst_paise
     quotation.sgst_paise = totals.sgst_paise

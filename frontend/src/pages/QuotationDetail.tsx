@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
-import type { Farmer, Quotation, QuotationItem } from "../api/types";
+import type { Farmer, Quotation, QuotationItem, QuotationSettings } from "../api/types";
 
 function rupees(paise: number) {
   return (paise / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -23,6 +23,8 @@ export default function QuotationDetail() {
   const [cgst, setCgst] = useState(2.5);
   const [sgst, setSgst] = useState(2.5);
   const [subsidy, setSubsidy] = useState(0);
+  const [fileExpense, setFileExpense] = useState("0");
+  const [amountDeposited, setAmountDeposited] = useState("0");
 
   // Quick Quotation -- a brand-new farmer typed directly on this screen
   // (never picked from the existing farmer list), with the material list
@@ -41,6 +43,24 @@ export default function QuotationDetail() {
 
   const farmers = useQuery({ queryKey: ["farmers"], queryFn: () => api.get<Farmer[]>("/api/farmers") });
   const schemes = useQuery({ queryKey: ["schemes"], queryFn: () => api.get<any[]>("/api/schemes") });
+  const quotationDefaults = useQuery({
+    queryKey: ["quotation-settings"],
+    queryFn: () => api.get<QuotationSettings>("/api/quotation-settings"),
+    enabled: isNew,
+  });
+
+  // A brand-new quotation opens pre-filled from Quotation Settings
+  // (CGST/SGST/File Expense) instead of this component's own hardcoded
+  // 2.5/2.5/0 -- picking a scheme afterward can still override CGST/SGST
+  // with that scheme's own rates, same as before.
+  useEffect(() => {
+    if (isNew && quotationDefaults.data) {
+      setCgst(quotationDefaults.data.default_cgst_pct);
+      setSgst(quotationDefaults.data.default_sgst_pct);
+      setFileExpense(String(quotationDefaults.data.default_file_expense_paise / 100));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isNew, quotationDefaults.data]);
 
   useEffect(() => {
     if (!isNew && params.id) {
@@ -52,6 +72,8 @@ export default function QuotationDetail() {
         setCgst(q.cgst_pct);
         setSgst(q.sgst_pct);
         setSubsidy(q.subsidy_pct);
+        setFileExpense(String(q.file_expense_paise / 100));
+        setAmountDeposited(String(q.amount_deposited_paise / 100));
       });
     }
   }, [isNew, params.id]);
@@ -117,6 +139,8 @@ export default function QuotationDetail() {
       cgst_pct: cgst,
       sgst_pct: sgst,
       subsidy_pct: subsidy,
+      file_expense_paise: Math.round(Number(fileExpense || 0) * 100),
+      amount_deposited_paise: Math.round(Number(amountDeposited || 0) * 100),
       items,
     };
     const saved = quotation
@@ -251,6 +275,14 @@ export default function QuotationDetail() {
             <label>{t("quotation.subsidy")} %</label>
             <input type="number" value={subsidy} onChange={(e) => setSubsidy(Number(e.target.value))} />
           </div>
+          <div className="pk-field">
+            <label>{t("quotation.fileExpense")}</label>
+            <input type="number" value={fileExpense} onChange={(e) => setFileExpense(e.target.value)} />
+          </div>
+          <div className="pk-field">
+            <label>{t("quotation.amountDeposited")}</label>
+            <input type="number" value={amountDeposited} onChange={(e) => setAmountDeposited(e.target.value)} />
+          </div>
         </div>
       </div>
 
@@ -326,6 +358,12 @@ export default function QuotationDetail() {
                 <td>{t("quotation.subsidy")}</td>
                 <td>₹{rupees(quotation.subsidy_paise)}</td>
               </tr>
+              {quotation.file_expense_paise > 0 && (
+                <tr>
+                  <td>{t("quotation.fileExpense")}</td>
+                  <td>₹{rupees(quotation.file_expense_paise)}</td>
+                </tr>
+              )}
               <tr>
                 <td style={{ color: "var(--pk-danger)" }}>
                   <b>{t("quotation.farmerPayable")}</b>
@@ -334,6 +372,22 @@ export default function QuotationDetail() {
                   <b>₹{rupees(quotation.farmer_payable_paise)}</b>
                 </td>
               </tr>
+              {quotation.amount_deposited_paise > 0 && (
+                <>
+                  <tr>
+                    <td>{t("quotation.amountDeposited")}</td>
+                    <td>₹{rupees(quotation.amount_deposited_paise)}</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <b>{t("quotation.balanceDue")}</b>
+                    </td>
+                    <td>
+                      <b>₹{rupees(quotation.farmer_payable_paise - quotation.amount_deposited_paise)}</b>
+                    </td>
+                  </tr>
+                </>
+              )}
             </tbody>
           </table>
         </div>

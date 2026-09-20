@@ -23,6 +23,35 @@ def test_manufacturing_company_cml_numbers_round_trip(client):
     assert created["cml_filter"] == "CML/MH/FIL/003"
     assert created["gstin"] == "27CMLTEST1Z5"
 
+
+def test_manufacturing_company_extra_cml_and_contact_fields_round_trip(client):
+    """Sub Main Line and Sand Filter CML numbers, plus who prepared the
+    layout and the company's mobile number -- fields the reference
+    recording's own Scheme Settings screen has that this one didn't yet."""
+    created = client.post(
+        "/api/manufacturing-companies",
+        json={
+            "name": "Extra Fields Test Co",
+            "layout_prepared_by": "Rahul Patil",
+            "mobile": "9812345670",
+            "cml_pipe": "CML/MH/PIPE/010",
+            "cml_sub_main_line": "CML/MH/SUBMAIN/011",
+            "cml_lateral": "CML/MH/LAT/012",
+            "cml_filter": "CML/MH/FIL/013",
+            "cml_sand_filter": "CML/MH/SAND/014",
+        },
+    ).json()
+    assert created["layout_prepared_by"] == "Rahul Patil"
+    assert created["mobile"] == "9812345670"
+    assert created["cml_sub_main_line"] == "CML/MH/SUBMAIN/011"
+    assert created["cml_sand_filter"] == "CML/MH/SAND/014"
+
+    listed = client.get("/api/manufacturing-companies").json()
+    match = next(c for c in listed if c["id"] == created["id"])
+    assert match["cml_sub_main_line"] == "CML/MH/SUBMAIN/011"
+    assert match["cml_sand_filter"] == "CML/MH/SAND/014"
+    assert match["mobile"] == "9812345670"
+
     updated = client.put(
         f"/api/manufacturing-companies/{created['id']}",
         json={"name": "CML Test Co", "cml_pipe": "CML/MH/PIPE/999"},

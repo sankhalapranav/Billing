@@ -68,11 +68,37 @@ class ManufacturingCompany(TimestampedBase):
 
     name: Mapped[str] = mapped_column(String)
     technical_representative_name: Mapped[str | None] = mapped_column(String, nullable=True)
+    layout_prepared_by: Mapped[str | None] = mapped_column(String, nullable=True)
+    mobile: Mapped[str | None] = mapped_column(String, nullable=True)
     cml_pipe: Mapped[str | None] = mapped_column(String, nullable=True)
+    # A pipe's own submain run is sometimes certified separately from the
+    # main line by the company -- kept distinct from cml_pipe (which
+    # covers the main line) rather than folded into it, matching the
+    # reference recording's own Scheme Settings screen.
+    cml_sub_main_line: Mapped[str | None] = mapped_column(String, nullable=True)
     cml_lateral: Mapped[str | None] = mapped_column(String, nullable=True)
     cml_filter: Mapped[str | None] = mapped_column(String, nullable=True)
+    cml_sand_filter: Mapped[str | None] = mapped_column(String, nullable=True)
     gstin: Mapped[str | None] = mapped_column(String, nullable=True)
     address: Mapped[str | None] = mapped_column(String, nullable=True)
+
+
+class QuotationSettings(TimestampedBase):
+    """Singleton, same pattern as `Settings` -- what a brand-new
+    quotation opens with, and the terms text printed at the foot of
+    every one, editable in one place instead of retyped on each
+    quotation (matching the reference recording's own "Quotation
+    Settings" screen)."""
+
+    __tablename__ = "quotation_settings"
+
+    terms_text: Mapped[str | None] = mapped_column(String, nullable=True)
+    default_crop_id: Mapped[int | None] = mapped_column(ForeignKey("crops.id"), nullable=True)
+    default_spacing_label: Mapped[str | None] = mapped_column(String, nullable=True)
+    default_irrigation_set_type: Mapped[str | None] = mapped_column(String, nullable=True)
+    default_cgst_pct: Mapped[float] = mapped_column(Float, default=2.5)
+    default_sgst_pct: Mapped[float] = mapped_column(Float, default=2.5)
+    default_file_expense_paise: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class GovtRecordLink(TimestampedBase):

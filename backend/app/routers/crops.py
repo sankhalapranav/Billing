@@ -11,9 +11,13 @@ router = APIRouter(prefix="/api", tags=["crops"])
 class ManufacturingCompanyIn(BaseModel):
     name: str
     technical_representative_name: str | None = None
+    layout_prepared_by: str | None = None
+    mobile: str | None = None
     cml_pipe: str | None = None
+    cml_sub_main_line: str | None = None
     cml_lateral: str | None = None
     cml_filter: str | None = None
+    cml_sand_filter: str | None = None
     gstin: str | None = None
     address: str | None = None
 
@@ -23,9 +27,13 @@ def _company_dict(c: ManufacturingCompany) -> dict:
         "id": c.id,
         "name": c.name,
         "technical_representative_name": c.technical_representative_name,
+        "layout_prepared_by": c.layout_prepared_by,
+        "mobile": c.mobile,
         "cml_pipe": c.cml_pipe,
+        "cml_sub_main_line": c.cml_sub_main_line,
         "cml_lateral": c.cml_lateral,
         "cml_filter": c.cml_filter,
+        "cml_sand_filter": c.cml_sand_filter,
         "gstin": c.gstin,
         "address": c.address,
     }
