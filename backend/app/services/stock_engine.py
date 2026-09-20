@@ -3,12 +3,10 @@ Stock Book's own rule ("goods in are Purchase receipts, goods out are
 Sales/Invoice bills, the balance is one running from the other")."""
 from __future__ import annotations
 
-from datetime import datetime
-
 from sqlalchemy.orm import Session
 
 from app.models import Invoice, Purchase, StockMovement
-from app.services.numbering import financial_year_label
+from app.services.ledger import current_financial_year
 
 
 def _current_balance(db: Session, product_id: int) -> float:
@@ -40,7 +38,7 @@ def post_purchase_stock_in(db: Session, purchase: Purchase) -> None:
 
 
 def post_invoice_stock_out(db: Session, invoice: Invoice) -> None:
-    fy = financial_year_label(datetime.now().year)
+    fy = current_financial_year()
     for item in invoice.items:
         if item.product_id is None:
             continue

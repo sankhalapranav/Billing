@@ -2797,6 +2797,53 @@ covering every prior column addition in this project. `npx tsc
 adding the new `quotation.*` keys to both `en.json`/`mr.json`. **127
 passed** (backend).
 
+## 4ag. Fixing the financial-year numbering bug found while porting to .NET
+
+While porting quotation-numbering logic to the new C# backend
+(`dotnet/`, tracked separately in `dotnet/PORT_STATUS.md`), a real bug
+surfaced in *this* live app: `app/services/numbering.py::
+financial_year_label(datetime.now().year)` stamps a new quotation or
+invoice's financial-year label from today's plain calendar year, with
+no April cutoff. For a quotation created in January-March, this gives
+the *next* financial year's label instead of the correct current one
+(e.g. a quotation on 2027-02-10 was numbered "…/2027-28/…" instead of
+the correct "…/2026-27/…"). The correct, April-aware logic already
+existed elsewhere in this same codebase
+(`ledger.py::current_financial_year`, already used for Scheme Settings
+defaults and every register's month tabs) -- it just wasn't used for
+quotation/invoice numbering, or for the financial year a stock
+movement gets tagged with when an invoice is converted.
+
+**Three call sites fixed**, all routed through the same
+`current_financial_year()` instead of the separate, buggy
+`financial_year_label(datetime.now().year)`:
+
+1. `routers/quotations.py::create_quotation` -- the quotation number itself.
+2. `routers/quotations.py::convert_to_invoice` -- the invoice number.
+3. `services/stock_engine.py::post_invoice_stock_out` -- which
+   financial year a resulting `StockMovement` row is tagged with. This
+   one matters more than a cosmetic number: a wrong FY tag here would
+   have shown a January-March invoice's stock movement in the wrong
+   year's Stock Book, a real register-correctness bug, not just a
+   display quirk.
+
+`numbering.py::financial_year_label` itself is now removed entirely --
+once nothing called it correctly, it was dead code with a landmine
+still in it, not something worth keeping "just in case." Deliberately
+left `next_scheme_file_number`'s own plain-calendar-year format alone
+(`{SchemeCode}/{Year}/{seq:03d}`, e.g. `POCRA/2026/001`) -- that format
+is explicitly documented as calendar-year-based in `numbering.py`'s own
+module docstring and was separately validated against the reference
+recording, a different, intentional convention from the FY-labeled
+quotation/invoice numbers, not the same bug.
+
+**Tested:** `test_financial_year_numbering_bug.py` (new, 3 tests),
+patching `app.services.ledger.date` to pin "today" to a January and a
+February date (and a control case in April) -- confirms the quotation
+number, the invoice number, and the resulting `StockMovement.
+financial_year` all land on the correct prior financial year across
+the April cutoff, not just that the code runs. **130 passed.**
+
 ## 5. What was NOT tested
 
 - **Real government portals were not scraped or called** — by design

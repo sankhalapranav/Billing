@@ -10,7 +10,8 @@ from app.models import Farmer, Invoice, InvoiceItem, Quotation, QuotationItem, S
 from app.schemas import QuotationIn, QuotationItemIn, QuotationOut
 from app.services import pipe_lookup
 from app.services.catalog_lookup import find_product
-from app.services.numbering import financial_year_label, next_invoice_number, next_quotation_number
+from app.services.ledger import current_financial_year
+from app.services.numbering import next_invoice_number, next_quotation_number
 from app.services.quotation_engine import LineItem, compute_totals
 
 router = APIRouter(prefix="/api/quotations", tags=["quotations"])
@@ -59,7 +60,7 @@ def create_quotation(payload: QuotationIn, db: Session = Depends(get_db)):
     if not farmer:
         raise HTTPException(404, "Farmer not found")
     settings = db.query(Settings).first()
-    fy = financial_year_label(datetime.now().year)
+    fy = current_financial_year()
     number = next_quotation_number(db, settings.invoice_prefix if settings else "PSH", fy)
 
     data = payload.model_dump()
@@ -202,7 +203,7 @@ def convert_to_invoice(quotation_id: int, db: Session = Depends(get_db)):
     if not quotation:
         raise HTTPException(404, "Quotation not found")
     settings = db.query(Settings).first()
-    fy = financial_year_label(datetime.now().year)
+    fy = current_financial_year()
     number = next_invoice_number(db, settings.invoice_prefix if settings else "PSH", fy)
 
     invoice = Invoice(

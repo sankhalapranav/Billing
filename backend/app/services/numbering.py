@@ -11,10 +11,6 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 
-def financial_year_label(year: int, start_month: int = 4) -> str:
-    return f"{year}-{str(year + 1)[-2:]}"
-
-
 def next_scheme_file_number(db: Session, scheme_code: str, year: int) -> str:
     from app.models import SchemeFile
 
