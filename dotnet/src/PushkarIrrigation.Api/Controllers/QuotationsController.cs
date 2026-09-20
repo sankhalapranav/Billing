@@ -4,13 +4,16 @@ using PushkarIrrigation.Api.Dtos;
 using PushkarIrrigation.Data;
 using PushkarIrrigation.Domain.Billing;
 using PushkarIrrigation.Domain.Entities;
+using PushkarIrrigation.Domain.Pdf;
+using QuestPDF.Fluent;
 
 namespace PushkarIrrigation.Api.Controllers;
 
 /// <summary>Port of app/routers/quotations.py -- list/create/get/update,
-/// the totals recompute, and convert-to-invoice. Quotation printing
-/// (QuestPDF) isn't ported yet -- see PORT_STATUS.md; the Tax Invoice
-/// paper is, on InvoicesController.</summary>
+/// the totals recompute, convert-to-invoice, and (new) the Quotation
+/// print PDF via QuestPDF -- see QuotationDocument's own doc comment
+/// for why it's English-only rather than the reference's bilingual
+/// Marathi layout.</summary>
 [ApiController]
 [Route("api/quotations")]
 public class QuotationsController(AppDbContext db) : ControllerBase
@@ -177,6 +180,21 @@ public class QuotationsController(AppDbContext db) : ControllerBase
         RecomputeTotals(quotation);
         await db.SaveChangesAsync();
         return ToDto(quotation);
+    }
+
+    [HttpGet("{id:int}/quotation.pdf")]
+    public async Task<IActionResult> QuotationPdf(int id)
+    {
+        var quotation = await db.Quotations.Include(q => q.Items).FirstOrDefaultAsync(q => q.Id == id);
+        if (quotation is null) return NotFound("Quotation not found");
+
+        var farmer = await db.Farmers.FindAsync(quotation.FarmerId);
+        var crop = quotation.CropId is int cropId ? await db.Crops.FindAsync(cropId) : null;
+        var settings = await db.Settings.FirstOrDefaultAsync();
+        var quotationSettings = await db.QuotationSettings.FirstOrDefaultAsync();
+
+        var pdfBytes = new QuotationDocument(quotation, farmer, crop, settings, quotationSettings).GeneratePdf();
+        return File(pdfBytes, "application/pdf", $"quotation-{quotation.QuotationNumber.Replace('/', '-')}.pdf");
     }
 
     /// <summary>Port of app/routers/quotations.py::convert_to_invoice.

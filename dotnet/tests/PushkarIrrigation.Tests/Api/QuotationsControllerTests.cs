@@ -9,8 +9,8 @@ namespace PushkarIrrigation.Tests.Api;
 /// test_quotation_file_expense.py -- the same real HTTP round trip
 /// (create farmer -> create quotation -> fetch -> update), not just the
 /// engine math in isolation (QuotationEngineTests already covers that).
-/// Printing isn't ported yet, so the print-view assertions from the
-/// Python test file aren't here -- see PORT_STATUS.md.
+/// Plus the Quotation PDF endpoint (English-only, see
+/// QuotationDocument's own doc comment).
 /// </summary>
 public class QuotationsControllerTests : IDisposable
 {
@@ -114,5 +114,32 @@ public class QuotationsControllerTests : IDisposable
         // "{prefix}/{fy}/{seq:0000}" -- e.g. "PSH/2026-27/0001", same
         // format as the Python backend's numbering.py::next_quotation_number.
         Assert.Matches(@"^[A-Za-z]+/\d{4}-\d{2}/\d{4}$", quote.QuotationNumber);
+    }
+
+    [Fact]
+    public async Task QuotationPdfGeneratesARealPdf()
+    {
+        var farmer = await CreateFarmerAsync("Quotation PDF Farmer", "9888800095");
+        var payload = new QuotationIn(
+            null, null, farmer.Id, "2026-09-20", null, "1.20 x 0.60 m", null, 1.21,
+            2.5, 2.5, 80, 0, 0,
+            Items: [new QuotationItemIn(null, "Lateral", 10083, "m", 1250)]
+        );
+        var quote = (await (await _client.PostAsJsonAsync("/api/quotations", payload)).Content.ReadFromJsonAsync<QuotationOut>())!;
+
+        var response = await _client.GetAsync($"/api/quotations/{quote.Id}/quotation.pdf");
+        response.EnsureSuccessStatusCode();
+        Assert.Equal("application/pdf", response.Content.Headers.ContentType!.MediaType);
+
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        Assert.True(bytes.Length > 500, "PDF should be a real, non-trivial document, not an empty stub");
+        Assert.Equal("%PDF-", System.Text.Encoding.ASCII.GetString(bytes, 0, 5));
+    }
+
+    [Fact]
+    public async Task QuotationPdfForUnknownQuotationReturns404()
+    {
+        var response = await _client.GetAsync("/api/quotations/999999/quotation.pdf");
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
     }
 }

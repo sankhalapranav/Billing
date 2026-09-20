@@ -1389,3 +1389,42 @@ UI** -- this Linux sandbox cannot build the MAUI project at all (see
 `FarmerFiling.razor` is unverified beyond careful manual review against
 this port's own established Razor patterns until the Windows CI job
 and/or a real run confirms it.
+
+The Windows CI job did catch two real compile bugs in
+`FarmerFiling.razor` on its first run (a stray `@{ }` block nested
+where the parser was already in code context, and two spots computing
+a BOQ row's rupee amount as `double / decimal`, which has no such
+operator) -- fixed by removing the `@{ }` block in favour of calling
+`StillToComplete()` directly from the two places that needed it, and
+adding a `BoqAmountDisplay` helper that casts to `decimal` first, the
+same pattern `Quotations.razor`'s own `Rupees`/`ItemAmountPaise`
+already use. A genuine example of why this file's own doc comment
+above says "unverified beyond careful manual review" -- review alone
+missed these.
+
+## Quotation print/PDF
+
+The customer's video gap analysis's own recommended first step
+("self-contained, reuses the existing QuestPDF Annexure work") --
+`QuotationDocument.cs` (`PushkarIrrigation.Domain.Pdf`), the same
+QuestPDF pattern as `TaxInvoiceDocument.cs`: shop header, farmer/date/
+crop/area/spacing row, the item table, Subtotal/CGST/SGST/Grand Total/
+Subsidy/File Expense/Farmer Payable/Amount Deposited, the
+`QuotationSettings.TermsText` footer, and two signature lines.
+**Deliberately English-only**, not the reference recording's bilingual
+Marathi layout: QuestPDF renders through SkiaSharp and needs a
+Devanagari-capable font registered to shape Marathi glyphs correctly;
+no such font ships in this repo and this sandbox has no network access
+to fetch one, so shipping Marathi output here would either silently
+tofu-render as boxes or need a font this session cannot actually
+verify -- a real, separate deferred item, not something to fake.
+
+Wired into both layers: `QuotationsController.QuotationPdf`
+(`GET /api/quotations/{id}/quotation.pdf`, mirroring
+`InvoicesController.TaxInvoicePdf`) and a "Save PDF" button on
+`Quotations.razor` (`SaveQuotationPdfAsync`, same write-to-local-file-
+then-launch pattern as `Invoices.razor`'s own `SaveTaxInvoicePdfAsync`).
+Two new xUnit tests (`QuotationPdfGeneratesARealPdf` -- asserts the
+`%PDF-` magic header on a real generated document, not just a 200;
+`QuotationPdfForUnknownQuotationReturns404`). All 85 tests pass (83
+existing + 2 new).
