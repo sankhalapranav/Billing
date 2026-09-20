@@ -597,3 +597,57 @@ Android/iOS/Mac Catalyst without extra native-library wiring is not
 yet known one way or the other -- flagged here so it isn't quietly
 assumed to work, not because there's a specific reason to expect it
 won't.
+
+## Branding and a first real styling pass
+
+The scaffolded project never had its default .NET MAUI branding
+touched, and the customer flagged this explicitly after their first
+real run: `ApplicationTitle` was the raw project name
+(`PushkarIrrigation.Maui`), and the app icon/splash were the stock
+template assets -- a solid `#512BD4` purple rectangle with a white
+".NET MAUI" wordmark literally spelled out in the icon foreground and
+splash vector paths. Fixed in the `.csproj`
+(`ApplicationTitle` -> "Pushkar Irrigation") and in
+`Resources/AppIcon/appicon.svg`/`appiconfg.svg` and
+`Resources/Splash/splash.svg`, replaced with a plain water-drop shape
+on a `#0B6E4F` green background. This is explicitly a neutral
+placeholder, not final branding -- there are no real logo/brand assets
+from the customer yet, so nothing here should be read as the intended
+final look.
+
+Separately, the customer's other complaint in the same message --
+that the app doesn't look like the Python/React reference app at all
+-- is simply because no styling pass had happened yet; every screen so
+far used generic default Bootstrap/MAUI-template styling. Rather than
+guess at colors, the real palette was pulled from the actual reference
+app's own stylesheet, `frontend/src/index.css`, and applied to:
+
+- `wwwroot/app.css` -- CSS custom properties matching the reference's
+  `--pk-*` variables (teal `#0d9488`, blue `#0ea5e9`, slate/background/
+  border/text shades), gradient primary buttons
+  (`linear-gradient(90deg, var(--pk-teal), var(--pk-blue))`), a teal
+  focus ring, and uppercase table headers.
+- `Components/Layout/MainLayout.razor.css` -- the sidebar now uses the
+  reference's own navy/teal gradient
+  (`linear-gradient(200deg, #0b2b2c 0%, #0b2440 100%)`) instead of the
+  template's purple, and the top bar is plain white with a light
+  border instead of the template's dark translucent strip.
+- `Components/Layout/NavMenu.razor.css` -- the active nav-link accent
+  is now the reference's own teal (`#2dd4bf`), matching
+  `--pk-sidebar-active`.
+- `Components/Layout/MainLayout.razor` -- dropped a leftover
+  default-template "About ASP.NET Core" link that pointed out to
+  Microsoft's own docs site, which had no reason to still be there.
+
+Font is deliberately left as a plain `system-ui` stack for now, not
+the reference's actual "Noto Sans"/"Noto Sans Devanagari" -- loading
+that from Google Fonts over the network doesn't fit an offline-first
+desktop app, and bundling the real font files locally is a separate
+follow-up, not done here. This pass also only covers the shell
+(sidebar, top bar, buttons, focus states) -- the reference's richer
+component styling (cards, badges, stat grids, the workflow bar) hasn't
+been mirrored into any screen yet.
+
+**CI-compile-verified only, not yet confirmed on a real machine** --
+same explicitly-open gap noted for every screen above until the
+customer rebuilds and looks at it.

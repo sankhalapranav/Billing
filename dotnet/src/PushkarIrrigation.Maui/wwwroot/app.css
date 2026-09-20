@@ -1,19 +1,72 @@
+:root {
+    /* Same palette as the React frontend's own frontend/src/index.css --
+       pulled from the real source of truth rather than guessed, so this
+       app looks like the same product instead of a generic Bootstrap
+       template. Font intentionally left as a plain system-ui stack for
+       now (not the reference's Noto Sans) rather than loading a web
+       font over the network from an offline-first desktop app -- a
+       real bundled font file is a separate follow-up, not done here. */
+    --pk-teal: #0d9488;
+    --pk-teal-dark: #0f766e;
+    --pk-teal-light: #ccfbf1;
+    --pk-blue: #0ea5e9;
+    --pk-blue-dark: #0284c7;
+    --pk-slate: #64748b;
+    --pk-slate-light: #f1f5f9;
+    --pk-bg: #eef4f6;
+    --pk-card: #ffffff;
+    --pk-border: #e2e8ee;
+    --pk-text: #1e2a33;
+    --pk-text-muted: #667585;
+    --pk-danger: #dc2626;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
 html, body {
-    font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+body {
+    background: linear-gradient(180deg, #eef4f6 0%, #e9f1f4 100%);
+    color: var(--pk-text);
 }
 
 a, .btn-link {
-    color: #006bb7;
+    color: var(--pk-blue-dark);
 }
 
 .btn-primary {
     color: #fff;
-    background-color: #1b6ec2;
-    border-color: #1861ac;
+    background: linear-gradient(90deg, var(--pk-teal), var(--pk-blue));
+    border: none;
+    font-weight: 700;
+    box-shadow: 0 2px 8px rgba(13, 148, 136, 0.25);
+}
+
+.btn-primary:hover, .btn-primary:focus {
+    filter: brightness(1.06);
+    color: #fff;
+}
+
+.btn-secondary {
+    background: #fff;
+    color: var(--pk-text);
+    border: 1px solid var(--pk-border);
 }
 
 .btn:focus, .btn:active:focus, .btn-link.nav-link:focus, .form-control:focus, .form-check-input:focus {
-  box-shadow: 0 0 0 0.1rem white, 0 0 0 0.25rem #258cfb;
+  box-shadow: 0 0 0 0.1rem white, 0 0 0 0.25rem var(--pk-teal);
+}
+
+.form-control:focus, .form-select:focus {
+    border-color: var(--pk-teal);
+}
+
+table.table th {
+    text-transform: uppercase;
+    font-size: 0.7rem;
+    color: var(--pk-text-muted);
+    letter-spacing: 0.02em;
 }
 
 .content {
