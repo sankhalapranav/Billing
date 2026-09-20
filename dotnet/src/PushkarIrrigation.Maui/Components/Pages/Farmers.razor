@@ -1,0 +1,76 @@
+@page "/farmers"
+@using Microsoft.EntityFrameworkCore
+@using PushkarIrrigation.Data
+@using PushkarIrrigation.Domain.Entities
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<h1>Farmers</h1>
+
+@if (_farmers is null)
+{
+    <p><em>Loading...</em></p>
+}
+else
+{
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Mobile</th>
+                <th>Category</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var farmer in _farmers)
+            {
+                <tr>
+                    <td>@farmer.Name</td>
+                    <td>@farmer.Mobile</td>
+                    <td>@farmer.Category</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    @if (_farmers.Count == 0)
+    {
+        <p><em>No farmers yet -- add the first one below.</em></p>
+    }
+}
+
+<hr />
+
+<h2>Add farmer</h2>
+
+<EditForm Model="_newFarmer" OnValidSubmit="AddFarmerAsync">
+    <div class="mb-3">
+        <label class="form-label">Name</label>
+        <InputText class="form-control" @bind-Value="_newFarmer.Name" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label">Mobile</label>
+        <InputText class="form-control" @bind-Value="_newFarmer.Mobile" />
+    </div>
+    <button type="submit" class="btn btn-primary" disabled="@string.IsNullOrWhiteSpace(_newFarmer.Name)">Add farmer</button>
+</EditForm>
+
+@code {
+    private List<Farmer>? _farmers;
+    private Farmer _newFarmer = new();
+
+    protected override Task OnInitializedAsync() => LoadFarmersAsync();
+
+    private async Task LoadFarmersAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _farmers = await db.Farmers.OrderByDescending(f => f.Id).ToListAsync();
+    }
+
+    private async Task AddFarmerAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        db.Farmers.Add(_newFarmer);
+        await db.SaveChangesAsync();
+        _newFarmer = new Farmer();
+        await LoadFarmersAsync();
+    }
+}

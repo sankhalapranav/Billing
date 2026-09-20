@@ -473,3 +473,64 @@ project from the shared solution would break that job's plain
 install maui` fails. `PushkarIrrigation.Maui` is built only via its own
 explicit `dotnet build` inside `dotnet-maui.yml`, kept structurally
 separate from the rest of the solution for exactly this reason.
+
+The bootstrap run committed the stock `dotnet new maui-blazor` scaffold
+unmodified (Weather/Counter demo pages, generic nav, no data access) --
+everything below this point is the first real work built on top of it.
+
+## First real MAUI screen: Dashboard + Farmers
+
+`MauiProgram.cs` now registers `IDbContextFactory<AppDbContext>`
+against a per-device SQLite file under `FileSystem.AppDataDirectory`,
+and runs the same startup sequence `PushkarIrrigation.Api`'s
+`Program.cs` does (`LegacyDatabaseBootstrap.ApplyIfNeeded` +
+`Database.Migrate()` + `SeedData.Seed()`) before the app's first page
+ever renders. A factory, not a single injected `AppDbContext`,
+deliberately: a Blazor Hybrid app has no per-HTTP-request scope the way
+a web app does (the whole app is one long-lived session), so a single
+shared context would accumulate tracked entities for the app's entire
+lifetime -- pages create a short-lived context per operation instead,
+same as Microsoft's own Blazor guidance for this exact situation.
+
+Two real pages replace the template's Home/Weather/Counter:
+`Components/Pages/Home.razor` (a dashboard stub -- farmer and quotation
+counts, proving data actually flows end to end) and
+`Components/Pages/Farmers.razor` (list + add, Name/Mobile only).
+Farmers was picked as the very first screen for the same reason it was
+the Python app's simplest entity to port to the API earlier in this
+port: no foreign keys, no business-logic engine behind it, a genuine
+one-page vertical slice.
+
+**Deliberately minimal, not the full Farmer Filing screen**: only
+Name/Mobile are on the form; Farmer's other real fields (Aadhaar,
+Farmer ID, Alt Mobile, Address, District/Taluka/Village) exist on the
+entity and in the seeded schema but aren't exposed in this first form
+yet. No bilingual English/Marathi toggle yet either, despite that being
+core to the reference app's own UX -- deferred until more of the
+screen inventory exists, to avoid building a language-switching
+framework around just one page.
+
+**A real limit on how this was verified, stated plainly rather than
+glossed over**: everything above compiles and is proven to build for
+Windows on `windows-latest` CI (same as the bare scaffold was). It has
+**not** been run or clicked through on an actual device or emulator --
+this Linux sandbox cannot run a MAUI app at all, and CI here only
+builds, it doesn't launch and screenshot one. Compiling is real
+evidence the C#/Razor is syntactically and type-correct and that EF
+Core wiring resolves; it is not evidence the page renders correctly,
+that the SQLite file actually opens on a real device, or that the form
+round-trips data the way it's supposed to. That gap closes only when
+someone runs the app for real on Windows (or Android/iOS once those
+legs exist) and reports back, the same way the Python app's own
+Windows `.exe` bugs were only ever caught by a real run, never by
+local reasoning.
+
+**Untested on mobile targets specifically**: `dotnet-maui.yml` only
+builds the `net10.0-windows10.0.19041.0` target framework. Whether
+`Microsoft.Data.Sqlite`/`SQLitePCLRaw.bundle_e_sqlite3` (this port's
+existing SQLite provider, pinned for a NuGet vulnerability fix back in
+the Purchase Register work) resolves native binaries correctly on
+Android/iOS/Mac Catalyst without extra native-library wiring is not
+yet known one way or the other -- flagged here so it isn't quietly
+assumed to work, not because there's a specific reason to expect it
+won't.

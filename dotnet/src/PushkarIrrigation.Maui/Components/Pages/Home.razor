@@ -1,5 +1,28 @@
-﻿@page "/"
+@page "/"
+@using Microsoft.EntityFrameworkCore
+@using PushkarIrrigation.Data
+@inject IDbContextFactory<AppDbContext> DbFactory
 
-<h1>Hello, world!</h1>
+<h1>Pushkar Irrigation</h1>
 
-Welcome to your new app.
+@if (_farmerCount is null)
+{
+    <p><em>Loading...</em></p>
+}
+else
+{
+    <p>@_farmerCount farmer(s) on file.</p>
+    <p>@_quotationCount quotation(s) on file.</p>
+}
+
+@code {
+    private int? _farmerCount;
+    private int? _quotationCount;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _farmerCount = await db.Farmers.CountAsync();
+        _quotationCount = await db.Quotations.CountAsync();
+    }
+}
