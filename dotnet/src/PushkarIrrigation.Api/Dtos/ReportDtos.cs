@@ -5,6 +5,8 @@ public record PurchaseReportRow(string BillNo, string BillDate, string SupplierN
 public record FarmersReportRow(string Name, string? Mobile, string Village);
 public record QuotationsReportRow(string QuotationNumber, string Date, string Status, decimal GrandTotalRupees);
 
+public record DesignMaterialsReportRow(string Name, double Quantity, string Unit, decimal AmountRupees);
+
 public record SchemeDashboardVillageRow(string Village, int Count, double AreaHa);
 
 /// <summary>

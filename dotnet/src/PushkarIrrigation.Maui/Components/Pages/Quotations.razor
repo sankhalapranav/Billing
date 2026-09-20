@@ -2,6 +2,7 @@
 @using Microsoft.EntityFrameworkCore
 @using PushkarIrrigation.Data
 @using PushkarIrrigation.Domain.Billing
+@using PushkarIrrigation.Domain.Design
 @using PushkarIrrigation.Domain.Entities
 @using PushkarIrrigation.Domain.Pdf
 @using QuestPDF.Fluent
@@ -131,6 +132,27 @@ else
         </div>
 
         <div class="row mb-3">
+            <div class="col-auto">
+                <label class="form-label">Lateral Spacing (for Quick Quotation)</label>
+                <select class="form-select" @bind="_lateralSpacing">
+                    @foreach (var spacing in PipeLookup.LateralSpacings)
+                    {
+                        <option value="@spacing">@spacing</option>
+                    }
+                </select>
+            </div>
+            <div class="col-auto d-flex align-items-end">
+                <button class="btn btn-secondary" @onclick="FillMaterialsFromAreaAsync" disabled="@(_areaHa is not (> 0))">
+                    Fill materials from area
+                </button>
+            </div>
+        </div>
+        @if (_quickQuotationError is not null)
+        {
+            <p class="text-danger">@_quickQuotationError</p>
+        }
+
+        <div class="row mb-3">
             <div class="col">
                 <label class="form-label">CGST %</label>
                 <input type="number" step="0.01" class="form-control" @bind="_cgstPct" @bind:after="Recompute" />
@@ -203,6 +225,8 @@ else
     private int? _cropId;
     private string? _spacingLabel;
     private double? _areaHa;
+    private string _lateralSpacing = PipeLookup.LateralSpacings.First();
+    private string? _quickQuotationError;
     private string? _applicationId;
     private string? _bankName;
     private string? _bankBranch;
@@ -279,6 +303,77 @@ else
     private void AddItem()
     {
         _items.Add(new ItemRow());
+        Recompute();
+    }
+
+    // Port of app/routers/quotations.py::materials_by_area -- the "Quick
+    // Quotation" flow's own material list for a quotation with no
+    // scheme file behind it. Direct DB access, same convention as the
+    // rest of this MAUI page rather than an HTTP call to
+    // QuotationsController.MaterialsByArea (which exists for API
+    // parity/testability).
+    private async Task FillMaterialsFromAreaAsync()
+    {
+        _quickQuotationError = null;
+        if (_areaHa is not (> 0)) return;
+
+        PipeLookup.Result lookup;
+        try
+        {
+            lookup = PipeLookup.Lookup(_areaHa.Value, _lateralSpacing);
+        }
+        catch (ArgumentException e)
+        {
+            _quickQuotationError = e.Message;
+            return;
+        }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+
+        async Task<Product?> FindProductAsync(string categoryName, string sizeSpec) =>
+            await db.Products
+                .Where(p => p.IsActive && p.SizeSpec == sizeSpec)
+                .Join(db.ProductCategories.Where(c => c.Name == categoryName), p => p.CategoryId, c => c.Id, (p, c) => p)
+                .FirstOrDefaultAsync();
+
+        foreach (var (sizeMm, lengthM) in lookup.PipeLengthsM)
+        {
+            if (lengthM <= 0) continue;
+            var sizeSpec = $"{sizeMm} X 4 KG";
+            var product = await FindProductAsync("Pipe", sizeSpec);
+            _items.Add(new ItemRow
+            {
+                Description = $"Main / Sub Main Line - {sizeSpec}", SizeSpec = sizeSpec, Quantity = lengthM, Unit = "m",
+                RateRupees = (product?.DefaultRatePaise ?? 0) / 100m,
+            });
+        }
+
+        _items.Add(new ItemRow
+        {
+            Description = $"Lateral - Spacing {lookup.LateralSpacingLabel.Replace('x', ' ')} m",
+            Quantity = lookup.LateralLengthM, Unit = "m", RateRupees = 0,
+        });
+
+        foreach (var valve in lookup.ControlValves)
+        {
+            var product = await FindProductAsync("Control Ball Valve", valve.SizeMm);
+            _items.Add(new ItemRow
+            {
+                Description = $"Control Ball Valve - {valve.SizeMm}", SizeSpec = valve.SizeMm, Quantity = valve.Count, Unit = "No.",
+                RateRupees = (product?.DefaultRatePaise ?? 0) / 100m,
+            });
+        }
+
+        if (lookup.FlushValve is { } flush)
+        {
+            var product = await FindProductAsync("Flush Valve", flush.SizeMm);
+            _items.Add(new ItemRow
+            {
+                Description = $"Flush Valve - {flush.SizeMm}", SizeSpec = flush.SizeMm, Quantity = flush.Count, Unit = "No.",
+                RateRupees = (product?.DefaultRatePaise ?? 0) / 100m,
+            });
+        }
+
         Recompute();
     }
 

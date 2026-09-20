@@ -7,12 +7,17 @@ namespace PushkarIrrigation.Api.Controllers;
 
 /// <summary>
 /// Port of app/routers/reports.py's JSON slice -- sales/purchase/
-/// farmers/quotations. CSV export and the `print` HTML rendering
-/// aren't carried over yet, same "data view first, presentation
-/// later" pattern as every other register/report in this port. Stock
-/// Report (needs `current_stock`/`StockMovement`, not ported) and
-/// Design Materials Report (needs `BoqItem`/`Design`, explicitly out
-/// of scope) aren't ported either -- both real, not oversights.
+/// farmers/quotations/scheme/design-materials. CSV export and the
+/// `print` HTML rendering aren't carried over yet, same "data view
+/// first, presentation later" pattern as every other register/report
+/// in this port. Stock Report is the one still genuinely missing --
+/// it needs `current_stock`/`StockMovement`, a whole second,
+/// product-batch-level purchase/sale ledger Python keeps in parallel
+/// to the BIS-category one this port already has, and that parallel
+/// model was never carried over (see PORT_STATUS.md). Design Materials
+/// Report turned out NOT to need anything missing -- BoqItem/Design
+/// have been fully ported since early in this project -- so it's
+/// included here now.
 ///
 /// Date-range filtering is done in memory after materializing the
 /// table, not via a translated SQL string comparison -- same
@@ -81,4 +86,18 @@ public class ReportsController(AppDbContext db) : ControllerBase
             .Select(q => new QuotationsReportRow(q.QuotationNumber, q.Date, q.Status, q.GrandTotalPaise / 100m))
             .ToList();
     }
+
+    // Port of app/routers/reports.py::scheme_report -- literally just
+    // re-exposes the existing Scheme Dashboard under /reports for
+    // parity with Python's own route.
+    [HttpGet("scheme")]
+    public Task<ActionResult<SchemeDashboardOut>> Scheme(int schemeId) =>
+        new SchemesController(db).Dashboard(schemeId);
+
+    [HttpGet("design-materials")]
+    public async Task<List<DesignMaterialsReportRow>> DesignMaterials(int designId) =>
+        await db.BoqItems
+            .Where(i => i.DesignId == designId)
+            .Select(i => new DesignMaterialsReportRow(i.Name, i.Quantity, i.Unit, i.AmountPaise / 100m))
+            .ToListAsync();
 }

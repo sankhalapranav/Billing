@@ -58,6 +58,76 @@ public class QuotationsController(AppDbContext db) : ControllerBase
         return $"{stub}{count + 1:D4}";
     }
 
+    // Port of app/routers/quotations.py::materials_by_area -- the "Quick
+    // Quotation" flow's own material list: the same Area(ha) reference
+    // table BoqController.FromAreaLookup uses, returned as ready-to-save
+    // quotation line items directly, since a quotation with no scheme
+    // file behind it has nowhere to attach a BOQ. No route-ordering
+    // trick needed here the way Python's own comment describes --
+    // {id:int}'s route constraint already keeps a non-numeric path
+    // segment like "materials-by-area" from ever matching it.
+    [HttpGet("materials-by-area")]
+    public async Task<ActionResult<List<QuotationItemIn>>> MaterialsByArea(double areaHa, string lateralSpacing)
+    {
+        PushkarIrrigation.Domain.Design.PipeLookup.Result lookup;
+        try
+        {
+            lookup = PushkarIrrigation.Domain.Design.PipeLookup.Lookup(areaHa, lateralSpacing);
+        }
+        catch (ArgumentException e)
+        {
+            return BadRequest(e.Message);
+        }
+
+        async Task<Product?> FindProductAsync(string categoryName, string sizeSpec) =>
+            await db.Products
+                .Where(p => p.IsActive && p.SizeSpec == sizeSpec)
+                .Join(db.ProductCategories.Where(c => c.Name == categoryName), p => p.CategoryId, c => c.Id, (p, c) => p)
+                .FirstOrDefaultAsync();
+
+        var items = new List<QuotationItemIn>();
+        var sortOrder = 0;
+
+        foreach (var (sizeMm, lengthM) in lookup.PipeLengthsM)
+        {
+            if (lengthM <= 0) continue;
+            var sizeSpec = $"{sizeMm} X 4 KG";
+            var product = await FindProductAsync("Pipe", sizeSpec);
+            items.Add(new QuotationItemIn(
+                product?.Id, $"Main / Sub Main Line - {sizeSpec}", lengthM, "m",
+                product?.DefaultRatePaise ?? 0, SizeSpec: sizeSpec, SortOrder: sortOrder));
+            sortOrder++;
+        }
+
+        // Not auto-linked to a product -- same reasoning as
+        // BoqController.FromAreaLookup: the table only names a lateral
+        // *spacing*, which has no honest correspondence to a lateral
+        // product's own dripper-class size in the catalog.
+        items.Add(new QuotationItemIn(
+            null, $"Lateral - Spacing {lookup.LateralSpacingLabel.Replace('x', ' ')} m", lookup.LateralLengthM, "m",
+            0, SortOrder: sortOrder));
+        sortOrder++;
+
+        foreach (var valve in lookup.ControlValves)
+        {
+            var product = await FindProductAsync("Control Ball Valve", valve.SizeMm);
+            items.Add(new QuotationItemIn(
+                product?.Id, $"Control Ball Valve - {valve.SizeMm}", valve.Count, "No.",
+                product?.DefaultRatePaise ?? 0, SizeSpec: valve.SizeMm, SortOrder: sortOrder));
+            sortOrder++;
+        }
+
+        if (lookup.FlushValve is { } flush)
+        {
+            var product = await FindProductAsync("Flush Valve", flush.SizeMm);
+            items.Add(new QuotationItemIn(
+                product?.Id, $"Flush Valve - {flush.SizeMm}", flush.Count, "No.",
+                product?.DefaultRatePaise ?? 0, SizeSpec: flush.SizeMm, SortOrder: sortOrder));
+        }
+
+        return items;
+    }
+
     [HttpGet]
     public async Task<List<QuotationOut>> List(string? search, string? status, int? schemeFileId)
     {

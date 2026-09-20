@@ -6,7 +6,7 @@ namespace PushkarIrrigation.Tests.Api;
 
 /// <summary>
 /// Port of app/routers/reports.py's JSON slice -- sales/purchase/
-/// farmers/quotations. Stock and design-materials reports aren't
+/// farmers/quotations/scheme/design-materials. Stock report isn't
 /// ported (see ReportsController's own doc comment).
 /// </summary>
 public class ReportsControllerTests : IDisposable
@@ -87,5 +87,35 @@ public class ReportsControllerTests : IDisposable
 
         var rows = await _client.GetFromJsonAsync<List<PurchaseReportRow>>("/api/reports/purchase?dateFrom=2051-01-01&dateTo=2051-12-31");
         Assert.Contains(rows!, r => r.BillNo == "RPT-1" && r.SupplierName == "Reports Test Supplier");
+    }
+
+    [Fact]
+    public async Task SchemeReportReturnsTheSameShapeAsTheDashboard()
+    {
+        var schemeId = (await _client.GetFromJsonAsync<List<SchemeOut>>("/api/schemes"))!.Single(s => s.Code == "POCRA").Id;
+
+        var dashboard = await _client.GetFromJsonAsync<SchemeDashboardOut>($"/api/schemes/{schemeId}/dashboard");
+        var report = await _client.GetFromJsonAsync<SchemeDashboardOut>($"/api/reports/scheme?schemeId={schemeId}");
+
+        Assert.Equal(dashboard!.FilesCount, report!.FilesCount);
+    }
+
+    [Fact]
+    public async Task DesignMaterialsReportListsBoqItemsLinkedToTheDesign()
+    {
+        var farmerId = await CreateFarmerAsync("Design Materials Report Farmer");
+        var schemeId = (await _client.GetFromJsonAsync<List<SchemeOut>>("/api/schemes"))!.Single(s => s.Code == "POCRA").Id;
+        var file = (await (await _client.PostAsJsonAsync("/api/scheme-files",
+            new SchemeFileIn(farmerId, schemeId, IrrigationAreaHa: 1.21, RowSpacingM: 1.2, PlantSpacingM: 0.6)))
+            .Content.ReadFromJsonAsync<SchemeFileOut>())!;
+
+        var design = (await (await _client.PostAsJsonAsync($"/api/scheme-files/{file.Id}/design", new DesignIn()))
+            .Content.ReadFromJsonAsync<DesignOut>())!;
+        await _client.PostAsync($"/api/designs/{design.Id}/recalculate", null);
+        await _client.PostAsync($"/api/scheme-files/{file.Id}/boq/use-calculated", null);
+
+        var rows = await _client.GetFromJsonAsync<List<DesignMaterialsReportRow>>($"/api/reports/design-materials?designId={design.Id}");
+        Assert.NotEmpty(rows!);
+        Assert.Contains(rows!, r => r.Name == "Lateral");
     }
 }

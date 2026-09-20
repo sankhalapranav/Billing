@@ -173,4 +173,24 @@ public class QuotationsControllerTests : IDisposable
         var response = await _client.GetAsync("/api/quotations/999999/quotation.pdf");
         Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
     }
+
+    [Fact]
+    public async Task MaterialsByAreaReturnsPipeLateralAndValveLines()
+    {
+        // 1.21 ha / 1.20x0.60 m is the same worked example
+        // DesignEngineTests/DesignsControllerTests already cross-check.
+        var items = await _client.GetFromJsonAsync<List<QuotationItemIn>>(
+            "/api/quotations/materials-by-area?areaHa=1.21&lateralSpacing=1.20x0.60");
+
+        Assert.NotEmpty(items!);
+        Assert.Contains(items!, i => i.Description.StartsWith("Main / Sub Main Line"));
+        Assert.Contains(items!, i => i.Description.StartsWith("Lateral"));
+    }
+
+    [Fact]
+    public async Task MaterialsByAreaWithInvalidLateralSpacingReturns400()
+    {
+        var response = await _client.GetAsync("/api/quotations/materials-by-area?areaHa=1.21&lateralSpacing=bogus");
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
+    }
 }
