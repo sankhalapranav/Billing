@@ -81,6 +81,26 @@ public class QuotationsControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task QuotationItemCanReferenceARealSeededProduct()
+    {
+        var categories = await _client.GetFromJsonAsync<List<ProductCategoryOut>>("/api/products/categories");
+        var pipe75 = categories!.First(c => c.Name == "Pipe").Products.First(p => p.SizeSpec == "75mm X 4 KG");
+        var farmer = await CreateFarmerAsync("Product Link Farmer", "9888800094");
+
+        var payload = new QuotationIn(
+            null, null, farmer.Id, "2026-09-20", null, null, null, null,
+            0, 0, 0, 0, 0,
+            Items: [new QuotationItemIn(pipe75.Id, "Main line pipe", 10, "m", pipe75.DefaultRatePaise)]
+        );
+        var response = await _client.PostAsJsonAsync("/api/quotations", payload);
+        response.EnsureSuccessStatusCode();
+        var quote = (await response.Content.ReadFromJsonAsync<QuotationOut>())!;
+
+        Assert.Equal(pipe75.Id, quote.Items[0].ProductId);
+        Assert.Equal(10 * pipe75.DefaultRatePaise, quote.SubtotalPaise);
+    }
+
+    [Fact]
     public async Task QuotationNumberFollowsPrefixFinancialYearSequenceFormat()
     {
         var farmer = await CreateFarmerAsync("Numbering Test Farmer", "9888800097");

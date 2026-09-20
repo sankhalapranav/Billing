@@ -5,9 +5,9 @@ namespace PushkarIrrigation.Data;
 
 /// <summary>
 /// Port of the Python backend's SQLAlchemy `Base` + per-model tables
-/// (app/db.py, app/models/*). Only the tables needed by this first
-/// vertical slice (Settings, QuotationSettings, ManufacturingCompany,
-/// Farmer, Quotation/QuotationItem) are mapped so far -- see the .NET
+/// (app/db.py, app/models/*). Only the tables needed so far (Settings,
+/// QuotationSettings, ManufacturingCompany, Farmer, Quotation/
+/// QuotationItem, ProductCategory/Product) are mapped -- see the .NET
 /// port's own PORT_STATUS.md for what's ported vs. still pending.
 /// </summary>
 public class AppDbContext : DbContext
@@ -20,6 +20,8 @@ public class AppDbContext : DbContext
     public DbSet<Farmer> Farmers => Set<Farmer>();
     public DbSet<Quotation> Quotations => Set<Quotation>();
     public DbSet<QuotationItem> QuotationItems => Set<QuotationItem>();
+    public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>();
+    public DbSet<Product> Products => Set<Product>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -32,6 +34,18 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Quotation>()
             .HasIndex(q => q.QuotationNumber)
             .IsUnique();
+
+        modelBuilder.Entity<ProductCategory>()
+            .HasMany(c => c.Products)
+            .WithOne()
+            .HasForeignKey(p => p.CategoryId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<QuotationItem>()
+            .HasOne<Product>()
+            .WithMany()
+            .HasForeignKey(i => i.ProductId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 
     /// <summary>

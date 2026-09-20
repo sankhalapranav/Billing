@@ -28,33 +28,53 @@ sandbox (not just written):
 
 - **`PushkarIrrigation.Domain`** -- `QuotationEngine` (direct port of
   `backend/app/services/quotation_engine.py`'s totals formula) and
-  `FinancialYear` (see "A bug found while porting" below). Plus the
-  first five EF Core entities: `Settings`, `QuotationSettings`,
-  `ManufacturingCompany`, `Farmer`, `Quotation`/`QuotationItem`.
+  `FinancialYear` (see "A bug found while porting" below). Plus seven
+  EF Core entities: `Settings`, `QuotationSettings`,
+  `ManufacturingCompany`, `Farmer`, `Quotation`/`QuotationItem`,
+  `ProductCategory`/`Product`.
 - **`PushkarIrrigation.Data`** -- `AppDbContext` (SQLite, EF Core) and
   `SeedData` (direct port of `backend/app/seed.py`'s
-  `_seed_settings`/`_seed_quotation_settings`, same values, same
-  "blank shop identity, no default crop" reasoning).
+  `_seed_settings`/`_seed_quotation_settings`/`_seed_catalog`, same
+  values, same "blank shop identity, no default crop" reasoning, same
+  18-category real product catalog with the same rates and the same
+  honest BIS component-category mapping).
 - **`PushkarIrrigation.Api`** -- a real ASP.NET Core Web API with
   working controllers for Settings, QuotationSettings, Manufacturing
-  Companies (full CRUD), Farmers (minimal), and Quotations (create /
-  list / get / update, with real totals recomputed via
-  `QuotationEngine` on every save) -- confirmed by actually running
-  `dotnet run` and hitting it with `curl`, not just passing unit tests.
-  A live request round-trip for a quotation with subsidy + file expense
-  returned the exact same numbers as the Python backend's own test
-  fixture for the same inputs.
-- **`PushkarIrrigation.Tests`** -- 20 xUnit tests, all passing, run 3x
+  Companies (full CRUD), Farmers (minimal), Products (categories list,
+  filtered list, rate updates), and Quotations (create / list / get /
+  update, with real totals recomputed via `QuotationEngine` on every
+  save, and a `QuotationItem` can now reference a real seeded `Product`
+  via an actual FK) -- confirmed by actually running `dotnet run` and
+  hitting it with `curl`, not just passing unit tests. A live request
+  round-trip for a quotation with subsidy + file expense returned the
+  exact same numbers as the Python backend's own test fixture for the
+  same inputs.
+- **`PushkarIrrigation.Tests`** -- 28 xUnit tests, all passing, run 3x
   to confirm no flakiness. `QuotationEngineTests` cross-checks its
   numbers against `python3 -c "...compute_totals(...)"` run on the
-  actual Python source, not just reasoned about. The API tests use
-  `WebApplicationFactory<Program>` -- a real HTTP pipeline against a
-  fresh SQLite file per test, the same idea as the Python backend's own
-  `tests/conftest.py` TestClient fixture.
+  actual Python source, not just reasoned about; `ProductsControllerTests`
+  does the same for the seeded catalog (18 categories, Pipe's
+  `pvc_pipe` component-category mapping, and exact rates, all
+  cross-checked by actually running the Python seed against a scratch
+  database and reading its output, not by re-typing the Python source
+  and hoping it matches). The API tests use `WebApplicationFactory<Program>`
+  -- a real HTTP pipeline against a fresh SQLite file per test, the
+  same idea as the Python backend's own `tests/conftest.py` TestClient
+  fixture.
 - **CI**: `.github/workflows/dotnet-backend.yml` builds, tests, and
   smoke-tests the API on every push touching `dotnet/`, on **both**
   `ubuntu-latest` and `windows-latest` -- not just Linux, after a real
   Windows run caught a bug Linux couldn't (next section).
+
+## Deferred within this catalog slice (scoping decision, not an oversight)
+
+`BoqItem` and `ProductRate` (Python's `app/models/catalog.py`) are not
+ported yet. `BoqItem` has real foreign keys to `SchemeFile` and
+`Design`, neither of which exist here yet -- porting it now would mean
+either faking those relationships or porting the entire Farmer Files
+workflow and drip-design engine as a side effect of "just the catalog."
+Deferred until `SchemeFile`/`Design` get their own pass, tracked below
+under "Not started yet."
 
 ## A real cross-platform bug, caught by an actual Windows run
 
@@ -149,11 +169,12 @@ Everything else in the Python backend: Districts/Talukas/Villages
 location master, LandParcel/LandParcelCorner + GPS geometry, Scheme/
 SchemeSettings/SchemeSubsidyRate, SchemeFile + the 3-step Farmer Files
 workflow, Design/DesignLine/DesignZone (the drip layout engine),
-BoqItem + the material list engine, Product catalog + BIS categories,
-Invoice, Purchase/Sale/StockMovement + the ledger (Annexure 5(A)/D/
-Stock Book), GSTR filing, auth (multi-user + sessions), Reports, and
-every printed paper (Annexure 5/6/7, Tax Invoice, the registers) --
-the QuestPDF work. None of this has C# code yet.
+BoqItem + the material list engine (deferred, see above -- needs
+SchemeFile/Design first), Invoice, Purchase/Sale/StockMovement + the
+ledger (Annexure 5(A)/D/Stock Book), GSTR filing, auth (multi-user +
+sessions), Reports, and every printed paper (Annexure 5/6/7, Tax
+Invoice, the registers) -- the QuestPDF work. None of this has C# code
+yet.
 
 The entire MAUI/Blazor UI has not been started, and **cannot even be
 scaffolded from this Linux sandbox**: `dotnet workload install maui`
@@ -173,9 +194,10 @@ actual run on a real Windows machine, not by local reasoning.
 
 ## Suggested order for continuing this port
 
-1. Fix the Python numbering bug above (small, independent, worth doing now).
-2. Port Product/ProductCategory/BoqItem (needed by Quotation items in
-   practice, and by every downstream register).
+1. ~~Fix the Python numbering bug above~~ -- done, on `claude/keen-pasteur-603k79`.
+2. ~~Port Product/ProductCategory~~ -- done, this branch. `BoqItem`
+   itself deferred to whenever `SchemeFile`/`Design` get ported (see
+   "Deferred within this catalog slice" above).
 3. Port Purchase/Supplier/StockMovement + `ledger.py`'s register math --
    the single most-tested, most-validated piece of the Python backend
    (its own formulas were checked against a real government Excel
