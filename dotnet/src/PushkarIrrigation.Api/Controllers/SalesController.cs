@@ -7,9 +7,9 @@ using PushkarIrrigation.Domain.Billing;
 namespace PushkarIrrigation.Api.Controllers;
 
 /// <summary>Port of the `annexure_d` slice of app/routers/sales.py,
-/// including CSV export -- see RegisterCsv's own doc comment for why
-/// Sales has no import counterpart (an invoice only comes from the
-/// real quotation -&gt; convert-to-invoice flow).</summary>
+/// including CSV and Excel export -- see RegisterCsv's own doc comment
+/// for why Sales has no import counterpart (an invoice only comes from
+/// the real quotation -&gt; convert-to-invoice flow).</summary>
 [ApiController]
 [Route("api/sales")]
 public class SalesController(AppDbContext db) : ControllerBase
@@ -39,10 +39,20 @@ public class SalesController(AppDbContext db) : ControllerBase
         var csvText = RegisterCsv.RenderSalesRegisterCsv(reg);
         return File(System.Text.Encoding.UTF8.GetBytes(csvText), "text/csv", $"sales_register_{fy}.csv");
     }
+
+    [HttpGet("annexure-d/xlsx")]
+    public async Task<IActionResult> AnnexureDXlsx(int? companyId, string? financialYear)
+    {
+        var fy = financialYear ?? FinancialYear.Current();
+        var reg = SalesLedger.SalesRegister(db, fy, companyId);
+        var settings = await db.Settings.FirstOrDefaultAsync();
+        var bytes = RegisterExcel.SalesRegisterWorkbook(reg, settings?.ShopName);
+        return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"sales_register_{fy}.xlsx");
+    }
 }
 
 /// <summary>Port of app/routers/stock.py -- the `stock_book` slice (the
-/// already-ported BIS-category register, now with CSV export) plus
+/// already-ported BIS-category register, now with CSV and Excel export) plus
 /// current_stock/low_stock/stock_ledger, now that StockMovement/
 /// PurchaseItem exist (see StockLedger.cs).</summary>
 [ApiController]
@@ -72,6 +82,15 @@ public class StockController(AppDbContext db) : ControllerBase
         var reg = SalesLedger.StockBook(db, companyId, fy);
         var csvText = RegisterCsv.RenderStockBookCsv(reg);
         return File(System.Text.Encoding.UTF8.GetBytes(csvText), "text/csv", $"stock_book_{fy}.csv");
+    }
+
+    [HttpGet("book/xlsx")]
+    public IActionResult BookXlsx(int companyId, string? financialYear)
+    {
+        var fy = financialYear ?? FinancialYear.Current();
+        var reg = SalesLedger.StockBook(db, companyId, fy);
+        var bytes = RegisterExcel.StockBookWorkbook(reg);
+        return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"stock_book_{fy}.xlsx");
     }
 
     [HttpGet]

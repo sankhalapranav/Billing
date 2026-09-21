@@ -2927,3 +2927,68 @@ would need its own scope decision, not assumed to want the same
 government-form treatment), and the real-device manual QA run against
 `MANUAL_QA_CHECKLIST.md` (still genuinely outstanding -- this environment
 has no way to run the MAUI app on real hardware).
+
+## Wave 88: Excel export extended to the Sales Register and Stock Book
+
+Continued straight from Wave 87's own "what's left" note -- Sales
+Register/Stock Book Excel export needed its own scope decision, and the
+obvious, lowest-risk one is the same shape Wave 87 already established
+and the customer already confirmed: mirror the existing PDF layout
+field-for-field, not invent something new.
+
+**`RegisterExcel.SalesRegisterWorkbook`** -- one worksheet per
+financial-year month, mirroring `RegisterDocuments.SalesRegister`'s own
+PDF (परिशिष्ट ड, 9 fixed columns -- scheme/farmer/village/taluka/area/
+invoice/date/amount -- plus one per BIS category, a nil-month banner, a
+bold TOTAL SALES row). Deliberately does **not** pad blank rows to eleven
+the way the Purchase Register workbook does: the real Parishisht ड
+reference this port's own PDF was built against never padded either, so
+this workbook doesn't invent that.
+
+**`RegisterExcel.StockBookWorkbook`** -- a single multi-section sheet
+(opening/closing balance table, then आवक माल/purchase-bills, then जावक
+माल/sales-bills), matching `RegisterDocuments.StockBook`'s own PDF --
+Stock Book has no real government form to mirror in the first place
+(same as its PDF), so there's no month-by-month worksheet structure to
+reproduce.
+
+Wired into `GET /api/sales/annexure-d/xlsx` + `GET /api/stock/book/xlsx`
+(API) and "Save Excel" buttons on `SalesRegister.razor`/`StockBook.razor`
+(MAUI, same pattern as Wave 87's Purchase Register button).
+
+6 new tests (4 `RegisterExcelTests` for the two new workbook builders --
+worksheet count and content, the nil banner, both bill sections and
+their "no activity this year" fallback text -- plus 2 wire-level tests
+on the real `/xlsx` endpoints). 237/237 tests passing (231 existing + 6
+new).
+
+All three registers (Purchase/Sales/Stock) now have PDF, CSV, and Excel
+export, each in the same government-form-styled layout. What's left,
+honestly, is unchanged from Wave 87: only the real-device manual QA run
+against `MANUAL_QA_CHECKLIST.md` -- this environment still has no way to
+run the MAUI app on real hardware.
+
+## Fix: NavMenu.razor's `@section` collision
+
+A local build (`dotnet build -f net10.0-windows10.0.19041.0` on a real
+Windows machine, the exact command `dotnet-maui.yml` also runs) hit:
+
+```
+error RZ2005: The 'section' directive must appear at the start of the line.
+error RZ1011: The 'section' directives value(s) must be separated by whitespace.
+```
+
+`@section` is a real Razor directive keyword (MVC/Razor Pages layout
+sections); `NavMenu.razor`'s `@foreach (var section in VisibleSections)`
+loop referenced `@section.Label` directly in markup, and that local's
+Razor compiler version parsed it as the start of a `@section` directive
+rather than a member access -- even though this exact code had been
+compiling clean in CI's `windows-latest` MAUI job across several prior
+waves (confirmed: Wave 86's MAUI build succeeded with this identical
+line unchanged), so this is a Razor-compiler-version sensitivity, not new
+breakage. Fixed by renaming the loop variable to `navSection` throughout
+(no functional change) -- removes the ambiguity for every compiler
+version, not just the one that happened to catch it. Swept the rest of
+the MAUI project for the same class of bug (any other Razor directive
+keyword -- `@page`, `@code`, `@namespace`, etc. -- used as a bare loop-
+variable member access in markup); nothing else matched.

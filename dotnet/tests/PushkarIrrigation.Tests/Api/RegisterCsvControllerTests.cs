@@ -177,4 +177,33 @@ public class RegisterCsvControllerTests : IDisposable
         var csv = await response.Content.ReadAsStringAsync();
         Assert.Contains("invoice_number,bill_date,farmer_name", csv);
     }
+
+    [Fact]
+    public async Task SalesRegisterXlsxExportReturnsARealTwelveSheetWorkbook()
+    {
+        var response = await _client.GetAsync($"/api/sales/annexure-d/xlsx?financialYear={Fy}");
+        response.EnsureSuccessStatusCode();
+        Assert.Equal("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", response.Content.Headers.ContentType!.MediaType);
+
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        using var stream = new MemoryStream(bytes);
+        using var workbook = new ClosedXML.Excel.XLWorkbook(stream);
+        Assert.Equal(12, workbook.Worksheets.Count);
+    }
+
+    [Fact]
+    public async Task StockBookXlsxExportHasTheOpeningAndClosingBalanceRows()
+    {
+        var companyId = await CreateCompanyAsync("XLSX Stock Co");
+        var response = await _client.GetAsync($"/api/stock/book/xlsx?companyId={companyId}&financialYear={Fy}");
+        response.EnsureSuccessStatusCode();
+        Assert.Equal("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", response.Content.Headers.ContentType!.MediaType);
+
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        using var stream = new MemoryStream(bytes);
+        using var workbook = new ClosedXML.Excel.XLWorkbook(stream);
+        var text = string.Join("\n", workbook.Worksheets.First().CellsUsed().Select(c => c.GetString()));
+        Assert.Contains("सुरुवातीची शिल्लक", text);
+        Assert.Contains("अंतिम शिल्लक", text);
+    }
 }

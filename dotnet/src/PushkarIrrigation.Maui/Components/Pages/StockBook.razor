@@ -42,6 +42,7 @@ else
 
         <button class="btn btn-secondary mb-3" @onclick="SavePdfAsync">Save PDF</button>
         <button class="btn btn-secondary mb-3" @onclick="SaveCsvAsync">Export CSV</button>
+        <button class="btn btn-secondary mb-3" @onclick="SaveExcelAsync">Save Excel</button>
         @if (_lastSavedPdfPath is not null)
         {
             <p class="text-muted">Saved to: @_lastSavedPdfPath</p>
@@ -146,6 +147,22 @@ else
         Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, fileName);
         await File.WriteAllTextAsync(path, csvText, System.Text.Encoding.UTF8);
+
+        await Launcher.Default.OpenAsync(new OpenFileRequest(fileName, new ReadOnlyFile(path)));
+    }
+
+    private async Task SaveExcelAsync()
+    {
+        if (_book is null) return;
+        var xlsxBytes = RegisterExcel.StockBookWorkbook(_book);
+
+        var fileName = $"stock_book_{_book.FinancialYear}.xlsx";
+        var dir = OperatingSystem.IsWindows()
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PushkarIrrigation", "registers")
+            : Path.Combine(FileSystem.CacheDirectory, "registers");
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, fileName);
+        await File.WriteAllBytesAsync(path, xlsxBytes);
 
         await Launcher.Default.OpenAsync(new OpenFileRequest(fileName, new ReadOnlyFile(path)));
     }
