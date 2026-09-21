@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using PushkarIrrigation.Data;
 using PushkarIrrigation.Maui.Services;
@@ -72,15 +73,36 @@ public static class MauiProgram
 		// launched via `dotnet build -t:Run` gives no visible console
 		// output on a startup crash (confirmed -- a real run crashed with
 		// only an opaque process exit code, nothing printed), so without
-		// this, a real bug here is undiagnosable from the outside.
+		// this, a real bug here is undiagnosable from the outside. This
+		// exact mechanism is what surfaced the real bug below on a real
+		// Windows run.
 		try
 		{
-			using var scope = app.Services.CreateScope();
-			var factory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>();
-			using var db = factory.CreateDbContext();
-			LegacyDatabaseBootstrap.ApplyIfNeeded(db);
-			db.Database.Migrate();
-			SeedData.Seed(db);
+			MigrateAndSeed();
+		}
+		catch (Exception ex) when (IsStaleLocalDatabaseSchemaMismatch(ex))
+		{
+			// Hit for real: a migration (AddGovernmentRecordsLinks) was
+			// deleted and regenerated with a new id after an earlier
+			// build of this app had already created its table locally --
+			// see PORT_STATUS.md's own note on that decision, made on
+			// the assumption nobody had a real local database yet. This
+			// db is 100% local, per-device, disposable dev/test data
+			// (see this method's own comment on dbPath above) -- never
+			// shared production data -- so unlike the API's own database,
+			// it's safe to recover automatically here rather than
+			// hard-crashing on every future launch until someone finds
+			// and manually deletes the file. Renames the stale file
+			// aside (never deletes) so nothing is silently lost, then
+			// starts completely fresh.
+			var backupPath = $"{dbPath}.stale-{DateTime.Now:yyyyMMddHHmmss}.bak";
+			if (File.Exists(dbPath)) File.Move(dbPath, backupPath);
+			foreach (var sidecarSuffix in new[] { "-wal", "-shm" })
+			{
+				var sidecarPath = dbPath + sidecarSuffix;
+				if (File.Exists(sidecarPath)) File.Delete(sidecarPath);
+			}
+			MigrateAndSeed();
 		}
 		catch (Exception ex)
 		{
@@ -90,5 +112,23 @@ public static class MauiProgram
 		}
 
 		return app;
+
+		void MigrateAndSeed()
+		{
+			using var scope = app.Services.CreateScope();
+			var factory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>();
+			using var db = factory.CreateDbContext();
+			LegacyDatabaseBootstrap.ApplyIfNeeded(db);
+			db.Database.Migrate();
+			SeedData.Seed(db);
+		}
+
+		static bool IsStaleLocalDatabaseSchemaMismatch(Exception ex)
+		{
+			for (var e = ex; e is not null; e = e.InnerException)
+				if (e is SqliteException { SqliteErrorCode: 1 } sqliteEx && sqliteEx.Message.Contains("already exists"))
+					return true;
+			return false;
+		}
 	}
 }

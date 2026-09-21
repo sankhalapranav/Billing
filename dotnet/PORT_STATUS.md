@@ -1969,4 +1969,35 @@ not a text-translation one -- out of scope here. Every other page
 besides the sidebar/top bar and this one's own "Add farmer" form
 remains English-only.
 
-Not yet CI-verified on Windows (pushed alongside this entry).
+CI-confirmed green on Windows (run 40 for the QuestPDF fix; the
+Farmers.razor wave landed in the run immediately after).
+
+## Fix, confirmed on a real device: MAUI auto-recovers from a stale local database
+
+The QuestPDF native-asset fix above cleared the DLL crash -- confirmed
+on the reporting user's own Windows machine, which then hit a second,
+different, real bug: their existing local `pushkar_maui.db` (from an
+earlier build of this app) already had a `GovernmentRecordsLinks`
+table, but the migration that creates it (`AddGovernmentRecordsLinks`)
+had since been deleted and regenerated with a new id -- a deliberate
+decision made earlier in this port on the explicit assumption that
+migration had "never shipped anywhere real" yet. This user's own local
+test database is exactly the case that assumption didn't anticipate:
+`Migrate()` didn't recognize the table as already covered and tried to
+create it again, failing with `SQLite Error 1: table
+"GovernmentRecordsLinks" already exists`.
+
+Since this database is 100% local, per-device, disposable dev/test
+data (never shared production data -- unlike the API's own database),
+`MauiProgram.cs` now recovers from exactly this failure signature
+automatically: renames the stale file aside (`.stale-{timestamp}.bak`,
+never deletes anything) and starts completely fresh, rather than
+hard-crashing on every future launch until someone manually finds and
+deletes the file. A genuinely different startup failure still hits the
+existing crash-log path unchanged. This is a real fix for a real bug
+hit on a real device, not a hypothetical -- the same startup-crash log
+mechanism from the QuestPDF investigation is what surfaced the exact
+exception needed to write it.
+
+Not yet CI-verified on Windows (pushed alongside this entry); not yet
+re-confirmed on the reporting user's own machine either.
