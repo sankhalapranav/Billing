@@ -2027,3 +2027,35 @@ separate system-wide installer step nobody would otherwise know to
 run. Not yet CI-verified (CI only builds, never runs the packaged exe,
 so it can't confirm a runtime-only fix like this one) or re-confirmed
 on the reporting user's own machine.
+
+## Widened crash logging to the whole app lifecycle, and fixed a bug in the recovery fix itself
+
+After the three fixes above, the app started exiting cleanly (code 0,
+nothing in Event Viewer) without ever showing its window --
+`MauiProgram.cs`'s own try/catch only covers the narrow DB-init/
+migrate/seed window, so whatever was failing wasn't reaching it.
+`Platforms/Windows/App.xaml.cs` now hooks
+`AppDomain.CurrentDomain.UnhandledException`,
+`Application.UnhandledException`, and
+`TaskScheduler.UnobservedTaskException`, appending to the same crash
+log file -- the same diagnostic mechanism that already found the three
+bugs above, widened to cover the entire app lifecycle instead of just
+its first few hundred milliseconds.
+
+That widened logging immediately found a real bug in the stale-database
+recovery fix itself: `File.Move(dbPath, backupPath)` was failing with
+"the process cannot access the file because it is being used by
+another process" -- a well-known Windows/SQLite gotcha where disposing
+a `DbContext` returns its `SqliteConnection` to
+`Microsoft.Data.Sqlite`'s own connection pool rather than releasing the
+underlying file handle. Fixed by calling
+`SqliteConnection.ClearAllPools()` before the rename, and the recovery
+block's own `File.Move`/second `MigrateAndSeed()` call is now wrapped
+in its own try/catch routed through the same logging path, so a
+failure during recovery itself can no longer escape unlogged the way
+this one did (it was only caught at all because of the newly-added
+global WinUI handler, which shouldn't have been the only thing
+standing between this and a silent, undiagnosable failure).
+
+Not yet CI-verified or re-confirmed on the reporting user's own
+machine.

@@ -1,4 +1,4 @@
-﻿using Microsoft.Data.Sqlite;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using PushkarIrrigation.Data;
@@ -94,21 +94,39 @@ public static class MauiProgram
 			// hard-crashing on every future launch until someone finds
 			// and manually deletes the file. Renames the stale file
 			// aside (never deletes) so nothing is silently lost, then
-			// starts completely fresh.
-			var backupPath = $"{dbPath}.stale-{DateTime.Now:yyyyMMddHHmmss}.bak";
-			if (File.Exists(dbPath)) File.Move(dbPath, backupPath);
-			foreach (var sidecarSuffix in new[] { "-wal", "-shm" })
+			// starts completely fresh. Wrapped in its own try/catch
+			// routed through the same LogAndRethrow as everything else
+			// below -- a failure during recovery (hit for real, see
+			// ClearAllPools's own comment) must not escape unlogged.
+			try
 			{
-				var sidecarPath = dbPath + sidecarSuffix;
-				if (File.Exists(sidecarPath)) File.Delete(sidecarPath);
+				// ClearAllPools() first: hit for real on a Windows run.
+				// Disposing the DbContext above returns its
+				// SqliteConnection to Microsoft.Data.Sqlite's own
+				// connection pool rather than releasing the underlying
+				// file handle, so File.Move below failed with "the
+				// process cannot access the file because it is being
+				// used by another process" even though nothing else had
+				// it open; the standard fix for that well-known
+				// Windows/SQLite pooling gotcha.
+				SqliteConnection.ClearAllPools();
+				var backupPath = $"{dbPath}.stale-{DateTime.Now:yyyyMMddHHmmss}.bak";
+				if (File.Exists(dbPath)) File.Move(dbPath, backupPath);
+				foreach (var sidecarSuffix in new[] { "-wal", "-shm" })
+				{
+					var sidecarPath = dbPath + sidecarSuffix;
+					if (File.Exists(sidecarPath)) File.Delete(sidecarPath);
+				}
+				MigrateAndSeed();
 			}
-			MigrateAndSeed();
+			catch (Exception recoveryEx)
+			{
+				LogAndRethrow(recoveryEx);
+			}
 		}
 		catch (Exception ex)
 		{
-			var logPath = Path.Combine(Path.GetTempPath(), "pushkar_maui_startup_crash.log");
-			File.WriteAllText(logPath, $"{DateTime.Now:O}\nDB path: {dbPath}\n\n{ex}\n");
-			throw;
+			LogAndRethrow(ex);
 		}
 
 		return app;
@@ -129,6 +147,13 @@ public static class MauiProgram
 				if (e is SqliteException { SqliteErrorCode: 1 } sqliteEx && sqliteEx.Message.Contains("already exists"))
 					return true;
 			return false;
+		}
+
+		void LogAndRethrow(Exception ex)
+		{
+			var logPath = Path.Combine(Path.GetTempPath(), "pushkar_maui_startup_crash.log");
+			File.WriteAllText(logPath, $"{DateTime.Now:O}\nDB path: {dbPath}\n\n{ex}\n");
+			throw ex;
 		}
 	}
 }
