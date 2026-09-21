@@ -11,6 +11,11 @@
 
 <p><em>Per-company details used across the Farmer Filing wizard and printed papers -- Technical Representative and CML numbers per line type are shown on Annexure 5/6/7 and picked up automatically when a scheme file is billed to that company.</em></p>
 
+@if (_error is not null)
+{
+    <p class="text-danger">@_error</p>
+}
+
 @if (_companies is null)
 {
     <p><em>Loading...</em></p>
@@ -150,6 +155,7 @@ else
 
 @code {
     private List<ManufacturingCompany>? _companies;
+    private string? _error;
     private ManufacturingCompany _newCompany = new();
     private int? _editingId;
     private ManufacturingCompany? _editModel;
@@ -228,11 +234,26 @@ else
         await LoadCompaniesAsync();
     }
 
+    // Same referential guard ManufacturingCompaniesController.Delete
+    // enforces on the API side -- checked here directly since this page
+    // talks to the database itself, not through that controller.
     private async Task DeleteAsync(int id)
     {
+        _error = null;
         await using var db = await DbFactory.CreateDbContextAsync();
         var company = await db.ManufacturingCompanies.FindAsync(id);
         if (company is null) return;
+
+        var inUse = await db.Purchases.AnyAsync(p => p.ManufacturingCompanyId == id)
+            || await db.ComponentOpeningBalances.AnyAsync(b => b.ManufacturingCompanyId == id)
+            || await db.GstrFilings.AnyAsync(g => g.ManufacturingCompanyId == id)
+            || await db.SchemeFiles.AnyAsync(f => f.ManufacturingCompanyId == id);
+        if (inUse)
+        {
+            _error = "Can't delete a manufacturing company that already has purchases, opening balances, GSTR filings, or scheme files against it.";
+            return;
+        }
+
         db.ManufacturingCompanies.Remove(company);
         await db.SaveChangesAsync();
         await LoadCompaniesAsync();

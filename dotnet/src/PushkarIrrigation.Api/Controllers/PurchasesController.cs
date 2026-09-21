@@ -8,11 +8,11 @@ using PushkarIrrigation.Domain.Entities;
 namespace PushkarIrrigation.Api.Controllers;
 
 /// <summary>
-/// Port of the `router` half of app/routers/purchases.py -- BOQ/CSV
-/// import-export/print rendering are still deferred (see PORT_STATUS.md).
-/// `total_paise` is computed from Items (PurchaseItem, the shop's own
-/// priced stock-in lines) when present, 0 for a purchase carrying only
-/// BIS component quantities -- same as the Python original.
+/// Port of the `router` half of app/routers/purchases.py, including
+/// Annexure 5A CSV export/import (BOQ is still deferred -- see
+/// PORT_STATUS.md). `total_paise` is computed from Items (PurchaseItem,
+/// the shop's own priced stock-in lines) when present, 0 for a purchase
+/// carrying only BIS component quantities -- same as the Python original.
 /// </summary>
 [ApiController]
 [Route("api/purchases")]
@@ -114,6 +114,55 @@ public class PurchasesController(AppDbContext db) : ControllerBase
         var settings = await db.Settings.FirstOrDefaultAsync();
         var pdf = RegisterDocuments.PurchaseRegister(reg, settings?.ShopName, settings?.Address, settings?.Gstin);
         return File(pdf, "application/pdf", $"annexure-5a-{fy}.pdf");
+    }
+
+    [HttpGet("annexure-5a/csv")]
+    public async Task<IActionResult> Annexure5ACsv(int companyId, string? financialYear)
+    {
+        var fy = financialYear ?? FinancialYear.Current();
+        var reg = PurchaseLedger.PurchaseRegister(db, companyId, fy);
+        var purchaseIds = reg.Months.SelectMany(m => m.Bills.Select(b => b.Id)).ToList();
+        var supplierNames = purchaseIds.Count == 0
+            ? new Dictionary<int, string>()
+            : await db.Purchases.Where(p => purchaseIds.Contains(p.Id))
+                .Join(db.Suppliers, p => p.SupplierId, s => s.Id, (p, s) => new { p.Id, s.Name })
+                .ToDictionaryAsync(x => x.Id, x => x.Name);
+        var csvText = RegisterCsv.RenderPurchaseRegisterCsv(reg, supplierNames);
+        return File(System.Text.Encoding.UTF8.GetBytes(csvText), "text/csv", $"purchase_register_{fy}.csv");
+    }
+
+    /// <summary>Bulk-entry for historical Annexure 5(A) bills, at the
+    /// category-quantity level the register itself tracks -- see
+    /// RegisterCsv's own doc comment for why this stays separate from
+    /// the priced "Add Bill" form. Every imported row shares the one
+    /// supplierId given for the whole batch, since the register itself
+    /// doesn't track supplier per bill and there's no honest way to
+    /// guess one from the CSV. A bill_no already on file for this
+    /// company + financial year is skipped, not duplicated, so
+    /// re-uploading the same file (or one with a few new rows appended)
+    /// is always safe.</summary>
+    [HttpPost("annexure-5a/import")]
+    public async Task<ActionResult<PurchaseImportResultOut>> Annexure5AImport(int companyId, int supplierId, IFormFile file, string? financialYear)
+    {
+        var supplier = await db.Suppliers.FindAsync(supplierId);
+        if (supplier is null) return NotFound("Supplier not found");
+        var fy = financialYear ?? FinancialYear.Current();
+
+        string content;
+        using (var reader = new StreamReader(file.OpenReadStream(), System.Text.Encoding.UTF8))
+            content = await reader.ReadToEndAsync();
+        content = content.TrimStart('﻿');
+
+        RegisterCsv.ImportResult result;
+        try
+        {
+            result = await RegisterCsv.ImportPurchasesAsync(db, companyId, supplierId, fy, content);
+        }
+        catch (RegisterCsv.PurchaseCsvError e)
+        {
+            return BadRequest(e.Message);
+        }
+        return new PurchaseImportResultOut(result.Created, result.SkippedDuplicates, result.TotalRows);
     }
 
     [HttpGet("opening-balance")]

@@ -6,9 +6,9 @@ using Xunit;
 namespace PushkarIrrigation.Tests.Api;
 
 /// <summary>Port of backend/tests/test_manufacturing_company_cml.py's
-/// round-trip and delete-guard-missing cases. The "can't delete if
-/// referenced by a Purchase" guard isn't ported yet (Purchases aren't
-/// ported) -- see PORT_STATUS.md.</summary>
+/// round-trip case, plus this port's own delete-guard tests (Purchases
+/// weren't ported yet when this class was first written -- see
+/// Delete's own doc comment in the controller).</summary>
 public class ManufacturingCompaniesControllerTests : IDisposable
 {
     private readonly TestApiFactory _factory = new();
@@ -69,5 +69,25 @@ public class ManufacturingCompaniesControllerTests : IDisposable
     {
         var response = await _client.DeleteAsync("/api/manufacturing-companies/999999");
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task DeletingACompanyWithAPurchaseAgainstItIsRefused()
+    {
+        var company = (await (await _client.PostAsJsonAsync(
+            "/api/manufacturing-companies",
+            new ManufacturingCompanyIn("In-Use Test Co", null, null, null, null, null, null, null, null, null, null)
+        )).Content.ReadFromJsonAsync<ManufacturingCompanyOut>())!;
+        var supplier = (await (await _client.PostAsJsonAsync(
+            "/api/suppliers", new SupplierIn("Guard Test Supplier", null, null, null, null, null)
+        )).Content.ReadFromJsonAsync<SupplierOut>())!;
+        await _client.PostAsJsonAsync("/api/purchases", new PurchaseIn(
+            supplier.Id, company.Id, "GUARD-1", "2026-09-21", "2026-27", new()));
+
+        var deleteResponse = await _client.DeleteAsync($"/api/manufacturing-companies/{company.Id}");
+        Assert.Equal(HttpStatusCode.BadRequest, deleteResponse.StatusCode);
+
+        var listed = await _client.GetFromJsonAsync<List<ManufacturingCompanyOut>>("/api/manufacturing-companies");
+        Assert.Contains(listed!, c => c.Id == company.Id);
     }
 }

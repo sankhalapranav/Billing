@@ -7,10 +7,8 @@ using PushkarIrrigation.Domain.Entities;
 namespace PushkarIrrigation.Api.Controllers;
 
 /// <summary>Port of app/routers/crops.py's manufacturing-company
-/// endpoints. The delete guard (refuse if referenced by a Purchase,
-/// opening balance, GSTR filing, or scheme file) is deferred until
-/// those tables are ported -- tracked in PORT_STATUS.md, not silently
-/// dropped.</summary>
+/// endpoints, including the referential delete guard -- see
+/// Delete's own doc comment.</summary>
 [ApiController]
 [Route("api/manufacturing-companies")]
 public class ManufacturingCompaniesController(AppDbContext db) : ControllerBase
@@ -67,11 +65,26 @@ public class ManufacturingCompaniesController(AppDbContext db) : ControllerBase
         return ToDto(company);
     }
 
+    /// <summary>Closes the gap this file's own class comment used to
+    /// flag: refuses to delete a company still referenced by a
+    /// Purchase, opening balance, GSTR filing, or scheme file --
+    /// deleting it would either orphan those rows' own
+    /// ManufacturingCompanyId (a plain, unconfigured-cascade FK in
+    /// AppDbContext) or silently break the Purchase Register/Annexure
+    /// 5A screens that group by company.</summary>
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id)
     {
         var company = await db.ManufacturingCompanies.FindAsync(id);
         if (company is null) return NotFound("Manufacturing company not found");
+
+        var inUse = await db.Purchases.AnyAsync(p => p.ManufacturingCompanyId == id)
+            || await db.ComponentOpeningBalances.AnyAsync(b => b.ManufacturingCompanyId == id)
+            || await db.GstrFilings.AnyAsync(g => g.ManufacturingCompanyId == id)
+            || await db.SchemeFiles.AnyAsync(f => f.ManufacturingCompanyId == id);
+        if (inUse)
+            return BadRequest("Can't delete a manufacturing company that already has purchases, opening balances, GSTR filings, or scheme files against it.");
+
         db.ManufacturingCompanies.Remove(company);
         await db.SaveChangesAsync();
         return Ok();

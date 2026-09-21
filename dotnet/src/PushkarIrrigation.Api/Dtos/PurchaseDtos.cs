@@ -64,3 +64,5 @@ public record OpeningBalancesOut(int CompanyId, string FinancialYear, Dictionary
 public record GstrFilingIn(int CompanyId, string FinancialYear, int Month, string? Gstr3bFiledOn, string? Gstr1FiledOn);
 
 public record GstrFilingOut(int CompanyId, string FinancialYear, int Month, string? Gstr3bFiledOn, string? Gstr1FiledOn);
+
+public record PurchaseImportResultOut(int Created, int SkippedDuplicates, int TotalRows);

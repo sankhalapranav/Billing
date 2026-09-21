@@ -2645,3 +2645,90 @@ examples elsewhere in this codebase. The `windows-latest`
 `MAUI Blazor Hybrid build` CI job is still the first real compile
 confirmation, and a real device run (dragging/zooming/clicking the canvas
 by hand) remains outstanding, same as most MAUI screens in this file.
+
+## Wave 84: Manufacturing Company delete guard, Purchase Register CSV export/import, manual QA checklist
+
+Picked from the "smaller remaining items" bundle after Waves 81-83, plus a
+real deliverable for the one item on that list this port genuinely can't do
+itself: verifying any of it on an actual Windows/Android device. Excel
+export and the Customer/Purchase Returns modules -- the two largest items in
+that same bundle -- are still not started; this wave is honest about only
+doing the well-scoped subset.
+
+**Manufacturing Company delete guard.** `ManufacturingCompaniesController
+.Delete` (API) and `ManufacturingCompanies.razor`'s `DeleteAsync` (MAUI, its
+own direct-DB copy of the same check) now refuse a delete when the company
+still has a Purchase, ComponentOpeningBalance, GstrFiling, or SchemeFile
+against it, returning a friendly 400 (API) or an inline red error message
+(MAUI) instead of letting the DB-level `DeleteBehavior.Restrict` foreign key
+throw a raw exception. This was flagged as an open gap in the controller's
+own class doc comment since the file was first written; that comment (and
+`AppDbContext`'s FK-config comment above the same relationship) are updated
+to describe the real guard instead. 1 new API test
+(`DeletingACompanyWithAPurchaseAgainstItIsRefused`) alongside the existing
+3 in `ManufacturingCompaniesControllerTests`.
+
+**Register CSV export/import** (`Data/RegisterCsv.cs`, new) -- a faithful
+port of the Python backend's `register_csv.py`, read directly from
+`backend/app/services/register_csv.py` and cross-checked against
+`backend/app/routers/purchases.py`'s actual endpoint contract rather than
+guessed:
+
+- `RenderPurchaseRegisterCsv`/`RenderSalesRegisterCsv`/`RenderStockBookCsv`
+  render straight from the same `PurchaseLedger`/`SalesLedger` result
+  records the on-screen registers and PDF exports already compute, so a
+  CSV can never disagree with what's rendered.
+- `ParsePurchaseImportCsv` + `ImportPurchasesAsync` are the import side --
+  **Purchase only**, at the category-quantity level the register itself
+  tracks (`bill_no`/`bill_date` plus any of the 9 BIS category columns).
+  Sales and Stock Book stay export-only, same reasoning as the Python
+  original: an invoice only comes from the real quotation -> convert-to-
+  invoice flow, and Stock is a live-computed balance, never something
+  typed in directly. Every imported row shares one `supplierId` for the
+  whole upload (the register has no per-bill supplier concept), and a
+  `bill_no` already on file for that company + financial year is
+  **skipped, not duplicated** -- re-uploading the same file (or one with a
+  few new rows appended) is always safe.
+- No new NuGet dependency for CSV parsing: a small hand-written RFC
+  4180-aware line/field splitter (`ParseCsvLines`), matching the
+  "dependency-free" precedent `Api/CsvExport.cs` already set for the
+  Reports CSV export.
+- `ImportPurchasesAsync` is one shared method (parse, skip-duplicate
+  insert, save) called by both `PurchasesController.Annexure5AImport`
+  (API) and `PurchaseRegister.razor`'s new import button (MAUI), so the
+  two surfaces can't drift into different duplicate-detection behavior.
+
+Endpoints wired: `GET /api/purchases/annexure-5a/csv`,
+`POST /api/purchases/annexure-5a/import`, `GET /api/sales/annexure-d/csv`,
+`GET /api/stock/book/csv`. MAUI UI: "Export CSV" buttons on
+`PurchaseRegister.razor`/`SalesRegister.razor`/`StockBook.razor` (same
+direct-DB, `Launcher.Default.OpenAsync`-to-save pattern the existing "Save
+PDF" buttons already use), plus an "Import historical bills from CSV" card
+on `PurchaseRegister.razor` with a supplier picker and `FilePicker.Default
+.PickAsync` (same file-picking pattern `FarmerFiling.razor`'s document
+uploads already use).
+
+9 new `RegisterCsv` unit tests (export formatting incl. CSV quoting, import
+parsing success/error cases incl. malformed-header and non-numeric-quantity
+errors, quoted-field handling) and 7 new wire-level API tests
+(`RegisterCsvControllerTests`: export contents, import creates rows,
+re-import skips duplicates instead of duplicating, malformed CSV returns
+400, unknown supplier returns 404, Stock/Sales CSV export shape) plus the 1
+delete-guard test above -- 212/212 tests passing (195 existing + 17 new).
+
+**Real-device verification (item #3 from the last "what's next" pass):**
+this port cannot itself run a MAUI app on Windows/Android/iOS hardware --
+there is no such device in this environment, only CI's `windows-latest`
+runner which compiles but doesn't click anything. Rather than claim
+verification that didn't happen, this wave adds `MANUAL_QA_CHECKLIST.md`:
+a concrete, check-off-able list covering every MAUI screen built across
+Waves 81-84 that has only ever been verified by CI compilation, not by a
+person using it. It is the honest version of "verify on a real device" this
+port can actually deliver -- a real device run against it is still
+genuinely outstanding and needs a human with the hardware.
+
+Deferred, unchanged from Wave 83: Excel export, Customer/Purchase Returns
+modules (the two largest items from the same original bundle), and the
+location placeholder-name fix UI (not started, needs its own read of the
+real Python `/api/locations/*` "upgrade a placeholder in place" endpoint
+first).

@@ -80,10 +80,11 @@ public class AppDbContext : DbContext
             .HasForeignKey(p => p.SupplierId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        // Unconditional for now, same as ManufacturingCompanyController's own
-        // delete -- the Python backend's referential delete guard on
-        // ManufacturingCompany (refuses delete while Purchase/opening-balance/
-        // GSTR rows exist) isn't ported yet either. See PORT_STATUS.md.
+        // Restrict (not cascade) at the DB level is the backstop;
+        // ManufacturingCompaniesController.Delete checks the same
+        // four tables itself first, so a blocked delete comes back as a
+        // clean 400 with an explanation rather than an unhandled SQLite
+        // FK-constraint exception surfacing as a raw 500.
         modelBuilder.Entity<Purchase>()
             .HasOne<ManufacturingCompany>()
             .WithMany()

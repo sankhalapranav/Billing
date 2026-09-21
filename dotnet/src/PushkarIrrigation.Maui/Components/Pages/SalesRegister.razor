@@ -41,6 +41,7 @@ else
     @if (_register is not null)
     {
         <button class="btn btn-secondary mb-3" @onclick="SavePdfAsync">Save PDF (Parishisht ड)</button>
+        <button class="btn btn-secondary mb-3" @onclick="SaveCsvAsync">Export CSV</button>
         @if (_lastSavedPdfPath is not null)
         {
             <p class="text-muted">Saved to: @_lastSavedPdfPath</p>
@@ -138,6 +139,22 @@ else
         var path = Path.Combine(dir, fileName);
         await File.WriteAllBytesAsync(path, pdfBytes);
         _lastSavedPdfPath = path;
+
+        await Launcher.Default.OpenAsync(new OpenFileRequest(fileName, new ReadOnlyFile(path)));
+    }
+
+    private async Task SaveCsvAsync()
+    {
+        if (_register is null) return;
+        var csvText = RegisterCsv.RenderSalesRegisterCsv(_register);
+
+        var fileName = $"sales_register_{_register.FinancialYear}.csv";
+        var dir = OperatingSystem.IsWindows()
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PushkarIrrigation", "registers")
+            : Path.Combine(FileSystem.CacheDirectory, "registers");
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, fileName);
+        await File.WriteAllTextAsync(path, csvText, System.Text.Encoding.UTF8);
 
         await Launcher.Default.OpenAsync(new OpenFileRequest(fileName, new ReadOnlyFile(path)));
     }
