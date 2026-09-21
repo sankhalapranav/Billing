@@ -457,4 +457,46 @@ public class SchemeFilesControllerTests : IDisposable
         var response = await _client.PostAsJsonAsync("/api/scheme-files/999999/portal-upload", new PortalUploadIn("X", "2026-09-21"));
         Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
     }
+
+    [Fact]
+    public async Task ClosureSummaryListsBlockersOnABrandNewFile()
+    {
+        var farmerId = await CreateFarmerAsync();
+        var schemeId = await GetPocraSchemeIdAsync();
+        var created = (await (await _client.PostAsJsonAsync("/api/scheme-files", new SchemeFileIn(farmerId, schemeId)))
+            .Content.ReadFromJsonAsync<SchemeFileOut>())!;
+
+        var summary = await _client.GetFromJsonAsync<CaseSummaryOut>($"/api/scheme-files/{created.Id}/closure-summary");
+
+        Assert.False(summary!.DocumentsComplete);
+        Assert.False(summary.SubsidyFullyReceived);
+        Assert.False(summary.AllInvoicesPaid);
+        Assert.NotEmpty(summary.Blockers);
+    }
+
+    [Fact]
+    public async Task CloseReturnsBadRequestWhileBlockersRemain()
+    {
+        var farmerId = await CreateFarmerAsync();
+        var schemeId = await GetPocraSchemeIdAsync();
+        var created = (await (await _client.PostAsJsonAsync("/api/scheme-files", new SchemeFileIn(farmerId, schemeId)))
+            .Content.ReadFromJsonAsync<SchemeFileOut>())!;
+
+        var response = await _client.PostAsync($"/api/scheme-files/{created.Id}/close", null);
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ClosureSummaryForAnUnknownFileReturns404()
+    {
+        var response = await _client.GetAsync("/api/scheme-files/999999/closure-summary");
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CloseForAnUnknownFileReturns404()
+    {
+        var response = await _client.PostAsync("/api/scheme-files/999999/close", null);
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
+    }
 }

@@ -422,4 +422,36 @@ public class SchemeFilesController(AppDbContext db) : ControllerBase
         var schemeFile = await db.SchemeFiles.FindAsync(id);
         return ToDto(schemeFile!);
     }
+
+    /// <summary>The "Closure" step -- see CaseClosureLedger.cs's own
+    /// doc comment for exactly what "subsidy/payment received and all
+    /// documents complete" checks.</summary>
+    [HttpGet("{id:int}/closure-summary")]
+    public async Task<ActionResult<CaseSummaryOut>> ClosureSummary(int id)
+    {
+        try
+        {
+            var summary = await CaseClosureLedger.GetSummary(db, id);
+            return new CaseSummaryOut(summary.TotalPaidPaise, summary.TotalSubsidyReceivedPaise, summary.DocumentsComplete, summary.SubsidyFullyReceived, summary.AllInvoicesPaid, summary.Blockers);
+        }
+        catch (CaseClosureLedger.CaseClosureValidationError e)
+        {
+            return NotFound(e.Message);
+        }
+    }
+
+    [HttpPost("{id:int}/close")]
+    public async Task<ActionResult<SchemeFileOut>> Close(int id, string? userName = "api")
+    {
+        try
+        {
+            await CaseClosureLedger.Close(db, id, userName ?? "api");
+        }
+        catch (CaseClosureLedger.CaseClosureValidationError e)
+        {
+            return e.Message == "Scheme file not found" ? NotFound(e.Message) : BadRequest(e.Message);
+        }
+        var schemeFile = await db.SchemeFiles.FindAsync(id);
+        return ToDto(schemeFile!);
+    }
 }

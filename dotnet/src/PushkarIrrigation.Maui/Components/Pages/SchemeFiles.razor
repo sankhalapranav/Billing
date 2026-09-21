@@ -257,6 +257,39 @@ else
                                 </div>
                             </div>
                         }
+                        @if (f.Status == CaseStages.CaseClosed)
+                        {
+                            <span class="badge bg-success">Case Closed</span>
+                        }
+                        else
+                        {
+                            <button class="btn btn-sm btn-link" @onclick="() => ToggleClosureAsync(f.Id)">
+                                @(_expandedClosure == f.Id ? "Hide closure" : "Show closure")
+                            </button>
+                            @if (_expandedClosure == f.Id)
+                            {
+                                <div class="border rounded p-2 mb-1">
+                                    @if (_closureSummary is null)
+                                    {
+                                        <p class="text-muted small mb-0"><em>Loading...</em></p>
+                                    }
+                                    else if (_closureSummary.Blockers.Count == 0)
+                                    {
+                                        <p class="text-success small mb-1">Ready to close -- @Rupees(_closureSummary.TotalPaidPaise) paid, @Rupees(_closureSummary.TotalSubsidyReceivedPaise) subsidy received.</p>
+                                        <button class="btn btn-sm btn-primary" @onclick="() => CloseCaseAsync(f.Id)">Close Case</button>
+                                    }
+                                    else
+                                    {
+                                        <ul class="small mb-0 ps-3">
+                                            @foreach (var blocker in _closureSummary.Blockers)
+                                            {
+                                                <li class="text-warning">@blocker</li>
+                                            }
+                                        </ul>
+                                    }
+                                </div>
+                            }
+                        }
                         <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteFileAsync(f)">Delete</button>
                     </td>
                 </tr>
@@ -352,6 +385,9 @@ else
     private Dictionary<int, DateTime> _officerVerificationDate = new();
     private Dictionary<int, string> _officerVerificationStatus = new();
     private Dictionary<int, string> _officerVerificationRemarks = new();
+
+    private int? _expandedClosure;
+    private CaseClosureLedger.CaseSummary? _closureSummary;
 
     private static string Rupees(long paise) => (paise / 100m).ToString("N2");
 
@@ -695,6 +731,38 @@ else
         {
             return;
         }
+        await LoadFilesAsync();
+    }
+
+    private async Task ToggleClosureAsync(int schemeFileId)
+    {
+        if (_expandedClosure == schemeFileId) { _expandedClosure = null; _closureSummary = null; return; }
+        _expandedClosure = schemeFileId;
+        await LoadClosureSummaryAsync(schemeFileId);
+    }
+
+    private async Task LoadClosureSummaryAsync(int schemeFileId)
+    {
+        _closureSummary = null;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _closureSummary = await CaseClosureLedger.GetSummary(db, schemeFileId);
+    }
+
+    /// <summary>MAUI-direct-database call into CaseClosureLedger
+    /// (PushkarIrrigation.Data) -- see that file's own doc comment.</summary>
+    private async Task CloseCaseAsync(int schemeFileId)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        try
+        {
+            await CaseClosureLedger.Close(db, schemeFileId, CurrentUser.Current?.Name ?? "unknown");
+        }
+        catch (CaseClosureLedger.CaseClosureValidationError)
+        {
+            return;
+        }
+        _expandedClosure = null;
+        _closureSummary = null;
         await LoadFilesAsync();
     }
 

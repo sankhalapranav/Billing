@@ -71,3 +71,5 @@ public record DocumentChecklistOut(List<string> Missing, bool IsComplete);
 public record PortalUploadIn(string ApplicationNumber, string UploadDate);
 
 public record OfficerVerificationIn(string OfficerName, string VerificationDate, string Status, string? Remarks);
+
+public record CaseSummaryOut(long TotalPaidPaise, long TotalSubsidyReceivedPaise, bool DocumentsComplete, bool SubsidyFullyReceived, bool AllInvoicesPaid, List<string> Blockers);

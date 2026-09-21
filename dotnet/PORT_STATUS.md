@@ -3420,3 +3420,57 @@ what a real case would have by the time it bills. 313/313 tests passing
 (310 existing + 3 new).
 
 Still open, tracked as Wave I: the Case Closed gate.
+
+## Wave 97 (Wave I of the new farmer-case workflow): the Case Closed gate
+
+Closes "Closure: Once subsidy/payment is received and all documents
+are complete, mark the farmer Case Closed" -- the ninth and last of the
+planned waves implementing the customer's full farmer-case workflow
+specification (Waves A-I, this file's own Wave 89 section onward).
+
+**`Data/CaseClosureLedger.cs`** (new) -- `GetSummary` reuses
+`DocumentChecklistLedger`/`SubsidyInstallmentLedger`'s own data rather
+than re-deriving completeness rules, and additionally requires every
+`Invoice` actually billed against the case (`Invoice.SchemeFileId`) to
+be fully paid -- the spec's own "subsidy/payment received" covers both
+halves of what a farmer owes and is owed. Returns a blocker list (empty
+= ready to close) plus the totals actually paid/received so far.
+`Close` throws while any blocker remains; once every condition is
+satisfied it transitions the case through `CaseStages.FinalSettlement`
+(both a real stage in the 15-stage list and the spec's own wording)
+and then `CaseStages.CaseClosed`. Closing is a one-way door in this
+wave -- calling `Close` again on an already-closed case is a no-op
+rather than re-recording the same transition, and there is deliberately
+no "reopen" endpoint here: a shop that needs to correct a closed case
+can still use the plain status dropdown `SchemeFiles.razor` already has
+(same "never a strictly enforced state machine" philosophy
+`CaseStages.cs`'s own doc comment has stated since Wave A).
+
+**API**: `GET /api/scheme-files/{id}/closure-summary`, `POST
+.../close`.
+
+**MAUI**: `SchemeFiles.razor` gained a "Show/Hide closure" toggle per
+open file -- while blockers remain it lists them; once clear it shows
+the totals paid/received and a "Close Case" button. A closed case shows
+a plain "Case Closed" badge instead (no further actions offered there).
+
+9 new tests: 5 `CaseClosureLedgerTests` (every individual blocker
+listed on a brand-new file, `Close` throwing while any blocker
+remains, the full happy path transitioning through `FinalSettlement`
+into `CaseClosed`, idempotency once already closed, an unknown scheme
+file throwing) and 4 new `SchemeFilesControllerTests` (summary listing
+blockers, close returning 400 while blocked, unknown-file 404s on both
+endpoints). 322/322 tests passing (313 existing + 9 new).
+
+**This closes out the full nine-wave farmer-case workflow specification
+(Waves A-I)**: the 15-stage status timeline, Quick Quotation + Customer
+Fixed, real Payment recording, Delivery Challan, the Documents
+checklist, POCRA/MahaDBT subsidy-instalment tracking, Portal
+Upload/Officer Verification, PR/Sanction-gated Tax Invoice with
+auto-generated Annexure 5/6/7, and now the Case Closed gate --- every
+piece the customer originally specified is implemented, tested, and
+CI-verified. Still open work outside this specific spec, as before:
+Multi-Shivar land selection isn't yet wired into the Quick Quotation
+flow (Wave B's own note), and the standing real-device manual QA
+checklist run (`MANUAL_QA_CHECKLIST.md`) remains unaffected by any of
+this series.
