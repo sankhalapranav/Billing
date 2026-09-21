@@ -1915,3 +1915,30 @@ Not yet CI-verified on Windows (pushed alongside this entry) -- this
 wave in particular is worth watching closely: `NavMenu.razor`/
 `TopBar.razor` are on the render path of every single page in the app,
 so any mistake here is maximally disruptive, unlike a single new page.
+
+## Fix: MAUI app crashed at startup with STATUS_DLL_NOT_FOUND on Windows
+
+Found on a real Windows run (`dotnet build -t:Run`, exit code
+`-1073741189` = `0xC0000135`): `QuestPdfSkia.dll` (QuestPDF 2026.9.0's
+own bundled native PDF-rendering library -- not a SkiaSharp NuGet
+dependency; QuestPDF vendors its own native binaries under
+`runtimes\{rid}\native\`) was missing from the Maui app's own
+`bin\...\win-x64\` output, even though `e_sqlite3.dll` (SQLite's
+native library, referenced the same way via `PushkarIrrigation.Data`)
+was present. `MauiProgram.cs` calls `PdfFonts.RegisterMarathiFont()`
+immediately at startup, so this crashed the process on every launch,
+undetected by CI (which only ever runs `dotnet build`, never the
+packaged exe).
+
+QuestPDF was only ever referenced transitively here (Maui ->
+Domain/Data -> QuestPDF), and that native-asset copy apparently
+doesn't reach the final executable project's own output reliably
+through two `ProjectReference` hops, unlike SQLitePCLRaw's own native
+asset, which does. Fixed by adding a direct `PackageReference` to
+QuestPDF in `PushkarIrrigation.Maui.csproj` itself -- native-asset RID
+selection is reliable when the project that ends up as the executable
+references the package directly. Not yet confirmed fixed on the
+reporting user's own machine (a clean+rebuild plus checking for
+`QuestPdfSkia.dll`/`qpdf.dll` in the output folder is the next step);
+CI will confirm the build itself still succeeds, but can't confirm the
+runtime fix the way an actual launch can.

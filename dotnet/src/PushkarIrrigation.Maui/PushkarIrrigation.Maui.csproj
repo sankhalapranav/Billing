@@ -70,6 +70,18 @@
         <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
         <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="$(MauiVersion)" />
         <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.0" />
+        <!-- QuestPDF is already referenced by Domain/Data (two
+             ProjectReference hops below), but its own runtimes\{rid}\
+             native\QuestPdfSkia.dll / qpdf.dll weren't reaching this
+             project's own output through that indirection: confirmed
+             on a real Windows run, the app crashed at startup with
+             STATUS_DLL_NOT_FOUND (exit code 1073741189) because
+             QuestPdfSkia.dll was missing from bin\...\win-x64\, even
+             though PdfFonts.RegisterMarathiFont() (MauiProgram.cs) needs
+             it immediately at launch. A direct PackageReference here
+             makes this project itself the one NuGet resolves the native
+             asset for, which is the reliable case. -->
+        <PackageReference Include="QuestPDF" Version="2026.9.0" />
     </ItemGroup>
 
     <!-- Direct local-database access via Domain/Data (EF Core + SQLite),
