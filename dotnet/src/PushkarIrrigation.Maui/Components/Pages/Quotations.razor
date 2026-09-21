@@ -9,6 +9,7 @@
 @using PushkarIrrigation.Maui.Services
 @inject IDbContextFactory<AppDbContext> DbFactory
 @inject UiLanguageService Lang
+@inject CurrentUserService CurrentUser
 @implements IDisposable
 
 <h1>@Lang.T("nav.quotations", "Quotations")</h1>
@@ -624,6 +625,7 @@ else
                 BatchNo = string.IsNullOrWhiteSpace(batchByItemId.GetValueOrDefault(item.Id)) ? null : batchByItemId[item.Id],
             });
         }
+        AuditLogger.RecordIfChanged(db, CurrentUser.Current?.Name ?? "unknown", "Quotation", quotation.Id, quotation.QuotationNumber, "Status", quotation.Status, "billed");
         quotation.Status = "billed";
 
         db.Invoices.Add(invoice);

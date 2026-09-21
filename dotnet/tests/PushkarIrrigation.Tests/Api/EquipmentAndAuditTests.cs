@@ -206,6 +206,64 @@ public class EquipmentAndAuditTests : IDisposable
     }
 
     [Fact]
+    public async Task UpdatingAFarmerWritesAnAuditLogRowPerChangedField()
+    {
+        var farmer = (await (await _client.PostAsJsonAsync("/api/farmers", new FarmerIn("Audit Farmer", "9111100001", null, null, null)))
+            .Content.ReadFromJsonAsync<FarmerOut>())!;
+
+        var response = await _client.PutAsJsonAsync($"/api/farmers/{farmer.Id}?userName=TestUser",
+            new FarmerIn("Audit Farmer Renamed", "9222200002", null, null, null));
+        response.EnsureSuccessStatusCode();
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var logs = await db.AuditLogs.Where(l => l.Module == "Farmer" && l.EntityId == farmer.Id).ToListAsync();
+
+        Assert.Contains(logs, l => l.FieldName == "Name" && l.OldValue == "Audit Farmer" && l.NewValue == "Audit Farmer Renamed");
+        Assert.Contains(logs, l => l.FieldName == "Mobile" && l.OldValue == "9111100001" && l.NewValue == "9222200002");
+        Assert.All(logs, l => Assert.Equal("TestUser", l.UserName));
+    }
+
+    [Fact]
+    public async Task UpdatingAFarmerWithNoActualChangeWritesNoAuditLogRows()
+    {
+        var farmer = (await (await _client.PostAsJsonAsync("/api/farmers", new FarmerIn("Unchanged Farmer", "9333300003", null, null, null)))
+            .Content.ReadFromJsonAsync<FarmerOut>())!;
+
+        var response = await _client.PutAsJsonAsync($"/api/farmers/{farmer.Id}",
+            new FarmerIn("Unchanged Farmer", "9333300003", null, null, null));
+        response.EnsureSuccessStatusCode();
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.False(await db.AuditLogs.AnyAsync(l => l.Module == "Farmer" && l.EntityId == farmer.Id));
+    }
+
+    [Fact]
+    public async Task ConvertingAQuotationToInvoiceWritesAnAuditLogRowForTheStatusChange()
+    {
+        var farmer = (await (await _client.PostAsJsonAsync("/api/farmers", new FarmerIn("Convert Audit Farmer", "9444400004", null, null, null)))
+            .Content.ReadFromJsonAsync<FarmerOut>())!;
+        var quotation = (await (await _client.PostAsJsonAsync("/api/quotations", new QuotationIn(
+            null, null, farmer.Id, "2026-09-20", null, null, null, null,
+            CgstPct: 2.5, SgstPct: 2.5, SubsidyPct: 0, FileExpensePaise: 0, AmountDepositedPaise: 0,
+            Items: [new QuotationItemIn(null, "Drip line", 10, "m", 5000)])))
+            .Content.ReadFromJsonAsync<QuotationOut>())!;
+
+        var response = await _client.PostAsync($"/api/quotations/{quotation.Id}/convert-to-invoice?userName=TestUser", null);
+        response.EnsureSuccessStatusCode();
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var log = await db.AuditLogs.SingleAsync(l => l.Module == "Quotation" && l.EntityId == quotation.Id);
+
+        Assert.Equal("TestUser", log.UserName);
+        Assert.Equal("Status", log.FieldName);
+        Assert.Equal("open", log.OldValue);
+        Assert.Equal("billed", log.NewValue);
+    }
+
+    [Fact]
     public async Task ConvertToInvoiceCarriesTheSameBatchNoOntoTheInvoiceItem()
     {
         // ConvertToInvoice's own API controller doesn't take a batch

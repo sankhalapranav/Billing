@@ -59,10 +59,17 @@ public class FarmersController(AppDbContext db) : ControllerBase
     }
 
     [HttpPut("{id:int}")]
-    public async Task<ActionResult<FarmerOut>> Update(int id, FarmerIn payload)
+    public async Task<ActionResult<FarmerOut>> Update(int id, FarmerIn payload, string userName = "api")
     {
         var farmer = await db.Farmers.FindAsync(id);
         if (farmer is null) return NotFound("Farmer not found");
+
+        void Log(string field, string? oldValue, string? newValue) =>
+            AuditLogger.RecordIfChanged(db, userName, "Farmer", farmer.Id, farmer.Name, field, oldValue, newValue);
+        Log("Name", farmer.Name, payload.Name);
+        Log("Mobile", farmer.Mobile, payload.Mobile);
+        Log("Category", farmer.Category, payload.Category);
+        Log("Address", farmer.Address, payload.Address);
 
         farmer.Name = payload.Name;
         farmer.Mobile = payload.Mobile;

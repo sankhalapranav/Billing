@@ -280,7 +280,7 @@ public class QuotationsController(AppDbContext db) : ControllerBase
     /// post_invoice_stock_out (StockMovement) is deferred -- see
     /// PORT_STATUS.md.</summary>
     [HttpPost("{id:int}/convert-to-invoice")]
-    public async Task<ActionResult<InvoiceOut>> ConvertToInvoice(int id)
+    public async Task<ActionResult<InvoiceOut>> ConvertToInvoice(int id, string userName = "api")
     {
         var quotation = await db.Quotations.Include(q => q.Items).FirstOrDefaultAsync(q => q.Id == id);
         if (quotation is null) return NotFound("Quotation not found");
@@ -316,6 +316,7 @@ public class QuotationsController(AppDbContext db) : ControllerBase
                 AmountPaise = item.AmountPaise,
             });
         }
+        AuditLogger.RecordIfChanged(db, userName, "Quotation", quotation.Id, quotation.QuotationNumber, "Status", quotation.Status, "billed");
         quotation.Status = "billed";
 
         db.Invoices.Add(invoice);

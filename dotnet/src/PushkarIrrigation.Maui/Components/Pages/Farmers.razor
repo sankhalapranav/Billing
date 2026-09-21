@@ -5,6 +5,7 @@
 @using PushkarIrrigation.Maui.Services
 @inject IDbContextFactory<AppDbContext> DbFactory
 @inject UiLanguageService Lang
+@inject CurrentUserService CurrentUser
 @implements IDisposable
 
 <h1>@Lang.T("reports.farmers", "Farmers")</h1>
@@ -286,6 +287,17 @@ else
         await using var db = await DbFactory.CreateDbContextAsync();
         var farmer = await db.Farmers.FindAsync(_editModel.Id);
         if (farmer is null) return;
+
+        var who = CurrentUser.Current?.Name ?? "unknown";
+        void Log(string field, string? oldValue, string? newValue) =>
+            AuditLogger.RecordIfChanged(db, who, "Farmer", farmer.Id, farmer.Name, field, oldValue, newValue);
+        Log("Name", farmer.Name, _editModel.Name);
+        Log("Mobile", farmer.Mobile, _editModel.Mobile);
+        Log("AltMobile", farmer.AltMobile, _editModel.AltMobile);
+        Log("AadhaarNumber", farmer.AadhaarNumber, _editModel.AadhaarNumber);
+        Log("FarmerIdentityNumber", farmer.FarmerIdentityNumber, _editModel.FarmerIdentityNumber);
+        Log("Category", farmer.Category, _editModel.Category);
+        Log("Address", farmer.Address, _editModel.Address);
 
         farmer.Name = _editModel.Name;
         farmer.Mobile = _editModel.Mobile;
