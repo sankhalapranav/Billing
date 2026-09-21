@@ -79,12 +79,6 @@ public class QuotationsController(AppDbContext db) : ControllerBase
             return BadRequest(e.Message);
         }
 
-        async Task<Product?> FindProductAsync(string categoryName, string sizeSpec) =>
-            await db.Products
-                .Where(p => p.IsActive && p.SizeSpec == sizeSpec)
-                .Join(db.ProductCategories.Where(c => c.Name == categoryName), p => p.CategoryId, c => c.Id, (p, c) => p)
-                .FirstOrDefaultAsync();
-
         var items = new List<QuotationItemIn>();
         var sortOrder = 0;
 
@@ -92,7 +86,7 @@ public class QuotationsController(AppDbContext db) : ControllerBase
         {
             if (lengthM <= 0) continue;
             var sizeSpec = $"{sizeMm} X 4 KG";
-            var product = await FindProductAsync("Pipe", sizeSpec);
+            var product = await CatalogMatcher.FindProductAsync(db, "Pipe", sizeSpec);
             items.Add(new QuotationItemIn(
                 product?.Id, $"Main / Sub Main Line - {sizeSpec}", lengthM, "m",
                 product?.DefaultRatePaise ?? 0, SizeSpec: sizeSpec, SortOrder: sortOrder));
@@ -110,7 +104,7 @@ public class QuotationsController(AppDbContext db) : ControllerBase
 
         foreach (var valve in lookup.ControlValves)
         {
-            var product = await FindProductAsync("Control Ball Valve", valve.SizeMm);
+            var product = await CatalogMatcher.FindProductAsync(db, "Control Ball Valve", valve.SizeMm);
             items.Add(new QuotationItemIn(
                 product?.Id, $"Control Ball Valve - {valve.SizeMm}", valve.Count, "No.",
                 product?.DefaultRatePaise ?? 0, SizeSpec: valve.SizeMm, SortOrder: sortOrder));
@@ -119,7 +113,7 @@ public class QuotationsController(AppDbContext db) : ControllerBase
 
         if (lookup.FlushValve is { } flush)
         {
-            var product = await FindProductAsync("Flush Valve", flush.SizeMm);
+            var product = await CatalogMatcher.FindProductAsync(db, "Flush Valve", flush.SizeMm);
             items.Add(new QuotationItemIn(
                 product?.Id, $"Flush Valve - {flush.SizeMm}", flush.Count, "No.",
                 product?.DefaultRatePaise ?? 0, SizeSpec: flush.SizeMm, SortOrder: sortOrder));
@@ -325,6 +319,13 @@ public class QuotationsController(AppDbContext db) : ControllerBase
         quotation.Status = "billed";
 
         db.Invoices.Add(invoice);
+        // Same ordering as PurchasesController.Create's own stock-in
+        // post: the Invoice (and its Items, with real ids) must be
+        // saved first so StockLedger.PostInvoiceStockOut's own
+        // CurrentBalance lookups see this invoice's own row set, then a
+        // second save persists the StockMovements it queues.
+        await db.SaveChangesAsync();
+        StockLedger.PostInvoiceStockOut(db, invoice);
         await db.SaveChangesAsync();
 
         return new InvoiceOut(

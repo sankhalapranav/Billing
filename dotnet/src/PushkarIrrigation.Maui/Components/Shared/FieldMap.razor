@@ -79,6 +79,16 @@
     [Parameter] public List<MapCorner> Corners { get; set; } = new();
     [Parameter] public EventCallback<List<MapCorner>> CornersChanged { get; set; }
     [Parameter] public EventCallback AreaChanged { get; set; }
+    // A "{village}, {taluka}, {district}, Maharashtra, India" query the
+    // caller (FarmerFiling.razor, on village selection) supplies so this
+    // map can fly to roughly the right place before any corner is
+    // placed, instead of sitting at a fixed Maharashtra-wide centroid.
+    // Geocoded via the same live Nominatim call SearchAsync already
+    // makes -- there is no offline village-centroid data anywhere in
+    // this port (see PORT_STATUS.md). Only consulted while no corner is
+    // placed yet: once the operator has started clicking, a later
+    // village change must not yank the map away from their work.
+    [Parameter] public string? SuggestedCenterQuery { get; set; }
 
     private static readonly string[] CornerOrder = ["North-west", "North-east", "South-east", "South-west"];
     private const double MaharashtraCentroidLat = 19.9975;
@@ -113,6 +123,8 @@
     private int _placedCount => Corners.Count(c => c.Latitude is not null && c.Longitude is not null);
     private string? NextCornerLabel => _placedCount < 4 ? CornerOrder[_placedCount] : null;
 
+    private string? _flownToCenterQuery;
+
     protected override void OnInitialized()
     {
         if (Corners.Count == 0)
@@ -132,7 +144,36 @@
         _mapInitialized = true;
         await SyncMapCornersAsync();
         if (first is not null)
+        {
             await JS.InvokeVoidAsync("pushkarFieldMap.flyTo", _elementId, first.Latitude, first.Longitude, 18);
+        }
+        else if (!string.IsNullOrWhiteSpace(SuggestedCenterQuery))
+        {
+            await FlyToSuggestedCenterAsync();
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // A village picked/changed after the map already rendered --
+        // SuggestedCenterQuery is a new parameter value, not something
+        // OnAfterRenderAsync's firstRender-only check would ever see
+        // again. Only re-fly while no corner is placed yet: once the
+        // operator has started clicking, their own work takes priority
+        // over a later village change.
+        if (_mapInitialized && _placedCount == 0 &&
+            !string.IsNullOrWhiteSpace(SuggestedCenterQuery) && SuggestedCenterQuery != _flownToCenterQuery)
+        {
+            await FlyToSuggestedCenterAsync();
+        }
+    }
+
+    private async Task FlyToSuggestedCenterAsync()
+    {
+        _flownToCenterQuery = SuggestedCenterQuery;
+        var coords = await GeocodeAsync(SuggestedCenterQuery!);
+        if (coords is { } c)
+            await JS.InvokeVoidAsync("pushkarFieldMap.flyTo", _elementId, c.Lat, c.Lon, 14);
     }
 
     [JSInvokable]
@@ -202,28 +243,44 @@
     private async Task SearchAsync()
     {
         if (string.IsNullOrWhiteSpace(_searchText)) return;
+        var coords = await GeocodeAsync(_searchText + ", Maharashtra, India");
+        if (coords is { } c)
+            await JS.InvokeVoidAsync("pushkarFieldMap.flyTo", _elementId, c.Lat, c.Lon, 16);
+    }
+
+    /// <summary>
+    /// Shared Nominatim lookup behind both the operator's own free-text
+    /// search box (SearchAsync) and SuggestedCenterQuery's
+    /// village-on-selection centering -- same request shape (User-Agent
+    /// included, per Nominatim's own usage policy for non-browser
+    /// clients), same graceful degrade-to-null on any failure so a
+    /// blocked/offline device can still pan/zoom manually rather than
+    /// erroring the whole page.
+    /// </summary>
+    private async Task<(double Lat, double Lon)?> GeocodeAsync(string query)
+    {
         try
         {
-            var url = $"https://nominatim.openstreetmap.org/search?format=json&limit=1&q={Uri.EscapeDataString(_searchText + ", Maharashtra, India")}";
+            var url = $"https://nominatim.openstreetmap.org/search?format=json&limit=1&q={Uri.EscapeDataString(query)}";
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
             request.Headers.UserAgent.ParseAdd("PushkarIrrigation-Maui/1.0");
             var response = await Http.SendAsync(request);
-            if (!response.IsSuccessStatusCode) return;
+            if (!response.IsSuccessStatusCode) return null;
 
             var results = await response.Content.ReadFromJsonAsync<List<NominatimResult>>();
             var top = results?.FirstOrDefault();
-            if (top is null) return;
+            if (top is null) return null;
 
             if (double.TryParse(top.Lat, System.Globalization.CultureInfo.InvariantCulture, out var lat) &&
                 double.TryParse(top.Lon, System.Globalization.CultureInfo.InvariantCulture, out var lon))
-            {
-                await JS.InvokeVoidAsync("pushkarFieldMap.flyTo", _elementId, lat, lon, 16);
-            }
+                return (lat, lon);
+            return null;
         }
         catch
         {
             // Offline / blocked -- the operator can still pan/zoom manually,
             // same graceful degradation as the reference app's own search.
+            return null;
         }
     }
 

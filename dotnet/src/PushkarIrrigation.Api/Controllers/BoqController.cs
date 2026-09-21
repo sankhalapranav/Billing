@@ -12,12 +12,19 @@ namespace PushkarIrrigation.Api.Controllers;
 /// (BoqItem rows, split Fixed Cost / PVC Fittings), plus the two ways the
 /// reference recording fills it automatically -- from the dealer's own
 /// area lookup table (no map needed) and from the design engine's
-/// calculated counts (needs a recalculated Design first). Product
-/// auto-linking/rate lookup (Python's `find_product`) is not carried
-/// over in this pass -- rows come back with RatePaise=0 and ProductId
-/// null until the operator picks a catalog product or types a rate by
-/// hand, same honest-gap pattern as SchemeFile's own doc comment on
-/// deferred features.
+/// calculated counts (needs a recalculated Design first).
+///
+/// FromAreaLookup auto-links Pipe/Control Ball Valve/Flush Valve rows to
+/// a real catalog Product via CatalogMatcher (same exact-match rule
+/// QuotationsController.MaterialsByArea already uses), since
+/// PipeLookup.Result carries a real millimetre size for each of those --
+/// Lateral stays unlinked (no honest dripper-class size to match on,
+/// same reasoning as MaterialsByArea's own Lateral line). UseCalculated
+/// (the design-engine path) still comes back with RatePaise=0/ProductId
+/// null for every row -- Design has no pipe/valve size fields at all
+/// (see Design.cs's own doc comment), so there's no honest size to match
+/// on there either; auto-linking without one would mean guessing, not
+/// matching.
 /// </summary>
 [ApiController]
 [Route("api/scheme-files/{fileId:int}/boq")]
@@ -99,12 +106,21 @@ public class BoqController(AppDbContext db) : ControllerBase
         var rows = new List<BoqItem>();
         foreach (var line in BoqEngine.SuggestFromPipeLookup(lookup))
         {
+            var product = line.CatalogCategory is not null
+                ? await CatalogMatcher.FindProductAsync(db, line.CatalogCategory, line.CatalogSize!)
+                : null;
+            var ratePaise = product?.DefaultRatePaise ?? 0;
             rows.Add(new BoqItem
             {
                 SchemeFileId = fileId,
+                ProductId = product?.Id,
                 Name = line.CategoryName,
+                SizeSpec = line.CatalogSize,
                 Quantity = line.Quantity,
                 Unit = line.Unit,
+                GovtRatePaise = product?.GovtRatePaise,
+                RatePaise = ratePaise,
+                AmountPaise = (long)Math.Round(line.Quantity * ratePaise),
                 Section = line.Section,
                 SortOrder = sortOrder++,
             });

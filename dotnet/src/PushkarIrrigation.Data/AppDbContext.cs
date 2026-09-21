@@ -26,6 +26,8 @@ public class AppDbContext : DbContext
     public DbSet<Supplier> Suppliers => Set<Supplier>();
     public DbSet<Purchase> Purchases => Set<Purchase>();
     public DbSet<PurchaseComponentItem> PurchaseComponentItems => Set<PurchaseComponentItem>();
+    public DbSet<PurchaseItem> PurchaseItems => Set<PurchaseItem>();
+    public DbSet<StockMovement> StockMovements => Set<StockMovement>();
     public DbSet<ComponentOpeningBalance> ComponentOpeningBalances => Set<ComponentOpeningBalance>();
     public DbSet<GstrFiling> GstrFilings => Set<GstrFiling>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
@@ -92,6 +94,24 @@ public class AppDbContext : DbContext
             .WithOne()
             .HasForeignKey(i => i.PurchaseId)
             .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<Purchase>()
+            .HasMany(p => p.Items)
+            .WithOne()
+            .HasForeignKey(i => i.PurchaseId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<PurchaseItem>()
+            .HasOne<Product>()
+            .WithMany()
+            .HasForeignKey(i => i.ProductId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // StockMovement.ProductId is a plain, unconfigured column, same
+        // convention as elsewhere in this file -- a movement must
+        // outlive the product it was posted against for an honest
+        // historical ledger, so no cascade-delete relationship is
+        // configured either way.
 
         modelBuilder.Entity<ComponentOpeningBalance>()
             .HasOne<ManufacturingCompany>()

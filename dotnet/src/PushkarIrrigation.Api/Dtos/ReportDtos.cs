@@ -7,6 +7,11 @@ public record QuotationsReportRow(string QuotationNumber, string Date, string St
 
 public record DesignMaterialsReportRow(string Name, double Quantity, string Unit, decimal AmountRupees);
 
+/// <summary>Port of reports.py's stock report -- delegates to the same
+/// current_stock logic StockController.Current exposes directly (see
+/// StockLedger.CurrentStock), columns matching the Python original.</summary>
+public record StockReportRow(string Category, string SizeSpec, string Unit, double Balance);
+
 public record SchemeDashboardVillageRow(string Village, int Count, double AreaHa);
 
 /// <summary>

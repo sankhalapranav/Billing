@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using PushkarIrrigation.Api.Dtos;
 using PushkarIrrigation.Data;
 using PushkarIrrigation.Domain.Billing;
 
@@ -30,10 +31,10 @@ public class SalesController(AppDbContext db) : ControllerBase
     }
 }
 
-/// <summary>Port of the `stock_book` slice of app/routers/stock.py --
-/// current-stock/low-stock (StockMovement-based) not carried over,
-/// same reasoning as PurchaseComponentItem-only Purchase: this port
-/// has no StockMovement table yet.</summary>
+/// <summary>Port of app/routers/stock.py -- the `stock_book` slice (the
+/// already-ported BIS-category register) plus current_stock/low_stock/
+/// stock_ledger, now that StockMovement/PurchaseItem exist (see
+/// StockLedger.cs).</summary>
 [ApiController]
 [Route("api/stock")]
 public class StockController(AppDbContext db) : ControllerBase
@@ -52,5 +53,26 @@ public class StockController(AppDbContext db) : ControllerBase
         var reg = SalesLedger.StockBook(db, companyId, fy);
         var pdf = RegisterDocuments.StockBook(reg);
         return File(pdf, "application/pdf", $"stock-book-{fy}.pdf");
+    }
+
+    [HttpGet]
+    public async Task<List<CurrentStockOut>> Current()
+    {
+        var rows = await StockLedger.CurrentStock(db);
+        return rows.Select(r => new CurrentStockOut(r.ProductId, r.Category, r.SizeSpec, r.Unit, r.Balance)).ToList();
+    }
+
+    [HttpGet("low")]
+    public async Task<List<CurrentStockOut>> Low()
+    {
+        var rows = await StockLedger.LowStock(db);
+        return rows.Select(r => new CurrentStockOut(r.ProductId, r.Category, r.SizeSpec, r.Unit, r.Balance)).ToList();
+    }
+
+    [HttpGet("ledger")]
+    public async Task<List<StockMovementOut>> Ledger(int productId, string? financialYear)
+    {
+        var rows = await StockLedger.StockLedgerFor(db, productId, financialYear);
+        return rows.Select(r => new StockMovementOut(r.MovementType, r.ReferenceType, r.ReferenceId, r.Quantity, r.BalanceAfter, r.MovedAt)).ToList();
     }
 }

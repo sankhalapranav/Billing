@@ -154,7 +154,7 @@ else
             </div>
             <div class="col">
                 <label class="form-label">Village</label>
-                <select class="form-select" @bind="_villageId" disabled="@(_villages is null || _villages.Count == 0)">
+                <select class="form-select" @bind="_villageId" @bind:after="OnVillageChangedAsync" disabled="@(_villages is null || _villages.Count == 0)">
                     <option value="0">-- select village --</option>
                     @foreach (var v in _villages ?? [])
                     {
@@ -194,7 +194,7 @@ else
 
         <h4>Field corners</h4>
         <p class="text-muted"><em>Click the map to place each corner (North-west, North-east, South-east, South-west, in that order), or type latitude/longitude directly from the government records links above or a phone GPS reading.</em></p>
-        <FieldMap Corners="_corners" CornersChanged="cs => _corners = cs" AreaChanged="ComputeAreaFromCorners" />
+        <FieldMap Corners="_corners" CornersChanged="cs => _corners = cs" AreaChanged="ComputeAreaFromCorners" SuggestedCenterQuery="_suggestedCenterQuery" />
         <button class="btn btn-outline-primary mt-2 mb-3" @onclick="ComputeAreaFromCorners">Use this as the plot area</button>
         @if (_mapAreaHa is not null)
         {
@@ -435,6 +435,7 @@ else
     private int _districtId;
     private int _talukaId;
     private int _villageId;
+    private string? _suggestedCenterQuery;
 
     private List<MapCorner> _corners = new();
 
@@ -450,6 +451,7 @@ else
     private sealed class BoqItemRow
     {
         public int Id { get; set; }
+        public int? ProductId { get; set; }
         public string Name { get; set; } = "";
         public string? BatchNo { get; set; }
         public string? CmlNo { get; set; }
@@ -464,6 +466,7 @@ else
         public static BoqItemRow FromEntity(BoqItem b) => new()
         {
             Id = b.Id,
+            ProductId = b.ProductId,
             Name = b.Name,
             BatchNo = b.BatchNo,
             CmlNo = b.CmlNo,
@@ -584,6 +587,7 @@ else
         _talukaId = 0;
         _villageId = 0;
         _villages = null;
+        _suggestedCenterQuery = null;
         if (_districtId == 0) { _talukas = null; return; }
 
         await using var db = await DbFactory.CreateDbContextAsync();
@@ -593,10 +597,31 @@ else
     private async Task OnTalukaChangedAsync()
     {
         _villageId = 0;
+        _suggestedCenterQuery = null;
         if (_talukaId == 0) { _villages = null; return; }
 
         await using var db = await DbFactory.CreateDbContextAsync();
         _villages = await db.Villages.Where(v => v.TalukaId == _talukaId).OrderBy(v => v.NameEn).ToListAsync();
+    }
+
+    /// <summary>
+    /// Builds the "{village}, {taluka}, {district}, Maharashtra, India"
+    /// query FieldMap's own SuggestedCenterQuery geocodes on next render
+    /// -- chained through all three names (not just village+district)
+    /// since a taluka name can collide with a different district's own
+    /// name elsewhere in Maharashtra (confirmed against the real seeded
+    /// LGD data -- taluka "Akola" sits inside district "Ahilyanagar",
+    /// separate from district "Akola" itself), so the full chain is
+    /// needed to disambiguate correctly for Nominatim.
+    /// </summary>
+    private void OnVillageChangedAsync()
+    {
+        var village = _villages?.FirstOrDefault(v => v.Id == _villageId);
+        var taluka = _talukas?.FirstOrDefault(t => t.Id == _talukaId);
+        var district = _districts?.FirstOrDefault(d => d.Id == _districtId);
+        _suggestedCenterQuery = village is not null
+            ? $"{village.NameEn}, {taluka?.NameEn}, {district?.NameEn}, Maharashtra, India"
+            : null;
     }
 
     private void ComputeAreaFromCorners()
@@ -773,7 +798,29 @@ else
         var sortOrder = 0;
         foreach (var line in BoqEngine.SuggestFromPipeLookup(lookup))
         {
-            db.BoqItems.Add(new BoqItem { SchemeFileId = _file.Id, Name = line.CategoryName, Quantity = line.Quantity, Unit = line.Unit, Section = line.Section, SortOrder = sortOrder++ });
+            // Auto-linked to a real catalog Product for Pipe/Control Ball
+            // Valve/Flush Valve lines (CatalogMatcher, same exact-match
+            // rule BoqController.FromAreaLookup and
+            // QuotationsController.MaterialsByArea already use) -- Lateral
+            // stays unlinked, no honest dripper-class size to match on.
+            var product = line.CatalogCategory is not null
+                ? await CatalogMatcher.FindProductAsync(db, line.CatalogCategory, line.CatalogSize!)
+                : null;
+            var ratePaise = product?.DefaultRatePaise ?? 0;
+            db.BoqItems.Add(new BoqItem
+            {
+                SchemeFileId = _file.Id,
+                ProductId = product?.Id,
+                Name = line.CategoryName,
+                SizeSpec = line.CatalogSize,
+                Quantity = line.Quantity,
+                Unit = line.Unit,
+                GovtRatePaise = product?.GovtRatePaise,
+                RatePaise = ratePaise,
+                AmountPaise = (long)Math.Round(line.Quantity * ratePaise),
+                Section = line.Section,
+                SortOrder = sortOrder++,
+            });
         }
         await db.SaveChangesAsync();
         _boqItems = (await db.BoqItems.Where(b => b.SchemeFileId == _file.Id).OrderBy(b => b.Section).ThenBy(b => b.SortOrder).ToListAsync())
@@ -819,6 +866,7 @@ else
             db.BoqItems.Add(new BoqItem
             {
                 SchemeFileId = _file!.Id,
+                ProductId = row.ProductId,
                 Name = row.Name,
                 BatchNo = row.BatchNo,
                 CmlNo = row.CmlNo,

@@ -68,6 +68,38 @@ public class BoqControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task FromAreaLookupAutoLinksPipeAndValveProductsButNotLateral()
+    {
+        // area_ha=0.41 in drip_pipe_lookup.csv -> p63mm=42, p75mm=22,
+        // cv1="2-63mm", flash_valve="2-63mm" -- real rate-bearing seeded
+        // catalog rows for both a Pipe size and a Control Ball Valve
+        // size, unlike the 0.20 ha row the other test above uses (whose
+        // only matching sizes happen to seed at rate 0).
+        var fileId = await CreateSchemeFileAsync(irrigationAreaHa: 0.41);
+
+        var response = await _client.PostAsync($"/api/scheme-files/{fileId}/boq/from-area-lookup?lateralSpacing=1.20x0.60", null);
+        response.EnsureSuccessStatusCode();
+        var items = (await response.Content.ReadFromJsonAsync<List<BoqItemOut>>())!;
+
+        var pipe63 = items.Single(i => i.Name == "Main / Sub Main Line 63mm");
+        Assert.NotNull(pipe63.ProductId);
+        Assert.Equal("63mm X 4 KG", pipe63.SizeSpec);
+        Assert.Equal(9000, pipe63.RatePaise); // seeded Pipe/63mm X 4 KG @ Rs 90
+        Assert.Equal((long)Math.Round(pipe63.Quantity * 9000), pipe63.AmountPaise);
+
+        var valve63 = items.Single(i => i.Name == "Control Ball Valve 63mm");
+        Assert.NotNull(valve63.ProductId);
+        Assert.Equal(85100, valve63.RatePaise); // seeded Control Ball Valve/63mm @ Rs 851
+
+        // Lateral is deliberately never auto-linked -- the table only
+        // names a spacing, with no honest correspondence to a lateral
+        // product's own dripper-class size in the catalog.
+        var lateral = items.Single(i => i.Name.StartsWith("Lateral"));
+        Assert.Null(lateral.ProductId);
+        Assert.Equal(0, lateral.RatePaise);
+    }
+
+    [Fact]
     public async Task UseCalculatedRequiresARecalculatedDesignFirst()
     {
         var fileId = await CreateSchemeFileAsync();

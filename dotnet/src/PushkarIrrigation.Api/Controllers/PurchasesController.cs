@@ -8,11 +8,11 @@ using PushkarIrrigation.Domain.Entities;
 namespace PushkarIrrigation.Api.Controllers;
 
 /// <summary>
-/// Port of the `router` half of app/routers/purchases.py -- the slice that
-/// doesn't depend on PurchaseItem/BoqItem/CSV import-export/print
-/// rendering, all deferred (see PORT_STATUS.md). `total_paise` is always 0
-/// here since it's computed from PurchaseItem's priced lines in the
-/// Python original, which this port doesn't carry yet.
+/// Port of the `router` half of app/routers/purchases.py -- BOQ/CSV
+/// import-export/print rendering are still deferred (see PORT_STATUS.md).
+/// `total_paise` is computed from Items (PurchaseItem, the shop's own
+/// priced stock-in lines) when present, 0 for a purchase carrying only
+/// BIS component quantities -- same as the Python original.
 /// </summary>
 [ApiController]
 [Route("api/purchases")]
@@ -20,13 +20,14 @@ public class PurchasesController(AppDbContext db) : ControllerBase
 {
     private static PurchaseOut ToDto(Purchase p) => new(
         p.Id, p.SupplierId, p.ManufacturingCompanyId, p.BillNo, p.BillDate, p.FinancialYear, p.TotalPaise,
-        p.ComponentItems.Select(i => new PurchaseComponentItemOut(i.CategoryCode, i.Quantity)).ToList()
+        p.ComponentItems.Select(i => new PurchaseComponentItemOut(i.CategoryCode, i.Quantity)).ToList(),
+        p.Items.Select(i => new PurchaseItemOut(i.Id, i.ProductId, i.Quantity, i.RatePaise, i.GstPct, i.AmountPaise, i.BatchNo)).ToList()
     );
 
     [HttpGet]
     public async Task<List<PurchaseOut>> List(string? financialYear, int? companyId)
     {
-        var query = db.Purchases.Include(p => p.ComponentItems).AsQueryable();
+        var query = db.Purchases.Include(p => p.ComponentItems).Include(p => p.Items).AsQueryable();
         if (financialYear is not null) query = query.Where(p => p.FinancialYear == financialYear);
         if (companyId is not null) query = query.Where(p => p.ManufacturingCompanyId == companyId);
         var purchases = await query.OrderByDescending(p => p.Id).ToListAsync();
@@ -53,9 +54,42 @@ public class PurchasesController(AppDbContext db) : ControllerBase
             if (BisCategories.Codes.Contains(code) && qty != 0)
                 purchase.ComponentItems.Add(new PurchaseComponentItem { CategoryCode = code, Quantity = qty });
         }
+        long totalPaise = 0;
+        foreach (var item in payload.Items ?? [])
+        {
+            var amountPaise = (long)Math.Round(item.Quantity * item.RatePaise);
+            totalPaise += amountPaise;
+            purchase.Items.Add(new PurchaseItem
+            {
+                ProductId = item.ProductId,
+                Quantity = item.Quantity,
+                RatePaise = item.RatePaise,
+                GstPct = item.GstPct,
+                AmountPaise = amountPaise,
+                BatchNo = item.BatchNo,
+            });
+        }
+        purchase.TotalPaise = totalPaise;
         db.Purchases.Add(purchase);
+        // Same ordering Python's own create endpoint uses: the Purchase
+        // (and its Items, with real ids) must be saved before posting
+        // stock movements, since each StockMovement references the
+        // purchase's own id and StockLedger.CurrentBalance needs prior
+        // movements already committed to compute the next running total.
+        await db.SaveChangesAsync();
+        StockLedger.PostPurchaseStockIn(db, purchase);
         await db.SaveChangesAsync();
         return ToDto(purchase);
+    }
+
+    /// <summary>Port of purchases.py's batches endpoint -- see
+    /// StockLedger.Batches's own doc comment for what it computes and
+    /// its documented FIFO caveat.</summary>
+    [HttpGet("batches")]
+    public async Task<List<PurchaseBatchOut>> Batches(int? productId)
+    {
+        var rows = await StockLedger.Batches(db, productId);
+        return rows.Select(r => new PurchaseBatchOut(r.BatchNo, r.ProductId, r.TotalQuantity, r.AllocatedQuantity, r.RemainingQuantity)).ToList();
     }
 
     [HttpGet("annexure-5a")]

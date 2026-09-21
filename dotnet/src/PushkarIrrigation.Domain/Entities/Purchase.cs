@@ -11,10 +11,13 @@ public class Supplier : EntityBase
     public string? ContactPerson { get; set; }
 }
 
-/// <summary>Port of Python's Purchase (app/models/stock.py). PurchaseItem
-/// (the shop's own priced-stock lines) is deferred -- this slice only
-/// carries the BIS-category quantities the Purchase Register actually
-/// runs on. See PORT_STATUS.md.</summary>
+/// <summary>Port of Python's Purchase (app/models/stock.py). Carries
+/// both the BIS-category quantities the Purchase Register runs on
+/// (ComponentItems) and the shop's own priced stock-in lines (Items --
+/// PurchaseItem, ported alongside StockMovement so current_stock/
+/// low-stock/the stock ledger/purchase batches have something to run
+/// on; see StockLedger.cs). TotalPaise stays computed from Items when
+/// present (0 for a purchase with only ComponentItems, same as before).</summary>
 public class Purchase : EntityBase
 {
     public int SupplierId { get; set; }
@@ -25,6 +28,7 @@ public class Purchase : EntityBase
     public long TotalPaise { get; set; } = 0;
 
     public List<PurchaseComponentItem> ComponentItems { get; set; } = new();
+    public List<PurchaseItem> Items { get; set; } = new();
 }
 
 /// <summary>A bill's quantities against the nine fixed BIS
@@ -35,6 +39,25 @@ public class PurchaseComponentItem : EntityBase
     public int PurchaseId { get; set; }
     public string CategoryCode { get; set; } = "";
     public double Quantity { get; set; } = 0.0;
+}
+
+/// <summary>The shop's own priced stock-in line, one per catalog
+/// Product on a bill -- port of Python's PurchaseItem
+/// (app/models/stock.py). BatchNo is a plain free-text string typed on
+/// the line, not a separate batch/lot entity -- a "batch" is simply the
+/// set of PurchaseItem rows that share the same BatchNo, matching the
+/// Python original exactly (no expiry/FIFO concept either side).
+/// Posting a Purchase with Items queues a StockMovement per line via
+/// StockLedger.PostPurchaseStockIn.</summary>
+public class PurchaseItem : EntityBase
+{
+    public int PurchaseId { get; set; }
+    public int ProductId { get; set; }
+    public double Quantity { get; set; }
+    public long RatePaise { get; set; }
+    public double GstPct { get; set; }
+    public long AmountPaise { get; set; }
+    public string? BatchNo { get; set; }
 }
 
 /// <summary>The one figure of the year that is typed, per authorised

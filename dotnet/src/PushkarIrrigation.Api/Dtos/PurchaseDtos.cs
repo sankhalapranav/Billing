@@ -20,10 +20,12 @@ public record SupplierOut(
 );
 
 /// <summary>
-/// Port of Python's PurchaseIn, minus `items` (PurchaseItem -- the shop's
-/// own priced-stock lines -- is deferred in this port, see PORT_STATUS.md).
-/// `component_quantities` is the BIS-category quantities the Purchase
-/// Register/Stock Book actually run on -- the only thing this slice needs.
+/// Port of Python's PurchaseIn. `component_quantities` is the
+/// BIS-category quantities the Purchase Register/Stock Book run on.
+/// `items` is the shop's own priced stock-in lines (PurchaseItem) --
+/// optional, since a purchase with only component quantities (the
+/// original slice of this port) is still valid; when present, each
+/// queues a StockMovement via StockLedger.PostPurchaseStockIn.
 /// </summary>
 public record PurchaseIn(
     int SupplierId,
@@ -31,8 +33,13 @@ public record PurchaseIn(
     string BillNo,
     string BillDate,
     string FinancialYear,
-    Dictionary<string, double> ComponentQuantities
+    Dictionary<string, double> ComponentQuantities,
+    List<PurchaseItemIn>? Items = null
 );
+
+public record PurchaseItemIn(int ProductId, double Quantity, long RatePaise, double GstPct, string? BatchNo = null);
+
+public record PurchaseItemOut(int Id, int ProductId, double Quantity, long RatePaise, double GstPct, long AmountPaise, string? BatchNo);
 
 public record PurchaseComponentItemOut(string CategoryCode, double Quantity);
 
@@ -44,8 +51,11 @@ public record PurchaseOut(
     string BillDate,
     string FinancialYear,
     long TotalPaise,
-    List<PurchaseComponentItemOut> ComponentItems
+    List<PurchaseComponentItemOut> ComponentItems,
+    List<PurchaseItemOut> Items
 );
+
+public record PurchaseBatchOut(string BatchNo, int? ProductId, double TotalQuantity, double AllocatedQuantity, double RemainingQuantity);
 
 public record OpeningBalancesIn(int CompanyId, string FinancialYear, Dictionary<string, double> Quantities);
 

@@ -13,14 +13,11 @@ namespace PushkarIrrigation.Api.Controllers;
 /// either, so none is added here). The `print` HTML rendering still
 /// isn't carried over, same "data view first, presentation later"
 /// pattern as every other register/report in this port. Stock Report
-/// is the one still genuinely missing --
-/// it needs `current_stock`/`StockMovement`, a whole second,
-/// product-batch-level purchase/sale ledger Python keeps in parallel
-/// to the BIS-category one this port already has, and that parallel
-/// model was never carried over (see PORT_STATUS.md). Design Materials
-/// Report turned out NOT to need anything missing -- BoqItem/Design
-/// have been fully ported since early in this project -- so it's
-/// included here now.
+/// now delegates to StockLedger.CurrentStock, the same current_stock
+/// logic StockController.Current exposes directly -- see StockLedger.cs
+/// for how it's computed. Design Materials Report turned out NOT to
+/// need anything missing -- BoqItem/Design have been fully ported since
+/// early in this project -- so it's included here too.
 ///
 /// Date-range filtering is done in memory after materializing the
 /// table, not via a translated SQL string comparison -- same
@@ -112,4 +109,13 @@ public class ReportsController(AppDbContext db) : ControllerBase
             .Where(i => i.DesignId == designId)
             .Select(i => new DesignMaterialsReportRow(i.Name, i.Quantity, i.Unit, i.AmountPaise / 100m))
             .ToListAsync();
+
+    [HttpGet("stock")]
+    public async Task<IActionResult> Stock(string? format)
+    {
+        var rows = (await StockLedger.CurrentStock(db))
+            .Select(r => new StockReportRow(r.Category, r.SizeSpec, r.Unit, r.Balance))
+            .ToList();
+        return RespondCsv(rows, "stock_report.csv", format);
+    }
 }

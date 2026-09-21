@@ -9,7 +9,17 @@ namespace PushkarIrrigation.Domain.Design;
 /// </summary>
 public static class BoqEngine
 {
-    public sealed record SuggestedLine(string CategoryName, string Section, double Quantity, string Unit);
+    /// <summary>
+    /// CatalogCategory/CatalogSize are the real ProductCategory.Name /
+    /// Product.SizeSpec to auto-link this line to via CatalogMatcher --
+    /// null when there's no honest correspondence (e.g. Lateral, which
+    /// SuggestFromDesign's own doc comment already explains has no
+    /// dripper-class size to match on). CategoryName stays the
+    /// display/BOQ-row name, unchanged either way.
+    /// </summary>
+    public sealed record SuggestedLine(
+        string CategoryName, string Section, double Quantity, string Unit,
+        string? CatalogCategory = null, string? CatalogSize = null);
 
     public static List<SuggestedLine> SuggestFromDesign(
         double totalLateralLengthM,
@@ -38,13 +48,18 @@ public static class BoqEngine
         foreach (var (size, lengthM) in result.PipeLengthsM)
         {
             if (lengthM <= 0) continue;
-            lines.Add(new SuggestedLine($"Main / Sub Main Line {size}", "fixed_cost", lengthM, "m"));
+            var sizeSpec = $"{size} X 4 KG"; // matches Product.SizeSpec's own "{mm} X 4 KG" convention for the Pipe category
+            lines.Add(new SuggestedLine($"Main / Sub Main Line {size}", "fixed_cost", lengthM, "m", "Pipe", sizeSpec));
         }
+        // Lateral is deliberately NOT auto-linked -- same reasoning as
+        // QuotationsController.MaterialsByArea's own comment: the table
+        // only names a lateral *spacing*, which has no honest
+        // correspondence to a lateral product's own dripper-class size.
         lines.Add(new SuggestedLine($"Lateral (spacing {result.LateralSpacingLabel.Replace('x', ' ')} m)", "fixed_cost", result.LateralLengthM, "m"));
         foreach (var valve in result.ControlValves)
-            lines.Add(new SuggestedLine($"Control Ball Valve {valve.SizeMm}", "fixed_cost", valve.Count, "No."));
+            lines.Add(new SuggestedLine($"Control Ball Valve {valve.SizeMm}", "fixed_cost", valve.Count, "No.", "Control Ball Valve", valve.SizeMm));
         if (result.FlushValve is { } flush)
-            lines.Add(new SuggestedLine($"Flush Valve {flush.SizeMm}", "fixed_cost", flush.Count, "No."));
+            lines.Add(new SuggestedLine($"Flush Valve {flush.SizeMm}", "fixed_cost", flush.Count, "No.", "Flush Valve", flush.SizeMm));
         return lines;
     }
 }
