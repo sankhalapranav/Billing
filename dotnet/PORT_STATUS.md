@@ -1677,3 +1677,74 @@ router/tests first -- the reference video is a supplementary UI/
 workflow guide for gaps in the *original* Python/React product, not a
 substitute for reading that product's own real, working implementation
 of the same screen.
+
+## CI green on the full gap-analysis backlog through wave 2
+
+Commit `a6ff032` (fixing `SchemeSettings.razor`'s `<input type="date">`
+bound to a `string` instead of `DateTime` -- the same class of bug as
+the earlier page-name-shadows-entity-name one, just a different Blazor
+`@bind` footgun) is confirmed green on Windows CI. That one fix
+resolved every failure in the run history back through commit `f44df68`,
+since each carried the same broken file forward. Everything through
+"wave 2" (auth/multi-user accounts, farmer/scheme-file edit+delete,
+global search, login gate + top bar, Quick Quotation materials-by-area,
+Scheme + Design-materials reports) is now CI-compile-verified, not just
+locally `dotnet test`-verified. Still not verified on a real machine.
+
+## Wave 3: Papers/Annexures 5/6/7 -- the single largest remaining gap, unblocked by a font discovery
+
+Every earlier mention of this gap in this port (including in this very
+file) said Marathi PDF rendering was blocked: "QuestPDF renders
+through SkiaSharp and needs a Devanagari-capable font ... no such font
+ships in this repo and this sandbox has no network access to fetch
+one." That claim was never actually tested -- it turned out to be
+wrong. GNU FreeFont's FreeSans (already packaged as `fonts-freefont-ttf`
+on this Debian-based sandbox) covers the full Devanagari Unicode block,
+and QuestPDF/SkiaSharp shapes conjuncts and matras from it correctly --
+verified by rendering real sentences from `papers.py` and multi-page
+Annexures with a full worked example, converting to PNG with
+`pdftoppm`, and visually inspecting the output character by character,
+not assumed from codepoint coverage alone.
+
+- **`PdfFonts.cs`** registers FreeSans (embedded in
+  `PushkarIrrigation.Domain/Pdf/Fonts/FreeSans.ttf`, licensed GPL-3+
+  *with a special font-embedding exception* -- see
+  `THIRD_PARTY_NOTICES.md` -- that exception is specifically about
+  embedding the font into generated documents, exactly what QuestPDF
+  does) at both `Api/Program.cs` and `Maui/MauiProgram.cs` startup.
+- **`AnnexureDocuments.cs`** is a direct, character-for-character port
+  of `app/services/papers.py`'s Annexure 5 (work completion
+  certificate) and Annexure 7 (undertaking, including the 13 numbered
+  clauses and both witness rows) -- fully complete. Annexure 6 (layout
+  design certificate) has its full legal text, legend table, and
+  certificate section ported, but its hand-drawn-style SVG field
+  schematic (well marker, north arrow, submain tick marks) is
+  deliberately not reproduced -- same "no auto-generated schematic
+  diagram" gap already flagged elsewhere in this file, not new. The
+  underlying geometry (corner coordinates -> side lengths -> area,
+  via the already-ported `Geometry.cs`) is shown as a data table
+  instead, so the parts a department clerk actually reads are complete
+  and correct even though the technical drawing itself isn't.
+- **`PapersController`** ports `app/routers/papers.py`'s two endpoints
+  (`GET .../papers/all`, `GET .../papers/{paper_type}`) -- returning a
+  real PDF rather than Python's HTML-for-browser-printing, matching
+  this port's own established convention for Quotation/Tax Invoice.
+  The Tax Invoice variant inside Python's own Papers bundle
+  (BOQ-item-driven, bilingual) isn't ported -- the existing Tax Invoice
+  PDF on the Invoices page covers the same need once a filing is
+  billed.
+- **`FarmerFiling.razor`'s Step 3 "Papers" section**, previously a
+  static "not ported yet" note, now has real Save PDF buttons for All
+  Papers and each Annexure, opened immediately via `Launcher.Default`
+  (same pattern `Quotations.razor`'s own Save PDF button already uses).
+- Corrected `QuotationDocument.cs`'s own doc comment, which repeated
+  the same now-disproven "no font available" claim -- bilingual
+  Quotation/Tax Invoice PDFs are a real, now comparatively small
+  follow-up (swap in FreeSans + translate the field labels), not a
+  hard blocker anymore.
+
+14 new tests (`PdfFontsTests` verifies the embedded-resource ->
+`FontManager` -> real PDF pipeline; `PapersControllerTests` covers all
+3 Annexures + the combined document + 404s) -- 130 total, all passing.
+Not yet CI-verified on Windows (pushed alongside this entry) or on a
+real machine.

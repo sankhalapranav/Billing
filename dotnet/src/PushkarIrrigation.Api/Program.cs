@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using PushkarIrrigation.Data;
+using PushkarIrrigation.Domain.Pdf;
 
 // QuestPDF requires an explicit license declaration since v2023.12 --
 // Community is the correct, free tier for a small business like this
@@ -7,6 +8,7 @@ using PushkarIrrigation.Data;
 // Python app shipping to one dealer at a time rather than as a
 // multi-tenant SaaS product.
 QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
+PdfFonts.RegisterMarathiFont();
 
 var builder = WebApplication.CreateBuilder(args);
 

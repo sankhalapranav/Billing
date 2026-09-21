@@ -13,12 +13,14 @@ namespace PushkarIrrigation.Domain.Pdf;
 /// (कोटेशन नं / दिनांक / पीक / क्षेत्र / तपशील table / अनुदान /
 /// सी.जी.एस.टी / एकूण रक्कम / शेतकऱ्याने भरावयाची रक्कम / अटी, two
 /// signature blocks) -- this prints the same field layout in English
-/// only. QuestPDF renders through SkiaSharp and needs a Devanagari-
-/// capable font registered to shape Marathi glyphs correctly; no such
-/// font ships in this repo and this sandbox has no network access to
-/// fetch one, so bilingual/Marathi output is a real, separate deferred
-/// item, not something to fake with a font that would silently
-/// tofu-render Devanagari as boxes. See PORT_STATUS.md.
+/// only. Correction: a follow-up pass (see PORT_STATUS.md) found that
+/// GNU FreeFont's FreeSans -- now embedded and registered via
+/// PdfFonts.RegisterMarathiFont for the Annexure 5/6/7 papers
+/// (AnnexureDocuments.cs) -- shapes Devanagari correctly through
+/// QuestPDF/SkiaSharp. This document just hasn't been converted to use
+/// it yet; bilingual/Marathi output here is now a real, comparatively
+/// small follow-up (swap the font + translate the field labels), not
+/// the "no font available" hard blocker this comment used to describe.
 /// </summary>
 public class QuotationDocument(
     Quotation quotation,

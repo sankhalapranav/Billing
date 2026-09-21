@@ -6,6 +6,7 @@
 @using PushkarIrrigation.Domain.Billing
 @using PushkarIrrigation.Domain.Design
 @using PushkarIrrigation.Domain.Entities
+@using PushkarIrrigation.Domain.Pdf
 @inject IDbContextFactory<AppDbContext> DbFactory
 @inject NavigationManager Nav
 
@@ -364,7 +365,33 @@ else
         }
 
         <h3>Papers</h3>
-        <p><em>Annexure 5/6/7 and the combined "all papers" document aren't ported yet -- see PORT_STATUS.md. The Tax Invoice PDF (once this filing is billed) is on the Invoices page.</em></p>
+        <p><em>Annexure 5/6/7 print in Marathi only, matching the department's own requirement -- the schematic field
+        drawing on Annexure 6 isn't reproduced yet (see PORT_STATUS.md), everything else is. The Tax Invoice PDF
+        (once this filing is billed) is on the Invoices page.</em></p>
+        <table class="table table-sm">
+            <tbody>
+                <tr>
+                    <td>All papers -- one document</td>
+                    <td><button class="btn btn-sm btn-secondary" @onclick='() => SavePapersPdfAsync(null)'>Save PDF</button></td>
+                </tr>
+                <tr>
+                    <td>Annexure 6 -- Layout design and certificate</td>
+                    <td><button class="btn btn-sm btn-secondary" @onclick='() => SavePapersPdfAsync("annexure-6")'>Save PDF</button></td>
+                </tr>
+                <tr>
+                    <td>Annexure 5 -- Work completion certificate</td>
+                    <td><button class="btn btn-sm btn-secondary" @onclick='() => SavePapersPdfAsync("annexure-5")'>Save PDF</button></td>
+                </tr>
+                <tr>
+                    <td>Annexure 7 -- Undertaking</td>
+                    <td><button class="btn btn-sm btn-secondary" @onclick='() => SavePapersPdfAsync("annexure-7")'>Save PDF</button></td>
+                </tr>
+            </tbody>
+        </table>
+        @if (_lastSavedPapersPath is not null)
+        {
+            <p class="text-muted">Saved to: @_lastSavedPapersPath</p>
+        }
 
         <button class="btn btn-primary" @onclick="SaveStep3Async">Save</button>
     }
@@ -747,6 +774,68 @@ else
         var missingCml = _boqItems.Count(b => string.IsNullOrWhiteSpace(b.CmlNo));
         if (missingCml > 0) items.Add($"{missingCml} item(s) have no CML number");
         return items;
+    }
+
+    private string? _lastSavedPapersPath;
+
+    // Direct DB access building the same PaperContext
+    // PapersController.BuildContextAsync builds from EF, matching this
+    // page's own established convention of talking to the database
+    // directly rather than over HTTP -- see CurrentUserService.cs's own
+    // doc comment for why.
+    private async Task SavePapersPdfAsync(string? paperType)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var schemeFile = await db.SchemeFiles.FindAsync(_file!.Id);
+        if (schemeFile is null) return;
+
+        var farmer = await db.Farmers.FindAsync(schemeFile.FarmerId);
+        var parcel = schemeFile.LandParcelId is int parcelId
+            ? await db.LandParcels.Include(p => p.Corners).FirstOrDefaultAsync(p => p.Id == parcelId)
+            : null;
+        var crop = schemeFile.CropId is int cropId ? await db.Crops.FindAsync(cropId) : null;
+        var company = schemeFile.ManufacturingCompanyId is int companyId
+            ? await db.ManufacturingCompanies.FindAsync(companyId)
+            : null;
+        var design = await db.Designs.FirstOrDefaultAsync(d => d.SchemeFileId == schemeFile.Id);
+        var scheme = await db.Schemes.FindAsync(schemeFile.SchemeId);
+
+        string? villageName = null, talukaName = null, districtName = null;
+        if (parcel is not null)
+        {
+            if (parcel.VillageId is int villageId) villageName = (await db.Villages.FindAsync(villageId))?.NameEn;
+            if (parcel.TalukaId is int talukaId) talukaName = (await db.Talukas.FindAsync(talukaId))?.NameEn;
+            if (parcel.DistrictId is int districtId) districtName = (await db.Districts.FindAsync(districtId))?.NameEn;
+        }
+        villageName ??= farmer?.Address;
+
+        async Task<string> BoqQtyAsync(string name)
+        {
+            var item = await db.BoqItems.FirstOrDefaultAsync(b => b.SchemeFileId == schemeFile.Id && b.Name == name);
+            return item is null ? "-" : item.Quantity.ToString("0.####");
+        }
+
+        var ctx = new PaperContext(
+            schemeFile, farmer, parcel, crop, company, design,
+            SchemeNameMr: scheme?.NameMr,
+            VillageName: villageName, TalukaName: talukaName, DistrictName: districtName,
+            ControlValveQty: await BoqQtyAsync("Control Ball Valve"),
+            FlushValveQty: await BoqQtyAsync("Flush Valve")
+        );
+
+        var paperTypes = paperType is null ? (IReadOnlyList<string>)["annexure-6", "annexure-5", "annexure-7"] : [paperType];
+        var pdfBytes = AnnexureDocuments.Generate(ctx, paperTypes);
+
+        var fileName = $"{paperType ?? "papers"}-{schemeFile.FileNumber.Replace('/', '-')}.pdf";
+        var dir = OperatingSystem.IsWindows()
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PushkarIrrigation", "papers")
+            : Path.Combine(FileSystem.CacheDirectory, "papers");
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, fileName);
+        await File.WriteAllBytesAsync(path, pdfBytes);
+        _lastSavedPapersPath = path;
+
+        await Launcher.Default.OpenAsync(new OpenFileRequest(fileName, new ReadOnlyFile(path)));
     }
 
     private async Task SaveStep3Async()

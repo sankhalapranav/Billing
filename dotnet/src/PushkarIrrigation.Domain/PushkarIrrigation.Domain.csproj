@@ -22,4 +22,15 @@
     <EmbeddedResource Include="Design\drip_pipe_lookup.csv" />
   </ItemGroup>
 
+  <!-- GNU FreeFont's FreeSans (GPL-3+ with a special font-embedding
+       exception; see THIRD_PARTY_NOTICES.md), the font that finally
+       unblocks real Marathi rendering in QuestPDF/SkiaSharp for the
+       Annexure 5/6/7 papers, which by law must actually be Marathi to
+       be worth anything to a dealer filing them. Embedded (not left as
+       a loose file) for the same "works from any working directory"
+       reason as the pipe-lookup CSV above. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Pdf\Fonts\FreeSans.ttf" />
+  </ItemGroup>
+
 </Project>

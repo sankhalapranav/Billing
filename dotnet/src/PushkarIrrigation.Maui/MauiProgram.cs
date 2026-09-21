@@ -25,6 +25,7 @@ public static class MauiProgram
 		// PushkarIrrigation.Domain.Pdf, shared with the API) on the
 		// Invoices page.
 		QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
+		PushkarIrrigation.Domain.Pdf.PdfFonts.RegisterMarathiFont();
 
 		// Each device carries its own copy of the app and its own
 		// database -- no server, no HTTP, per the "fully standalone
