@@ -55,3 +55,7 @@ public record SchemeFileOut(
     string? BillDate,
     string? CompletionDate
 );
+
+public record CaseStatusIn(string Status, string? Note);
+
+public record CaseStatusHistoryOut(int Id, string Status, string? Note, string UserName, DateTime AtUtc);

@@ -7,7 +7,9 @@
 @using PushkarIrrigation.Domain.Design
 @using PushkarIrrigation.Domain.Entities
 @using PushkarIrrigation.Domain.Pdf
+@using PushkarIrrigation.Domain.Workflow
 @using PushkarIrrigation.Maui.Services
+@inject CurrentUserService CurrentUser
 @inject IDbContextFactory<AppDbContext> DbFactory
 @inject NavigationManager Nav
 @inject UiLanguageService Lang
@@ -1100,9 +1102,12 @@ else
         file.Witness1Village = _file.Witness1Village;
         file.Witness2Name = _file.Witness2Name;
         file.Witness2Village = _file.Witness2Village;
-        if (file.Status == "being_prepared" && !string.IsNullOrWhiteSpace(file.PresanctionNumber) && _presanctionDate is not null)
-            file.Status = "presanction_received";
         file.LastSavedAt = DateTime.UtcNow.ToString("O");
+        var shouldRecordPresanction = file.Status != CaseStages.PrSanction
+            && !string.IsNullOrWhiteSpace(file.PresanctionNumber) && _presanctionDate is not null;
         await db.SaveChangesAsync();
+
+        if (shouldRecordPresanction)
+            await CaseStatusLedger.TransitionTo(db, file.Id, CaseStages.PrSanction, CurrentUser.Current?.Name ?? "unknown", "Presanction recorded");
     }
 }

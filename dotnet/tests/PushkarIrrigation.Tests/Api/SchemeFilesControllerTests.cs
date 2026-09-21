@@ -71,7 +71,7 @@ public class SchemeFilesControllerTests : IDisposable
 
         Assert.StartsWith("POCRA/", file.FileNumber);
         Assert.EndsWith("/001", file.FileNumber);
-        Assert.Equal("being_prepared", file.Status);
+        Assert.Equal("quotation_prepared", file.Status);
         Assert.Null(file.PresanctionValidUntil);
     }
 
@@ -111,7 +111,7 @@ public class SchemeFilesControllerTests : IDisposable
         response.EnsureSuccessStatusCode();
         var updated = (await response.Content.ReadFromJsonAsync<SchemeFileOut>())!;
 
-        Assert.Equal("presanction_received", updated.Status);
+        Assert.Equal("pr_sanction", updated.Status);
         Assert.Equal("PS-001", updated.PresanctionNumber);
         Assert.Equal(today.AddDays(30).ToString("yyyy-MM-dd"), updated.PresanctionValidUntil);
         Assert.Equal(30, updated.PresanctionDaysRemaining);
@@ -147,7 +147,7 @@ public class SchemeFilesControllerTests : IDisposable
 
         await PostPresanctionAsync(target.Id, "PS-100", "2099-01-01");
 
-        var byStatus = (await _client.GetFromJsonAsync<List<SchemeFileOut>>("/api/scheme-files?status=presanction_received"))!;
+        var byStatus = (await _client.GetFromJsonAsync<List<SchemeFileOut>>("/api/scheme-files?status=pr_sanction"))!;
         Assert.Single(byStatus);
         Assert.Equal(target.Id, byStatus[0].Id);
 
@@ -172,8 +172,8 @@ public class SchemeFilesControllerTests : IDisposable
 
         Assert.Equal(2, dashboard!.FilesCount);
         Assert.Equal(4.0, dashboard.AreaCoveredHa);
-        Assert.Equal(1, dashboard.StageCounts["being_prepared"]);
-        Assert.Equal(1, dashboard.StageCounts["presanction_received"]);
+        Assert.Equal(1, dashboard.StageCounts["quotation_prepared"]);
+        Assert.Equal(1, dashboard.StageCounts["pr_sanction"]);
     }
 
     [Fact]
@@ -262,5 +262,69 @@ public class SchemeFilesControllerTests : IDisposable
 
         var getResponse = await _client.GetAsync($"/api/scheme-files/{created.Id}");
         Assert.Equal(System.Net.HttpStatusCode.NotFound, getResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task SetStatusUpdatesStatusAndRecordsItInTheTimeline()
+    {
+        var farmerId = await CreateFarmerAsync();
+        var schemeId = await GetPocraSchemeIdAsync();
+        var created = (await (await _client.PostAsJsonAsync("/api/scheme-files", new SchemeFileIn(farmerId, schemeId)))
+            .Content.ReadFromJsonAsync<SchemeFileOut>())!;
+        Assert.Equal("quotation_prepared", created.Status);
+
+        var response = await _client.PostAsJsonAsync(
+            $"/api/scheme-files/{created.Id}/status?userName=shop-owner",
+            new CaseStatusIn("customer_fixed", "Farmer confirmed purchase"));
+        response.EnsureSuccessStatusCode();
+        var updated = (await response.Content.ReadFromJsonAsync<SchemeFileOut>())!;
+        Assert.Equal("customer_fixed", updated.Status);
+
+        var timeline = await _client.GetFromJsonAsync<List<CaseStatusHistoryOut>>($"/api/scheme-files/{created.Id}/timeline");
+        var entry = Assert.Single(timeline!);
+        Assert.Equal("customer_fixed", entry.Status);
+        Assert.Equal("shop-owner", entry.UserName);
+        Assert.Equal("Farmer confirmed purchase", entry.Note);
+    }
+
+    [Fact]
+    public async Task SetStatusWithAnUnknownStageReturnsBadRequest()
+    {
+        var farmerId = await CreateFarmerAsync();
+        var schemeId = await GetPocraSchemeIdAsync();
+        var created = (await (await _client.PostAsJsonAsync("/api/scheme-files", new SchemeFileIn(farmerId, schemeId)))
+            .Content.ReadFromJsonAsync<SchemeFileOut>())!;
+
+        var response = await _client.PostAsJsonAsync($"/api/scheme-files/{created.Id}/status", new CaseStatusIn("not_a_real_stage", null));
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task SetStatusOnAnUnknownFileReturns404()
+    {
+        var response = await _client.PostAsJsonAsync("/api/scheme-files/999999/status", new CaseStatusIn("customer_fixed", null));
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task RecordingPresanctionAlsoAddsATimelineEntry()
+    {
+        var farmerId = await CreateFarmerAsync();
+        var schemeId = await GetPocraSchemeIdAsync();
+        var created = (await (await _client.PostAsJsonAsync("/api/scheme-files", new SchemeFileIn(farmerId, schemeId)))
+            .Content.ReadFromJsonAsync<SchemeFileOut>())!;
+
+        await PostPresanctionAsync(created.Id, "PS-TIMELINE-1", "2099-01-01");
+
+        var timeline = await _client.GetFromJsonAsync<List<CaseStatusHistoryOut>>($"/api/scheme-files/{created.Id}/timeline");
+        var entry = Assert.Single(timeline!);
+        Assert.Equal("pr_sanction", entry.Status);
+    }
+
+    [Fact]
+    public async Task TimelineOnAnUnknownFileReturns404()
+    {
+        var response = await _client.GetAsync("/api/scheme-files/999999/timeline");
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
     }
 }

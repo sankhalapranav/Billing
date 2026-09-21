@@ -3,14 +3,16 @@
 @using PushkarIrrigation.Data
 @using PushkarIrrigation.Domain.Billing
 @using PushkarIrrigation.Domain.Entities
+@using PushkarIrrigation.Domain.Workflow
 @using PushkarIrrigation.Maui.Services
 @inject IDbContextFactory<AppDbContext> DbFactory
 @inject UiLanguageService Lang
+@inject CurrentUserService CurrentUser
 @implements IDisposable
 
 <h1>Scheme Files</h1>
 
-<p><em>First vertical slice: farmer + scheme + presanction tracking. Drip design/BOQ, the land-parcel map, and the full Farmer Filing wizard are still separate, deferred features -- see PORT_STATUS.md.</em></p>
+<p><em>Manage scheme files, their case-workflow status, and presanction tracking here. Drip design/BOQ and the full Farmer Filing wizard live at /farmer-filing/{id}.</em></p>
 
 @if (_files is null || _farmers is null || _schemes is null)
 {
@@ -106,7 +108,38 @@ else
                     <td>@f.FileNumber</td>
                     <td>@FarmerName(f.FarmerId)</td>
                     <td>@SchemeName(f.SchemeId)</td>
-                    <td>@f.Status</td>
+                    <td>
+                        <select class="form-select form-select-sm mb-1" @bind="_statusEdits[f.Id]">
+                            @foreach (var stage in CaseStages.Ordered)
+                            {
+                                <option value="@stage">@CaseStages.LabelsEn[stage]</option>
+                            }
+                        </select>
+                        <button class="btn btn-sm btn-outline-secondary" @onclick="() => UpdateStatusAsync(f)">Update</button>
+                        <button class="btn btn-sm btn-link" @onclick="() => ToggleTimelineAsync(f.Id)">
+                            @(_expandedTimeline == f.Id ? "Hide timeline" : "Show timeline")
+                        </button>
+                        @if (_expandedTimeline == f.Id)
+                        {
+                            @if (_timeline is null)
+                            {
+                                <p class="text-muted small mb-0"><em>Loading...</em></p>
+                            }
+                            else if (_timeline.Count == 0)
+                            {
+                                <p class="text-muted small mb-0"><em>No status changes recorded yet.</em></p>
+                            }
+                            else
+                            {
+                                <ul class="small mb-0 ps-3">
+                                    @foreach (var h in _timeline)
+                                    {
+                                        <li>@CaseStages.LabelsEn.GetValueOrDefault(h.Status, h.Status) -- @h.AtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm") (@h.UserName)@(string.IsNullOrEmpty(h.Note) ? "" : $": {h.Note}")</li>
+                                    }
+                                </ul>
+                            }
+                        }
+                    </td>
                     <td>
                         <a href="/farmer-filing/@f.Id">Open in wizard</a>
                     </td>
@@ -117,7 +150,7 @@ else
                         }
                     </td>
                     <td>
-                        @if (f.Status == "being_prepared")
+                        @if (f.Status != CaseStages.PrSanction && f.PresanctionDate is null)
                         {
                             <input class="form-control form-control-sm mb-1" placeholder="Presanction No." @bind="_presanctionNumber[f.Id]" />
                             <input type="date" class="form-control form-control-sm mb-1" @bind="_presanctionDate[f.Id]" />
@@ -194,6 +227,10 @@ else
     private int _newLandParcelId;
     private List<LandParcel>? _farmerLandParcels;
 
+    private Dictionary<int, string> _statusEdits = new();
+    private int? _expandedTimeline;
+    private List<CaseStatusHistory>? _timeline;
+
     private const int PresanctionValidityDays = 30;
     private Dictionary<int, string> _presanctionNumber = new();
     private Dictionary<int, DateTime> _presanctionDate = new();
@@ -207,8 +244,7 @@ else
         string Make, double PvcPipe, double Lateral, double EmitterOnline, double EmitterInline,
         double Filter, double Dripper, double SprinklerPipePolyethylene, double SprinklerPipeQcpp, double RotatingNozzle);
 
-    private static readonly string[] StatusStages =
-        ["being_prepared", "presanction_received", "set_installed", "subsidy_claimed", "subsidy_received"];
+    private static readonly IReadOnlyList<string> StatusStages = CaseStages.Ordered;
 
     protected override async Task OnInitializedAsync()
     {
@@ -275,6 +311,7 @@ else
         {
             _presanctionNumber.TryAdd(f.Id, "");
             _presanctionDate.TryAdd(f.Id, DateTime.Today);
+            _statusEdits[f.Id] = f.Status;
         }
     }
 
@@ -344,11 +381,33 @@ else
 
         file.PresanctionNumber = _presanctionNumber[f.Id];
         file.PresanctionDate = _presanctionDate[f.Id].ToString("yyyy-MM-dd");
-        file.Status = "presanction_received";
         file.LastSavedAt = DateTime.UtcNow.ToString("O");
         await db.SaveChangesAsync();
+        await CaseStatusLedger.TransitionTo(db, f.Id, CaseStages.PrSanction, CurrentUser.Current?.Name ?? "unknown", "Presanction recorded");
 
         await LoadFilesAsync();
+    }
+
+    private async Task UpdateStatusAsync(SchemeFile f)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        await CaseStatusLedger.TransitionTo(db, f.Id, _statusEdits[f.Id], CurrentUser.Current?.Name ?? "unknown");
+        await LoadFilesAsync();
+        if (_expandedTimeline == f.Id) await LoadTimelineAsync(f.Id);
+    }
+
+    private async Task ToggleTimelineAsync(int schemeFileId)
+    {
+        if (_expandedTimeline == schemeFileId) { _expandedTimeline = null; _timeline = null; return; }
+        _expandedTimeline = schemeFileId;
+        await LoadTimelineAsync(schemeFileId);
+    }
+
+    private async Task LoadTimelineAsync(int schemeFileId)
+    {
+        _timeline = null;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _timeline = await CaseStatusLedger.GetTimeline(db, schemeFileId);
     }
 
     private async Task DeleteFileAsync(SchemeFile f)

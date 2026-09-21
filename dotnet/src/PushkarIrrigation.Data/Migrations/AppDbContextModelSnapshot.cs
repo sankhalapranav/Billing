@@ -131,6 +131,42 @@ namespace PushkarIrrigation.Data.Migrations
                     b.ToTable("BoqItems");
                 });
 
+            modelBuilder.Entity("PushkarIrrigation.Domain.Entities.CaseStatusHistory", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("AtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SchemeFileId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UserName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SchemeFileId");
+
+                    b.ToTable("CaseStatusHistories");
+                });
+
             modelBuilder.Entity("PushkarIrrigation.Domain.Entities.ComponentOpeningBalance", b =>
                 {
                     b.Property<int>("Id")
@@ -1829,6 +1865,15 @@ namespace PushkarIrrigation.Data.Migrations
                     b.HasIndex("TalukaId");
 
                     b.ToTable("Villages");
+                });
+
+            modelBuilder.Entity("PushkarIrrigation.Domain.Entities.CaseStatusHistory", b =>
+                {
+                    b.HasOne("PushkarIrrigation.Domain.Entities.SchemeFile", null)
+                        .WithMany()
+                        .HasForeignKey("SchemeFileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("PushkarIrrigation.Domain.Entities.ComponentOpeningBalance", b =>

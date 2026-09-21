@@ -43,6 +43,7 @@ public class AppDbContext : DbContext
     public DbSet<LandParcelCorner> LandParcelCorners => Set<LandParcelCorner>();
     public DbSet<SchemeFile> SchemeFiles => Set<SchemeFile>();
     public DbSet<JointHolder> JointHolders => Set<JointHolder>();
+    public DbSet<CaseStatusHistory> CaseStatusHistories => Set<CaseStatusHistory>();
     public DbSet<Design> Designs => Set<Design>();
     public DbSet<BoqItem> BoqItems => Set<BoqItem>();
     public DbSet<GovernmentRecordsLink> GovernmentRecordsLinks => Set<GovernmentRecordsLink>();
@@ -235,6 +236,14 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<SchemeFile>()
             .HasMany(f => f.JointHolders)
             .WithOne()
+            .HasForeignKey(h => h.SchemeFileId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // CaseStatusHistory rows are meaningless without their parent
+        // SchemeFile -- Cascade, same convention as JointHolders above.
+        modelBuilder.Entity<CaseStatusHistory>()
+            .HasOne<SchemeFile>()
+            .WithMany()
             .HasForeignKey(h => h.SchemeFileId)
             .OnDelete(DeleteBehavior.Cascade);
 

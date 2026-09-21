@@ -4,6 +4,7 @@ using PushkarIrrigation.Api.Dtos;
 using PushkarIrrigation.Data;
 using PushkarIrrigation.Domain.Billing;
 using PushkarIrrigation.Domain.Entities;
+using PushkarIrrigation.Domain.Workflow;
 
 namespace PushkarIrrigation.Api.Controllers;
 
@@ -16,11 +17,10 @@ namespace PushkarIrrigation.Api.Controllers;
 [Route("api/schemes")]
 public class SchemesController(AppDbContext db) : ControllerBase
 {
-    // Same bucket list as Python's schemes.py::STATUS_STAGES -- a
+    // The customer's own 15-stage case workflow (CaseStages.cs) -- a
     // dashboard grouping, not an enforced state machine (see
     // SchemeFile.cs's own doc comment).
-    private static readonly string[] StatusStages =
-        ["being_prepared", "presanction_received", "set_installed", "subsidy_claimed", "subsidy_received"];
+    private static readonly IReadOnlyList<string> StatusStages = CaseStages.Ordered;
 
     [HttpGet]
     public async Task<List<SchemeOut>> List() =>
@@ -294,15 +294,13 @@ public class SchemeFilesController(AppDbContext db) : ControllerBase
 
     [HttpPost("{id:int}/presanction")]
     public async Task<ActionResult<SchemeFileOut>> RecordPresanction(
-        int id, [FromForm] string presanctionNumber, [FromForm] string presanctionDate, IFormFile? file)
+        int id, [FromForm] string presanctionNumber, [FromForm] string presanctionDate, IFormFile? file, string? userName = "api")
     {
         var schemeFile = await db.SchemeFiles.FindAsync(id);
         if (schemeFile is null) return NotFound("Scheme file not found");
 
         schemeFile.PresanctionNumber = presanctionNumber;
         schemeFile.PresanctionDate = presanctionDate;
-        schemeFile.Status = "presanction_received";
-        schemeFile.LastSavedAt = DateTime.UtcNow.ToString("O");
         // PresanctionRecordedByUserId still isn't stamped here -- this
         // controller (like every other one besides AuthController) has
         // no [Authorize]/current-user guard yet, a deliberate, still-
@@ -326,6 +324,37 @@ public class SchemeFilesController(AppDbContext db) : ControllerBase
         }
 
         await db.SaveChangesAsync();
+        await CaseStatusLedger.TransitionTo(db, id, CaseStages.PrSanction, userName ?? "api", "Presanction recorded");
         return ToDto(schemeFile);
+    }
+
+    /// <summary>Advances (or otherwise changes) a case's own workflow
+    /// stage -- see CaseStatusLedger.cs's own doc comment for why this
+    /// is the only place Status is ever set, recorded as a
+    /// CaseStatusHistory row every time.</summary>
+    [HttpPost("{id:int}/status")]
+    public async Task<ActionResult<SchemeFileOut>> SetStatus(int id, CaseStatusIn payload, string? userName = "api")
+    {
+        try
+        {
+            await CaseStatusLedger.TransitionTo(db, id, payload.Status, userName ?? "api", payload.Note);
+        }
+        catch (CaseStatusLedger.CaseStatusValidationError e)
+        {
+            return e.Message == "Scheme file not found" ? NotFound(e.Message) : BadRequest(e.Message);
+        }
+        var schemeFile = await db.SchemeFiles.FindAsync(id);
+        return ToDto(schemeFile!);
+    }
+
+    /// <summary>The full timeline for one case, oldest first -- what a
+    /// farmer profile's "current status + complete workflow timeline"
+    /// reads directly.</summary>
+    [HttpGet("{id:int}/timeline")]
+    public async Task<ActionResult<List<CaseStatusHistoryOut>>> Timeline(int id)
+    {
+        if (!await db.SchemeFiles.AnyAsync(f => f.Id == id)) return NotFound("Scheme file not found");
+        var history = await CaseStatusLedger.GetTimeline(db, id);
+        return history.Select(h => new CaseStatusHistoryOut(h.Id, h.Status, h.Note, h.UserName, h.AtUtc)).ToList();
     }
 }

@@ -2992,3 +2992,76 @@ version, not just the one that happened to catch it. Swept the rest of
 the MAUI project for the same class of bug (any other Razor directive
 keyword -- `@page`, `@code`, `@namespace`, etc. -- used as a bare loop-
 variable member access in markup); nothing else matched.
+
+## Wave 89 (Wave A of the new farmer-case workflow): the 15-stage case status timeline
+
+The customer laid out the full intended business process end to end --
+Quotation Prepared -> Customer Fixed -> Delivery Challan -> Documents ->
+Application -> Payment -> Stock Out -> PR/Sanction -> Tax Invoice ->
+Annexures -> Portal Upload -> Agriculture Officer Verification -> Subsidy
+Received -> Final Settlement -> Case Closed -- across two messages (the
+core drip/equipment/inventory flow, then this detailed farmer-case
+workflow with multi-land/Shivar support). Confirmed the architecture call
+with the customer first (extend `SchemeFile` rather than a new parallel
+Case entity, since it already carries `FarmerId`/`LandParcelId`/
+`PresanctionNumber`/`ManufacturingCompanyId` -- audited before proposing:
+`LandParcel` is already `FarmerId`-keyed with no uniqueness constraint,
+so multi-Shivar-per-farmer was already structurally supported; `Quotation
+.SchemeFileId` already existed; `FarmerDocument.DocType` is already a
+free string). This wave is the first of nine planned pieces (Waves B-I
+tracked as open tasks) -- the status/timeline spine everything else
+attaches to.
+
+**`Domain/Workflow/CaseStages.cs`** (new) -- the 15-stage ordered list +
+English labels, genuinely new (no Python precedent -- the old vocabulary
+was a 5-bucket dashboard grouping, `STATUS_STAGES` in Python's
+schemes.py, explicitly documented as unenforced). This is a **breaking
+change to the Status string vocabulary**, not a migration of old values
+-- acceptable pre-launch (no real production data on this port), and
+self-healing since every new `SchemeFile` now defaults to
+`CaseStages.QuotationPrepared`.
+
+**`Domain/Entities/CaseStatusHistory.cs`** (new) -- one append-only row
+per status change, same "flat row, not event-sourcing" convention
+`AuditLog.cs` already established. Cascade-deletes with its parent
+`SchemeFile`.
+
+**`Data/CaseStatusLedger.cs`** (new) -- `TransitionTo` is the *only*
+place `SchemeFile.Status` is ever set: validates the target is a known
+stage, updates the entity, and records the history row in one call, so
+the timeline can never drift from reality. `GetTimeline` reads it back
+oldest-first. Called by both `SchemeFilesController` (API) and
+`SchemeFiles.razor`/`FarmerFiling.razor` (MAUI, direct DB) -- same "one
+copy of the logic" pattern `ReturnsLedger`/`LocationUpsert` already
+established. `RecordPresanction` (API and MAUI) now routes through this
+instead of setting `.Status` directly, so recording a presanction always
+lands a `pr_sanction` timeline entry too.
+
+**API**: `POST /api/scheme-files/{id}/status` (body: stage + optional
+note) and `GET /api/scheme-files/{id}/timeline`. `SchemesController`'s
+dashboard stage-count bucket list now groups by the full 15 stages
+instead of the old 5.
+
+**MAUI**: `SchemeFiles.razor` gained a status dropdown + "Update" button
+per file, plus a "Show timeline" toggle rendering the real history
+inline (stage, when, who, note) -- the "current status + complete
+workflow timeline" the customer asked every farmer profile to show. This
+lives on the Scheme Files list page for now; a dedicated per-farmer
+profile view is still open work for a later wave.
+
+9 new tests: 5 `CaseStatusLedgerTests` (default status, a transition
+sets both the entity and a history row, the timeline accumulates in
+order, an unknown stage throws, an unknown scheme file throws) and 5 new
+`SchemeFilesControllerTests` (status change + timeline round-trip,
+unknown-stage 400, unknown-file 404 on both new endpoints, presanction
+recording also lands a timeline entry). Updated 4 existing
+`SchemeFilesControllerTests` assertions from the old status vocabulary
+to the new one. 247/247 tests passing (237 existing + 10 net new, 4
+rewritten in place).
+
+Still open, tracked as Waves B through I: Quick Quotation + Customer
+Fixed UI flow, real Payment recording, Delivery Challan, the Documents
+checklist (Bank Passbook/2 Cheques), POCRA/MahaDBT split subsidy-receipt
+tracking, Portal Upload/Officer Verification tracking, PR/Sanction-gated
+Tax Invoice with auto-generated Annexure 5/6/7, and the Case Closed
+gate.

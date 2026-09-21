@@ -1,3 +1,5 @@
+using PushkarIrrigation.Domain.Workflow;
+
 namespace PushkarIrrigation.Domain.Entities;
 
 /// <summary>Port of Python's Scheme (app/models/schemes.py).</summary>
@@ -79,9 +81,14 @@ public class LandParcelCorner : EntityBase
 /// Port of Python's SchemeFile (app/models/scheme_files.py) -- the
 /// widest table in the app, tying a farmer's application to a scheme,
 /// crop, land parcel, and (once billed) a manufacturing company. Status
-/// is a plain string with no enforced state machine on the Python side
-/// either (STATUS_STAGES in schemes.py is just a dashboard bucket list,
-/// not a transition guard) -- carried over as-is, not tightened.
+/// is the customer's own 15-stage case workflow (see
+/// PushkarIrrigation.Domain.Workflow.CaseStages), genuinely new and not
+/// a Python port -- replaces the old 5-bucket dashboard-only list
+/// (STATUS_STAGES in Python's schemes.py). Still a plain string with no
+/// enforced transition guard (CaseStatusLedger.TransitionTo validates
+/// the target is a known stage and records history, but doesn't forbid
+/// skipping or moving backward), same "carried over as-is, not
+/// tightened" philosophy the old comment here already had.
 ///
 /// BOQ/Design (the drip layout engine hanging off a SchemeFile) are
 /// deliberately NOT ported here -- explicitly out of scope for this
@@ -100,7 +107,7 @@ public class SchemeFile : EntityBase
     public int SchemeId { get; set; }
     public string FileNumber { get; set; } = "";
     public string FinancialYear { get; set; } = "";
-    public string Status { get; set; } = "being_prepared";
+    public string Status { get; set; } = CaseStages.QuotationPrepared;
     public int? CropId { get; set; }
     public double? IrrigationAreaHa { get; set; }
     public double? RowSpacingM { get; set; }
@@ -134,4 +141,20 @@ public class JointHolder : EntityBase
     public int SchemeFileId { get; set; }
     public string Name { get; set; } = "";
     public string? ShareNote { get; set; }
+}
+
+/// <summary>One append-only row per status change on a SchemeFile's own
+/// case workflow (PushkarIrrigation.Domain.Workflow.CaseStages) --
+/// genuinely new, no Python precedent. Written only by
+/// CaseStatusLedger.TransitionTo, never edited/deleted, so a farmer's
+/// case timeline is the real history of what happened, not a
+/// reconstruction. Same "flat row, not event-sourcing" convention
+/// AuditLog.cs already established.</summary>
+public class CaseStatusHistory : EntityBase
+{
+    public int SchemeFileId { get; set; }
+    public string Status { get; set; } = "";
+    public string? Note { get; set; }
+    public string UserName { get; set; } = "";
+    public DateTime AtUtc { get; set; } = DateTime.UtcNow;
 }
