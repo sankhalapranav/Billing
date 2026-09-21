@@ -1,0 +1,227 @@
+@page "/farmer-profile/{FarmerId:int}"
+@using Microsoft.EntityFrameworkCore
+@using PushkarIrrigation.Data
+@using PushkarIrrigation.Maui.Services
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject UiLanguageService Lang
+@implements IDisposable
+
+@*
+    The customer's own full-architecture spec's "Farmer 360 profile" --
+    everything about one farmer, aggregated read-only by
+    FarmerProfileLedger (PushkarIrrigation.Data) from a dozen tables.
+    Same MAUI-direct-database convention as every other page; the API's
+    own GET /api/farmers/{id}/profile (FarmersController.Profile) exists
+    in parallel for testability, same "one ledger, two callers" pattern
+    this port uses throughout.
+*@
+
+<h1>Farmer Profile</h1>
+
+@if (_profile is null)
+{
+    <p><em>Loading...</em></p>
+}
+else
+{
+    var p = _profile;
+    <h2>@p.Farmer.Name</h2>
+    <p class="text-muted">@p.Farmer.Mobile &nbsp; @p.Farmer.AadhaarNumber &nbsp; @p.Farmer.Category</p>
+    <a class="btn btn-sm btn-secondary mb-3" href="/farmers">&laquo; Back to Farmers</a>
+
+    <div class="row">
+        <div class="col-md-6">
+            <h3>Lands</h3>
+            @if (p.Lands.Count == 0)
+            {
+                <p class="text-muted"><em>None yet.</em></p>
+            }
+            else
+            {
+                <ul class="list-group mb-3">
+                    @foreach (var l in p.Lands)
+                    {
+                        <li class="list-group-item">@(string.IsNullOrWhiteSpace(l.Shivar) ? (l.SurveyGatNo ?? $"Parcel #{l.Id}") : $"{l.Shivar} -- {l.SurveyGatNo}")</li>
+                    }
+                </ul>
+            }
+
+            <h3>Projects</h3>
+            @if (p.Projects.Count == 0)
+            {
+                <p class="text-muted"><em>None yet.</em></p>
+            }
+            else
+            {
+                <ul class="list-group mb-3">
+                    @foreach (var proj in p.Projects)
+                    {
+                        <li class="list-group-item d-flex justify-content-between"><span>@proj.Name (@proj.FinancialYear)</span><span class="badge bg-secondary">@proj.Status</span></li>
+                    }
+                </ul>
+            }
+
+            <h3>Applications (Scheme Files)</h3>
+            @if (p.SchemeFiles.Count == 0)
+            {
+                <p class="text-muted"><em>None yet.</em></p>
+            }
+            else
+            {
+                <ul class="list-group mb-3">
+                    @foreach (var f in p.SchemeFiles)
+                    {
+                        <li class="list-group-item d-flex justify-content-between">
+                            <a href="/farmer-filing/@f.Id">@f.FileNumber</a>
+                            <span class="badge bg-secondary">@f.Status</span>
+                        </li>
+                    }
+                </ul>
+            }
+
+            <h3>Documents</h3>
+            @if (p.Documents.Count == 0)
+            {
+                <p class="text-muted"><em>None yet.</em></p>
+            }
+            else
+            {
+                <ul class="list-group mb-3">
+                    @foreach (var d in p.Documents)
+                    {
+                        <li class="list-group-item d-flex justify-content-between"><span>@d.DocType</span><span class="badge bg-secondary">@d.Status</span></li>
+                    }
+                </ul>
+            }
+        </div>
+
+        <div class="col-md-6">
+            <h3>Quotations</h3>
+            @if (p.Quotations.Count == 0)
+            {
+                <p class="text-muted"><em>None yet.</em></p>
+            }
+            else
+            {
+                <table class="table table-sm mb-3">
+                    <thead><tr><th>Number</th><th>Version</th><th>Status</th><th>Grand Total</th></tr></thead>
+                    <tbody>
+                        @foreach (var q in p.Quotations)
+                        {
+                            <tr><td>@q.QuotationNumber</td><td>V@(q.VersionNumber)@(q.IsLocked ? " (locked)" : "")</td><td>@q.Status</td><td>@Rupees(q.GrandTotalPaise)</td></tr>
+                        }
+                    </tbody>
+                </table>
+            }
+
+            <h3>Orders</h3>
+            @if (p.Orders.Count == 0)
+            {
+                <p class="text-muted"><em>None yet.</em></p>
+            }
+            else
+            {
+                <table class="table table-sm mb-3">
+                    <thead><tr><th>Order #</th><th>Status</th><th>Grand Total</th></tr></thead>
+                    <tbody>
+                        @foreach (var o in p.Orders)
+                        {
+                            <tr><td>@o.OrderNumber</td><td>@o.Status</td><td>@Rupees(o.GrandTotalPaise)</td></tr>
+                        }
+                    </tbody>
+                </table>
+            }
+
+            <h3>Deliveries</h3>
+            @if (p.Deliveries.Count == 0)
+            {
+                <p class="text-muted"><em>None yet.</em></p>
+            }
+            else
+            {
+                <ul class="list-group mb-3">
+                    @foreach (var d in p.Deliveries)
+                    {
+                        <li class="list-group-item">@d.ChallanNumber -- @d.Date</li>
+                    }
+                </ul>
+            }
+
+            <h3>Invoices &amp; Payments</h3>
+            @if (p.Invoices.Count == 0)
+            {
+                <p class="text-muted"><em>None yet.</em></p>
+            }
+            else
+            {
+                <table class="table table-sm mb-3">
+                    <thead><tr><th>Invoice #</th><th>Status</th><th>Total</th><th>Paid</th><th>Balance</th></tr></thead>
+                    <tbody>
+                        @foreach (var inv in p.Invoices)
+                        {
+                            <tr><td>@inv.InvoiceNumber</td><td>@inv.Status</td><td>@Rupees(inv.TotalPaise)</td><td>@Rupees(inv.PaidPaise)</td><td>@Rupees(inv.BalancePaise)</td></tr>
+                        }
+                    </tbody>
+                </table>
+            }
+
+            <h3>Subsidy</h3>
+            @if (p.SubsidyInstallments.Count == 0)
+            {
+                <p class="text-muted"><em>None yet.</em></p>
+            }
+            else
+            {
+                <table class="table table-sm mb-3">
+                    <thead><tr><th>#</th><th>Label</th><th>Status</th><th>Amount</th></tr></thead>
+                    <tbody>
+                        @foreach (var s in p.SubsidyInstallments)
+                        {
+                            <tr><td>@s.InstallmentNumber</td><td>@s.Label</td><td>@s.Status</td><td>@(s.AmountPaise is long amt ? Rupees(amt) : "-")</td></tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    </div>
+
+    <h3>Timeline</h3>
+    @if (p.Timeline.Count == 0)
+    {
+        <p class="text-muted"><em>No case activity yet.</em></p>
+    }
+    else
+    {
+        <ul class="list-group">
+            @foreach (var t in p.Timeline)
+            {
+                <li class="list-group-item">
+                    <span class="text-muted">@t.AtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span> --
+                    <b>@t.Status</b> on <a href="/farmer-filing/@t.SchemeFileId">@t.SchemeFileNumber</a>
+                    @(string.IsNullOrWhiteSpace(t.Note) ? "" : $"-- {t.Note}") (@t.UserName)
+                </li>
+            }
+        </ul>
+    }
+}
+
+@code {
+    [Parameter] public int FarmerId { get; set; }
+
+    private FarmerProfileLedger.Profile? _profile;
+
+    protected override void OnInitialized() => Lang.Changed += OnLanguageChanged;
+
+    protected override async Task OnParametersSetAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _profile = await FarmerProfileLedger.GetProfile(db, FarmerId);
+    }
+
+    private static string Rupees(long paise) => (paise / 100m).ToString("N2");
+
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Lang.Changed -= OnLanguageChanged;
+}

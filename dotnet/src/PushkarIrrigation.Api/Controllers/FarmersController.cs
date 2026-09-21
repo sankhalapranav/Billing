@@ -37,6 +37,31 @@ public class FarmersController(AppDbContext db) : ControllerBase
         return farmer is null ? NotFound("Farmer not found") : ToDto(farmer);
     }
 
+    /// <summary>The "Farmer 360 profile" (spec section -- see
+    /// FarmerProfileLedger's own doc comment). One aggregated read of
+    /// everything this farmer has across the whole app.</summary>
+    [HttpGet("{id:int}/profile")]
+    public async Task<ActionResult<FarmerProfileOut>> Profile(int id)
+    {
+        var profile = await FarmerProfileLedger.GetProfile(db, id);
+        if (profile is null) return NotFound("Farmer not found");
+
+        return new FarmerProfileOut(
+            ToDto(profile.Farmer),
+            profile.Lands.Select(l => new LandSummaryOut(l.Id, l.Shivar, l.SurveyGatNo)).ToList(),
+            profile.Projects.Select(p => new ProjectSummaryOut(p.Id, p.Name, p.Status, p.FinancialYear)).ToList(),
+            profile.SchemeFiles.Select(f => new SchemeFileSummaryOut(f.Id, f.FileNumber, f.SchemeId, f.Status, f.FinancialYear)).ToList(),
+            profile.Quotations.Select(q => new QuotationSummaryOut(q.Id, q.QuotationNumber, q.Status, q.GrandTotalPaise, q.VersionNumber, q.IsLocked)).ToList(),
+            profile.Orders.Select(o => new OrderSummaryOut(o.Id, o.OrderNumber, o.Status, o.GrandTotalPaise)).ToList(),
+            profile.Deliveries.Select(c => new DeliveryChallanSummaryOut(c.Id, c.ChallanNumber, c.Date)).ToList(),
+            profile.Documents.Select(d => new FarmerDocumentSummaryOut(d.Id, d.DocType, d.Status, d.SchemeFileId)).ToList(),
+            profile.Invoices.Select(i => new InvoiceSummaryOut(i.Id, i.InvoiceNumber, i.Status, i.TotalPaise, i.PaidPaise, i.BalancePaise)).ToList(),
+            profile.Payments.Select(p => new PaymentSummaryOut(p.Id, p.InvoiceId, p.AmountPaise, p.Method, p.Date)).ToList(),
+            profile.SubsidyInstallments.Select(s => new SubsidyInstallmentSummaryOut(s.Id, s.SchemeFileId, s.InstallmentNumber, s.Label, s.Status, s.AmountPaise, s.ReceivedDate)).ToList(),
+            profile.Timeline.Select(t => new FarmerTimelineEntryOut(t.SchemeFileId, t.SchemeFileNumber, t.Status, t.Note, t.UserName, t.AtUtc)).ToList()
+        );
+    }
+
     [HttpPost]
     public async Task<FarmerOut> Create(FarmerIn payload)
     {

@@ -3846,6 +3846,46 @@ non-serial-required product is completely unaffected (purchasable with
 no serials at all, exactly as before this wave). 386/386 tests passing
 (378 existing + 8 new).
 
-Still open, tracked as Waves O through Q: the Farmer 360 profile,
-global search + dashboard, and audit-trail hardening (no hard
-deletes).
+## Wave 103 (Wave O): the Farmer 360 profile page
+
+Closes the customer's own full-architecture spec's "Farmer 360
+profile" -- one screen showing everything a farmer has, instead of
+hunting across a dozen separate pages (Farmers, Land Parcels, Projects,
+Scheme Files, Quotations, Orders, Delivery Challans, Invoices,
+Subsidy Installments, and the case-status timeline). Purely a read-side
+aggregation -- no new business rule, just one place that gathers what
+was already spread across those tables.
+
+**`Data/FarmerProfileLedger.cs`** (new): `GetProfile(db, farmerId)`
+returns a single `Profile` record with the farmer plus every one of
+their Lands/Projects/SchemeFiles/Quotations/Orders/Deliveries/
+Documents/Invoices/Payments/SubsidyInstallments, and a merged
+`Timeline` -- every `CaseStatusHistory` row across *all* of the
+farmer's scheme files, tagged with which file it belongs to and sorted
+newest-first, so a multi-application farmer's whole case history reads
+as one feed rather than N separate ones. Deliveries are matched by
+either `SchemeFileId` or `OrderId` (a Delivery Challan can come from
+either path, per Wave D/K), so nothing from either pipeline is missed.
+
+**API**: new `GET /api/farmers/{id}/profile` (`FarmersController.Profile`)
+returning `FarmerProfileOut` -- lightweight summary DTOs for every
+section (not the full nested entity shape each already has its own
+endpoint for) so the payload stays reasonable.
+
+**MAUI**: new `FarmerProfile.razor` at `/farmer-profile/{id}` -- calls
+the same `FarmerProfileLedger` directly (MAUI-direct-DB convention),
+with quick links back out to each Scheme File's own Farmer Filing page
+and the Farmers list. `Farmers.razor`'s row actions gained a "Profile"
+button linking to it.
+
+3 new tests (`FarmerProfileControllerTests`): the 404 path, a brand-new
+farmer's every list coming back empty, and a full kitchen-sink farmer
+built through Land/Project/SchemeFile/subsidy-generate/Quotation-
+>Invoice->Payment/Order/Document -- proving every section of the
+aggregation actually reflects what was created through each real
+endpoint (including the Wave H auto-generated Annexure documents
+showing up alongside the manually uploaded one). 389/389 tests passing
+(386 existing + 3 new).
+
+Still open, tracked as Waves P and Q: global search + a work-pending
+dashboard, and audit-trail hardening (no hard deletes).

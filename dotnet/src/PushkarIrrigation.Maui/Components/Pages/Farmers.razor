@@ -72,7 +72,10 @@ else
                         <td>@VillageName(farmer.VillageId)</td>
                         <td>@TalukaName(farmer.TalukaId)</td>
                         <td>@DistrictName(farmer.DistrictId)</td>
-                        <td><button class="btn btn-sm btn-secondary" @onclick="() => BeginEdit(farmer)">@Lang.T("common.edit", "Edit")</button></td>
+                        <td>
+                            <button class="btn btn-sm btn-secondary" @onclick="() => BeginEdit(farmer)">@Lang.T("common.edit", "Edit")</button>
+                            <a class="btn btn-sm btn-outline-primary" href="/farmer-profile/@farmer.Id">Profile</a>
+                        </td>
                     </tr>
                 }
             }
