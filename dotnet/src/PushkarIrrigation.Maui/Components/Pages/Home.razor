@@ -17,6 +17,15 @@ else
     <p>@_quotationCount quotation(s) on file.</p>
     <p>@_purchaseCount purchase(s) on file.</p>
     <p>@_invoiceCount invoice(s) on file.</p>
+
+    @if (_lowStock is { Count: > 0 })
+    {
+        <p class="text-danger">
+            <b>@_lowStock.Count product(s) below the low-stock threshold (@StockLedger.LowStockThreshold):</b>
+            @string.Join(", ", _lowStock.Select(r => $"{r.Category} {r.SizeSpec} ({r.Balance})"))
+            -- see <a href="/reports">Reports</a> for the full stock list.
+        </p>
+    }
 }
 
 @code {
@@ -26,6 +35,7 @@ else
     private int? _quotationCount;
     private int? _purchaseCount;
     private int? _invoiceCount;
+    private List<StockLedger.CurrentStockRow>? _lowStock;
 
     protected override async Task OnInitializedAsync()
     {
@@ -36,5 +46,6 @@ else
         _quotationCount = await db.Quotations.CountAsync();
         _purchaseCount = await db.Purchases.CountAsync();
         _invoiceCount = await db.Invoices.CountAsync();
+        _lowStock = await StockLedger.LowStock(db);
     }
 }

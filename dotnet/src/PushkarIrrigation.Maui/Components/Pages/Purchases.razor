@@ -100,16 +100,81 @@ else
             </tbody>
         </table>
 
-        <button class="btn btn-primary" disabled="@(_supplierId == 0 || string.IsNullOrWhiteSpace(_billNo))" @onclick="SaveAsync">
-            Save purchase
-        </button>
+        <h3>Stock-in items (optional)</h3>
+        <p class="text-muted"><em>Priced lines against a real catalog product -- each posts to the stock ledger (current stock, low-stock alerts, batch remaining-quantity), unlike the component quantities above which only feed the BIS-category Purchase Register.</em></p>
+        <table class="table">
+            <thead><tr><th>Product</th><th>Quantity</th><th>Rate (Rs.)</th><th>GST %</th><th>Batch no.</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var item in _items)
+                {
+                    <tr>
+                        <td>
+                            <select class="form-select" @bind="item.ProductId">
+                                <option value="0">-- select product --</option>
+                                @foreach (var category in _categories ?? [])
+                                {
+                                    @foreach (var product in category.Products.Where(p => p.IsActive))
+                                    {
+                                        <option value="@product.Id">@category.Name - @product.SizeSpec</option>
+                                    }
+                                }
+                            </select>
+                        </td>
+                        <td><input type="number" step="0.01" class="form-control" @bind="item.Quantity" /></td>
+                        <td><input type="number" step="0.01" class="form-control" @bind="item.RateRupees" /></td>
+                        <td><input type="number" step="0.01" class="form-control" @bind="item.GstPct" /></td>
+                        <td><input class="form-control" @bind="item.BatchNo" /></td>
+                        <td><button class="btn btn-sm btn-danger" @onclick="() => _items.Remove(item)">Remove</button></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <button class="btn btn-secondary mb-3" @onclick="() => _items.Add(new PurchaseItemRow())">Add stock-in item</button>
+
+        <div>
+            <button class="btn btn-primary" disabled="@(_supplierId == 0 || string.IsNullOrWhiteSpace(_billNo))" @onclick="SaveAsync">
+                Save purchase
+            </button>
+        </div>
     }
+}
+
+<hr />
+<h2>Batches</h2>
+<p class="text-muted"><em>Every batch no. typed on a stock-in item above, with what's left after BOQ allocation -- a conservative, always-live estimate (see StockLedger.cs), not true FIFO consumption tracking.</em></p>
+@if (_batches is null)
+{
+    <p><em>Loading...</em></p>
+}
+else if (_batches.Count == 0)
+{
+    <p><em>No batches recorded yet -- add a stock-in item with a batch no. above.</em></p>
+}
+else
+{
+    <table class="table">
+        <thead><tr><th>Batch no.</th><th>Product</th><th>Total qty</th><th>Allocated</th><th>Remaining</th></tr></thead>
+        <tbody>
+            @foreach (var b in _batches)
+            {
+                <tr>
+                    <td>@b.BatchNo</td>
+                    <td>@ProductLabel(b.ProductId)</td>
+                    <td>@b.TotalQuantity</td>
+                    <td>@b.AllocatedQuantity</td>
+                    <td>@b.RemainingQuantity</td>
+                </tr>
+            }
+        </tbody>
+    </table>
 }
 
 @code {
     private List<Purchase>? _purchases;
     private List<Supplier>? _suppliers;
     private List<ManufacturingCompany>? _companies;
+    private List<ProductCategory>? _categories;
+    private List<StockLedger.BatchRow>? _batches;
 
     private int _supplierId;
     private int _companyId;
@@ -117,13 +182,25 @@ else
     private DateTime _billDate = DateTime.Today;
     private string _financialYear = FinancialYear.Current();
     private Dictionary<string, double> _quantities = BisCategories.ZeroByCategory();
+    private List<PurchaseItemRow> _items = new();
+
+    private sealed class PurchaseItemRow
+    {
+        public int ProductId { get; set; }
+        public double Quantity { get; set; }
+        public decimal RateRupees { get; set; }
+        public double GstPct { get; set; }
+        public string? BatchNo { get; set; }
+    }
 
     protected override async Task OnInitializedAsync()
     {
         await using var db = await DbFactory.CreateDbContextAsync();
         _suppliers = await db.Suppliers.OrderBy(s => s.Name).ToListAsync();
         _companies = await db.ManufacturingCompanies.OrderBy(c => c.Name).ToListAsync();
+        _categories = await db.ProductCategories.Include(c => c.Products).OrderBy(c => c.SortOrder).ToListAsync();
         await LoadPurchasesAsync();
+        await LoadBatchesAsync();
     }
 
     private async Task LoadPurchasesAsync()
@@ -132,10 +209,27 @@ else
         _purchases = await db.Purchases.OrderByDescending(p => p.Id).ToListAsync();
     }
 
+    private async Task LoadBatchesAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _batches = await StockLedger.Batches(db, null);
+    }
+
     private string SupplierName(int supplierId) => _suppliers!.FirstOrDefault(s => s.Id == supplierId)?.Name ?? "";
 
     private string CompanyName(int? companyId) =>
         companyId is null ? "" : _companies!.FirstOrDefault(c => c.Id == companyId)?.Name ?? "";
+
+    private string ProductLabel(int? productId)
+    {
+        if (productId is null) return "";
+        foreach (var category in _categories ?? [])
+        {
+            var product = category.Products.FirstOrDefault(p => p.Id == productId);
+            if (product is not null) return $"{category.Name} - {product.SizeSpec}";
+        }
+        return "";
+    }
 
     private static double ParseQuantity(object? value) =>
         double.TryParse(value?.ToString(), out var qty) ? qty : 0;
@@ -158,8 +252,30 @@ else
             if (qty != 0)
                 purchase.ComponentItems.Add(new PurchaseComponentItem { CategoryCode = code, Quantity = qty });
         }
+        long totalPaise = 0;
+        foreach (var item in _items.Where(i => i.ProductId != 0 && i.Quantity != 0))
+        {
+            var ratePaise = (long)Math.Round(item.RateRupees * 100m);
+            var amountPaise = (long)Math.Round((decimal)item.Quantity * item.RateRupees * 100m);
+            totalPaise += amountPaise;
+            purchase.Items.Add(new PurchaseItem
+            {
+                ProductId = item.ProductId,
+                Quantity = item.Quantity,
+                RatePaise = ratePaise,
+                GstPct = item.GstPct,
+                AmountPaise = amountPaise,
+                BatchNo = string.IsNullOrWhiteSpace(item.BatchNo) ? null : item.BatchNo,
+            });
+        }
+        purchase.TotalPaise = totalPaise;
 
         db.Purchases.Add(purchase);
+        // Same two-step save PurchasesController.Create uses: the
+        // Purchase and its Items need real ids before StockLedger can
+        // post StockMovements against them.
+        await db.SaveChangesAsync();
+        StockLedger.PostPurchaseStockIn(db, purchase);
         await db.SaveChangesAsync();
 
         _supplierId = 0;
@@ -167,6 +283,8 @@ else
         _billNo = "";
         _billDate = DateTime.Today;
         _quantities = BisCategories.ZeroByCategory();
+        _items = new();
         await LoadPurchasesAsync();
+        await LoadBatchesAsync();
     }
 }

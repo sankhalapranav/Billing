@@ -78,6 +78,23 @@
     </table>
 }
 
+<h2>Stock Report</h2>
+<p class="text-muted"><em>Every active catalog product's current running balance (StockLedger.CurrentStock) -- rows below the low-stock threshold (@StockLedger.LowStockThreshold) are highlighted, same threshold /api/stock/low uses.</em></p>
+@if (_stock is not null)
+{
+    <table class="table">
+        <thead><tr><th>Category</th><th>Size / spec</th><th>Unit</th><th>Balance</th></tr></thead>
+        <tbody>
+            @foreach (var row in _stock)
+            {
+                <tr class="@(row.Balance < StockLedger.LowStockThreshold ? "table-warning" : "")">
+                    <td>@row.Category</td><td>@row.SizeSpec</td><td>@row.Unit</td><td>@row.Balance</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
 @code {
     private record SalesRow(string InvoiceNumber, string Date, string FarmerName, decimal TotalRupees);
     private record PurchaseRow(string BillNo, string BillDate, string SupplierName, decimal TotalRupees);
@@ -91,6 +108,7 @@
     private List<PurchaseRow>? _purchases;
     private List<QuotationRow>? _quotations;
     private List<FarmerRow>? _farmers;
+    private List<StockLedger.CurrentStockRow>? _stock;
 
     protected override Task OnInitializedAsync() => LoadAllAsync();
 
@@ -132,5 +150,7 @@
         _farmers = farmers
             .Select(f => new FarmerRow(f.Name, f.Mobile, f.VillageId is null ? "" : villageNames.GetValueOrDefault(f.VillageId.Value, "")))
             .ToList();
+
+        _stock = await StockLedger.CurrentStock(db);
     }
 }

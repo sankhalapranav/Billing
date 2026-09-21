@@ -42,8 +42,44 @@ else
                         </td>
                         <td>
                             <button class="btn btn-sm btn-primary" @onclick="() => SaveRateAsync(product.Id)">Save</button>
+                            <button class="btn btn-sm btn-outline-secondary" @onclick="() => ToggleLedgerAsync(product.Id)">
+                                @(_ledgerOpenProductId == product.Id ? "Hide ledger" : "Stock ledger")
+                            </button>
                         </td>
                     </tr>
+                    @if (_ledgerOpenProductId == product.Id)
+                    {
+                        <tr>
+                            <td colspan="5">
+                                @if (_ledger is null)
+                                {
+                                    <em>Loading...</em>
+                                }
+                                else if (_ledger.Count == 0)
+                                {
+                                    <em>No stock movements yet for this product.</em>
+                                }
+                                else
+                                {
+                                    <table class="table table-sm mb-0">
+                                        <thead><tr><th>Date</th><th>Type</th><th>Reference</th><th>Qty</th><th>Balance after</th></tr></thead>
+                                        <tbody>
+                                            @foreach (var m in _ledger)
+                                            {
+                                                <tr>
+                                                    <td>@m.MovedAt</td>
+                                                    <td>@m.MovementType</td>
+                                                    <td>@m.ReferenceType @(m.ReferenceId is int id ? $"#{id}" : "")</td>
+                                                    <td>@m.Quantity</td>
+                                                    <td>@m.BalanceAfter</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                }
+                            </td>
+                        </tr>
+                    }
                 }
             </tbody>
         </table>
@@ -53,6 +89,8 @@ else
 @code {
     private List<ProductCategory>? _categories;
     private readonly Dictionary<int, decimal> _editedRupees = new();
+    private int? _ledgerOpenProductId;
+    private List<StockLedger.StockMovementRow>? _ledger;
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
@@ -92,6 +130,20 @@ else
 
     private static List<Product> OrderedActive(ProductCategory category) =>
         category.Products.Where(p => p.IsActive).OrderBy(p => p.SortOrder).ToList();
+
+    private async Task ToggleLedgerAsync(int productId)
+    {
+        if (_ledgerOpenProductId == productId)
+        {
+            _ledgerOpenProductId = null;
+            _ledger = null;
+            return;
+        }
+        _ledgerOpenProductId = productId;
+        _ledger = null;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _ledger = await StockLedger.StockLedgerFor(db, productId, financialYear: null);
+    }
 
     private async Task MoveAsync(int productId, bool up)
     {
