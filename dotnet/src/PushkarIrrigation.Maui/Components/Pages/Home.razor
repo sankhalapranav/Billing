@@ -136,6 +136,54 @@ else
         </div>
     </div>
 
+    <div class="row g-3 mb-4">
+        <div class="col-lg-8">
+            <div class="dashboard-card">
+                <div class="dashboard-card-title">Work Pending -- by Case Stage</div>
+                @if (_board is null)
+                {
+                    <p class="text-muted mb-0"><em>Loading...</em></p>
+                }
+                else if (_board.StageCounts.All(s => s.Count == 0))
+                {
+                    <p class="text-muted mb-0">No open cases at any stage right now.</p>
+                }
+                else
+                {
+                    <table class="table table-sm mb-0">
+                        <tbody>
+                            @foreach (var s in _board.StageCounts.Where(s => s.Count > 0))
+                            {
+                                <tr><td>@s.Label</td><td class="text-end"><b>@s.Count</b></td></tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="dashboard-card">
+                <div class="dashboard-card-title">Financial Summary</div>
+                @if (_board is null)
+                {
+                    <p class="text-muted mb-0"><em>Loading...</em></p>
+                }
+                else
+                {
+                    <table class="table table-sm mb-0">
+                        <tbody>
+                            <tr><td>Invoiced</td><td class="text-end">@Rupees(_board.Financials.TotalInvoicedPaise)</td></tr>
+                            <tr><td>Paid</td><td class="text-end">@Rupees(_board.Financials.TotalPaidPaise)</td></tr>
+                            <tr><td>Outstanding</td><td class="text-end"><b>@Rupees(_board.Financials.TotalOutstandingPaise)</b></td></tr>
+                            <tr><td>Subsidy Pending</td><td class="text-end">@Rupees(_board.Financials.SubsidyPendingPaise)</td></tr>
+                            <tr><td>Subsidy Received</td><td class="text-end">@Rupees(_board.Financials.SubsidyReceivedPaise)</td></tr>
+                        </tbody>
+                    </table>
+                }
+            </div>
+        </div>
+    </div>
+
     <div class="row g-3">
         <div class="col-lg-7">
             <div class="dashboard-card">
@@ -208,6 +256,7 @@ else
     private double? _dripStockUnits;
     private double? _equipmentStockUnits;
     private double? _nonBillableStockUnits;
+    private DashboardLedger.Board? _board;
 
     protected override async Task OnInitializedAsync()
     {
@@ -227,7 +276,11 @@ else
         _nonBillableStockUnits = await db.StockMovements
             .Where(m => m.MovementType == "in" && !m.IsBillable)
             .SumAsync(m => (double?)m.Quantity) ?? 0.0;
+
+        _board = await DashboardLedger.GetBoard(db);
     }
+
+    private static string Rupees(long paise) => (paise / 100m).ToString("N2");
 
     private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
     public void Dispose() => Lang.Changed -= OnLanguageChanged;

@@ -3887,5 +3887,59 @@ endpoint (including the Wave H auto-generated Annexure documents
 showing up alongside the manually uploaded one). 389/389 tests passing
 (386 existing + 3 new).
 
-Still open, tracked as Waves P and Q: global search + a work-pending
-dashboard, and audit-trail hardening (no hard deletes).
+## Wave 104 (Wave P): global search + dashboard work-pending board
+
+Closes the customer's own full-architecture spec's global search
+(farmer/mobile/application/gat/shivar/quotation/order/delivery-
+challan/invoice/batch/CML/serial) and work-pending dashboard board
+(pending-by-stage counts + financial summary). `TopBar.razor`'s search
+box and `Search.razor` already existed from Phase 11, but only covered
+3 of the 10+ categories the spec actually names (Farmer, Scheme File,
+Quotation) via ad-hoc inline queries with no API equivalent -- this
+wave closes that gap for real rather than leaving it as a partial
+implementation.
+
+**`Data/GlobalSearchLedger.cs`** (new): one `Search(db, query)` call
+covering every category -- Farmer (name/mobile), LandParcel (gat/
+shivar), SchemeFile (file number, or its farmer's own name/mobile),
+Quotation (number, or its farmer's), Order (number), DeliveryChallan
+(number), Invoice (number), batch numbers (distinct `PurchaseItem.
+BatchNo` matches), ManufacturingCompany (any of its 5 CML number
+fields), and `ProductSerial` (serial/engine/chassis, closing the loop
+with Wave N's own traceability chain). Replaces `Search.razor`'s
+former inline queries outright rather than leaving two copies of the
+same logic to drift apart.
+
+**`Data/DashboardLedger.cs`** (new): `GetBoard(db)` returns a count per
+`CaseStages.Ordered` stage (every stage shown, even at zero, except
+`CaseClosed` -- a closed case isn't "pending" anything) plus a
+financial summary (total invoiced/paid/outstanding across every
+Invoice, subsidy pending/received across every `SubsidyInstallment`).
+
+**API**: new `GET /api/search?q=` (`SearchController`, reusing Wave
+O's own summary DTOs for Farmer/Land/SchemeFile/Quotation/Order/
+DeliveryChallan/Invoice plus Wave N's `ProductSerialOut` and the
+existing `ManufacturingCompanyOut`) and `GET /api/dashboard/board`
+(`DashboardController`).
+
+**MAUI**: `Search.razor` rewritten against the shared ledger with a
+section per category (Farmers, Lands, Applications, Quotations,
+Orders, Delivery Challans, Invoices, Batches, CML numbers, Serial/
+Engine/Chassis numbers), each with working links back to the relevant
+page. `Home.razor` gained two new dashboard cards -- "Work Pending --
+by Case Stage" (every non-zero stage with its count) and "Financial
+Summary" (invoiced/paid/outstanding/subsidy pending/subsidy received).
+
+10 new tests: `SearchControllerTests` (7 -- a non-matching query
+returns every list empty rather than erroring, and one test per major
+category proving it actually matches on its own real field: farmer
+name/mobile, land gat/shivar, application file number, quotation+order
+number together, a purchase's batch number, a company's CML number)
+and `DashboardControllerTests` (3 -- every stage except CaseClosed is
+present, a new SchemeFile counts under QuotationPrepared, and the
+financial summary tracks real invoiced/paid/outstanding deltas across
+a Convert-to-Invoice + payment). 399/399 tests passing (389 existing +
+10 new).
+
+Still open, tracked as Wave Q: audit-trail hardening (no hard
+deletes).

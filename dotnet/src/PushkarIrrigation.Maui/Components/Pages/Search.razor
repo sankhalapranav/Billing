@@ -8,40 +8,68 @@
 @inject UiLanguageService Lang
 @implements IDisposable
 
+@*
+    The customer's own full-architecture spec's global search: farmer/
+    mobile/application/gat/shivar/quotation/order/delivery-challan/
+    invoice/batch/CML/serial, all from the search box at the top of the
+    page (TopBar.razor). Backed by GlobalSearchLedger
+    (PushkarIrrigation.Data), shared with the API's own SearchController
+    -- see that ledger's own doc comment.
+*@
+
 <h1>@Lang.T("common.search", "Search")</h1>
 
 @if (string.IsNullOrWhiteSpace(_query))
 {
     <p><em>Type something into the search box at the top of the page.</em></p>
 }
+else if (_results is null)
+{
+    <p><em>Loading...</em></p>
+}
 else
 {
     <p class="text-muted">Results for "@_query"</p>
 
     <h2>@Lang.T("reports.farmers", "Farmers")</h2>
-    @if (_farmers is null || _farmers.Count == 0)
+    @if (_results.Farmers.Count == 0)
     {
         <p><em>No matches.</em></p>
     }
     else
     {
         <ul>
-            @foreach (var f in _farmers)
+            @foreach (var f in _results.Farmers)
             {
-                <li>@f.Name @(string.IsNullOrEmpty(f.Mobile) ? "" : $"({f.Mobile})")</li>
+                <li><a href="/farmer-profile/@f.Id">@f.Name</a> @(string.IsNullOrEmpty(f.Mobile) ? "" : $"({f.Mobile})")</li>
             }
         </ul>
     }
 
-    <h2>Scheme Files</h2>
-    @if (_schemeFiles is null || _schemeFiles.Count == 0)
+    <h2>Lands (Gat/Shivar)</h2>
+    @if (_results.Lands.Count == 0)
     {
         <p><em>No matches.</em></p>
     }
     else
     {
         <ul>
-            @foreach (var sf in _schemeFiles)
+            @foreach (var l in _results.Lands)
+            {
+                <li><a href="/farmer-profile/@l.FarmerId">@(string.IsNullOrWhiteSpace(l.Shivar) ? (l.SurveyGatNo ?? $"Parcel #{l.Id}") : $"{l.Shivar} -- {l.SurveyGatNo}")</a></li>
+            }
+        </ul>
+    }
+
+    <h2>Applications (Scheme Files)</h2>
+    @if (_results.SchemeFiles.Count == 0)
+    {
+        <p><em>No matches.</em></p>
+    }
+    else
+    {
+        <ul>
+            @foreach (var sf in _results.SchemeFiles)
             {
                 <li><a href="/farmer-filing/@sf.Id">@sf.FileNumber</a> -- @sf.Status</li>
             }
@@ -49,16 +77,106 @@ else
     }
 
     <h2>@Lang.T("nav.quotations", "Quotations")</h2>
-    @if (_quotations is null || _quotations.Count == 0)
+    @if (_results.Quotations.Count == 0)
     {
         <p><em>No matches.</em></p>
     }
     else
     {
         <ul>
-            @foreach (var q in _quotations)
+            @foreach (var q in _results.Quotations)
             {
-                <li>@q.QuotationNumber</li>
+                <li>@q.QuotationNumber -- @q.Status</li>
+            }
+        </ul>
+    }
+
+    <h2>Orders</h2>
+    @if (_results.Orders.Count == 0)
+    {
+        <p><em>No matches.</em></p>
+    }
+    else
+    {
+        <ul>
+            @foreach (var o in _results.Orders)
+            {
+                <li><a href="/orders">@o.OrderNumber</a> -- @o.Status</li>
+            }
+        </ul>
+    }
+
+    <h2>Delivery Challans</h2>
+    @if (_results.Deliveries.Count == 0)
+    {
+        <p><em>No matches.</em></p>
+    }
+    else
+    {
+        <ul>
+            @foreach (var c in _results.Deliveries)
+            {
+                <li>@c.ChallanNumber -- @c.Date</li>
+            }
+        </ul>
+    }
+
+    <h2>Tax Invoices</h2>
+    @if (_results.Invoices.Count == 0)
+    {
+        <p><em>No matches.</em></p>
+    }
+    else
+    {
+        <ul>
+            @foreach (var i in _results.Invoices)
+            {
+                <li><a href="/invoices">@i.InvoiceNumber</a> -- @i.Status</li>
+            }
+        </ul>
+    }
+
+    <h2>Batch numbers</h2>
+    @if (_results.Batches.Count == 0)
+    {
+        <p><em>No matches.</em></p>
+    }
+    else
+    {
+        <ul>
+            @foreach (var b in _results.Batches)
+            {
+                <li><a href="/purchases">@b</a></li>
+            }
+        </ul>
+    }
+
+    <h2>CML numbers (Manufacturing Companies)</h2>
+    @if (_results.CmlCompanies.Count == 0)
+    {
+        <p><em>No matches.</em></p>
+    }
+    else
+    {
+        <ul>
+            @foreach (var c in _results.CmlCompanies)
+            {
+                <li><a href="/manufacturing-companies">@c.Name</a></li>
+            }
+        </ul>
+    }
+
+    <h2>Serial / Engine / Chassis numbers</h2>
+    @if (_results.Serials.Count == 0)
+    {
+        <p><em>No matches.</em></p>
+    }
+    else
+    {
+        <ul>
+            @foreach (var s in _results.Serials)
+            {
+                <li>@s.SerialNumber @(string.IsNullOrEmpty(s.EngineNumber) ? "" : $"(engine {s.EngineNumber})") -- @s.Status</li>
             }
         </ul>
     }
@@ -69,9 +187,7 @@ else
     public string? Query { get; set; }
 
     private string _query = "";
-    private List<Farmer>? _farmers;
-    private List<SchemeFile>? _schemeFiles;
-    private List<Quotation>? _quotations;
+    private GlobalSearchLedger.Results? _results;
 
     protected override void OnInitialized() => Lang.Changed += OnLanguageChanged;
     private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
@@ -80,29 +196,10 @@ else
     protected override async Task OnParametersSetAsync()
     {
         _query = Query ?? "";
+        _results = null;
         if (string.IsNullOrWhiteSpace(_query)) return;
 
         await using var db = await DbFactory.CreateDbContextAsync();
-        _farmers = await db.Farmers
-            .Where(f => f.Name.Contains(_query) || (f.Mobile != null && f.Mobile.Contains(_query)))
-            .OrderBy(f => f.Name)
-            .Take(25)
-            .ToListAsync();
-
-        _schemeFiles = await db.SchemeFiles
-            .Where(sf => sf.FileNumber.Contains(_query) ||
-                db.Farmers.Any(farmer => farmer.Id == sf.FarmerId &&
-                    (farmer.Name.Contains(_query) || (farmer.Mobile != null && farmer.Mobile.Contains(_query)))))
-            .OrderByDescending(sf => sf.Id)
-            .Take(25)
-            .ToListAsync();
-
-        _quotations = await db.Quotations
-            .Where(q => q.QuotationNumber.Contains(_query) ||
-                db.Farmers.Any(farmer => farmer.Id == q.FarmerId &&
-                    (farmer.Name.Contains(_query) || (farmer.Mobile != null && farmer.Mobile.Contains(_query)))))
-            .OrderByDescending(q => q.Id)
-            .Take(25)
-            .ToListAsync();
+        _results = await GlobalSearchLedger.Search(db, _query);
     }
 }
