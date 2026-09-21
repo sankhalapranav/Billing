@@ -9,6 +9,14 @@ namespace PushkarIrrigation.Domain.Entities;
 public class Invoice : EntityBase
 {
     public int? QuotationId { get; set; }
+
+    // Set only when this Invoice came from OrderLedger.ConvertToInvoice
+    // (Wave K) -- the traceability chain the spec's own section 40
+    // asks for (Purchase -> Stock -> Batch/Serial -> Delivery -> Farmer
+    // -> Invoice). Null for the direct Quotation.ConvertToInvoice path,
+    // which never goes through an Order at all.
+    public int? OrderId { get; set; }
+
     public int? SchemeFileId { get; set; }
     public int FarmerId { get; set; }
     public string InvoiceNumber { get; set; } = "";

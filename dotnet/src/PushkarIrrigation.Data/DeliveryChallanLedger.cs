@@ -77,6 +77,92 @@ public static class DeliveryChallanLedger
     public static Task<List<DeliveryChallan>> ListForSchemeFile(AppDbContext db, int schemeFileId) =>
         db.DeliveryChallans.Include(c => c.Items).Where(c => c.SchemeFileId == schemeFileId).OrderByDescending(c => c.Id).ToListAsync();
 
+    public static Task<List<DeliveryChallan>> ListForOrder(AppDbContext db, int orderId) =>
+        db.DeliveryChallans.Include(c => c.Items).Where(c => c.OrderId == orderId).OrderByDescending(c => c.Id).ToListAsync();
+
     public static Task<DeliveryChallan?> Get(AppDbContext db, int id) =>
         db.DeliveryChallans.Include(c => c.Items).FirstOrDefaultAsync(c => c.Id == id);
+
+    public sealed record DeliveryLineIn(int OrderItemId, double Quantity, string? BatchNo);
+
+    /// <summary>The Order-driven counterpart of Create above -- "One
+    /// order can have multiple Delivery Challans... Ordered Qty,
+    /// Delivered Qty, Remaining Qty" (spec section 25). Each line is
+    /// capped at its own OrderItem's own remaining-deliverable quantity
+    /// (enforced here, not just trusted from the caller, same
+    /// convention ReturnsLedger's own remaining-returnable check
+    /// already established), increments OrderItem.DeliveredQuantity,
+    /// and -- unlike the plain BOQ-snapshot Create above -- actually
+    /// posts a StockMovement per product-linked line via
+    /// StockLedger.PostDeliveryChallanStockOut, since this is genuinely
+    /// the first (and, in this wave, only) point an Order-sourced sale
+    /// ever moves stock. Marks the Order "delivered" once every line's
+    /// remaining quantity reaches zero.</summary>
+    public static async Task<DeliveryChallan> CreateFromOrder(AppDbContext db, int orderId, List<DeliveryLineIn> lines, string recordedBy, string? vehicleNo = null, string? note = null)
+    {
+        var order = await db.Orders.Include(o => o.Items).FirstOrDefaultAsync(o => o.Id == orderId);
+        if (order is null) throw new DeliveryChallanValidationError("Order not found");
+
+        var itemsById = order.Items.ToDictionary(i => i.Id);
+        foreach (var line in lines)
+        {
+            if (!itemsById.TryGetValue(line.OrderItemId, out var orderItem))
+                throw new DeliveryChallanValidationError($"Order item {line.OrderItemId} does not belong to this order");
+            var remaining = orderItem.Quantity - orderItem.DeliveredQuantity;
+            if (line.Quantity <= 0) throw new DeliveryChallanValidationError("Delivered quantity must be greater than zero");
+            if (line.Quantity > remaining) throw new DeliveryChallanValidationError($"Cannot deliver {line.Quantity} of '{orderItem.Description}' -- only {remaining} remaining");
+        }
+
+        var challan = new DeliveryChallan
+        {
+            SchemeFileId = order.SchemeFileId,
+            OrderId = order.Id,
+            ChallanNumber = await NextChallanNumberAsync(db),
+            Date = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd"),
+            VehicleNo = vehicleNo,
+            Note = note,
+            RecordedBy = recordedBy,
+        };
+
+        var sortOrder = 0;
+        foreach (var line in lines)
+        {
+            var orderItem = itemsById[line.OrderItemId];
+            challan.Items.Add(new DeliveryChallanItem
+            {
+                OrderItemId = orderItem.Id,
+                ProductId = orderItem.ProductId,
+                Name = orderItem.Description,
+                BatchNo = line.BatchNo,
+                SizeSpec = orderItem.SizeSpec,
+                Quantity = line.Quantity,
+                Unit = orderItem.Unit,
+                SortOrder = sortOrder++,
+            });
+            orderItem.DeliveredQuantity += line.Quantity;
+        }
+
+        db.DeliveryChallans.Add(challan);
+        await db.SaveChangesAsync();
+        StockLedger.PostDeliveryChallanStockOut(db, challan);
+        await db.SaveChangesAsync();
+
+        if (order.Items.All(i => i.DeliveredQuantity >= i.Quantity))
+            order.Status = "delivered";
+        await db.SaveChangesAsync();
+
+        if (order.SchemeFileId is int schemeFileId)
+        {
+            var schemeFile = await db.SchemeFiles.FindAsync(schemeFileId);
+            if (schemeFile is not null)
+            {
+                if (CaseStages.IndexOf(schemeFile.Status) < CaseStages.IndexOf(CaseStages.DeliveryChallan))
+                    await CaseStatusLedger.TransitionTo(db, schemeFileId, CaseStages.DeliveryChallan, recordedBy, $"Delivery challan {challan.ChallanNumber} generated");
+                if (CaseStages.IndexOf(schemeFile.Status) < CaseStages.IndexOf(CaseStages.StockOut))
+                    await CaseStatusLedger.TransitionTo(db, schemeFileId, CaseStages.StockOut, recordedBy, $"Stock posted out via {challan.ChallanNumber}");
+            }
+        }
+
+        return challan;
+    }
 }

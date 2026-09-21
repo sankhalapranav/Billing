@@ -1,0 +1,285 @@
+@page "/orders"
+@using Microsoft.EntityFrameworkCore
+@using PushkarIrrigation.Data
+@using PushkarIrrigation.Domain.Entities
+@using PushkarIrrigation.Domain.Pdf
+@using QuestPDF.Fluent
+@using PushkarIrrigation.Maui.Services
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject UiLanguageService Lang
+@inject CurrentUserService CurrentUser
+@implements IDisposable
+
+<h1>Orders</h1>
+
+<p><em>An Order is created from a Quotation via "Convert to Order" -- its rates are locked at that instant. Record deliveries here (stock moves and Delivered Qty updates as each Delivery Challan is created); once every line is fully delivered the order is marked delivered, and it can then be converted to a Tax Invoice (which never re-posts stock, since it already moved at delivery time).</em></p>
+
+@if (_orders is null || _farmerNames is null)
+{
+    <p><em>Loading...</em></p>
+}
+else
+{
+    <table class="table">
+        <thead>
+            <tr><th>Order #</th><th>Farmer</th><th>Date</th><th>Grand Total</th><th>Status</th><th></th></tr>
+        </thead>
+        <tbody>
+            @foreach (var o in _orders)
+            {
+                <tr class="@(_selectedOrder?.Id == o.Id ? "table-active" : "")">
+                    <td>@o.OrderNumber</td>
+                    <td>@FarmerName(o.FarmerId)</td>
+                    <td>@o.Date</td>
+                    <td>@Rupees(o.GrandTotalPaise)</td>
+                    <td>@o.Status</td>
+                    <td><button class="btn btn-sm btn-outline-primary" @onclick="() => SelectOrderAsync(o)">Open</button></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    @if (_orders.Count == 0)
+    {
+        <p><em>No orders yet -- convert a quotation to an order from the Quotations page.</em></p>
+    }
+
+    @if (_selectedOrder is not null)
+    {
+        <hr />
+        <h2>@_selectedOrder.OrderNumber</h2>
+
+        @if (_convertError is not null)
+        {
+            <p class="text-danger">@_convertError</p>
+        }
+
+        <table class="table table-sm">
+            <thead><tr><th>Item</th><th>Qty</th><th>Delivered</th><th>Remaining</th><th>Rate</th></tr></thead>
+            <tbody>
+                @foreach (var item in _selectedOrder.Items)
+                {
+                    <tr>
+                        <td>@item.Description</td>
+                        <td>@item.Quantity @item.Unit</td>
+                        <td>@item.DeliveredQuantity</td>
+                        <td>@(item.Quantity - item.DeliveredQuantity)</td>
+                        <td>@Rupees(item.RatePaise)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        @if (_selectedOrder.Status != "invoiced" && _deliveryLines is not null && _deliveryLines.Count > 0)
+        {
+            <h5>Record delivery</h5>
+            <table class="table table-sm">
+                <thead><tr><th>Item</th><th>Remaining</th><th>Deliver now</th><th>Batch</th></tr></thead>
+                <tbody>
+                    @foreach (var line in _deliveryLines)
+                    {
+                        <tr>
+                            <td>@line.Description</td>
+                            <td>@line.Remaining</td>
+                            <td><input type="number" class="form-control form-control-sm" style="max-width: 8rem" min="0" max="@line.Remaining" @bind="line.DeliverQuantity" /></td>
+                            <td>
+                                @if (line.Options.Count == 0)
+                                {
+                                    <span class="text-muted">No batch available</span>
+                                }
+                                else
+                                {
+                                    <select class="form-select form-select-sm" @bind="line.SelectedBatch">
+                                        <option value="">-- none --</option>
+                                        @foreach (var opt in line.Options)
+                                        {
+                                            <option value="@opt.BatchNo">@opt.BatchNo (@opt.RemainingQuantity left)</option>
+                                        }
+                                    </select>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <button class="btn btn-primary mb-3" disabled="@(!_deliveryLines.Any(l => l.DeliverQuantity > 0))" @onclick="RecordDeliveryAsync">Record delivery challan</button>
+        }
+
+        @if (_challans is not null && _challans.Count > 0)
+        {
+            <h5>Delivery challans</h5>
+            <table class="table table-sm">
+                <thead><tr><th>Challan #</th><th>Date</th><th>Lines</th></tr></thead>
+                <tbody>
+                    @foreach (var c in _challans)
+                    {
+                        <tr>
+                            <td>@c.ChallanNumber</td>
+                            <td>@c.Date</td>
+                            <td>@string.Join(", ", c.Items.Select(i => $"{i.Name}: {i.Quantity}{i.Unit}"))</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+
+        @if (_selectedOrder.Status != "invoiced")
+        {
+            <button class="btn btn-success" @onclick="ConvertToInvoiceAsync">Convert to Invoice</button>
+        }
+    }
+}
+
+@code {
+    private List<Order>? _orders;
+    private Dictionary<int, string>? _farmerNames;
+
+    private Order? _selectedOrder;
+    private List<DeliveryChallan>? _challans;
+    private List<DeliveryLine>? _deliveryLines;
+    private string? _convertError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Lang.Changed += OnLanguageChanged;
+        await LoadOrdersAsync();
+    }
+
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Lang.Changed -= OnLanguageChanged;
+
+    private async Task LoadOrdersAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _orders = await db.Orders.Include(o => o.Items).OrderByDescending(o => o.Id).ToListAsync();
+        var farmerIds = _orders.Select(o => o.FarmerId).Distinct().ToList();
+        _farmerNames = await db.Farmers.Where(f => farmerIds.Contains(f.Id)).ToDictionaryAsync(f => f.Id, f => f.Name);
+    }
+
+    private string FarmerName(int farmerId) => _farmerNames!.GetValueOrDefault(farmerId, "");
+
+    private static string Rupees(long paise) => (paise / 100m).ToString("N2");
+
+    private class DeliveryLine
+    {
+        public int OrderItemId { get; set; }
+        public string Description { get; set; } = "";
+        public double Remaining { get; set; }
+        public double DeliverQuantity { get; set; }
+        public List<StockLedger.BatchRow> Options { get; set; } = new();
+        public string? SelectedBatch { get; set; }
+    }
+
+    private async Task SelectOrderAsync(Order o)
+    {
+        _convertError = null;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _selectedOrder = await db.Orders.Include(x => x.Items).FirstAsync(x => x.Id == o.Id);
+        _challans = await DeliveryChallanLedger.ListForOrder(db, o.Id);
+
+        var lines = new List<DeliveryLine>();
+        foreach (var item in _selectedOrder.Items.Where(i => i.DeliveredQuantity < i.Quantity))
+        {
+            var options = item.ProductId is int pid
+                ? (await StockLedger.Batches(db, pid)).Where(b => b.RemainingQuantity > 0).ToList()
+                : new List<StockLedger.BatchRow>();
+            lines.Add(new DeliveryLine
+            {
+                OrderItemId = item.Id,
+                Description = item.Description,
+                Remaining = item.Quantity - item.DeliveredQuantity,
+                Options = options,
+                SelectedBatch = options.Count == 1 ? options[0].BatchNo : null,
+            });
+        }
+        _deliveryLines = lines;
+    }
+
+    /// <summary>MAUI-direct-database call into DeliveryChallanLedger.
+    /// CreateFromOrder (PushkarIrrigation.Data) -- posts real stock-out
+    /// movements and increments each OrderItem's DeliveredQuantity, same
+    /// as OrdersController/DeliveryChallansController's own API path.</summary>
+    private async Task RecordDeliveryAsync()
+    {
+        if (_selectedOrder is null || _deliveryLines is null) return;
+        _convertError = null;
+
+        var lines = _deliveryLines
+            .Where(l => l.DeliverQuantity > 0)
+            .Select(l => new DeliveryChallanLedger.DeliveryLineIn(l.OrderItemId, l.DeliverQuantity, string.IsNullOrWhiteSpace(l.SelectedBatch) ? null : l.SelectedBatch))
+            .ToList();
+        if (lines.Count == 0) return;
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        try
+        {
+            await DeliveryChallanLedger.CreateFromOrder(db, _selectedOrder.Id, lines, CurrentUser.Current?.Name ?? "unknown");
+        }
+        catch (DeliveryChallanLedger.DeliveryChallanValidationError e)
+        {
+            _convertError = e.Message;
+            return;
+        }
+
+        await LoadOrdersAsync();
+        var reselect = _orders!.First(o => o.Id == _selectedOrder.Id);
+        await SelectOrderAsync(reselect);
+    }
+
+    /// <summary>Same MAUI-direct-database version of
+    /// OrdersController.ConvertToInvoice, including generating/saving the
+    /// Annexure 5/6/7 PDFs for a scheme-linked order -- deliberately never
+    /// posts stock (OrderLedger.ConvertToInvoice's own doc comment
+    /// explains why: it already moved at delivery time above).</summary>
+    private async Task ConvertToInvoiceAsync()
+    {
+        if (_selectedOrder is null) return;
+        _convertError = null;
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var userName = CurrentUser.Current?.Name ?? "unknown";
+        Invoice invoice;
+        try
+        {
+            invoice = await OrderLedger.ConvertToInvoice(db, _selectedOrder.Id, userName);
+        }
+        catch (OrderLedger.OrderValidationError e)
+        {
+            _convertError = e.Message;
+            return;
+        }
+
+        if (invoice.SchemeFileId is int schemeFileId)
+        {
+            var ctx = await PapersContextBuilder.BuildAsync(db, schemeFileId);
+            if (ctx is not null)
+            {
+                var dir = OperatingSystem.IsWindows()
+                    ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PushkarIrrigation", "uploads")
+                    : Path.Combine(FileSystem.CacheDirectory, "uploads");
+                Directory.CreateDirectory(dir);
+
+                foreach (var paperType in new[] { "annexure-5", "annexure-6", "annexure-7" })
+                {
+                    var bytes = AnnexureDocuments.Generate(ctx, [paperType]);
+                    var dest = Path.Combine(dir, $"scheme_file_{schemeFileId}_{paperType.Replace('-', '_')}_{invoice.InvoiceNumber.Replace('/', '-')}.pdf");
+                    await File.WriteAllBytesAsync(dest, bytes);
+                    db.FarmerDocuments.Add(new FarmerDocument
+                    {
+                        FarmerId = invoice.FarmerId,
+                        SchemeFileId = schemeFileId,
+                        DocType = paperType.Replace('-', '_'),
+                        FilePath = dest,
+                        Status = "uploaded",
+                    });
+                }
+                await db.SaveChangesAsync();
+                await TaxInvoiceGate.AdvanceToAnnexuresStage(db, schemeFileId, userName);
+            }
+        }
+
+        await LoadOrdersAsync();
+        _selectedOrder = null;
+        _deliveryLines = null;
+        _challans = null;
+    }
+}

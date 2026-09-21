@@ -102,6 +102,70 @@ public static class StockLedger
         }
     }
 
+    /// <summary>Genuinely new -- the Order-driven equivalent of
+    /// PostInvoiceStockOut (see DeliveryChallanLedger.CreateFromOrder,
+    /// Wave K): posts one "out" StockMovement per product-linked line on
+    /// a DeliveryChallan, called after the challan (with its Items
+    /// already attached) is added to the context, before
+    /// SaveChangesAsync -- same in-memory running-balance tracking, for
+    /// the same reason (two lines of the same product on one challan).
+    /// This is deliberately the *only* place Order-driven stock moves --
+    /// OrderLedger.ConvertToInvoice never calls PostInvoiceStockOut, so
+    /// an Order-sourced Invoice never double-posts what its own
+    /// DeliveryChallan(s) already moved (see OrderLedger.cs's own doc
+    /// comment).</summary>
+    public static void PostDeliveryChallanStockOut(AppDbContext db, DeliveryChallan challan)
+    {
+        var fy = FinancialYear.Current();
+        var runningBalance = new Dictionary<int, double>();
+        foreach (var item in challan.Items.Where(i => i.ProductId is not null))
+        {
+            var productId = item.ProductId!.Value;
+            if (!runningBalance.TryGetValue(productId, out var previous))
+                previous = CurrentBalance(db, productId);
+            var balanceAfter = previous - item.Quantity;
+            runningBalance[productId] = balanceAfter;
+            db.StockMovements.Add(new StockMovement
+            {
+                ProductId = productId,
+                MovementType = "out",
+                ReferenceType = "delivery_challan",
+                ReferenceId = challan.Id,
+                Quantity = item.Quantity,
+                BalanceAfter = balanceAfter,
+                FinancialYear = fy,
+                MovedAt = challan.Date,
+                BatchNo = item.BatchNo,
+                IsBillable = true,
+            });
+        }
+    }
+
+    public sealed record AvailabilityRow(double Physical, double Reserved, double Available);
+
+    /// <summary>"Stock Reservation" (spec section 11): Physical is the
+    /// real current balance; Reserved is the undelivered quantity
+    /// (Quantity - DeliveredQuantity) across every still-open Order line
+    /// for this product -- a plain computed read, not a separate
+    /// mutable ledger, so it can never drift out of sync with the
+    /// Orders it's derived from. Available = Physical - Reserved, and
+    /// can go negative (over-committed) same as the reference spec's
+    /// own plain arithmetic -- this reports the number, it doesn't
+    /// enforce it (DeliveryChallanLedger.CreateFromOrder is the one
+    /// place that actually blocks over-delivery, against Ordered/
+    /// Delivered, not against Physical/Reserved).</summary>
+    public static async Task<AvailabilityRow> Availability(AppDbContext db, int productId)
+    {
+        var physical = CurrentBalance(db, productId);
+        var reserved = await (
+            from item in db.OrderItems
+            join order in db.Orders on item.OrderId equals order.Id
+            where item.ProductId == productId && order.Status == "open"
+            select item.Quantity - item.DeliveredQuantity
+        ).SumAsync();
+        return new AvailabilityRow(physical, reserved, physical - reserved);
+    }
+
     public sealed record CurrentStockRow(int ProductId, string Category, string SizeSpec, string Unit, double Balance, string Section, double? MinStockOverride);
 
     /// <summary>Port of stock.py's current_stock: every active Product

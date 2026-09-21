@@ -30,6 +30,8 @@ public class AppDbContext : DbContext
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
     public DbSet<ComponentOpeningBalance> ComponentOpeningBalances => Set<ComponentOpeningBalance>();
     public DbSet<GstrFiling> GstrFilings => Set<GstrFiling>();
+    public DbSet<Order> Orders => Set<Order>();
+    public DbSet<OrderItem> OrderItems => Set<OrderItem>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<InvoiceItem> InvoiceItems => Set<InvoiceItem>();
     public DbSet<Payment> Payments => Set<Payment>();
@@ -155,6 +157,12 @@ public class AppDbContext : DbContext
             .HasIndex(i => i.InvoiceNumber)
             .IsUnique();
 
+        modelBuilder.Entity<Invoice>()
+            .HasOne<Order>()
+            .WithMany()
+            .HasForeignKey(i => i.OrderId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         // Payment rows are meaningless without their parent Invoice --
         // Cascade, same convention as CaseStatusHistory/SchemeFile above.
         modelBuilder.Entity<Payment>()
@@ -170,6 +178,12 @@ public class AppDbContext : DbContext
             .OnDelete(DeleteBehavior.Cascade);
 
         modelBuilder.Entity<DeliveryChallan>()
+            .HasOne<Order>()
+            .WithMany()
+            .HasForeignKey(c => c.OrderId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<DeliveryChallan>()
             .HasIndex(c => c.ChallanNumber)
             .IsUnique();
 
@@ -178,6 +192,55 @@ public class AppDbContext : DbContext
             .WithOne()
             .HasForeignKey(i => i.DeliveryChallanId)
             .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<DeliveryChallanItem>()
+            .HasOne<OrderItem>()
+            .WithMany()
+            .HasForeignKey(i => i.OrderItemId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<DeliveryChallanItem>()
+            .HasOne<Product>()
+            .WithMany()
+            .HasForeignKey(i => i.ProductId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Order>()
+            .HasOne<Quotation>()
+            .WithMany()
+            .HasForeignKey(o => o.QuotationId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Order>()
+            .HasOne<Project>()
+            .WithMany()
+            .HasForeignKey(o => o.ProjectId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Order>()
+            .HasOne<SchemeFile>()
+            .WithMany()
+            .HasForeignKey(o => o.SchemeFileId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Order>()
+            .HasIndex(o => o.OrderNumber)
+            .IsUnique();
+
+        modelBuilder.Entity<Order>()
+            .HasMany(o => o.Items)
+            .WithOne()
+            .HasForeignKey(i => i.OrderId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<OrderItem>()
+            .HasOne<Product>()
+            .WithMany()
+            .HasForeignKey(i => i.ProductId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // Order.FarmerId is a plain, unconfigured column -- same
+        // convention as Farmer's own location FKs elsewhere.
 
         modelBuilder.Entity<SubsidyInstallment>()
             .HasOne<SchemeFile>()

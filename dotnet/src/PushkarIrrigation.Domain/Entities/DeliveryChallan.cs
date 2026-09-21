@@ -13,7 +13,15 @@ namespace PushkarIrrigation.Domain.Entities;
 /// </summary>
 public class DeliveryChallan : EntityBase
 {
-    public int SchemeFileId { get; set; }
+    // Nullable -- an Order-driven challan (DeliveryChallanLedger.
+    // CreateFromOrder, Wave K) doesn't necessarily have a SchemeFile
+    // case behind it at all (a plain cash Order, never Customer Fixed
+    // into a case). Exactly one of SchemeFileId/OrderId is set in
+    // practice, but nothing here enforces that -- same "carried as a
+    // plain nullable link, not a tightened invariant" convention this
+    // whole port uses.
+    public int? SchemeFileId { get; set; }
+    public int? OrderId { get; set; }
     public string ChallanNumber { get; set; } = "";
     public string Date { get; set; } = "";
     public string? VehicleNo { get; set; }
@@ -26,6 +34,16 @@ public class DeliveryChallan : EntityBase
 public class DeliveryChallanItem : EntityBase
 {
     public int DeliveryChallanId { get; set; }
+
+    // Set only on an Order-driven challan -- which OrderItem this line's
+    // delivered quantity was drawn against (for the Ordered/Delivered/
+    // Remaining readout) and which Product actually moved (so the
+    // matching StockMovement can be posted). Both null on a plain
+    // SchemeFile/BOQ-snapshot challan (Wave D's original behaviour,
+    // unchanged).
+    public int? OrderItemId { get; set; }
+    public int? ProductId { get; set; }
+
     public string Name { get; set; } = "";
     public string? BatchNo { get; set; }
     public string? CmlNo { get; set; }

@@ -3559,8 +3559,96 @@ for), a land-parcel-belongs-to-a-different-farmer guard, close,
 two 404 paths. Plus a `LandParcel.Shivar` round-trip test. 331/331
 tests passing (322 existing + 9 new).
 
-Still open, tracked as Waves K through Q: the Order entity + stock
-reservation, quotation versioning + price lock, company/GST governance
-+ product cascading dropdowns, non-drip product traceability fields,
-the Farmer 360 profile, global search + dashboard, and audit-trail
-hardening (no hard deletes).
+## Wave 99 (Wave K): the Order entity + stock reservation
+
+Closes spec sections 6-11 (Order stage, partial delivery tracking, and
+Stock Reservation) and the "Stock only moves at Stock-Out" rule from
+section 25's non-negotiables. Together with Wave J this completes the
+customer's full `Farmer -> Land/Shivar -> Project -> Scheme/Application
+-> Quotation -> Order -> Delivery -> Invoice` pipeline shape; a
+Quotation can still skip straight to an Invoice exactly as before
+(unchanged, still posts stock at invoice time) for a sale that never
+needs a formal Order.
+
+**`Domain/Entities/Order.cs`** (new): `Order` (`QuotationId`,
+`FarmerId`, `ProjectId?`, `SchemeFileId?`, `OrderNumber`, totals, and
+`Status` [open/delivered/invoiced/cancelled]) with `OrderItem` lines
+that carry `RatePaise`/`DiscountPct` copied from the `QuotationItem` at
+conversion time and never re-read from Product master afterward
+(section 9's price-lock rule) plus a `DeliveredQuantity` that only ever
+moves via `DeliveryChallanLedger.CreateFromOrder`.
+`DeliveryChallan.SchemeFileId` is now nullable and it gained an
+`OrderId?`; `DeliveryChallanItem` gained `OrderItemId?`/`ProductId?` --
+a Delivery Challan can now come from either a SchemeFile's own BOQ
+(Wave D's original `Create`, unchanged) or from an Order
+(`CreateFromOrder`, new). `Invoice` gained an `OrderId?`, set only when
+an Invoice was created via the Order path.
+
+**`Data/OrderLedger.cs`** (new): `ConvertToOrder` (the only place an
+Order is ever created -- locks rates, marks the quotation `ordered`,
+nudges a linked case to CustomerFixed if it isn't there yet) and
+`ConvertToInvoice` (same PR/Sanction gate `TaxInvoiceGate` uses,
+advances the case to the TaxInvoice stage, but **deliberately never
+calls `StockLedger.PostInvoiceStockOut`** -- an Order-sourced sale's
+stock already moved at delivery time below, so invoicing it again would
+double-post; the direct `Quotation.ConvertToInvoice` path is completely
+untouched and still posts stock at invoice time as it always has).
+Annexure 5/6/7 generation is left to the caller (API controller or MAUI
+page) rather than done inside `OrderLedger` itself, since `OrderLedger`
+lives in `PushkarIrrigation.Data` and can't reference the API's upload
+path or the MAUI app's local cache folder -- same reasoning
+`PapersContextBuilder`'s own doc comment already gives.
+
+**`Data/DeliveryChallanLedger.cs`**: new `CreateFromOrder` -- caps each
+line at its `OrderItem`'s own remaining-deliverable quantity (throws
+otherwise), actually posts a real `StockMovement` via the new
+`StockLedger.PostDeliveryChallanStockOut`, increments
+`DeliveredQuantity`, marks the `Order` `delivered` once every line's
+remaining quantity reaches zero, and nudges a linked case through the
+DeliveryChallan/StockOut stages (same non-regressing `CaseStages.
+IndexOf` guard every other ledger in this port uses). Multiple partial
+deliveries against the same Order are fully supported (the spec's own
+"DC 1: 50 coils, DC 2: 50 coils" example).
+
+**`Data/StockLedger.cs`**: new `Availability(db, productId)` returning
+`(Physical, Reserved, Available)`. `Reserved` is a **plain computed
+read** -- summed live from `OrderItems` joined to still-`open` `Orders`
+(`Quantity - DeliveredQuantity`) -- not a separate mutable ledger table,
+so it can never drift out of sync with the Orders it's derived from.
+
+**API**: new `OrdersController` -- `GET /api/orders?farmerId=`, `GET
+/api/orders/{id}`, `POST /api/quotations/{id}/convert-to-order`, `POST
+/api/orders/{id}/convert-to-invoice` (inlines the same Annexure
+generation + file-write + AdvanceToAnnexuresStage pattern
+`QuotationsController.ConvertToInvoice` already uses), and `GET
+/api/products/{id}/availability`. `DeliveryChallansController` gained
+`GET/POST /api/orders/{orderId}/delivery-challans`; its PDF endpoint
+now falls back to the Order's own farmer when a challan has no
+SchemeFile behind it.
+
+**MAUI**: new `Orders.razor` page (list, open an order to see its
+lines' Qty/Delivered/Remaining, record a delivery against one or more
+lines with an optional batch picker fed by `StockLedger.Batches`, view
+its delivery challans, Convert to Invoice) linked from the sidebar next
+to Quotations. `Quotations.razor` gained a "Convert to Order" button
+next to "Convert to Invoice" for any `open` quotation.
+
+27 new tests: `OrderLedgerTests` (8 -- rate locking survives a later
+Product price change, the PR/Sanction gate on a scheme-linked order, a
+plain cash order is never gated, `ConvertToInvoice` never posts stock
+itself, both 404 paths), `DeliveryChallanFromOrderTests` (6 -- stock-out
+posted correctly, partial deliveries accumulate and flip the order to
+`delivered`, over-delivery and zero/negative quantity are refused, the
+case-timeline nudge, the unknown-order 404), `StockAvailabilityTests`
+(4 -- no orders means everything's available, an open order reserves
+its undelivered quantity, a partial delivery shrinks Reserved by
+exactly what was delivered, an invoiced order reserves nothing), and
+`OrdersControllerTests` (9 -- the same set of behaviours through the
+real HTTP surface, plus the availability endpoint dropping to zero
+Reserved after a full delivery). 358/358 tests passing (331 existing +
+27 new).
+
+Still open, tracked as Waves L through Q: quotation versioning + price
+lock, company/GST governance + product cascading dropdowns, non-drip
+product traceability fields, the Farmer 360 profile, global search +
+dashboard, and audit-trail hardening (no hard deletes).

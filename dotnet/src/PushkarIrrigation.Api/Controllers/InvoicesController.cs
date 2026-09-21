@@ -19,7 +19,7 @@ namespace PushkarIrrigation.Api.Controllers;
 public class InvoicesController(AppDbContext db) : ControllerBase
 {
     private static InvoiceOut ToDto(Invoice i) => new(
-        i.Id, i.QuotationId, i.SchemeFileId, i.FarmerId, i.InvoiceNumber, i.Date,
+        i.Id, i.QuotationId, i.OrderId, i.SchemeFileId, i.FarmerId, i.InvoiceNumber, i.Date,
         i.SubtotalPaise, i.CgstPaise, i.SgstPaise, i.TotalPaise, i.PaidPaise, i.BalancePaise, i.Status,
         i.Items.Select(it => new InvoiceItemOut(it.Id, it.ProductId, it.Description, it.Quantity, it.Unit, it.RatePaise, it.AmountPaise)).ToList()
     );

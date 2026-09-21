@@ -9,6 +9,7 @@ public record InvoiceItemOut(int Id, int? ProductId, string Description, double 
 public record InvoiceOut(
     int Id,
     int? QuotationId,
+    int? OrderId,
     int? SchemeFileId,
     int FarmerId,
     string InvoiceNumber,

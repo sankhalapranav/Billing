@@ -18,8 +18,8 @@ namespace PushkarIrrigation.Api.Controllers;
 public class DeliveryChallansController(AppDbContext db) : ControllerBase
 {
     private static DeliveryChallanOut ToDto(DeliveryChallan c) => new(
-        c.Id, c.SchemeFileId, c.ChallanNumber, c.Date, c.VehicleNo, c.Note, c.RecordedBy,
-        c.Items.OrderBy(i => i.SortOrder).Select(i => new DeliveryChallanItemOut(i.Id, i.Name, i.BatchNo, i.CmlNo, i.SizeSpec, i.Quantity, i.Unit)).ToList()
+        c.Id, c.SchemeFileId, c.OrderId, c.ChallanNumber, c.Date, c.VehicleNo, c.Note, c.RecordedBy,
+        c.Items.OrderBy(i => i.SortOrder).Select(i => new DeliveryChallanItemOut(i.Id, i.OrderItemId, i.ProductId, i.Name, i.BatchNo, i.CmlNo, i.SizeSpec, i.Quantity, i.Unit)).ToList()
     );
 
     [HttpGet("scheme-files/{schemeFileId:int}/delivery-challans")]
@@ -44,14 +44,41 @@ public class DeliveryChallansController(AppDbContext db) : ControllerBase
         }
     }
 
+    [HttpGet("orders/{orderId:int}/delivery-challans")]
+    public async Task<ActionResult<List<DeliveryChallanOut>>> ListForOrder(int orderId)
+    {
+        if (!await db.Orders.AnyAsync(o => o.Id == orderId)) return NotFound("Order not found");
+        var challans = await DeliveryChallanLedger.ListForOrder(db, orderId);
+        return challans.Select(ToDto).ToList();
+    }
+
+    [HttpPost("orders/{orderId:int}/delivery-challans")]
+    public async Task<ActionResult<DeliveryChallanOut>> CreateFromOrder(int orderId, DeliveryChallanFromOrderIn payload, string? userName = "api")
+    {
+        try
+        {
+            var lines = payload.Lines.Select(l => new DeliveryChallanLedger.DeliveryLineIn(l.OrderItemId, l.Quantity, l.BatchNo)).ToList();
+            var challan = await DeliveryChallanLedger.CreateFromOrder(db, orderId, lines, userName ?? "api", payload.VehicleNo, payload.Note);
+            return ToDto(challan);
+        }
+        catch (DeliveryChallanLedger.DeliveryChallanValidationError e)
+        {
+            return e.Message == "Order not found" ? NotFound(e.Message) : BadRequest(e.Message);
+        }
+    }
+
     [HttpGet("delivery-challans/{id:int}/pdf")]
     public async Task<IActionResult> Pdf(int id)
     {
         var challan = await DeliveryChallanLedger.Get(db, id);
         if (challan is null) return NotFound("Delivery challan not found");
 
-        var schemeFile = await db.SchemeFiles.FindAsync(challan.SchemeFileId);
-        var farmer = schemeFile is null ? null : await db.Farmers.FindAsync(schemeFile.FarmerId);
+        var schemeFile = challan.SchemeFileId is int schemeFileId ? await db.SchemeFiles.FindAsync(schemeFileId) : null;
+        var farmer = schemeFile is not null
+            ? await db.Farmers.FindAsync(schemeFile.FarmerId)
+            : challan.OrderId is int orderId && await db.Orders.FindAsync(orderId) is { } order
+                ? await db.Farmers.FindAsync(order.FarmerId)
+                : null;
         var settings = await db.Settings.FirstOrDefaultAsync();
 
         var pdfBytes = new DeliveryChallanDocument(challan, farmer, schemeFile, settings).GeneratePdf();

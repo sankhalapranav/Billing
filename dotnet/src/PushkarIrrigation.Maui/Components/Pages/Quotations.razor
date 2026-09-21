@@ -40,6 +40,7 @@ else
                         @if (q.Status == "open")
                         {
                             <button class="btn btn-sm btn-primary" @onclick="() => BeginConvertAsync(q)">Convert to Invoice</button>
+                            <button class="btn btn-sm btn-outline-primary" @onclick="() => ConvertToOrderAsync(q)">Convert to Order</button>
                         }
                         <button class="btn btn-sm btn-secondary" @onclick="() => SaveQuotationPdfAsync(q)">Save PDF</button>
                         @if (q.SchemeId is not null && !IsCustomerFixedOrLater(q))
@@ -436,6 +437,28 @@ else
 
         await LoadQuotationsAsync();
         Navigation.NavigateTo($"/farmer-filing/{schemeFileId}");
+    }
+
+    /// <summary>MAUI-direct-database call into OrderLedger
+    /// (PushkarIrrigation.Data) -- the spec's own Quotation-&gt;Order-&gt;
+    /// Delivery/Stock-Out-&gt;Invoice pipeline, an alternative to Convert
+    /// to Invoice above for orders whose stock needs to go out (and get
+    /// tracked as delivered) before billing happens.</summary>
+    private async Task ConvertToOrderAsync(Quotation q)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        try
+        {
+            await OrderLedger.ConvertToOrder(db, q.Id, CurrentUser.Current?.Name ?? "unknown");
+        }
+        catch (OrderLedger.OrderValidationError e)
+        {
+            _convertError = e.Message;
+            return;
+        }
+
+        await LoadQuotationsAsync();
+        Navigation.NavigateTo("/orders");
     }
 
     private static string Rupees(long paise) => (paise / 100m).ToString("N2");

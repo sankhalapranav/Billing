@@ -368,7 +368,7 @@ public class QuotationsController(AppDbContext db) : ControllerBase
         }
 
         return new InvoiceOut(
-            invoice.Id, invoice.QuotationId, invoice.SchemeFileId, invoice.FarmerId, invoice.InvoiceNumber, invoice.Date,
+            invoice.Id, invoice.QuotationId, invoice.OrderId, invoice.SchemeFileId, invoice.FarmerId, invoice.InvoiceNumber, invoice.Date,
             invoice.SubtotalPaise, invoice.CgstPaise, invoice.SgstPaise, invoice.TotalPaise, invoice.PaidPaise, invoice.BalancePaise, invoice.Status,
             invoice.Items.Select(it => new InvoiceItemOut(it.Id, it.ProductId, it.Description, it.Quantity, it.Unit, it.RatePaise, it.AmountPaise)).ToList()
         );
