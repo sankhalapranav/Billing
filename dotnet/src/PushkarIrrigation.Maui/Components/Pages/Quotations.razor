@@ -63,6 +63,10 @@ else
     {
         <p class="text-muted">Saved to: @_lastSavedPath</p>
     }
+    @if (_convertError is not null)
+    {
+        <p class="text-danger">@_convertError</p>
+    }
 
     @if (_convertingQuotation is not null && _convertLines is not null)
     {
@@ -615,6 +619,7 @@ else
 
     private Quotation? _convertingQuotation;
     private List<ConvertLine>? _convertLines;
+    private string? _convertError;
 
     /// <summary>Loads each line's available batches (remaining
     /// quantity &gt; 0) via StockLedger.Batches -- if not one single
@@ -624,8 +629,19 @@ else
     /// line) or a product that's never had a batch-tracked purchase.</summary>
     private async Task BeginConvertAsync(Quotation q)
     {
+        _convertError = null;
         await using var db = await DbFactory.CreateDbContextAsync();
         var quotation = await db.Quotations.Include(x => x.Items).FirstAsync(x => x.Id == q.Id);
+
+        try
+        {
+            await TaxInvoiceGate.EnsurePresanctionRecorded(db, quotation);
+        }
+        catch (TaxInvoiceGate.TaxInvoiceValidationError e)
+        {
+            _convertError = e.Message;
+            return;
+        }
 
         var lines = new List<ConvertLine>();
         foreach (var item in quotation.Items)
@@ -714,6 +730,38 @@ else
         await db.SaveChangesAsync();
         StockLedger.PostInvoiceStockOut(db, invoice);
         await db.SaveChangesAsync();
+
+        if (invoice.SchemeFileId is int schemeFileId)
+        {
+            var userName = CurrentUser.Current?.Name ?? "unknown";
+            await TaxInvoiceGate.AdvanceToTaxInvoiceStage(db, schemeFileId, userName);
+
+            var ctx = await PapersContextBuilder.BuildAsync(db, schemeFileId);
+            if (ctx is not null)
+            {
+                var dir = OperatingSystem.IsWindows()
+                    ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PushkarIrrigation", "uploads")
+                    : Path.Combine(FileSystem.CacheDirectory, "uploads");
+                Directory.CreateDirectory(dir);
+
+                foreach (var paperType in new[] { "annexure-5", "annexure-6", "annexure-7" })
+                {
+                    var bytes = AnnexureDocuments.Generate(ctx, [paperType]);
+                    var dest = Path.Combine(dir, $"scheme_file_{schemeFileId}_{paperType.Replace('-', '_')}_{invoice.InvoiceNumber.Replace('/', '-')}.pdf");
+                    await File.WriteAllBytesAsync(dest, bytes);
+                    db.FarmerDocuments.Add(new FarmerDocument
+                    {
+                        FarmerId = invoice.FarmerId,
+                        SchemeFileId = schemeFileId,
+                        DocType = paperType.Replace('-', '_'),
+                        FilePath = dest,
+                        Status = "uploaded",
+                    });
+                }
+                await db.SaveChangesAsync();
+                await TaxInvoiceGate.AdvanceToAnnexuresStage(db, schemeFileId, userName);
+            }
+        }
 
         await LoadQuotationsAsync();
     }

@@ -285,6 +285,15 @@ public class QuotationsController(AppDbContext db) : ControllerBase
         var quotation = await db.Quotations.Include(q => q.Items).FirstOrDefaultAsync(q => q.Id == id);
         if (quotation is null) return NotFound("Quotation not found");
 
+        try
+        {
+            await TaxInvoiceGate.EnsurePresanctionRecorded(db, quotation);
+        }
+        catch (TaxInvoiceGate.TaxInvoiceValidationError e)
+        {
+            return BadRequest(e.Message);
+        }
+
         var settings = await db.Settings.FirstOrDefaultAsync();
         var fy = FinancialYear.Current();
         var number = await NextInvoiceNumberAsync(settings?.InvoicePrefix ?? "PSH", fy);
@@ -328,6 +337,33 @@ public class QuotationsController(AppDbContext db) : ControllerBase
         await db.SaveChangesAsync();
         StockLedger.PostInvoiceStockOut(db, invoice);
         await db.SaveChangesAsync();
+
+        if (invoice.SchemeFileId is int schemeFileId)
+        {
+            await TaxInvoiceGate.AdvanceToTaxInvoiceStage(db, schemeFileId, userName);
+
+            var ctx = await PapersContextBuilder.BuildAsync(db, schemeFileId);
+            if (ctx is not null)
+            {
+                var dir = UploadPaths.EnsureDirectory();
+                foreach (var paperType in new[] { "annexure-5", "annexure-6", "annexure-7" })
+                {
+                    var bytes = AnnexureDocuments.Generate(ctx, [paperType]);
+                    var dest = Path.Combine(dir, $"scheme_file_{schemeFileId}_{paperType.Replace('-', '_')}_{invoice.InvoiceNumber.Replace('/', '-')}.pdf");
+                    await System.IO.File.WriteAllBytesAsync(dest, bytes);
+                    db.FarmerDocuments.Add(new FarmerDocument
+                    {
+                        FarmerId = invoice.FarmerId,
+                        SchemeFileId = schemeFileId,
+                        DocType = paperType.Replace('-', '_'),
+                        FilePath = dest,
+                        Status = "uploaded",
+                    });
+                }
+                await db.SaveChangesAsync();
+                await TaxInvoiceGate.AdvanceToAnnexuresStage(db, schemeFileId, userName);
+            }
+        }
 
         return new InvoiceOut(
             invoice.Id, invoice.QuotationId, invoice.SchemeFileId, invoice.FarmerId, invoice.InvoiceNumber, invoice.Date,

@@ -50,7 +50,19 @@ public class SalesAndStockControllerTests : IDisposable
         var schemeId = schemes.Single(s => s.Code == "POCRA").Id;
         var response = await _client.PostAsJsonAsync("/api/scheme-files",
             new SchemeFileIn(farmerId, schemeId, ManufacturingCompanyId: companyId));
-        return (await response.Content.ReadFromJsonAsync<SchemeFileOut>())!.Id;
+        var schemeFileId = (await response.Content.ReadFromJsonAsync<SchemeFileOut>())!.Id;
+
+        // Wave 96 (Wave H) gates Convert to Invoice on PR/Sanction for any
+        // scheme-linked quotation -- record one so CreateInvoiceAsync below
+        // keeps working, same as a real case would by the time it bills.
+        using var presanctionContent = new MultipartFormDataContent
+        {
+            { new StringContent("PS-SALES-TEST"), "presanctionNumber" },
+            { new StringContent("2026-01-01"), "presanctionDate" },
+        };
+        await _client.PostAsync($"/api/scheme-files/{schemeFileId}/presanction", presanctionContent);
+
+        return schemeFileId;
     }
 
     private async Task<int> FindPvcPipeProductIdAsync()

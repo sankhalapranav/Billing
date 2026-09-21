@@ -3374,3 +3374,49 @@ transitions, rejected stays put, invalid status 400, unknown-file 404).
 
 Still open, tracked as Waves H and I: PR/Sanction-gated Tax Invoice
 with auto-generated Annexure 5/6/7, and the Case Closed gate.
+
+## Wave 96 (Wave H of the new farmer-case workflow): PR/Sanction-gated Tax Invoice + auto-generated Annexure 5/6/7
+
+Closes "Tax Invoice: Generate tax invoice after PR/Sanction; auto-
+generate Annexure 5/6/7."
+
+**`Data/TaxInvoiceGate.cs`** (new) -- `EnsurePresanctionRecorded` is the
+gate: a quotation linked to a SchemeFile case can't convert to an
+Invoice until that case's own `PresanctionDate` is recorded. A plain
+quotation with no case (`SchemeFileId` null, same "cash sale, never
+gets a case" rule `CustomerFixedLedger` established in Wave B) is never
+gated -- Convert to Invoice keeps working exactly as before for every
+non-subsidy quotation. `AdvanceToTaxInvoiceStage`/
+`AdvanceToAnnexuresStage` are the two status nudges (same non-regression
+guard as every other wave in this series).
+
+**`Data/PapersContextBuilder.cs`** (new) -- the `PaperContext`-loading
+logic `PapersController` had inline, extracted so the auto-annexure
+generation below can build the same context without a third copy.
+`PapersController` now calls this too (`FarmerFiling.razor`'s own
+`SavePapersPdfAsync` keeps its own MAUI-direct-DB copy, same documented
+duplication convention as `QuotationsController.ConvertToInvoice`
+versus `Quotations.razor`'s `DoConvertToInvoiceAsync` -- not touched
+here to avoid regressing a working, already-tested feature outside
+this wave's scope).
+
+**`QuotationsController.ConvertToInvoice`** (API) and **`Quotations.razor`**'s
+`DoConvertToInvoiceAsync`/`BeginConvertAsync` (MAUI) both: call the gate
+first (400/inline error on failure); once the Invoice is created and
+linked to a SchemeFile, advance the case to `CaseStages.TaxInvoice`,
+render all three Annexures via the existing `AnnexureDocuments.Generate`,
+write each PDF to the host's own uploads folder, save each as a
+`FarmerDocument` row (`DocType` `annexure_5`/`annexure_6`/`annexure_7`),
+then advance the case to `CaseStages.Annexures` -- no more manual print
+click needed to get these three documents into the case's own record.
+
+3 new `TaxInvoiceGateTests` (scheme-linked quotation blocked before
+PR/Sanction, a plain cash quotation never gated, and the full
+happy-path proving all three Annexures land as `FarmerDocument` rows
+and both status transitions appear on the timeline) plus a fix to 3
+existing `SalesAndStockControllerTests` that created scheme-linked
+quotations without ever recording a presanction -- they now do, matching
+what a real case would have by the time it bills. 313/313 tests passing
+(310 existing + 3 new).
+
+Still open, tracked as Wave I: the Case Closed gate.
