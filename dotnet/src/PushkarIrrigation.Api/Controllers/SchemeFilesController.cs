@@ -148,10 +148,9 @@ public class SchemesController(AppDbContext db) : ControllerBase
 /// Sales Register/Stock Book/the Farmer Filing wizard's own downstream
 /// reads. BOQ/Design (the drip layout engine hanging off a SchemeFile)
 /// are explicitly out of scope here -- see SchemeFile.cs's own doc
-/// comment. The Python presanction endpoint's file upload
-/// (multipart form + FarmerDocument row) isn't carried over either --
-/// this only sets the presanction fields themselves, same status
-/// transition, no document storage yet.
+/// comment. The presanction endpoint's optional file upload now stores
+/// a real FarmerDocument row (doc_type "presanction_letter"), matching
+/// Python's own multipart contract exactly.
 /// </summary>
 [ApiController]
 [Route("api/scheme-files")]
@@ -294,18 +293,39 @@ public class SchemeFilesController(AppDbContext db) : ControllerBase
     }
 
     [HttpPost("{id:int}/presanction")]
-    public async Task<ActionResult<SchemeFileOut>> RecordPresanction(int id, PresanctionIn payload)
+    public async Task<ActionResult<SchemeFileOut>> RecordPresanction(
+        int id, [FromForm] string presanctionNumber, [FromForm] string presanctionDate, IFormFile? file)
     {
-        var file = await db.SchemeFiles.FindAsync(id);
-        if (file is null) return NotFound("Scheme file not found");
+        var schemeFile = await db.SchemeFiles.FindAsync(id);
+        if (schemeFile is null) return NotFound("Scheme file not found");
 
-        file.PresanctionNumber = payload.PresanctionNumber;
-        file.PresanctionDate = payload.PresanctionDate;
-        file.Status = "presanction_received";
-        file.LastSavedAt = DateTime.UtcNow.ToString("O");
-        // No PresanctionRecordedByUserId stamp yet -- no User/auth
-        // entity in this port (see SchemeFile.cs's own doc comment).
+        schemeFile.PresanctionNumber = presanctionNumber;
+        schemeFile.PresanctionDate = presanctionDate;
+        schemeFile.Status = "presanction_received";
+        schemeFile.LastSavedAt = DateTime.UtcNow.ToString("O");
+        // PresanctionRecordedByUserId still isn't stamped here -- this
+        // controller (like every other one besides AuthController) has
+        // no [Authorize]/current-user guard yet, a deliberate, still-
+        // current scope decision, not a missing User entity (that part
+        // shipped in an earlier wave). See AuthController.cs's own doc
+        // comment.
+
+        if (file is not null)
+        {
+            var dest = Path.Combine(UploadPaths.EnsureDirectory(), $"scheme_file_{id}_presanction_letter_{file.FileName}");
+            await using (var stream = System.IO.File.Create(dest))
+                await file.CopyToAsync(stream);
+            db.FarmerDocuments.Add(new FarmerDocument
+            {
+                FarmerId = schemeFile.FarmerId,
+                SchemeFileId = id,
+                DocType = "presanction_letter",
+                FilePath = dest,
+                Status = "uploaded",
+            });
+        }
+
         await db.SaveChangesAsync();
-        return ToDto(file);
+        return ToDto(schemeFile);
     }
 }

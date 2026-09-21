@@ -26,3 +26,7 @@ public record FarmerIn(
     int? TalukaId = null,
     int? VillageId = null
 );
+
+/// <summary>Port of Python's upload_document/list_documents response
+/// shape (app/routers/farmers.py).</summary>
+public record FarmerDocumentOut(int Id, string DocType, string FilePath, string Status, int? SchemeFileId);

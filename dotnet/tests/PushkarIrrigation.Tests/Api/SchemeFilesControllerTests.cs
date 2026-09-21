@@ -35,6 +35,22 @@ public class SchemeFilesControllerTests : IDisposable
         return schemes.Single(s => s.Code == "POCRA").Id;
     }
 
+    // The real endpoint takes presanctionNumber/presanctionDate as
+    // multipart Form fields (matching Python's own Form(...) contract)
+    // plus an optional file part, not a JSON body.
+    private async Task<HttpResponseMessage> PostPresanctionAsync(
+        int schemeFileId, string presanctionNumber, string presanctionDate, byte[]? fileBytes = null, string? fileName = null)
+    {
+        using var content = new MultipartFormDataContent
+        {
+            { new StringContent(presanctionNumber), "presanctionNumber" },
+            { new StringContent(presanctionDate), "presanctionDate" },
+        };
+        if (fileBytes is not null)
+            content.Add(new ByteArrayContent(fileBytes), "file", fileName ?? "letter.pdf");
+        return await _client.PostAsync($"/api/scheme-files/{schemeFileId}/presanction", content);
+    }
+
     [Fact]
     public async Task SchemesEndpointListsBothSeededSchemes()
     {
@@ -91,9 +107,7 @@ public class SchemeFilesControllerTests : IDisposable
             .Content.ReadFromJsonAsync<SchemeFileOut>())!;
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        var response = await _client.PostAsJsonAsync(
-            $"/api/scheme-files/{created.Id}/presanction",
-            new PresanctionIn("PS-001", today.ToString("yyyy-MM-dd")));
+        var response = await PostPresanctionAsync(created.Id, "PS-001", today.ToString("yyyy-MM-dd"));
         response.EnsureSuccessStatusCode();
         var updated = (await response.Content.ReadFromJsonAsync<SchemeFileOut>())!;
 
@@ -101,6 +115,23 @@ public class SchemeFilesControllerTests : IDisposable
         Assert.Equal("PS-001", updated.PresanctionNumber);
         Assert.Equal(today.AddDays(30).ToString("yyyy-MM-dd"), updated.PresanctionValidUntil);
         Assert.Equal(30, updated.PresanctionDaysRemaining);
+    }
+
+    [Fact]
+    public async Task PresanctionWithAFileStoresARealFarmerDocument()
+    {
+        var farmerId = await CreateFarmerAsync();
+        var schemeId = await GetPocraSchemeIdAsync();
+        var created = (await (await _client.PostAsJsonAsync("/api/scheme-files", new SchemeFileIn(farmerId, schemeId)))
+            .Content.ReadFromJsonAsync<SchemeFileOut>())!;
+
+        var response = await PostPresanctionAsync(created.Id, "PS-FILE-1", "2099-01-01", "%PDF-1.4 fake letter"u8.ToArray(), "presanction.pdf");
+        response.EnsureSuccessStatusCode();
+
+        var docs = await _client.GetFromJsonAsync<List<FarmerDocumentOut>>($"/api/farmers/{farmerId}/documents?schemeFileId={created.Id}");
+        var doc = Assert.Single(docs!);
+        Assert.Equal("presanction_letter", doc.DocType);
+        Assert.True(System.IO.File.Exists(doc.FilePath));
     }
 
     [Fact]
@@ -114,7 +145,7 @@ public class SchemeFilesControllerTests : IDisposable
             .Content.ReadFromJsonAsync<SchemeFileOut>())!;
         await _client.PostAsJsonAsync("/api/scheme-files", new SchemeFileIn(otherFarmerId, schemeId));
 
-        await _client.PostAsJsonAsync($"/api/scheme-files/{target.Id}/presanction", new PresanctionIn("PS-100", "2099-01-01"));
+        await PostPresanctionAsync(target.Id, "PS-100", "2099-01-01");
 
         var byStatus = (await _client.GetFromJsonAsync<List<SchemeFileOut>>("/api/scheme-files?status=presanction_received"))!;
         Assert.Single(byStatus);
@@ -135,7 +166,7 @@ public class SchemeFilesControllerTests : IDisposable
             new SchemeFileIn(farmerId, schemeId, IrrigationAreaHa: 1.5))).Content.ReadFromJsonAsync<SchemeFileOut>())!;
         var presanctioned = (await (await _client.PostAsJsonAsync("/api/scheme-files",
             new SchemeFileIn(farmerId, schemeId, IrrigationAreaHa: 2.5))).Content.ReadFromJsonAsync<SchemeFileOut>())!;
-        await _client.PostAsJsonAsync($"/api/scheme-files/{presanctioned.Id}/presanction", new PresanctionIn("PS-DASH", "2099-01-01"));
+        await PostPresanctionAsync(presanctioned.Id, "PS-DASH", "2099-01-01");
 
         var dashboard = await _client.GetFromJsonAsync<SchemeDashboardOut>($"/api/schemes/{schemeId}/dashboard");
 

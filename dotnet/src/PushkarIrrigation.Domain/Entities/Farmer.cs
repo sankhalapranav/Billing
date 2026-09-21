@@ -21,3 +21,18 @@ public class Farmer : EntityBase
     public int? TalukaId { get; set; }
     public int? VillageId { get; set; }
 }
+
+/// <summary>
+/// Port of Python's FarmerDocument (app/models/farmers.py) -- an
+/// uploaded file (presanction letter, 7/12 extract, or any other
+/// doc_type) linked to a farmer and, when it came from a specific
+/// filing, that SchemeFile too.
+/// </summary>
+public class FarmerDocument : EntityBase
+{
+    public int FarmerId { get; set; }
+    public int? SchemeFileId { get; set; }
+    public string DocType { get; set; } = "";
+    public string FilePath { get; set; } = "";
+    public string Status { get; set; } = "uploaded";
+}

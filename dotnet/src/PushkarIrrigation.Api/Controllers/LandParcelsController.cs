@@ -8,11 +8,11 @@ using PushkarIrrigation.Domain.Entities;
 namespace PushkarIrrigation.Api.Controllers;
 
 /// <summary>
-/// Port of app/routers/land_parcels.py's create/get/update, now
-/// including corner geometry (PUT .../corners, GET .../geometry) --
-/// the 7/12 PDF upload is still deliberately not carried over, same
-/// file-upload deferral reasoning as elsewhere in this port (see
-/// PORT_STATUS.md).
+/// Port of app/routers/land_parcels.py's create/get/update, corner
+/// geometry (PUT .../corners, GET .../geometry), and the 7/12 PDF
+/// upload (POST .../seven-twelve) -- a real file on disk, same as
+/// Python's own UploadFile + shutil.copyfileobj, with the parcel's
+/// SevenTwelvePdfPath updated to point at it.
 ///
 /// One addition beyond a straight port: `List(farmerId)`. Python has
 /// no "list parcels for a farmer" endpoint at all -- its own frontend
@@ -127,5 +127,20 @@ public class LandParcelsController(AppDbContext db) : ControllerBase
         var points = Geometry.ProjectCorners(ordered.Select(c => new Geometry.Corner(c.Latitude, c.Longitude)).ToList());
 
         return new LandParcelGeometryOut(Geometry.AreaHa(points), Geometry.SideLengthsM(points).ToList());
+    }
+
+    [HttpPost("{id:int}/seven-twelve")]
+    public async Task<ActionResult<object>> UploadSevenTwelve(int id, IFormFile file)
+    {
+        var parcel = await db.LandParcels.FindAsync(id);
+        if (parcel is null) return NotFound("Land parcel not found");
+
+        var dest = Path.Combine(UploadPaths.EnsureDirectory(), $"parcel_{id}_712_{file.FileName}");
+        await using (var stream = System.IO.File.Create(dest))
+            await file.CopyToAsync(stream);
+
+        parcel.SevenTwelvePdfPath = dest;
+        await db.SaveChangesAsync();
+        return new { filePath = dest };
     }
 }

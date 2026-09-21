@@ -291,6 +291,41 @@ namespace PushkarIrrigation.Data.Migrations
                     b.ToTable("Farmers");
                 });
 
+            modelBuilder.Entity("PushkarIrrigation.Domain.Entities.FarmerDocument", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DocType")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("FarmerId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("FilePath")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("SchemeFileId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("FarmerDocuments");
+                });
+
             modelBuilder.Entity("PushkarIrrigation.Domain.Entities.GovernmentRecordsLink", b =>
                 {
                     b.Property<int>("Id")

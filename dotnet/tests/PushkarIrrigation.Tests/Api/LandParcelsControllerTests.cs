@@ -6,11 +6,10 @@ using Xunit;
 namespace PushkarIrrigation.Tests.Api;
 
 /// <summary>
-/// Port of app/routers/land_parcels.py's create/get/update, plus the
-/// corner geometry endpoints (7/12 upload still isn't ported -- see
-/// LandParcelsController's own doc comment). Also covers the farmerId
-/// list filter, which is a new endpoint Python doesn't have (added for
-/// this port's own SchemeFiles picker).
+/// Port of app/routers/land_parcels.py's create/get/update, the corner
+/// geometry endpoints, and the 7/12 PDF upload. Also covers the
+/// farmerId list filter, which is a new endpoint Python doesn't have
+/// (added for this port's own SchemeFiles picker).
 /// </summary>
 public class LandParcelsControllerTests : IDisposable
 {
@@ -125,5 +124,34 @@ public class LandParcelsControllerTests : IDisposable
 
         var geometry = await _client.GetFromJsonAsync<LandParcelGeometryOut>($"/api/land-parcels/{parcel.Id}/geometry");
         Assert.Null(geometry!.AreaHa);
+    }
+
+    [Fact]
+    public async Task SevenTwelveUploadStoresARealFileAndUpdatesTheParcel()
+    {
+        var farmerId = await CreateFarmerAsync("Seven Twelve Test Farmer");
+        var parcel = (await (await _client.PostAsJsonAsync("/api/land-parcels", new LandParcelIn(farmerId)))
+            .Content.ReadFromJsonAsync<LandParcelOut>())!;
+
+        using var content = new MultipartFormDataContent
+        {
+            { new ByteArrayContent("%PDF-1.4 fake 7/12 extract"u8.ToArray()), "file", "712.pdf" },
+        };
+        var response = await _client.PostAsync($"/api/land-parcels/{parcel.Id}/seven-twelve", content);
+        response.EnsureSuccessStatusCode();
+
+        var result = await response.Content.ReadFromJsonAsync<Dictionary<string, string>>();
+        Assert.True(System.IO.File.Exists(result!["filePath"]));
+    }
+
+    [Fact]
+    public async Task SevenTwelveUploadForUnknownParcelReturnsNotFound()
+    {
+        using var content = new MultipartFormDataContent
+        {
+            { new ByteArrayContent("x"u8.ToArray()), "file", "712.pdf" },
+        };
+        var response = await _client.PostAsync("/api/land-parcels/999999/seven-twelve", content);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 }

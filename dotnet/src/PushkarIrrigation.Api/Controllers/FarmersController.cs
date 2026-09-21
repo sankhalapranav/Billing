@@ -6,10 +6,12 @@ using PushkarIrrigation.Domain.Entities;
 
 namespace PushkarIrrigation.Api.Controllers;
 
-/// <summary>Minimal port of app/routers/farmers.py -- only what
-/// Quotations needs to be end-to-end functional (create/list/get).
-/// Land parcels, documents, and the full Farmer Files workflow are not
-/// ported yet -- see PORT_STATUS.md.</summary>
+/// <summary>Port of app/routers/farmers.py's create/list/get/update plus
+/// the document-upload pair (POST/GET .../documents) -- a real file on
+/// disk plus a FarmerDocument row, same as Python's own UploadFile +
+/// shutil.copyfileobj. doc_type/scheme_file_id are query parameters
+/// here, matching Python's own contract exactly (only `file` itself is
+/// part of the multipart body).</summary>
 [ApiController]
 [Route("api/farmers")]
 public class FarmersController(AppDbContext db) : ControllerBase
@@ -74,5 +76,31 @@ public class FarmersController(AppDbContext db) : ControllerBase
         farmer.VillageId = payload.VillageId;
         await db.SaveChangesAsync();
         return ToDto(farmer);
+    }
+
+    [HttpPost("{id:int}/documents")]
+    public async Task<ActionResult<FarmerDocumentOut>> UploadDocument(
+        int id, [FromQuery] string docType, IFormFile file, [FromQuery] int? schemeFileId)
+    {
+        var farmer = await db.Farmers.FindAsync(id);
+        if (farmer is null) return NotFound("Farmer not found");
+
+        var dest = Path.Combine(UploadPaths.EnsureDirectory(), $"farmer_{id}_{docType}_{file.FileName}");
+        await using (var stream = System.IO.File.Create(dest))
+            await file.CopyToAsync(stream);
+
+        var doc = new FarmerDocument { FarmerId = id, SchemeFileId = schemeFileId, DocType = docType, FilePath = dest, Status = "uploaded" };
+        db.FarmerDocuments.Add(doc);
+        await db.SaveChangesAsync();
+        return new FarmerDocumentOut(doc.Id, doc.DocType, doc.FilePath, doc.Status, doc.SchemeFileId);
+    }
+
+    [HttpGet("{id:int}/documents")]
+    public async Task<List<FarmerDocumentOut>> ListDocuments(int id, int? schemeFileId)
+    {
+        var query = db.FarmerDocuments.Where(d => d.FarmerId == id);
+        if (schemeFileId is not null) query = query.Where(d => d.SchemeFileId == schemeFileId);
+        var docs = await query.ToListAsync();
+        return docs.Select(d => new FarmerDocumentOut(d.Id, d.DocType, d.FilePath, d.Status, d.SchemeFileId)).ToList();
     }
 }

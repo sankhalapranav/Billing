@@ -1772,8 +1772,9 @@ itself has.
 
 2 new tests (`SalesReportWithFormatCsvReturnsTextCsvWithHeaderRow`,
 `FarmersReportWithFormatCsvReturnsTextCsvWithHeaderRow`) -- 132 total,
-all passing locally. Not yet CI-verified on Windows at the time Wave 5
-below was written (pushed alongside this entry, together with Wave 5).
+all passing locally. CI-confirmed green on Windows (run 37, commit
+`c32db8b` -- built on top of this wave's `442eea0`, so its green also
+confirms this one).
 
 ## Wave 5: real PDF print views for Purchase/Sales Register and Stock Book
 
@@ -1813,7 +1814,7 @@ same verification standard as Wave 3's font discovery.
 5 new tests (`Annexure5APdfReturnsARealTwelveMonthPdf`,
 `AnnexureDPdfReturnsARealTwelveMonthPdf`, `StockBookPdfReturnsARealPdf`
 plus 2 already counted in Wave 4) -- 135 total, all passing locally.
-Not yet CI-verified on Windows (pushed alongside this entry).
+CI-confirmed green on Windows (run 37, commit `c32db8b`).
 
 Remaining backlog per the gap analysis: presanction letter + 7/12 file
 upload, the interactive map + auto-generated schematic drawing (the
@@ -1822,3 +1823,48 @@ language toggle in `TopBar.razor` persists the preference but doesn't
 yet translate page content). `StockMovement`/`PurchaseItem`-dependent
 items (`/stock`, `/stock/low`, `/stock/ledger`, Purchases `/batches`)
 remain deliberately deferred, same as noted in Wave 2 above.
+
+## Wave 6: presanction letter + 7/12 file upload
+
+Closes the file-upload gap flagged in every earlier wave's own
+comments (`SchemeFilesController`, `LandParcelsController`): a real
+`FarmerDocument` entity (port of `app/models/farmers.py`'s own model,
+never carried over before) plus three upload endpoints, matching
+Python's multipart contracts exactly.
+
+- **`FarmerDocument`** (new entity, `Domain/Entities/Farmer.cs`) +
+  `AddFarmerDocuments` migration.
+- **`FarmersController`**: `POST {id}/documents` (query params
+  `docType`/`schemeFileId`, `file` as the multipart body -- matching
+  Python's own contract, where only `file: UploadFile` forces
+  multipart and the plain `str`/`int` params stay query params) and
+  `GET {id}/documents`.
+- **`LandParcelsController`**: `POST {id}/seven-twelve` (file-only
+  multipart), sets `SevenTwelvePdfPath`.
+- **`SchemeFilesController.RecordPresanction`**: changed from a JSON
+  body to `[FromForm] presanctionNumber`/`presanctionDate` + an
+  optional `IFormFile? file`, matching Python's own
+  `Form(...)`/`UploadFile | None` signature exactly (this is a binding
+  contract change to that one endpoint -- nothing else in this port
+  calls it over HTTP, so the three existing tests were updated to post
+  multipart form data instead of JSON, not left broken).
+- **`UploadPaths.cs`** (new, `PushkarIrrigation.Api`): where uploaded
+  files land, with the same `PUSHKAR_DOTNET_*`-env-var-override
+  convention `Program.cs`'s own DB path uses, so this port's uploads
+  never collide with the real Python app's `uploads/` folder when run
+  side by side.
+- **MAUI (`FarmerFiling.razor`)**: Step 1 gained an "Attach 7/12 PDF"
+  button (`FilePicker.Default.PickAsync`, staged in memory and written
+  out inside `SaveStep1Async` once the parcel's real Id is known --
+  it doesn't exist yet for a brand-new filing until that save runs);
+  Step 3 gained "Attach letter" next to the presanction fields, which
+  writes the file and the `FarmerDocument` row immediately (the
+  `SchemeFile` already has a stable Id by Step 3). Both use the same
+  OS-dependent uploads-folder convention `SavePapersPdfAsync` already
+  established, under its own `uploads` subfolder -- deliberately not
+  shared with the API project's `UploadPaths` (Maui doesn't reference
+  Api; this app talks to its local DB directly, never over HTTP, same
+  reasoning as every other MAUI page in this port).
+
+9 new tests -- 140 total, all passing locally. Not yet CI-verified on
+Windows (pushed alongside this entry).

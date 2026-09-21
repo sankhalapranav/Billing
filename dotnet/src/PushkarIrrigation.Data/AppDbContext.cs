@@ -18,6 +18,7 @@ public class AppDbContext : DbContext
     public DbSet<QuotationSettings> QuotationSettings => Set<QuotationSettings>();
     public DbSet<ManufacturingCompany> ManufacturingCompanies => Set<ManufacturingCompany>();
     public DbSet<Farmer> Farmers => Set<Farmer>();
+    public DbSet<FarmerDocument> FarmerDocuments => Set<FarmerDocument>();
     public DbSet<Quotation> Quotations => Set<Quotation>();
     public DbSet<QuotationItem> QuotationItems => Set<QuotationItem>();
     public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>();

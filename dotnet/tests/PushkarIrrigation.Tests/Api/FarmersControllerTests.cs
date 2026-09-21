@@ -58,4 +58,39 @@ public class FarmersControllerTests : IDisposable
         Assert.Single(byMobile!);
         Assert.Equal("Mahesh Kale", byMobile![0].Name);
     }
+
+    [Fact]
+    public async Task DocumentUploadStoresARealFileAndListsBackByDocType()
+    {
+        var farmer = (await (await _client.PostAsJsonAsync(
+            "/api/farmers", new FarmerIn("Document Test Farmer", null, null, null, null))
+        ).Content.ReadFromJsonAsync<FarmerOut>())!;
+
+        using var content = new MultipartFormDataContent
+        {
+            { new ByteArrayContent("%PDF-1.4 fake aadhaar scan"u8.ToArray()), "file", "aadhaar.pdf" },
+        };
+        var response = await _client.PostAsync($"/api/farmers/{farmer.Id}/documents?docType=aadhaar", content);
+        response.EnsureSuccessStatusCode();
+        var uploaded = (await response.Content.ReadFromJsonAsync<FarmerDocumentOut>())!;
+
+        Assert.Equal("aadhaar", uploaded.DocType);
+        Assert.Equal("uploaded", uploaded.Status);
+        Assert.True(System.IO.File.Exists(uploaded.FilePath));
+
+        var docs = await _client.GetFromJsonAsync<List<FarmerDocumentOut>>($"/api/farmers/{farmer.Id}/documents");
+        Assert.Single(docs!);
+        Assert.Equal(uploaded.Id, docs![0].Id);
+    }
+
+    [Fact]
+    public async Task DocumentUploadForUnknownFarmerReturnsNotFound()
+    {
+        using var content = new MultipartFormDataContent
+        {
+            { new ByteArrayContent("x"u8.ToArray()), "file", "x.pdf" },
+        };
+        var response = await _client.PostAsync("/api/farmers/999999/documents?docType=aadhaar", content);
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
+    }
 }

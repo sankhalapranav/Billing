@@ -55,8 +55,3 @@ public record SchemeFileOut(
     string? BillDate,
     string? CompletionDate
 );
-
-/// <summary>Port of Python's presanction endpoint's request body --
-/// file upload is not carried over in this first slice, see
-/// SchemeFilesController's own doc comment.</summary>
-public record PresanctionIn(string PresanctionNumber, string PresanctionDate);
