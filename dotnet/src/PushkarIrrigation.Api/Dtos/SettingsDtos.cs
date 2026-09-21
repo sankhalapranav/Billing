@@ -11,7 +11,8 @@ public record SettingsOut(
     double DefaultSgstPct,
     int FyStartMonth,
     string InvoicePrefix,
-    string UiLanguage
+    string UiLanguage,
+    string? State
 );
 
 public record SettingsIn(
@@ -22,5 +23,6 @@ public record SettingsIn(
     double? DefaultCgstPct,
     double? DefaultSgstPct,
     string? InvoicePrefix,
-    string? UiLanguage
+    string? UiLanguage,
+    string? State
 );

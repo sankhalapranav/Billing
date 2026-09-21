@@ -124,6 +124,27 @@ public class AuthControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task OwnerCanCreateAUserWithAnyOfTheNewGranularRoles()
+    {
+        await _client.PostAsJsonAsync("/api/auth/login", new LoginIn(AuthService.SeededAdminUsername, AuthService.SeededAdminPassword));
+
+        var created = (await (await _client.PostAsJsonAsync(
+            "/api/auth/users", new UserCreateIn("accountant1", "Accountant One", "password123", RolePermissions.Roles.Accountant))
+        ).Content.ReadFromJsonAsync<UserOut>())!;
+        Assert.Equal(RolePermissions.Roles.Accountant, created.Role);
+    }
+
+    [Fact]
+    public async Task CreatingAUserWithAnUnknownRoleIsRejected()
+    {
+        await _client.PostAsJsonAsync("/api/auth/login", new LoginIn(AuthService.SeededAdminUsername, AuthService.SeededAdminPassword));
+
+        var response = await _client.PostAsJsonAsync(
+            "/api/auth/users", new UserCreateIn("badrole1", "Bad Role", "password123", "superadmin"));
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
     public async Task OwnerCannotDeactivateOwnAccount()
     {
         var me = (await (await _client.PostAsJsonAsync(

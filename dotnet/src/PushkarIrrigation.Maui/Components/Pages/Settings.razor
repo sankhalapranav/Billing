@@ -34,6 +34,11 @@ else
             <label class="form-label">GSTIN</label>
             <InputText class="form-control" @bind-Value="_settings.Gstin" />
         </div>
+        <div class="mb-3">
+            <label class="form-label">State</label>
+            <InputText class="form-control" @bind-Value="_settings.State" placeholder="e.g. Maharashtra" />
+            <div class="form-text">Used to tell a supplier's own purchases apart as intra-state (CGST+SGST) or inter-state (IGST). Leave blank and every purchase is treated as intra-state, same as before this field existed.</div>
+        </div>
         <div class="row mb-3">
             <div class="col">
                 <label class="form-label">Default CGST %</label>
@@ -126,6 +131,7 @@ else
         settings.Mobile = _settings.Mobile;
         settings.Address = _settings.Address;
         settings.Gstin = _settings.Gstin;
+        settings.State = _settings.State;
         settings.DefaultCgstPct = _settings.DefaultCgstPct;
         settings.DefaultSgstPct = _settings.DefaultSgstPct;
         settings.InvoicePrefix = _settings.InvoicePrefix;

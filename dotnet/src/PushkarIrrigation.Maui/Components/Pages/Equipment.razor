@@ -1,6 +1,7 @@
 @page "/equipment"
 @using Microsoft.EntityFrameworkCore
 @using PushkarIrrigation.Data
+@using PushkarIrrigation.Domain.Auth
 @using PushkarIrrigation.Domain.Billing
 @using PushkarIrrigation.Domain.Entities
 @using PushkarIrrigation.Maui.Services
@@ -74,11 +75,14 @@ else
                             }
                         </td>
                         <td style="white-space:nowrap;">
-                            <button class="btn btn-sm btn-primary" @onclick="() => SaveRateAsync(product.Id)">Save</button>
+                            <button class="btn btn-sm btn-primary" disabled="@(!CanEdit)" @onclick="() => SaveRateAsync(product.Id)">Save</button>
                             <button class="btn btn-sm btn-outline-secondary" @onclick="() => ToggleLedgerAsync(product.Id)">
                                 @(_ledgerOpenProductId == product.Id ? "Hide ledger" : "Ledger")
                             </button>
-                            <button class="btn btn-sm btn-outline-secondary" @onclick="() => BeginEdit(product)">Edit</button>
+                            @if (CanEdit)
+                            {
+                                <button class="btn btn-sm btn-outline-secondary" @onclick="() => BeginEdit(product)">Edit</button>
+                            }
                             @if (product.SubsidyEligible)
                             {
                                 <button class="btn btn-sm btn-outline-success" @onclick="() => OpenSubsidyCalc(product)">Subsidy calc</button>
@@ -231,10 +235,16 @@ else
         <div class="col"><label class="form-label">GST %</label><InputNumber class="form-control" @bind-Value="_newModel.GstPct" /></div>
         <div class="col"><label class="form-label">Rate (Rs.)</label><InputNumber class="form-control" @bind-Value="_newRateRupees" /></div>
     </div>
-    <button type="submit" class="btn btn-primary" disabled="@string.IsNullOrWhiteSpace(_newModel.SizeSpec)">Add equipment</button>
+    <button type="submit" class="btn btn-primary" disabled="@(!CanEdit || string.IsNullOrWhiteSpace(_newModel.SizeSpec))">Add equipment</button>
 </EditForm>
 
 @code {
+    // RolePermissions.Module.Equipment, Action.Edit -- e.g. an
+    // Accountant role (read + export/print only, see RolePermissions.cs)
+    // can see this screen's stock/subsidy figures but can't change a
+    // rate or add a product from it.
+    private bool CanEdit => RolePermissions.Has(CurrentUser.Current?.Role, RolePermissions.Module.Equipment, RolePermissions.Action.Edit);
+
     private List<ProductCategory>? _categories;
     private readonly Dictionary<int, double> _stockByProduct = new();
     private readonly Dictionary<int, decimal> _editedRupees = new();

@@ -909,11 +909,17 @@ namespace PushkarIrrigation.Data.Migrations
                     b.Property<string>("BatchNo")
                         .HasColumnType("TEXT");
 
+                    b.Property<long>("CgstPaise")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
                     b.Property<double>("GstPct")
                         .HasColumnType("REAL");
+
+                    b.Property<long>("IgstPaise")
+                        .HasColumnType("INTEGER");
 
                     b.Property<bool>("IsBillable")
                         .HasColumnType("INTEGER");
@@ -931,6 +937,9 @@ namespace PushkarIrrigation.Data.Migrations
                         .HasColumnType("REAL");
 
                     b.Property<long>("RatePaise")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("SgstPaise")
                         .HasColumnType("INTEGER");
 
                     b.Property<DateTime>("UpdatedAt")
@@ -1426,6 +1435,9 @@ namespace PushkarIrrigation.Data.Migrations
 
                     b.Property<string>("ShopName")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("State")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("UiLanguage")

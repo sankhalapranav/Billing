@@ -29,7 +29,7 @@ public class SettingsController(AppDbContext db) : ControllerBase
 
     private static SettingsOut ToDto(Settings s) => new(
         s.Id, s.ShopName, s.Mobile, s.Address, s.Gstin, s.LogoPath,
-        s.DefaultCgstPct, s.DefaultSgstPct, s.FyStartMonth, s.InvoicePrefix, s.UiLanguage
+        s.DefaultCgstPct, s.DefaultSgstPct, s.FyStartMonth, s.InvoicePrefix, s.UiLanguage, s.State
     );
 
     [HttpGet]
@@ -47,6 +47,7 @@ public class SettingsController(AppDbContext db) : ControllerBase
         if (payload.DefaultSgstPct is not null) settings.DefaultSgstPct = payload.DefaultSgstPct.Value;
         if (payload.InvoicePrefix is not null) settings.InvoicePrefix = payload.InvoicePrefix;
         if (payload.UiLanguage is not null) settings.UiLanguage = payload.UiLanguage;
+        if (payload.State is not null) settings.State = payload.State;
         await db.SaveChangesAsync();
         return ToDto(settings);
     }

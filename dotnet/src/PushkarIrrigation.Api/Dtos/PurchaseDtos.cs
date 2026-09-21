@@ -39,7 +39,7 @@ public record PurchaseIn(
 
 public record PurchaseItemIn(int ProductId, double Quantity, long RatePaise, double GstPct, string? BatchNo = null, bool IsBillable = true, string? PaymentMode = null);
 
-public record PurchaseItemOut(int Id, int ProductId, double Quantity, long RatePaise, double GstPct, long AmountPaise, string? BatchNo, bool IsBillable, string? PaymentMode);
+public record PurchaseItemOut(int Id, int ProductId, double Quantity, long RatePaise, double GstPct, long AmountPaise, string? BatchNo, bool IsBillable, string? PaymentMode, long CgstPaise, long SgstPaise, long IgstPaise);
 
 public record PurchaseComponentItemOut(string CategoryCode, double Quantity);
 

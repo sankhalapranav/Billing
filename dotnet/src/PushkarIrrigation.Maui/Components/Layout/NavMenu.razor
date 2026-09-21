@@ -1,5 +1,7 @@
+@using PushkarIrrigation.Domain.Auth
 @using PushkarIrrigation.Maui.Services
 @inject UiLanguageService Lang
+@inject CurrentUserService CurrentUser
 @implements IDisposable
 
 <div class="top-row ps-3 navbar navbar-dark">
@@ -29,7 +31,7 @@
            the existing Stock Book + Batches view) is simply not listed,
            rather than linked to nothing. *@
 
-        @foreach (var section in Sections)
+        @foreach (var section in VisibleSections)
         {
             <div class="nav-section-label nav-section-toggle" @onclick="() => ToggleSection(section.Key)">
                 <span class="nav-section-chevron">@(IsExpanded(section.Key) ? "▾" : "▸")</span> @section.Label
@@ -51,53 +53,65 @@
 
 @code {
     private sealed record NavItem(string Href, string Label, string Icon);
-    private sealed record NavSection(string Key, string Label, NavItem[] Items);
+    private sealed record NavSection(string Key, string Label, RolePermissions.Module Module, NavItem[] Items);
 
     private readonly HashSet<string> _collapsed = new();
 
     private NavSection[] Sections => new[]
     {
-        new NavSection("sales", "Sales", new[]
+        new NavSection("sales", "Sales", RolePermissions.Module.Sales, new[]
         {
             new NavItem("quotations", Lang.T("nav.quotations", "Quotations"), "bi-list-nested-nav-menu"),
             new NavItem("invoices", "Tax Invoices", "bi-plus-square-fill-nav-menu"),
             new NavItem("sales-register", Lang.T("nav.sales", "Sales Register"), "bi-list-nested-nav-menu"),
         }),
-        new NavSection("purchase", "Purchase", new[]
+        new NavSection("purchase", "Purchase", RolePermissions.Module.Purchase, new[]
         {
             new NavItem("purchases", "Purchase Entry", "bi-list-nested-nav-menu"),
             new NavItem("purchase-register", Lang.T("nav.purchase", "Purchase Register"), "bi-list-nested-nav-menu"),
         }),
-        new NavSection("inventory", "Inventory", new[]
+        new NavSection("inventory", "Inventory", RolePermissions.Module.Inventory, new[]
         {
             new NavItem("stock-book", Lang.T("nav.stockRegister", "Stock Book"), "bi-list-nested-nav-menu"),
         }),
-        new NavSection("customers", "Customers / Farmers", new[]
+        new NavSection("customers", "Customers / Farmers", RolePermissions.Module.Farmers, new[]
         {
             new NavItem("farmer-filing", Lang.T("nav.farmerFiling", "Farmer Filing"), "bi-plus-square-fill-nav-menu"),
             new NavItem("farmers", "Farmers", "bi-person-fill-nav-menu"),
             new NavItem("scheme-files", "Farmer Files", "bi-house-door-fill-nav-menu"),
             new NavItem("land-parcels", "Land Parcels", "bi-person-fill-nav-menu"),
         }),
-        new NavSection("equipment", "Agricultural Equipment", new[]
+        new NavSection("equipment", "Agricultural Equipment", RolePermissions.Module.Equipment, new[]
         {
             new NavItem("equipment", Lang.T("nav.equipment", "Equipment"), "bi-plus-square-fill-nav-menu"),
         }),
-        new NavSection("reports", "Reports", new[]
+        new NavSection("reports", "Reports", RolePermissions.Module.Reports, new[]
         {
             new NavItem("reports", Lang.T("nav.reports", "Reports"), "bi-list-nested-nav-menu"),
         }),
-        new NavSection("masters", "Masters", new[]
+        new NavSection("masters", "Masters", RolePermissions.Module.Masters, new[]
         {
             new NavItem("products", Lang.T("nav.products", "Products"), "bi-plus-square-fill-nav-menu"),
             new NavItem("manufacturing-companies", "Manufacturing Companies", "bi-list-nested-nav-menu"),
             new NavItem("suppliers", Lang.T("nav.suppliers", "Suppliers"), "bi-person-fill-nav-menu"),
         }),
-        new NavSection("settings", Lang.T("nav.administration", "Settings"), new[]
+        new NavSection("settings", Lang.T("nav.administration", "Settings"), RolePermissions.Module.Settings, new[]
         {
             new NavItem("settings", Lang.T("nav.settings", "Settings"), "bi-list-nested-nav-menu"),
-        }),
+        }.Concat(RolePermissions.Has(CurrentUser.Current?.Role, RolePermissions.Module.Users, RolePermissions.Action.View)
+            ? new[] { new NavItem("users", "Users & Roles", "bi-person-fill-nav-menu") }
+            : Array.Empty<NavItem>()).ToArray()),
     };
+
+    // Owner/Manager see every section; every other role only sees the
+    // sections RolePermissions.CanSeeModule actually grants it at least
+    // one permission on -- a Sales-role user never sees Purchase/
+    // Inventory/Masters/Settings, an Inventory-role user never sees
+    // Sales, and so on. A logged-out state (CurrentUser.Current is null,
+    // shouldn't normally happen post-login but defensive here) sees
+    // nothing rather than everything.
+    private NavSection[] VisibleSections =>
+        Sections.Where(s => RolePermissions.CanSeeModule(CurrentUser.Current?.Role, s.Module)).ToArray();
 
     private bool IsExpanded(string key) => !_collapsed.Contains(key);
 

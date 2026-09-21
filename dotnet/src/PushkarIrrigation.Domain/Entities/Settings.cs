@@ -16,6 +16,15 @@ public class Settings : EntityBase
     public string? Address { get; set; }
     public string? Gstin { get; set; }
     public string? LogoPath { get; set; }
+
+    // The dealer's own home state -- genuinely new, not a Python port,
+    // and left blank by default same as every other identity field on
+    // this singleton row (see this class's own doc comment): used only
+    // to tell a Supplier's own State apart as intra- vs inter-state for
+    // GstSplitter (PushkarIrrigation.Domain.Billing). Blank means
+    // "unknown", which GstSplitter treats as intra-state, same GST
+    // treatment every purchase already had before this field existed.
+    public string? State { get; set; }
     public double DefaultCgstPct { get; set; } = 6.0;
     public double DefaultSgstPct { get; set; } = 6.0;
 

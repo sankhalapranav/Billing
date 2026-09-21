@@ -21,7 +21,7 @@ public class PurchasesController(AppDbContext db) : ControllerBase
     private static PurchaseOut ToDto(Purchase p) => new(
         p.Id, p.SupplierId, p.ManufacturingCompanyId, p.BillNo, p.BillDate, p.FinancialYear, p.TotalPaise,
         p.ComponentItems.Select(i => new PurchaseComponentItemOut(i.CategoryCode, i.Quantity)).ToList(),
-        p.Items.Select(i => new PurchaseItemOut(i.Id, i.ProductId, i.Quantity, i.RatePaise, i.GstPct, i.AmountPaise, i.BatchNo, i.IsBillable, i.PaymentMode)).ToList()
+        p.Items.Select(i => new PurchaseItemOut(i.Id, i.ProductId, i.Quantity, i.RatePaise, i.GstPct, i.AmountPaise, i.BatchNo, i.IsBillable, i.PaymentMode, i.CgstPaise, i.SgstPaise, i.IgstPaise)).ToList()
     );
 
     [HttpGet]
@@ -39,6 +39,7 @@ public class PurchasesController(AppDbContext db) : ControllerBase
     {
         var supplier = await db.Suppliers.FindAsync(payload.SupplierId);
         if (supplier is null) return NotFound("Supplier not found");
+        var dealerState = (await db.Settings.FirstOrDefaultAsync())?.State;
 
         var purchase = new Purchase
         {
@@ -59,6 +60,7 @@ public class PurchasesController(AppDbContext db) : ControllerBase
         {
             var amountPaise = (long)Math.Round(item.Quantity * item.RatePaise);
             totalPaise += amountPaise;
+            var gst = GstSplitter.Split(amountPaise, item.GstPct, dealerState, supplier.State);
             purchase.Items.Add(new PurchaseItem
             {
                 ProductId = item.ProductId,
@@ -69,6 +71,9 @@ public class PurchasesController(AppDbContext db) : ControllerBase
                 BatchNo = item.BatchNo,
                 IsBillable = item.IsBillable,
                 PaymentMode = item.PaymentMode,
+                CgstPaise = gst.CgstPaise,
+                SgstPaise = gst.SgstPaise,
+                IgstPaise = gst.IgstPaise,
             });
         }
         purchase.TotalPaise = totalPaise;

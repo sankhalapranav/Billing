@@ -169,8 +169,8 @@ public class AuthController(AppDbContext db) : ControllerBase
             return BadRequest("That username is already taken");
         if (payload.Password.Length < 6)
             return BadRequest("Password must be at least 6 characters");
-        if (payload.Role is not ("owner" or "operator"))
-            return BadRequest("Role must be 'owner' or 'operator'");
+        if (!RolePermissions.KnownRoles.Contains(payload.Role))
+            return BadRequest($"Role must be one of: {string.Join(", ", RolePermissions.KnownRoles)}");
 
         var user = new User
         {

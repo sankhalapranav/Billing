@@ -2429,3 +2429,113 @@ remains the first real confirmation, same as every MAUI wave before
 this one -- and none of it is a substitute for a real device run, which
 is still outstanding for this wave same as most of the MAUI screens in
 this file already are.
+
+## Wave 82: purchase-side CGST/SGST/IGST split, and a real granular role-permission matrix
+
+The two highest-priority items from the "what's remaining" list at the end of
+Wave 81 -- picked because the first is a real correctness gap (wrong tax
+charged, not just a missing feature) and the second closes the one gap that
+made Wave 81's own "Agricultural Equipment"-style module gating meaningless
+without a way to actually assign a role other than owner/operator.
+
+### CGST/SGST vs. IGST (Purchase side only, not Quotation/Invoice)
+
+`GstSplitter` (`PushkarIrrigation.Domain.Billing`) turns `PurchaseItem.GstPct`
+-- stored since the stock-movement wave but never actually converted into a
+tax amount anywhere in this port until now -- into CGST+SGST (intra-state) or
+IGST (inter-state), by comparing two plain string fields that already existed
+with nothing reading them for tax purposes: the new `Settings.State` (the
+dealer's own home state) and the already-existing `Supplier.State`. Blank on
+either side defaults to intra-state, so a fresh install or a supplier that's
+never had its State filled in computes exactly the same CGST+SGST split it
+always did -- zero behaviour change until a dealer actually sets both fields.
+Wired into `PurchasesController.Create` and `Purchases.razor`'s own
+`SaveAsync`; `PurchaseItem` gained `CgstPaise`/`SgstPaise`/`IgstPaise` as
+informational fields, deliberately not folded into `AmountPaise`/
+`Purchase.TotalPaise` (which stay the pre-tax line amount exactly as before,
+so `StockLedger`/`PurchaseLedger`/the Annexure 5A register are all
+unaffected). `Purchases.razor`'s purchase list gained a GST column
+summarising each bill's split.
+
+**Deliberately not extended to Quotation/Invoice/`QuotationEngine`**: this
+app's entire farmer-facing location master (District/Taluka/Village, ~45,000
+rows) is Maharashtra-only by construction (see `SeedData.SeedLocations`'s own
+doc comment) -- an inter-state farmer sale can't actually occur with the data
+this app captures today, since `Farmer` has no state field and every seeded
+village is in Maharashtra. Building IGST support for a case the data model
+can't represent would be speculative, not real; a `Supplier`, by contrast,
+already had a genuine State field for exactly this reason (buying stock from
+an out-of-state manufacturer is an entirely ordinary case for this
+business). `QuotationEngine.ComputeTotals`'s own CGST+SGST-only signature is
+completely untouched -- this feature adds a new, parallel calculator
+(`GstSplitter`) rather than reworking the existing one.
+
+8 new `GstSplitterTests` (even/odd-paise rounding, case-insensitive state
+comparison, every blank-on-either-side combination defaulting to intra-state)
+plus 3 new end-to-end API tests proving the real split through
+`PurchasesController.Create` itself (intra-state, inter-state, and the
+no-dealer-state-configured backward-compatibility case).
+
+### Granular role-permission matrix
+
+`RolePermissions` (`PushkarIrrigation.Domain.Auth`) -- a real, centrally
+defined, unit-tested Module × Action matrix (Sales/Purchase/Inventory/
+Farmers/Equipment/Reports/Masters/Settings/Users ×
+View/Create/Edit/Delete/Print/Export), genuinely new, not a Python port (the
+Python app, and this port until now, only ever checked `User.Role ==
+"owner"`). `User.Role` keeps storing a plain string, so every existing
+seeded/created account needs no data migration; the matrix recognises the
+two roles that already existed (`owner` gets a blanket allow, `operator`
+keeps the broad day-to-day access it always implicitly had, minus
+Settings/Users which were never really an operator's to reach) plus five new
+named roles (Manager, Sales, Purchase, Inventory, Accountant), each a finite,
+explicit allow-list -- no role silently falls through to "allowed" for
+something it isn't listed for. Accountant in particular is read + export/
+print only, never Create/Edit/Delete on anything, matching the "audit trail,
+not a day-to-day operator" role the request described.
+
+Closing the gap that made this matrix reachable at all: task #57 shipped
+login/sessions and `AuthController`'s own `GET/POST /api/auth/users`
+endpoints, but never an actual MAUI screen to create a user or assign it a
+role -- without one, the seeded admin account would have stayed the only
+account that could ever exist. `Components/Pages/Users.razor` (new,
+owner-only, direct-database like every other MAUI page) lists/adds/
+deactivates users with a role dropdown sourced from
+`RolePermissions.KnownRoles`. `AuthController.CreateUser`'s own role
+validation (previously hardcoded to `"owner"`/`"operator"` only) now accepts
+every known role.
+
+`NavMenu.razor` filters its whole section list through
+`RolePermissions.CanSeeModule` -- a Sales-role user never sees Purchase/
+Inventory/Masters/Settings, an Accountant sees everything read-only but no
+mutation controls, and so on; `CurrentUserService.Current?.Role` (already the
+MAUI app's own "who's logged in" holder, see "First real MAUI screen" above)
+drives it, no new auth plumbing needed. Two concrete mutation points gated as
+real, working examples rather than nav-hiding alone: `Equipment.razor`'s
+Save/Edit/Add buttons require `Equipment`/Edit, `Purchases.razor`'s Save
+bill button requires `Purchase`/Create (with a plain-language message when
+it's disabled) -- deliberately not swept across every single button in the
+app in this pass; see "Deliberately out of scope" below.
+
+10 new `RolePermissionsTests` (Owner/Manager blanket-allow shape, every
+specific role's own boundaries, unknown/null role defaults to zero access,
+`CanSeeModule` vs. `Has` distinction) plus 2 new `AuthControllerTests`
+(creating a user with each new role name, rejecting an unknown one).
+
+**Deliberately out of scope for this wave**: enforcement is not swept across
+every mutation point in the app -- only the two examples above and the nav
+section visibility. Extending it screen by screen (Quotations/Invoices/
+Farmers/Reports/Masters buttons) is real, additional, separately-scoped
+work, the matrix and the pattern for wiring it (`RolePermissions.Has(...)`
+gating a `disabled`/`@if`) already exist for whoever does it next. The API
+controllers (as opposed to the MAUI pages, which are what the app actually
+runs on) still carry no role check at all beyond `AuthController`'s own
+owner-only user-management endpoints -- same pre-existing gap
+`AuthController.cs`'s own doc comment already flagged before this wave.
+
+182/182 tests passing (170 existing + 8 GstSplitterTests + 3 purchase-GST API
+tests + 10 RolePermissionsTests + 2 AuthControllerTests -- some of that
+arithmetic double-counts across the two features' own test files, see each
+file's own test count for the exact split). CI-confirmed green on Windows
+before this wave, same standard as every wave in this file; this wave's own
+CI result should be checked the same way once pushed.

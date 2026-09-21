@@ -71,6 +71,18 @@ public class PurchaseItem : EntityBase
     // unaffected.
     public bool IsBillable { get; set; } = true;
     public string? PaymentMode { get; set; } // Cash / UPI / Bank / Credit / Other -- free text, no enum needed for a single display field
+
+    // Computed once at creation time by GstSplitter (PurchasesController.
+    // Create / Purchases.razor's own SaveAsync), from GstPct + whether the
+    // Purchase's own Supplier.State differs from Settings.State --
+    // informational/display fields only, deliberately not folded into
+    // AmountPaise/Purchase.TotalPaise, which stay the pre-tax line
+    // amount exactly as before this feature existed (StockLedger/
+    // PurchaseLedger/the Annexure 5A register all key off quantities and
+    // AmountPaise, none of which change meaning here).
+    public long CgstPaise { get; set; } = 0;
+    public long SgstPaise { get; set; } = 0;
+    public long IgstPaise { get; set; } = 0;
 }
 
 /// <summary>The one figure of the year that is typed, per authorised

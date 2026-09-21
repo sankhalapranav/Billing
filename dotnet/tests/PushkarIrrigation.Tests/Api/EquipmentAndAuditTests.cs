@@ -132,6 +132,80 @@ public class EquipmentAndAuditTests : IDisposable
     }
 
     [Fact]
+    public async Task IntraStatePurchaseSplitsGstBetweenCgstAndSgst()
+    {
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            (await db.Settings.FirstOrDefaultAsync() ?? throw new InvalidOperationException()).State = "Maharashtra";
+            await db.SaveChangesAsync();
+        }
+        var supplierId = (await (await _client.PostAsJsonAsync("/api/suppliers",
+            new SupplierIn("Same-State Supplier", null, null, null, "Maharashtra", null)))
+            .Content.ReadFromJsonAsync<SupplierOut>())!.Id;
+        var categories = await _client.GetFromJsonAsync<List<ProductCategoryOut>>("/api/products/categories");
+        var product = categories!.Single(c => c.Name == "Pipe").Products.Single(p => p.SizeSpec == "63mm X 4 KG");
+
+        var response = await _client.PostAsJsonAsync("/api/purchases", new PurchaseIn(supplierId, null, "GST-INTRA-1",
+            DateTime.UtcNow.ToString("yyyy-MM-dd"), Fy, new(), [new PurchaseItemIn(product.Id, 10, 100_00, 18)]));
+        response.EnsureSuccessStatusCode();
+        var item = (await response.Content.ReadFromJsonAsync<PurchaseOut>())!.Items.Single();
+
+        // 10 * Rs.100 = Rs.1,000 pre-tax = 100,000 paise; 18% = 18,000 paise total tax.
+        Assert.Equal(9_000, item.CgstPaise);
+        Assert.Equal(9_000, item.SgstPaise);
+        Assert.Equal(0, item.IgstPaise);
+    }
+
+    [Fact]
+    public async Task InterStatePurchaseChargesIgstInstead()
+    {
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            (await db.Settings.FirstOrDefaultAsync() ?? throw new InvalidOperationException()).State = "Maharashtra";
+            await db.SaveChangesAsync();
+        }
+        var supplierId = (await (await _client.PostAsJsonAsync("/api/suppliers",
+            new SupplierIn("Out-of-State Supplier", null, null, null, "Gujarat", null)))
+            .Content.ReadFromJsonAsync<SupplierOut>())!.Id;
+        var categories = await _client.GetFromJsonAsync<List<ProductCategoryOut>>("/api/products/categories");
+        var product = categories!.Single(c => c.Name == "Pipe").Products.Single(p => p.SizeSpec == "63mm X 4 KG");
+
+        var response = await _client.PostAsJsonAsync("/api/purchases", new PurchaseIn(supplierId, null, "GST-INTER-1",
+            DateTime.UtcNow.ToString("yyyy-MM-dd"), Fy, new(), [new PurchaseItemIn(product.Id, 10, 100_00, 18)]));
+        response.EnsureSuccessStatusCode();
+        var item = (await response.Content.ReadFromJsonAsync<PurchaseOut>())!.Items.Single();
+
+        Assert.Equal(0, item.CgstPaise);
+        Assert.Equal(0, item.SgstPaise);
+        Assert.Equal(18_000, item.IgstPaise);
+    }
+
+    [Fact]
+    public async Task PurchaseWithNoDealerStateSetStaysIntraStateForBackwardCompatibility()
+    {
+        // Settings.State is never seeded (blank shop identity, same as
+        // every other Settings field) -- a fresh install must keep
+        // computing CGST+SGST exactly like it did before this feature
+        // existed, never silently switch to IGST just because a
+        // supplier happens to have a State on file.
+        var supplierId = (await (await _client.PostAsJsonAsync("/api/suppliers",
+            new SupplierIn("Unconfigured-Dealer-State Supplier", null, null, null, "Gujarat", null)))
+            .Content.ReadFromJsonAsync<SupplierOut>())!.Id;
+        var categories = await _client.GetFromJsonAsync<List<ProductCategoryOut>>("/api/products/categories");
+        var product = categories!.Single(c => c.Name == "Pipe").Products.Single(p => p.SizeSpec == "63mm X 4 KG");
+
+        var response = await _client.PostAsJsonAsync("/api/purchases", new PurchaseIn(supplierId, null, "GST-NOSTATE-1",
+            DateTime.UtcNow.ToString("yyyy-MM-dd"), Fy, new(), [new PurchaseItemIn(product.Id, 10, 100_00, 18)]));
+        response.EnsureSuccessStatusCode();
+        var item = (await response.Content.ReadFromJsonAsync<PurchaseOut>())!.Items.Single();
+
+        Assert.Equal(0, item.IgstPaise);
+        Assert.Equal(18_000, item.CgstPaise + item.SgstPaise);
+    }
+
+    [Fact]
     public async Task ConvertToInvoiceCarriesTheSameBatchNoOntoTheInvoiceItem()
     {
         // ConvertToInvoice's own API controller doesn't take a batch

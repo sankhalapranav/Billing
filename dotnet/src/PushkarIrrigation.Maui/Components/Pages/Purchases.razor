@@ -1,11 +1,13 @@
 @page "/purchases"
 @using Microsoft.EntityFrameworkCore
 @using PushkarIrrigation.Data
+@using PushkarIrrigation.Domain.Auth
 @using PushkarIrrigation.Domain.Billing
 @using PushkarIrrigation.Domain.Entities
 @using PushkarIrrigation.Maui.Services
 @inject IDbContextFactory<AppDbContext> DbFactory
 @inject UiLanguageService Lang
+@inject CurrentUserService CurrentUser
 @implements IDisposable
 
 <h1>Purchases</h1>
@@ -18,7 +20,7 @@ else
 {
     <table class="table">
         <thead>
-            <tr><th>Bill No.</th><th>Bill Date</th><th>Supplier</th><th>Company</th><th>Financial Year</th></tr>
+            <tr><th>Bill No.</th><th>Bill Date</th><th>Supplier</th><th>Company</th><th>Financial Year</th><th>GST</th></tr>
         </thead>
         <tbody>
             @foreach (var p in _purchases)
@@ -29,6 +31,7 @@ else
                     <td>@SupplierName(p.SupplierId)</td>
                     <td>@CompanyName(p.ManufacturingCompanyId)</td>
                     <td>@p.FinancialYear</td>
+                    <td>@GstSummary(p)</td>
                 </tr>
             }
         </tbody>
@@ -158,9 +161,13 @@ else
         <button class="btn btn-secondary mb-3" @onclick="() => _items.Add(new PurchaseItemRow())">@Lang.T("purchase.addProduct", "+ Add product")</button>
 
         <div>
-            <button class="btn btn-primary" disabled="@(_supplierId == 0 || string.IsNullOrWhiteSpace(_billNo))" @onclick="SaveAsync">
+            <button class="btn btn-primary" disabled="@(!CanCreate || _supplierId == 0 || string.IsNullOrWhiteSpace(_billNo))" @onclick="SaveAsync">
                 @Lang.T("purchase.saveBill", "Save bill")
             </button>
+            @if (!CanCreate)
+            {
+                <p class="text-danger small mt-1">Your role doesn't have permission to record a purchase.</p>
+            }
         </div>
     }
 }
@@ -196,6 +203,8 @@ else
 }
 
 @code {
+    private bool CanCreate => RolePermissions.Has(CurrentUser.Current?.Role, RolePermissions.Module.Purchase, RolePermissions.Action.Create);
+
     private List<Purchase>? _purchases;
     private List<Supplier>? _suppliers;
     private List<ManufacturingCompany>? _companies;
@@ -235,7 +244,18 @@ else
     private async Task LoadPurchasesAsync()
     {
         await using var db = await DbFactory.CreateDbContextAsync();
-        _purchases = await db.Purchases.OrderByDescending(p => p.Id).ToListAsync();
+        _purchases = await db.Purchases.Include(p => p.Items).OrderByDescending(p => p.Id).ToListAsync();
+    }
+
+    private static string GstSummary(Purchase p)
+    {
+        var cgst = p.Items.Sum(i => i.CgstPaise);
+        var sgst = p.Items.Sum(i => i.SgstPaise);
+        var igst = p.Items.Sum(i => i.IgstPaise);
+        if (cgst == 0 && sgst == 0 && igst == 0) return "-";
+        return igst > 0
+            ? $"IGST Rs.{igst / 100m:0.00}"
+            : $"CGST Rs.{cgst / 100m:0.00} + SGST Rs.{sgst / 100m:0.00}";
     }
 
     private async Task LoadBatchesAsync()
@@ -266,6 +286,8 @@ else
     private async Task SaveAsync()
     {
         await using var db = await DbFactory.CreateDbContextAsync();
+        var dealerState = (await db.Settings.FirstOrDefaultAsync())?.State;
+        var supplierState = _suppliers!.First(s => s.Id == _supplierId).State;
 
         var purchase = new Purchase
         {
@@ -287,6 +309,7 @@ else
             var ratePaise = (long)Math.Round(item.RateRupees * 100m);
             var amountPaise = (long)Math.Round((decimal)item.Quantity * item.RateRupees * 100m);
             totalPaise += amountPaise;
+            var gst = GstSplitter.Split(amountPaise, item.GstPct, dealerState, supplierState);
             purchase.Items.Add(new PurchaseItem
             {
                 ProductId = item.ProductId,
@@ -294,6 +317,9 @@ else
                 RatePaise = ratePaise,
                 GstPct = item.GstPct,
                 AmountPaise = amountPaise,
+                CgstPaise = gst.CgstPaise,
+                SgstPaise = gst.SgstPaise,
+                IgstPaise = gst.IgstPaise,
                 BatchNo = string.IsNullOrWhiteSpace(item.BatchNo) ? null : item.BatchNo,
                 IsBillable = item.IsBillable,
                 PaymentMode = string.IsNullOrWhiteSpace(item.PaymentMode) ? null : item.PaymentMode,

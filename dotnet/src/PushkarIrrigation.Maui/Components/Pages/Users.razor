@@ -1,0 +1,183 @@
+@page "/users"
+@using Microsoft.EntityFrameworkCore
+@using PushkarIrrigation.Data
+@using PushkarIrrigation.Domain.Auth
+@using PushkarIrrigation.Domain.Entities
+@using PushkarIrrigation.Maui.Services
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject CurrentUserService CurrentUser
+@inject UiLanguageService Lang
+@implements IDisposable
+
+@*
+    Users & Roles -- genuinely new, not a Python port. Task #57 shipped
+    login/sessions and User.Role, and AuthController already had
+    GET/POST /api/auth/users for API parity, but there was never an
+    actual MAUI screen to create a user or assign a role -- without one,
+    RolePermissions' whole matrix is unreachable (the seeded admin
+    account is the only account that can ever exist). Direct-database,
+    same pattern as every other MAUI page; owner-only, same gate
+    RolePermissions.Module.Users itself represents.
+*@
+
+@if (!RolePermissions.Has(CurrentUser.Current?.Role, RolePermissions.Module.Users, RolePermissions.Action.View))
+{
+    <h1>Users &amp; Roles</h1>
+    <p class="text-danger">Only an Owner account can manage users.</p>
+}
+else
+{
+    <h1>Users &amp; Roles</h1>
+
+    @if (_users is null)
+    {
+        <p><em>Loading...</em></p>
+    }
+    else
+    {
+        <table class="table">
+            <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var u in _users)
+                {
+                    <tr>
+                        <td>@u.Name</td>
+                        <td>@u.Username</td>
+                        <td>@u.Role</td>
+                        <td>@(u.IsActive ? "Active" : "Deactivated")</td>
+                        <td>
+                            @if (u.Id != CurrentUser.Current!.Id)
+                            {
+                                @if (u.IsActive)
+                                {
+                                    <button class="btn btn-sm btn-outline-danger" @onclick="() => SetActiveAsync(u.Id, false)">Deactivate</button>
+                                }
+                                else
+                                {
+                                    <button class="btn btn-sm btn-outline-secondary" @onclick="() => SetActiveAsync(u.Id, true)">Reactivate</button>
+                                }
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        <hr />
+        <h2>Add user</h2>
+        <EditForm Model="this" OnValidSubmit="AddUserAsync">
+            <div class="row g-2 mb-2">
+                <div class="col">
+                    <label class="form-label">Name</label>
+                    <input class="form-control" @bind="_newName" />
+                </div>
+                <div class="col">
+                    <label class="form-label">Username</label>
+                    <input class="form-control" @bind="_newUsername" />
+                </div>
+                <div class="col">
+                    <label class="form-label">Password</label>
+                    <input type="password" class="form-control" @bind="_newPassword" />
+                </div>
+                <div class="col">
+                    <label class="form-label">Role</label>
+                    <select class="form-select" @bind="_newRole">
+                        @foreach (var role in RolePermissions.KnownRoles)
+                        {
+                            <option value="@role">@role</option>
+                        }
+                    </select>
+                </div>
+            </div>
+            @if (_error is not null)
+            {
+                <p class="text-danger">@_error</p>
+            }
+            <button type="submit" class="btn btn-primary">Add user</button>
+        </EditForm>
+    }
+}
+
+@code {
+    private List<User>? _users;
+    private string _newName = "";
+    private string _newUsername = "";
+    private string _newPassword = "";
+    private string _newRole = RolePermissions.Roles.Sales;
+    private string? _error;
+
+    protected override Task OnInitializedAsync()
+    {
+        Lang.Changed += OnLanguageChanged;
+        return LoadAsync();
+    }
+
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Lang.Changed -= OnLanguageChanged;
+
+    private async Task LoadAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _users = await db.Users.OrderBy(u => u.Id).ToListAsync();
+    }
+
+    private async Task AddUserAsync()
+    {
+        _error = null;
+        if (string.IsNullOrWhiteSpace(_newUsername) || string.IsNullOrWhiteSpace(_newName))
+        {
+            _error = "Name and username are required.";
+            return;
+        }
+        if (_newPassword.Length < 6)
+        {
+            _error = "Password must be at least 6 characters.";
+            return;
+        }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        if (await db.Users.AnyAsync(u => u.Username == _newUsername))
+        {
+            _error = "That username is already taken.";
+            return;
+        }
+
+        db.Users.Add(new User
+        {
+            Name = _newName,
+            Username = _newUsername,
+            PasswordHash = AuthService.HashPassword(_newPassword),
+            Role = _newRole,
+        });
+        await db.SaveChangesAsync();
+
+        _newName = "";
+        _newUsername = "";
+        _newPassword = "";
+        await LoadAsync();
+    }
+
+    private async Task SetActiveAsync(int userId, bool active)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var user = await db.Users.FindAsync(userId);
+        if (user is null) return;
+
+        // Same "can't lock everyone out" guard AuthController.DeactivateUser
+        // already enforces on the API side -- mirrored here since this
+        // page reaches the database directly, not through that controller.
+        if (!active && user.Role == RolePermissions.Roles.Owner)
+        {
+            var otherActiveOwnerExists = await db.Users.AnyAsync(u => u.Role == RolePermissions.Roles.Owner && u.IsActive && u.Id != user.Id);
+            if (!otherActiveOwnerExists)
+            {
+                _error = "Can't deactivate the last active owner account -- that would lock everyone out.";
+                return;
+            }
+        }
+
+        user.IsActive = active;
+        await db.SaveChangesAsync();
+        await LoadAsync();
+    }
+}
