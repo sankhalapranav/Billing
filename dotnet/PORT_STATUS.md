@@ -1911,10 +1911,9 @@ through page by page. This wave establishes the mechanism
 (`UiLanguageService`/`Translations.T`) a later wave can extend one page
 at a time, rather than leaving the toggle a dead switch.
 
-Not yet CI-verified on Windows (pushed alongside this entry) -- this
-wave in particular is worth watching closely: `NavMenu.razor`/
-`TopBar.razor` are on the render path of every single page in the app,
-so any mistake here is maximally disruptive, unlike a single new page.
+CI-confirmed green on Windows (run 39, commit `f3925f8`) -- the render
+path every single page shares (`NavMenu.razor`/`TopBar.razor`) compiles
+cleanly.
 
 ## Fix: MAUI app crashed at startup with STATUS_DLL_NOT_FOUND on Windows
 
@@ -1942,3 +1941,32 @@ reporting user's own machine (a clean+rebuild plus checking for
 `QuestPdfSkia.dll`/`qpdf.dll` in the output folder is the next step);
 CI will confirm the build itself still succeeds, but can't confirm the
 runtime fix the way an actual launch can.
+
+## Wave 8: bilingual Farmers.razor (extending the Wave 7 mechanism)
+
+First page-level extension of `Translations.cs`/`UiLanguageService`
+beyond the sidebar/top bar -- `Farmers.razor`'s own "Add farmer" form,
+the page's main data-entry surface, matching Python's real
+`workflow.farmerField` step's own field labels exactly (including
+picking up the real, longer wording where it differs from what this
+port had, e.g. "Farmer's Name" not "Name", "Farmer Identity Number (11
+digits)" not "Farmer ID").
+
+- New `Translations.cs` keys: `farmer.name/mobile/altMobile/aadhaar/
+  farmerId/category/address/village/district/taluka/cancel`,
+  `common.edit/save`, `dashboard.newFarmer`, `reports.farmers` (reused
+  for this page's own `<h1>`, the closest real match for a plain
+  "Farmers" page title -- Python has no standalone Farmers page of its
+  own to port a title from).
+- `Farmers.razor`: subscribes to `UiLanguageService.Changed`, same
+  `IDisposable` pattern as `NavMenu.razor`.
+
+Deliberately not translated in this pass: the farmers list table's own
+column headers. Several of the real field labels above (particularly
+"Farmer Identity Number (11 digits)") are too long for a compact table
+header without redesigning the table itself, which is a layout change,
+not a text-translation one -- out of scope here. Every other page
+besides the sidebar/top bar and this one's own "Add farmer" form
+remains English-only.
+
+Not yet CI-verified on Windows (pushed alongside this entry).

@@ -2,9 +2,12 @@
 @using Microsoft.EntityFrameworkCore
 @using PushkarIrrigation.Data
 @using PushkarIrrigation.Domain.Entities
+@using PushkarIrrigation.Maui.Services
 @inject IDbContextFactory<AppDbContext> DbFactory
+@inject UiLanguageService Lang
+@implements IDisposable
 
-<h1>Farmers</h1>
+<h1>@Lang.T("reports.farmers", "Farmers")</h1>
 
 @if (_farmers is null)
 {
@@ -50,8 +53,8 @@ else
                         <td><input class="form-control form-control-sm" @bind="_editModel!.Address" /></td>
                         <td colspan="3"><em class="text-muted">Village/Taluka/District aren't editable here yet.</em></td>
                         <td style="white-space:nowrap;">
-                            <button class="btn btn-sm btn-primary" @onclick="SaveEditAsync">Save</button>
-                            <button class="btn btn-sm btn-secondary" @onclick="CancelEdit">Cancel</button>
+                            <button class="btn btn-sm btn-primary" @onclick="SaveEditAsync">@Lang.T("common.save", "Save")</button>
+                            <button class="btn btn-sm btn-secondary" @onclick="CancelEdit">@Lang.T("farmer.cancel", "Cancel")</button>
                         </td>
                     </tr>
                 }
@@ -68,7 +71,7 @@ else
                         <td>@VillageName(farmer.VillageId)</td>
                         <td>@TalukaName(farmer.TalukaId)</td>
                         <td>@DistrictName(farmer.DistrictId)</td>
-                        <td><button class="btn btn-sm btn-secondary" @onclick="() => BeginEdit(farmer)">Edit</button></td>
+                        <td><button class="btn btn-sm btn-secondary" @onclick="() => BeginEdit(farmer)">@Lang.T("common.edit", "Edit")</button></td>
                     </tr>
                 }
             }
@@ -82,31 +85,31 @@ else
 
 <hr />
 
-<h2>Add farmer</h2>
+<h2>@Lang.T("dashboard.newFarmer", "New Farmer")</h2>
 
 <EditForm Model="_newFarmer" OnValidSubmit="AddFarmerAsync">
     <div class="mb-3">
-        <label class="form-label">Name</label>
+        <label class="form-label">@Lang.T("farmer.name", "Farmer's Name")</label>
         <InputText class="form-control" @bind-Value="_newFarmer.Name" />
     </div>
     <div class="mb-3">
-        <label class="form-label">Mobile</label>
+        <label class="form-label">@Lang.T("farmer.mobile", "Mobile Number")</label>
         <InputText class="form-control" @bind-Value="_newFarmer.Mobile" />
     </div>
     <div class="mb-3">
-        <label class="form-label">Alt Mobile</label>
+        <label class="form-label">@Lang.T("farmer.altMobile", "Alternate Mobile")</label>
         <InputText class="form-control" @bind-Value="_newFarmer.AltMobile" />
     </div>
     <div class="mb-3">
-        <label class="form-label">Aadhaar Number</label>
+        <label class="form-label">@Lang.T("farmer.aadhaar", "Aadhaar Number")</label>
         <InputText class="form-control" @bind-Value="_newFarmer.AadhaarNumber" />
     </div>
     <div class="mb-3">
-        <label class="form-label">Farmer ID</label>
+        <label class="form-label">@Lang.T("farmer.farmerId", "Farmer Identity Number (11 digits)")</label>
         <InputText class="form-control" @bind-Value="_newFarmer.FarmerIdentityNumber" />
     </div>
     <div class="mb-3">
-        <label class="form-label">Category</label>
+        <label class="form-label">@Lang.T("farmer.category", "Category")</label>
         <InputSelect class="form-select" @bind-Value="_newFarmer.Category">
             <option value="General">General</option>
             <option value="SC">SC</option>
@@ -115,12 +118,12 @@ else
         </InputSelect>
     </div>
     <div class="mb-3">
-        <label class="form-label">Address</label>
+        <label class="form-label">@Lang.T("farmer.address", "Address")</label>
         <InputText class="form-control" @bind-Value="_newFarmer.Address" />
     </div>
     <div class="row mb-3">
         <div class="col">
-            <label class="form-label">District</label>
+            <label class="form-label">@Lang.T("farmer.district", "District")</label>
             <select class="form-select" @bind="_selectedDistrictId" @bind:after="OnDistrictChangedAsync">
                 <option value="0">-- select district --</option>
                 @foreach (var d in _districts ?? [])
@@ -130,7 +133,7 @@ else
             </select>
         </div>
         <div class="col">
-            <label class="form-label">Taluka</label>
+            <label class="form-label">@Lang.T("farmer.taluka", "Taluka")</label>
             <select class="form-select" @bind="_selectedTalukaId" @bind:after="OnTalukaChangedAsync" disabled="@(_talukas is null || _talukas.Count == 0)">
                 <option value="0">-- select taluka --</option>
                 @foreach (var t in _talukas ?? [])
@@ -140,7 +143,7 @@ else
             </select>
         </div>
         <div class="col">
-            <label class="form-label">Village</label>
+            <label class="form-label">@Lang.T("farmer.village", "Village")</label>
             <select class="form-select" @bind="_newFarmerVillageId" disabled="@(_villages is null || _villages.Count == 0)">
                 <option value="0">-- select village --</option>
                 @foreach (var v in _villages ?? [])
@@ -150,7 +153,7 @@ else
             </select>
         </div>
     </div>
-    <button type="submit" class="btn btn-primary" disabled="@string.IsNullOrWhiteSpace(_newFarmer.Name)">Add farmer</button>
+    <button type="submit" class="btn btn-primary" disabled="@string.IsNullOrWhiteSpace(_newFarmer.Name)">@Lang.T("dashboard.newFarmer", "New Farmer")</button>
 </EditForm>
 
 @code {
@@ -183,10 +186,15 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        Lang.Changed += OnLanguageChanged;
         await using var db = await DbFactory.CreateDbContextAsync();
         _districts = await db.Districts.OrderBy(d => d.NameEn).ToListAsync();
         await LoadFarmersAsync();
     }
+
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Lang.Changed -= OnLanguageChanged;
 
     private async Task LoadFarmersAsync()
     {
