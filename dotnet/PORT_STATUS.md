@@ -3184,3 +3184,55 @@ Documents checklist (Bank Passbook/2 Cheques), POCRA/MahaDBT split
 subsidy-receipt tracking, Portal Upload/Officer Verification tracking,
 PR/Sanction-gated Tax Invoice with auto-generated Annexure 5/6/7, and
 the Case Closed gate.
+
+## Wave 92 (Wave D of the new farmer-case workflow): Delivery Challan
+
+Closes "Delivery Challan: Generate with farmer details, items
+delivered, CML No. and Batch No." -- genuinely new, no Python
+precedent.
+
+**`Domain/Entities/DeliveryChallan.cs`** (new) -- `DeliveryChallan`
+(`SchemeFileId`, `ChallanNumber`, `Date`, `VehicleNo?`, `Note?`,
+`RecordedBy`) plus `DeliveryChallanItem` (`Name`, `BatchNo?`, `CmlNo?`,
+`SizeSpec?`, `Quantity`, `Unit`, `SortOrder`). Items are a **snapshot**,
+copied from the scheme file's own `BoqItem` rows at the moment the
+challan is generated, not a live reference -- so a later BOQ edit never
+silently rewrites a challan that's already been printed and handed to
+the farmer, same "flat row, not a view" philosophy `CaseStatusHistory`/
+`AuditLog` already established. `AppDbContext` cascade-deletes
+`DeliveryChallan`/`DeliveryChallanItem` with their parent `SchemeFile`/
+`DeliveryChallan` respectively. Migration: `AddDeliveryChallans`.
+
+**`Data/DeliveryChallanLedger.cs`** (new) -- `Create` is the only place
+a `DeliveryChallan` is ever made: assigns a `"DC/{fy}/{seq:0000}"`
+number (same convention as Quotation/Invoice numbering, `DC` prefix so
+it's never confused with either), copies the current `BoqItem` rows,
+and nudges the case into `CaseStages.DeliveryChallan` -- guarded by the
+same `CaseStages.IndexOf` non-regression check `PaymentLedger`
+established in Wave 91, so generating a challan late (after the case
+already reached, say, Tax Invoice) never moves it backward.
+
+**`Domain/Pdf/DeliveryChallanDocument.cs`** (new) -- QuestPDF A4 print
+view, same self-contained layout convention as `TaxInvoiceDocument`
+(farmer/scheme-file header, an item table with Size/Batch No./CML
+No./Qty/Unit columns, Delivered By / Received By signature lines).
+
+**API**: `POST`/`GET /api/scheme-files/{id}/delivery-challans`, `GET
+/api/delivery-challans/{id}/pdf`.
+
+**MAUI**: `SchemeFiles.razor` gained a "Generate Delivery Challan"
+button and a "Show/Hide challans" toggle per file, listing every
+challan generated so far with a "Save PDF" action.
+
+16 new tests: 6 `DeliveryChallanLedgerTests` (snapshot correctness,
+challan numbering, the case-status nudge, the non-regression guard, that
+a later BOQ edit doesn't retroactively change an already-generated
+challan, listing order) and 5 new `DeliveryChallansControllerTests`
+(create + snapshot + status nudge, list, a real PDF, unknown-scheme-file
+404, unknown-challan 404). 273/273 tests passing (262 existing + 11
+new).
+
+Still open, tracked as Waves E through I: the Documents checklist (Bank
+Passbook/2 Cheques), POCRA/MahaDBT split subsidy-receipt tracking,
+Portal Upload/Officer Verification tracking, PR/Sanction-gated Tax
+Invoice with auto-generated Annexure 5/6/7, and the Case Closed gate.

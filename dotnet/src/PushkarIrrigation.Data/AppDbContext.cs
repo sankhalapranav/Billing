@@ -33,6 +33,8 @@ public class AppDbContext : DbContext
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<InvoiceItem> InvoiceItems => Set<InvoiceItem>();
     public DbSet<Payment> Payments => Set<Payment>();
+    public DbSet<DeliveryChallan> DeliveryChallans => Set<DeliveryChallan>();
+    public DbSet<DeliveryChallanItem> DeliveryChallanItems => Set<DeliveryChallanItem>();
     public DbSet<District> Districts => Set<District>();
     public DbSet<Taluka> Talukas => Set<Taluka>();
     public DbSet<Village> Villages => Set<Village>();
@@ -157,6 +159,22 @@ public class AppDbContext : DbContext
             .HasOne<Invoice>()
             .WithMany()
             .HasForeignKey(p => p.InvoiceId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<DeliveryChallan>()
+            .HasOne<SchemeFile>()
+            .WithMany()
+            .HasForeignKey(c => c.SchemeFileId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<DeliveryChallan>()
+            .HasIndex(c => c.ChallanNumber)
+            .IsUnique();
+
+        modelBuilder.Entity<DeliveryChallan>()
+            .HasMany(c => c.Items)
+            .WithOne()
+            .HasForeignKey(i => i.DeliveryChallanId)
             .OnDelete(DeleteBehavior.Cascade);
 
         modelBuilder.Entity<InvoiceItem>()

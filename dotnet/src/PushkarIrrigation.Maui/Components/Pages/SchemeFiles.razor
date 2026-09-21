@@ -3,7 +3,9 @@
 @using PushkarIrrigation.Data
 @using PushkarIrrigation.Domain.Billing
 @using PushkarIrrigation.Domain.Entities
+@using PushkarIrrigation.Domain.Pdf
 @using PushkarIrrigation.Domain.Workflow
+@using QuestPDF.Fluent
 @using PushkarIrrigation.Maui.Services
 @inject IDbContextFactory<AppDbContext> DbFactory
 @inject UiLanguageService Lang
@@ -156,12 +158,43 @@ else
                             <input type="date" class="form-control form-control-sm mb-1" @bind="_presanctionDate[f.Id]" />
                             <button class="btn btn-sm btn-primary" @onclick="() => RecordPresanctionAsync(f)">Record presanction</button>
                         }
+                        <button class="btn btn-sm btn-success" @onclick="() => GenerateChallanAsync(f)">Generate Delivery Challan</button>
+                        <button class="btn btn-sm btn-link" @onclick="() => ToggleChallansAsync(f.Id)">
+                            @(_expandedChallans == f.Id ? "Hide challans" : "Show challans")
+                        </button>
+                        @if (_expandedChallans == f.Id)
+                        {
+                            @if (_challans is null)
+                            {
+                                <p class="text-muted small mb-0"><em>Loading...</em></p>
+                            }
+                            else if (_challans.Count == 0)
+                            {
+                                <p class="text-muted small mb-0"><em>No delivery challans generated yet.</em></p>
+                            }
+                            else
+                            {
+                                <ul class="small mb-0 ps-3">
+                                    @foreach (var c in _challans)
+                                    {
+                                        <li>
+                                            @c.ChallanNumber (@c.Date, @c.Items.Count item(s))
+                                            <button class="btn btn-sm btn-link p-0" @onclick="() => SaveChallanPdfAsync(c)">Save PDF</button>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                        }
                         <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteFileAsync(f)">Delete</button>
                     </td>
                 </tr>
             }
         </tbody>
     </table>
+    @if (!string.IsNullOrEmpty(_lastSavedChallanPath))
+    {
+        <p class="text-muted">Saved to: @_lastSavedChallanPath</p>
+    }
     @if (_files.Count == 0)
     {
         <p><em>No scheme files yet -- create the first one below.</em></p>
@@ -230,6 +263,10 @@ else
     private Dictionary<int, string> _statusEdits = new();
     private int? _expandedTimeline;
     private List<CaseStatusHistory>? _timeline;
+
+    private int? _expandedChallans;
+    private List<DeliveryChallan>? _challans;
+    private string? _lastSavedChallanPath;
 
     private const int PresanctionValidityDays = 30;
     private Dictionary<int, string> _presanctionNumber = new();
@@ -408,6 +445,66 @@ else
         _timeline = null;
         await using var db = await DbFactory.CreateDbContextAsync();
         _timeline = await CaseStatusLedger.GetTimeline(db, schemeFileId);
+    }
+
+    /// <summary>MAUI-direct-database call into DeliveryChallanLedger
+    /// (PushkarIrrigation.Data) -- snapshots the scheme file's current
+    /// BOQ into a new challan and nudges the case into
+    /// CaseStages.DeliveryChallan.</summary>
+    private async Task GenerateChallanAsync(SchemeFile f)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        try
+        {
+            await DeliveryChallanLedger.Create(db, f.Id, CurrentUser.Current?.Name ?? "unknown");
+        }
+        catch (DeliveryChallanLedger.DeliveryChallanValidationError)
+        {
+            return;
+        }
+
+        await LoadFilesAsync();
+        if (_expandedChallans == f.Id) await LoadChallansAsync(f.Id);
+    }
+
+    private async Task ToggleChallansAsync(int schemeFileId)
+    {
+        if (_expandedChallans == schemeFileId) { _expandedChallans = null; _challans = null; return; }
+        _expandedChallans = schemeFileId;
+        await LoadChallansAsync(schemeFileId);
+    }
+
+    private async Task LoadChallansAsync(int schemeFileId)
+    {
+        _challans = null;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _challans = await DeliveryChallanLedger.ListForSchemeFile(db, schemeFileId);
+    }
+
+    /// <summary>Same DeliveryChallanDocument (PushkarIrrigation.Domain.Pdf)
+    /// the API renders -- writes the bytes to a local file and opens it,
+    /// same pattern as Invoices.razor's own SaveTaxInvoicePdfAsync.</summary>
+    private async Task SaveChallanPdfAsync(DeliveryChallan c)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var full = await DeliveryChallanLedger.Get(db, c.Id);
+        if (full is null) return;
+        var schemeFile = await db.SchemeFiles.FindAsync(full.SchemeFileId);
+        var farmer = schemeFile is null ? null : await db.Farmers.FindAsync(schemeFile.FarmerId);
+        var settings = await db.Settings.FirstOrDefaultAsync();
+
+        var pdfBytes = new DeliveryChallanDocument(full, farmer, schemeFile, settings).GeneratePdf();
+
+        var fileName = $"delivery-challan-{full.ChallanNumber.Replace('/', '-')}.pdf";
+        var dir = OperatingSystem.IsWindows()
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PushkarIrrigation", "delivery-challans")
+            : Path.Combine(FileSystem.CacheDirectory, "delivery-challans");
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, fileName);
+        await File.WriteAllBytesAsync(path, pdfBytes);
+        _lastSavedChallanPath = path;
+
+        await Launcher.Default.OpenAsync(new OpenFileRequest(fileName, new ReadOnlyFile(path)));
     }
 
     private async Task DeleteFileAsync(SchemeFile f)
