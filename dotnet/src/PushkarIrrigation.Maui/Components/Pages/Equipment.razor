@@ -55,7 +55,7 @@ else
                                    value="@RupeesFor(product.Id, product.DefaultRatePaise)"
                                    @onchange="e => OnRateChanged(product.Id, e.Value)" />
                         </td>
-                        <td>@(product.MrpPaise is long m ? (m / 100m).ToString("0.00") : "-")</td>
+                        <td>@(product.MrpPaise is long mrp ? (mrp / 100m).ToString("0.00") : "-")</td>
                         <td>
                             @(_stockByProduct.GetValueOrDefault(product.Id, 0.0))
                             @if (IsLow(product))
