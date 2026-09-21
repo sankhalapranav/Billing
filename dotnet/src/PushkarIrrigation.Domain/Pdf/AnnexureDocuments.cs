@@ -50,15 +50,16 @@ public sealed record PaperContext(
 /// UI language, matching Python's own "fixed government legal text,
 /// stays Marathi" rule (unlike the bilingual Tax Invoice).
 ///
-/// One deliberate scope cut from the Python original: Annexure 6's
-/// hand-drawn-style SVG field schematic (well marker, north arrow,
-/// submain tick marks, dashed main line) is not reproduced -- that's
-/// the same "auto-generated schematic diagram" gap already flagged
-/// elsewhere in PORT_STATUS.md, not new to this file. This renders the
-/// same underlying geometry (corner coordinates, side lengths, area) as
-/// a plain data table instead, so the certificate text and legend --
-/// the parts a department clerk actually reads -- are complete and
-/// correct even though the technical drawing itself isn't.
+/// Annexure 6's hand-drawn-style field schematic (well marker, north
+/// arrow, submain tick marks, dashed main line) is now drawn for real
+/// -- see BuildFieldSchematicSvg -- a direct port of papers.py's own SVG
+/// f-string generator, rendered via QuestPDF's Svg() API (the
+/// Canvas-based drawing API it replaces is deprecated as of 2024.3.0).
+/// Only drawn when exactly 4 corners are placed, same as the Python
+/// original implicitly assumes (it indexes corners[0..3]/
+/// side_lengths[0..3] directly with no fewer-than-4 guard); fewer than 4
+/// corners falls back to the plain geometry data table below, same as
+/// before this schematic existed.
 /// </summary>
 public static class AnnexureDocuments
 {
@@ -310,10 +311,17 @@ public static class AnnexureDocuments
         var scaleCmToM = design?.ScaleCmToM ?? 10.0;
         col.Item().PaddingTop(6).Text($"प्रमाण {scaleCmToM:0.####} सें.मी. = १० मी.").FontSize(10);
 
-        // Field geometry as a data table -- the SVG schematic itself
-        // isn't reproduced, see this file's own doc comment.
-        if (parcel is not null && parcel.Corners.Count >= 3)
+        if (parcel is not null && parcel.Corners.Count == 4)
         {
+            // Real schematic -- see BuildFieldSchematicSvg's own doc
+            // comment on why exactly 4 corners is the honest boundary.
+            col.Item().PaddingTop(8).Height(240).Svg(BuildFieldSchematicSvg(parcel, design)).FitArea();
+        }
+        else if (parcel is not null && parcel.Corners.Count >= 3)
+        {
+            // Fewer than 4 corners placed -- same plain geometry data
+            // table this Annexure has always shown, since the schematic
+            // above assumes exactly 4 (same as the Python original).
             var corners = parcel.Corners.OrderBy(c => c.Sequence)
                 .Select(c => new Geometry.Corner(c.Latitude, c.Longitude)).ToList();
             var points = Geometry.ProjectCorners(corners);
@@ -365,5 +373,130 @@ public static class AnnexureDocuments
     {
         if (!string.IsNullOrWhiteSpace(value)) t.Span(value).Bold();
         else t.Span(wide ? "________________________________" : "________________");
+    }
+
+    private const string SchematicInk = "#1c3f6e";
+
+    private static string F(double value) => value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Direct port of papers.py's render_annexure_6 SVG f-string, same
+    /// conventions and simplifications the original itself uses (none
+    /// of these are new gaps this port introduces):
+    /// - Field boundary is the corners' bounding-box rectangle, not the
+    ///   true polygon -- same as Python, which draws `field.polygon`'s
+    ///   own bounding box rather than the polygon itself.
+    /// - The well is always drawn at the bounding box's bottom-left
+    ///   corner (Design.WaterSourceX/Y were never ported to either
+    ///   backend's SVG code -- Python's own render_annexure_6 doesn't
+    ///   read them either, even though the columns exist on its Design
+    ///   model).
+    /// - Submain lines are Design.SubmainCount evenly-spaced vertical
+    ///   lines across the bounding box, each with 5 fixed tick marks --
+    ///   not real polygon-clipped submain/lateral geometry (neither this
+    ///   port's DesignEngine nor Python's own SVG generator has that;
+    ///   Python's version only reads a *count* of DesignLine rows, never
+    ///   their actual coordinates).
+    /// - The north arrow points "up" on the page -- not tied to
+    ///   Design.OrientationAngleDeg, same as Python.
+    /// Geometry.ProjectCorners' own local metric plane (origin at the
+    /// corners' centroid, y north-positive) is used as-is for all of
+    /// this -- the origin differs from Python's UTM-based projection,
+    /// but the drawing is entirely bounding-box-relative, so that
+    /// difference has no visible effect.
+    /// </summary>
+    private static string BuildFieldSchematicSvg(LandParcel parcel, DesignEntity? design)
+    {
+        var ordered = parcel.Corners.OrderBy(c => c.Sequence).ToList();
+        var corners = ordered.Select(c => new Geometry.Corner(c.Latitude, c.Longitude)).ToList();
+        var points = Geometry.ProjectCorners(corners);
+        var sides = Geometry.SideLengthsM(points);
+
+        var minX = points.Min(p => p.X);
+        var maxX = points.Max(p => p.X);
+        var minY = points.Min(p => p.Y);
+        var maxY = points.Max(p => p.Y);
+        var w = maxX - minX;
+        var h = maxY - minY;
+        var pad = Math.Max(w, h) * 0.12 + Math.Max(w, h) * 0.02 + 1;
+
+        var scale = Math.Max(w, h);
+        var stroke = Math.Max(scale / 250, 0.02);
+        var dotR = Math.Max(scale / 90, 0.05);
+        var fontSize = Math.Max(scale / 32, 0.6);
+
+        string Y(double y) => F(-y); // SVG y grows downward; our plane is y-up.
+        string Text(double x, double yMath, string text, double size, string anchor = "middle") =>
+            $"<text x=\"{F(x)}\" y=\"{Y(yMath)}\" font-family=\"{PdfFonts.MarathiFontFamily}\" font-size=\"{F(size)}\" fill=\"{SchematicInk}\" text-anchor=\"{anchor}\">{System.Net.WebUtility.HtmlEncode(text)}</text>";
+
+        var sb = new System.Text.StringBuilder();
+        sb.Append($"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"{F(minX - pad)} {F(-(maxY + pad))} {F(w + 2 * pad)} {F(h + 2 * pad)}\">");
+
+        // Field boundary (bounding-box rectangle -- see this method's
+        // own doc comment on why, same as the Python original).
+        sb.Append($"<rect x=\"{F(minX)}\" y=\"{Y(maxY)}\" width=\"{F(w)}\" height=\"{F(h)}\" fill=\"none\" stroke=\"{SchematicInk}\" stroke-width=\"{F(stroke)}\" />");
+
+        // Submain lines + 5 fixed tick marks each, evenly spaced across
+        // the bounding box.
+        var subCount = Math.Max(design?.SubmainCount ?? 1, 1);
+        for (var i = 0; i < subCount; i++)
+        {
+            var x = minX + w * (i + 1) / (double)(subCount + 1);
+            sb.Append($"<line x1=\"{F(x)}\" y1=\"{Y(minY)}\" x2=\"{F(x)}\" y2=\"{Y(maxY)}\" stroke=\"{SchematicInk}\" stroke-width=\"{F(stroke)}\" />");
+            for (var k = 1; k <= 5; k++)
+            {
+                var ty = minY + h * k / 6.0;
+                sb.Append($"<line x1=\"{F(x - w * 0.08)}\" y1=\"{Y(ty)}\" x2=\"{F(x + w * 0.08)}\" y2=\"{Y(ty)}\" stroke=\"{SchematicInk}\" stroke-width=\"{F(stroke * 0.7)}\" />");
+            }
+        }
+
+        // Well at the bounding box's bottom-left corner, with a dashed
+        // main line running from it up into the field.
+        var wellX = minX;
+        var wellY = minY;
+        sb.Append($"<line x1=\"{F(wellX)}\" y1=\"{Y(wellY)}\" x2=\"{F(wellX)}\" y2=\"{Y(minY + h * 0.18)}\" stroke=\"{SchematicInk}\" stroke-width=\"{F(stroke)}\" stroke-dasharray=\"{F(stroke * 3)},{F(stroke * 2)}\" />");
+        sb.Append($"<circle cx=\"{F(wellX)}\" cy=\"{Y(wellY)}\" r=\"{F(dotR * 1.8)}\" fill=\"white\" stroke=\"{SchematicInk}\" stroke-width=\"{F(stroke)}\" />");
+        sb.Append($"<circle cx=\"{F(wellX)}\" cy=\"{Y(wellY)}\" r=\"{F(dotR * 0.7)}\" fill=\"{SchematicInk}\" />");
+        // Offset up-and-right of the well marker, not straight below it
+        // -- the well sits at the same bounding-box corner as one of
+        // the four corner GPS labels below, and a below/centred label
+        // here would collide with it.
+        sb.Append(Text(wellX + w * 0.03, wellY + h * 0.05, "विहीर", fontSize, anchor: "start"));
+
+        // Each corner's own GPS reading, plus a dot marking it.
+        for (var i = 0; i < points.Count; i++)
+        {
+            sb.Append($"<circle cx=\"{F(points[i].X)}\" cy=\"{Y(points[i].Y)}\" r=\"{F(dotR)}\" fill=\"{SchematicInk}\" />");
+            var label = $"{ordered[i].Latitude.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture)}, {ordered[i].Longitude.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture)}";
+            var away = new
+            {
+                X = points[i].X + Math.Sign(points[i].X - (minX + w / 2)) * w * 0.04,
+                Y = points[i].Y + Math.Sign(points[i].Y - (minY + h / 2)) * h * 0.06,
+            };
+            sb.Append(Text(away.X, away.Y, label, fontSize * 0.55));
+        }
+
+        // Side-length labels, in click order (NW-NE top, NE-SE right,
+        // SE-SW bottom, SW-NW left, matching this port's own
+        // North-west/North-east/South-east/South-west corner order).
+        if (sides.Count == 4)
+        {
+            sb.Append(Text((points[0].X + points[1].X) / 2, Math.Max(points[0].Y, points[1].Y) + h * 0.08, $"{sides[0]:0.#} मी.", fontSize * 0.75));
+            sb.Append(Text((points[2].X + points[3].X) / 2, Math.Min(points[2].Y, points[3].Y) - h * 0.08, $"{sides[2]:0.#} मी.", fontSize * 0.75));
+            sb.Append(Text(Math.Max(points[1].X, points[2].X) + w * 0.09, (points[1].Y + points[2].Y) / 2, $"{sides[1]:0.#} मी.", fontSize * 0.75));
+            sb.Append(Text(Math.Min(points[3].X, points[0].X) - w * 0.09, (points[3].Y + points[0].Y) / 2, $"{sides[3]:0.#} मी.", fontSize * 0.75));
+        }
+
+        // North arrow -- fixed "up", top-right corner, not tied to any
+        // orientation data (see this method's own doc comment).
+        var arrowX = maxX + pad * 0.45;
+        var arrowBottom = maxY + pad * 0.15;
+        var arrowTop = maxY + pad * 0.75;
+        sb.Append($"<line x1=\"{F(arrowX)}\" y1=\"{Y(arrowBottom)}\" x2=\"{F(arrowX)}\" y2=\"{Y(arrowTop)}\" stroke=\"{SchematicInk}\" stroke-width=\"{F(stroke)}\" />");
+        sb.Append($"<path d=\"M {F(arrowX)} {Y(arrowTop)} L {F(arrowX - pad * 0.1)} {Y(arrowTop - pad * 0.18)} L {F(arrowX + pad * 0.1)} {Y(arrowTop - pad * 0.18)} Z\" fill=\"{SchematicInk}\" />");
+        sb.Append(Text(arrowX, arrowBottom - pad * 0.18, "N", fontSize));
+
+        sb.Append("</svg>");
+        return sb.ToString();
     }
 }

@@ -36,6 +36,30 @@ public class PapersControllerTests : IDisposable
         return (await response.Content.ReadFromJsonAsync<SchemeFileOut>())!.Id;
     }
 
+    /// <summary>Same as CreateSchemeFileAsync, plus a real LandParcel
+    /// with 4 corners (NW/NE/SE/SW, a real small rectangle near Pune) --
+    /// the exact-4-corners case BuildFieldSchematicSvg needs to actually
+    /// draw the schematic rather than fall back to the data table.</summary>
+    private async Task<int> CreateSchemeFileWithFourCornersAsync()
+    {
+        var farmerId = await CreateFarmerAsync();
+        var parcelResponse = await _client.PostAsJsonAsync("/api/land-parcels", new LandParcelIn(farmerId));
+        var parcelId = (await parcelResponse.Content.ReadFromJsonAsync<LandParcelOut>())!.Id;
+
+        await _client.PutAsJsonAsync($"/api/land-parcels/{parcelId}/corners", new List<LandParcelCornerIn>
+        {
+            new("North-west", 18.5300, 73.8500),
+            new("North-east", 18.5300, 73.8520),
+            new("South-east", 18.5285, 73.8520),
+            new("South-west", 18.5285, 73.8500),
+        });
+
+        var schemeId = (await _client.GetFromJsonAsync<List<SchemeOut>>("/api/schemes"))!.Single(s => s.Code == "POCRA").Id;
+        var response = await _client.PostAsJsonAsync("/api/scheme-files",
+            new SchemeFileIn(farmerId, schemeId, LandParcelId: parcelId, IrrigationAreaHa: 1.21, RowSpacingM: 1.2, PlantSpacingM: 0.6));
+        return (await response.Content.ReadFromJsonAsync<SchemeFileOut>())!.Id;
+    }
+
     [Fact]
     public async Task AllPapersReturnsARealMultiPagePdf()
     {
@@ -63,6 +87,24 @@ public class PapersControllerTests : IDisposable
         var bytes = await response.Content.ReadAsByteArrayAsync();
         Assert.True(bytes.Length > 500);
         Assert.Equal("%PDF-", System.Text.Encoding.ASCII.GetString(bytes, 0, 5));
+    }
+
+    [Fact]
+    public async Task Annexure6WithFourCornersRendersARealSchematicNotJustTheDataTable()
+    {
+        var fileId = await CreateSchemeFileWithFourCornersAsync();
+
+        var response = await _client.GetAsync($"/api/scheme-files/{fileId}/papers/annexure-6");
+        response.EnsureSuccessStatusCode();
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        Assert.Equal("%PDF-", System.Text.Encoding.ASCII.GetString(bytes, 0, 5));
+
+        // A PDF with an embedded SVG schematic is substantially bigger
+        // than one with just the plain-text geometry line the fewer-
+        // than-4-corners fallback produces (see the Theory-based
+        // SinglePaperReturnsARealPdf test above, which asserts only
+        // "> 500" for a corner-less scheme file's own Annexure 6).
+        Assert.True(bytes.Length > 3000, $"Expected a substantially larger PDF with the schematic embedded, got {bytes.Length} bytes");
     }
 
     [Fact]
