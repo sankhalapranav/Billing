@@ -5,11 +5,13 @@
 @using PushkarIrrigation.Domain.Design
 @using PushkarIrrigation.Domain.Entities
 @using PushkarIrrigation.Domain.Pdf
+@using PushkarIrrigation.Domain.Workflow
 @using QuestPDF.Fluent
 @using PushkarIrrigation.Maui.Services
 @inject IDbContextFactory<AppDbContext> DbFactory
 @inject UiLanguageService Lang
 @inject CurrentUserService CurrentUser
+@inject NavigationManager Navigation
 @implements IDisposable
 
 <h1>@Lang.T("nav.quotations", "Quotations")</h1>
@@ -40,6 +42,14 @@ else
                             <button class="btn btn-sm btn-primary" @onclick="() => BeginConvertAsync(q)">Convert to Invoice</button>
                         }
                         <button class="btn btn-sm btn-secondary" @onclick="() => SaveQuotationPdfAsync(q)">Save PDF</button>
+                        @if (q.SchemeId is not null && !IsCustomerFixedOrLater(q))
+                        {
+                            <button class="btn btn-sm btn-success" @onclick="() => MarkCustomerFixedAsync(q)">Customer Fixed</button>
+                        }
+                        else if (q.SchemeFileId is not null)
+                        {
+                            <a class="btn btn-sm btn-outline-secondary" href="/farmer-filing/@q.SchemeFileId">Case &raquo;</a>
+                        }
                     </td>
                 </tr>
             }
@@ -97,34 +107,50 @@ else
     <hr />
     <h2>New quotation</h2>
 
+    <div class="row mb-3">
+        <div class="col">
+            <label class="form-label">Farmer</label>
+            <select class="form-select" @bind="_farmerId" @bind:after="OnFarmerChangedAsync">
+                <option value="0">-- select farmer --</option>
+                @foreach (var f in _farmers)
+                {
+                    <option value="@f.Id">@f.Name</option>
+                }
+            </select>
+            <div class="input-group mt-1">
+                <input class="form-control form-control-sm" placeholder="New farmer's name" @bind="_newFarmerName" />
+                <button class="btn btn-sm btn-outline-secondary" disabled="@string.IsNullOrWhiteSpace(_newFarmerName)" @onclick="AddFarmerQuickAsync">+ Add farmer</button>
+            </div>
+            <p class="text-muted"><small>Walk-in customer? Type just their name here -- fill the rest of their details later, once the sale is confirmed.</small></p>
+        </div>
+        <div class="col">
+            <label class="form-label">Scheme (optional -- for subsidy cases)</label>
+            <select class="form-select" @bind="_schemeId">
+                <option value="0">-- none / cash sale --</option>
+                @foreach (var s in _schemes ?? [])
+                {
+                    <option value="@s.Id">@s.NameEn</option>
+                }
+            </select>
+        </div>
+        <div class="col">
+            <label class="form-label">Scheme File (optional)</label>
+            <select class="form-select" @bind="_schemeFileId" disabled="@(_farmerSchemeFiles is null || _farmerSchemeFiles.Count == 0)">
+                <option value="0">-- none --</option>
+                @foreach (var sf in _farmerSchemeFiles ?? [])
+                {
+                    <option value="@sf.Id">@sf.FileNumber</option>
+                }
+            </select>
+        </div>
+    </div>
+
     @if (_farmers.Count == 0)
     {
-        <p><em>Add a farmer first (Farmers page) before creating a quotation.</em></p>
+        <p><em>No farmers yet -- add one above, or use the Farmers page for full details.</em></p>
     }
     else
     {
-        <div class="row mb-3">
-            <div class="col">
-                <label class="form-label">Farmer</label>
-                <select class="form-select" @bind="_farmerId" @bind:after="OnFarmerChangedAsync">
-                    <option value="0">-- select farmer --</option>
-                    @foreach (var f in _farmers)
-                    {
-                        <option value="@f.Id">@f.Name</option>
-                    }
-                </select>
-            </div>
-            <div class="col">
-                <label class="form-label">Scheme File (optional)</label>
-                <select class="form-select" @bind="_schemeFileId" disabled="@(_farmerSchemeFiles is null || _farmerSchemeFiles.Count == 0)">
-                    <option value="0">-- none --</option>
-                    @foreach (var sf in _farmerSchemeFiles ?? [])
-                    {
-                        <option value="@sf.Id">@sf.FileNumber</option>
-                    }
-                </select>
-            </div>
-        </div>
 
         <h3>Party &amp; Bank Details</h3>
         <div class="row mb-3">
@@ -253,9 +279,12 @@ else
 @code {
     private List<Quotation>? _quotations;
     private List<Farmer>? _farmers;
+    private List<Scheme>? _schemes;
     private int _farmerId;
+    private int _schemeId;
     private int _schemeFileId;
     private List<SchemeFile>? _farmerSchemeFiles;
+    private string? _newFarmerName;
     private DateTime _date = DateTime.Today;
     private double _cgstPct = 2.5;
     private double _sgstPct = 2.5;
@@ -292,6 +321,7 @@ else
         Lang.Changed += OnLanguageChanged;
         await using var db = await DbFactory.CreateDbContextAsync();
         _farmers = await db.Farmers.OrderBy(f => f.Name).ToListAsync();
+        _schemes = await db.Schemes.OrderBy(s => s.NameEn).ToListAsync();
         _crops = await db.Crops.OrderBy(c => c.NameEn).ToListAsync();
 
         // Same defaults QuotationSettings already seeds for the API's
@@ -338,6 +368,56 @@ else
 
         await using var db = await DbFactory.CreateDbContextAsync();
         _farmerSchemeFiles = await db.SchemeFiles.Where(sf => sf.FarmerId == _farmerId).OrderByDescending(sf => sf.Id).ToListAsync();
+    }
+
+    /// <summary>"Quick Quotation" in the new farmer-workflow sense (not
+    /// the pre-existing area+lateral-spacing material-fill shortcut
+    /// above, which is a different feature that happens to share the
+    /// name): lets an operator start a quotation for a walk-in customer
+    /// with only a name, instead of first completing the full Farmers
+    /// page registration.</summary>
+    private async Task AddFarmerQuickAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_newFarmerName)) return;
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var farmer = new Farmer { Name = _newFarmerName.Trim() };
+        db.Farmers.Add(farmer);
+        await db.SaveChangesAsync();
+
+        _farmers!.Add(farmer);
+        _farmers = _farmers.OrderBy(f => f.Name).ToList();
+        _newFarmerName = null;
+        _farmerId = farmer.Id;
+        await OnFarmerChangedAsync();
+    }
+
+    /// <summary>A quotation only grows into a tracked subsidy case
+    /// (SchemeFile) once a Scheme was picked for it -- a plain cash sale
+    /// (SchemeId null) has no case to fix and goes straight through
+    /// Convert to Invoice, same as before this feature existed.</summary>
+    private static bool IsCustomerFixedOrLater(Quotation q) =>
+        q.SchemeFileId is not null;
+
+    /// <summary>MAUI-direct-database call into CustomerFixedLedger
+    /// (PushkarIrrigation.Data) -- creates/links the SchemeFile case and
+    /// moves it to CustomerFixed, then hands off to the Farmer Filing
+    /// wizard to complete the remaining details/documents.</summary>
+    private async Task MarkCustomerFixedAsync(Quotation q)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        int schemeFileId;
+        try
+        {
+            schemeFileId = await CustomerFixedLedger.MarkCustomerFixed(db, q.Id, CurrentUser.Current?.Name ?? "unknown");
+        }
+        catch (CustomerFixedLedger.CustomerFixedValidationError)
+        {
+            return;
+        }
+
+        await LoadQuotationsAsync();
+        Navigation.NavigateTo($"/farmer-filing/{schemeFileId}");
     }
 
     private static string Rupees(long paise) => (paise / 100m).ToString("N2");
@@ -448,6 +528,7 @@ else
         {
             FarmerId = _farmerId,
             SchemeFileId = _schemeFileId == 0 ? null : _schemeFileId,
+            SchemeId = _schemeId == 0 ? null : _schemeId,
             QuotationNumber = await NextQuotationNumberAsync(db),
             Date = _date.ToString("yyyy-MM-dd"),
             CropId = _cropId,
@@ -495,6 +576,7 @@ else
         await db.SaveChangesAsync();
 
         _farmerId = 0;
+        _schemeId = 0;
         _schemeFileId = 0;
         _farmerSchemeFiles = null;
         _cropId = null;

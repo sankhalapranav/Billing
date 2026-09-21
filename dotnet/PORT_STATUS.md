@@ -3059,9 +3059,75 @@ recording also lands a timeline entry). Updated 4 existing
 to the new one. 247/247 tests passing (237 existing + 10 net new, 4
 rewritten in place).
 
-Still open, tracked as Waves B through I: Quick Quotation + Customer
-Fixed UI flow, real Payment recording, Delivery Challan, the Documents
-checklist (Bank Passbook/2 Cheques), POCRA/MahaDBT split subsidy-receipt
-tracking, Portal Upload/Officer Verification tracking, PR/Sanction-gated
-Tax Invoice with auto-generated Annexure 5/6/7, and the Case Closed
-gate.
+Still open at the end of this wave, tracked as Waves B through I: Quick
+Quotation + Customer Fixed UI flow, real Payment recording, Delivery
+Challan, the Documents checklist (Bank Passbook/2 Cheques), POCRA/MahaDBT
+split subsidy-receipt tracking, Portal Upload/Officer Verification
+tracking, PR/Sanction-gated Tax Invoice with auto-generated Annexure
+5/6/7, and the Case Closed gate.
+
+## Wave 90 (Wave B of the new farmer-case workflow): Quick Quotation + Customer Fixed
+
+Closes the "quick quotation without full farmer registration first" and
+"mark Customer Fixed to start the case" pieces of the customer's spec.
+Note this is a **different "Quick Quotation" than the pre-existing one**
+(`Quotation.AreaHa`/"Fill materials from area" -- an area+lateral-spacing
+material-list shortcut, unchanged and unrelated): the customer's new
+meaning is "create a quotation for a walk-in customer without first
+completing full farmer registration," which is what this wave builds.
+
+**`Quotations.razor`**: the Farmer dropdown gained an inline "+ Add
+farmer" control -- type just a name, it creates a name-only stub
+`Farmer` directly (everything else on `Farmer` was already optional) and
+selects it, so a shop visit no longer has to detour through the Farmers
+page before a quotation can be started. A new "Scheme (optional -- for
+subsidy cases)" dropdown was added, wired to the `Quotation.SchemeId`
+field that already existed on the entity but that no UI ever set before
+this wave (confirmed by grep before starting: no `_schemeId` field, no
+Scheme `<select>` anywhere on this page). A plain quotation with no
+Scheme picked (a cash sale) behaves exactly as before -- it never grows
+a case.
+
+Each quotation row in the list gained a **"Customer Fixed"** button,
+shown once a Scheme is picked and no case exists yet for it. Clicking it
+creates the `SchemeFile` case (same file-numbering convention as
+`SchemeFiles.razor`'s own `CreateAsync`, and the same active-subsidy-rate
+lookup), links the quotation to it, transitions the case to
+`CaseStages.CustomerFixed` via the existing `CaseStatusLedger`, and
+navigates straight to `/farmer-filing/{id}` so the shop can now collect
+the remaining farmer/land details and documents. A quotation whose case
+already exists (picked from "Scheme File (optional)", or already fixed)
+shows a "Case »" link to that wizard instead. Calling "Customer Fixed"
+again on the same quotation reuses the existing `SchemeFile` rather than
+creating a second one.
+
+**`Data/CustomerFixedLedger.cs`** (new) -- the actual logic above lives
+here, not in the `.razor` file, so it has real xUnit coverage instead of
+only a brace-balance check (this MAUI Blazor sandbox still can't compile
+MAUI itself -- see this file's own MAUI-verification note). Same "one
+copy of the logic" convention as `CaseStatusLedger`/`ReturnsLedger`; not
+yet called from any API controller (this wave's UI is MAUI-only, like
+`FillMaterialsFromAreaAsync`'s own Quick Quotation feature before it),
+but it's a plain static method against `AppDbContext` so a future API
+endpoint can call the same code with no duplication.
+
+4 new tests (`CustomerFixedLedgerTests`): marking Customer Fixed on a
+scheme-linked quotation creates the `SchemeFile`, links the quotation
+back to it, and records one `CustomerFixed` timeline entry; calling it
+again on a quotation already linked to a case reuses that case instead
+of creating a second `SchemeFile`; calling it on a cash quotation with no
+`SchemeId` throws instead of silently creating an untracked case; calling
+it on an unknown quotation id throws. 251/251 tests passing (247
+existing + 4 new).
+
+Still open, tracked as Waves C through I: real Payment recording,
+Delivery Challan, the Documents checklist (Bank Passbook/2 Cheques),
+POCRA/MahaDBT split subsidy-receipt tracking, Portal Upload/Officer
+Verification tracking, PR/Sanction-gated Tax Invoice with
+auto-generated Annexure 5/6/7, and the Case Closed gate. Multi-Shivar
+land selection on the case (picking which of a farmer's several land
+parcels a given case is for) is not yet wired into this quick-quotation
+flow either -- `SchemeFile.LandParcelId` exists and is nullable, but
+nothing sets it from this new path yet; expected to land alongside the
+Documents/Application waves once there's a concrete "select land" UI
+moment to attach it to.
