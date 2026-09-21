@@ -109,7 +109,7 @@ else
         <h3>Stock-in items (optional)</h3>
         <p class="text-muted"><em>Priced lines against a real catalog product -- each posts to the stock ledger (current stock, low-stock alerts, batch remaining-quantity), unlike the component quantities above which only feed the BIS-category Purchase Register.</em></p>
         <table class="table">
-            <thead><tr><th>@Lang.T("common.product", "Product")</th><th>@Lang.T("common.qty", "Quantity")</th><th>@Lang.T("common.rate", "Rate") (Rs.)</th><th>@Lang.T("purchase.gstPct", "GST %")</th><th>@Lang.T("common.batchNo", "Batch no.")</th><th>Stock Type</th><th>Payment Mode</th><th></th></tr></thead>
+            <thead><tr><th>@Lang.T("common.product", "Product")</th><th>@Lang.T("common.qty", "Quantity")</th><th>@Lang.T("common.rate", "Rate") (Rs.)</th><th>@Lang.T("purchase.gstPct", "GST %")</th><th>@Lang.T("common.batchNo", "Batch no.")</th><th>Serial numbers</th><th>Stock Type</th><th>Payment Mode</th><th></th></tr></thead>
             <tbody>
                 @foreach (var item in _items)
                 {
@@ -130,6 +130,9 @@ else
                         <td><input type="number" step="0.01" class="form-control" @bind="item.RateRupees" /></td>
                         <td><input type="number" step="0.01" class="form-control" @bind="item.GstPct" /></td>
                         <td><input class="form-control" @bind="item.BatchNo" /></td>
+                        <td>
+                            <input class="form-control" @bind="item.SerialNumbers" placeholder="comma-separated, one per unit" disabled="@(!RequiresSerials(item.ProductId))" />
+                        </td>
                         <td>
                             @* Option values must match Blazor's own bool->string
                                formatting ("True"/"False", capitalised) -- a native
@@ -158,7 +161,13 @@ else
             </tbody>
         </table>
         <p class="text-muted"><em>Non-billable / Cash stock still posts to the stock ledger like any other stock-in -- it's real, sellable stock -- but is excluded from the GST-facing Annexure 5A Purchase Register and Reports &gt; GST-relevant totals (see Reports for a dedicated Non-billable Stock view).</em></p>
+        <p class="text-muted"><em>Serial numbers -- required, one per unit, for a product marked "Serial number required at sale" on its Equipment listing (spec section 40's traceability chain). Engine/chassis numbers can be added via the API for now.</em></p>
         <button class="btn btn-secondary mb-3" @onclick="() => _items.Add(new PurchaseItemRow())">@Lang.T("purchase.addProduct", "+ Add product")</button>
+
+        @if (_purchaseError is not null)
+        {
+            <p class="text-danger">@_purchaseError</p>
+        }
 
         <div>
             <button class="btn btn-primary" disabled="@(!CanCreate || _supplierId == 0 || string.IsNullOrWhiteSpace(_billNo))" @onclick="SaveAsync">
@@ -219,6 +228,8 @@ else
     private Dictionary<string, double> _quantities = BisCategories.ZeroByCategory();
     private List<PurchaseItemRow> _items = new();
 
+    private string? _purchaseError;
+
     private sealed class PurchaseItemRow
     {
         public int ProductId { get; set; }
@@ -226,9 +237,13 @@ else
         public decimal RateRupees { get; set; }
         public double GstPct { get; set; }
         public string? BatchNo { get; set; }
+        public string? SerialNumbers { get; set; }
         public bool IsBillable { get; set; } = true;
         public string? PaymentMode { get; set; }
     }
+
+    private bool RequiresSerials(int productId) =>
+        productId != 0 && (_categories ?? []).SelectMany(c => c.Products).FirstOrDefault(p => p.Id == productId)?.SerialNumberRequired == true;
 
     protected override async Task OnInitializedAsync()
     {
@@ -283,11 +298,37 @@ else
     private static double ParseQuantity(object? value) =>
         double.TryParse(value?.ToString(), out var qty) ? qty : 0;
 
+    private static List<SerialLedger.SerialIn> ParseSerials(string? raw) =>
+        (raw ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(s => new SerialLedger.SerialIn(s)).ToList();
+
     private async Task SaveAsync()
     {
+        _purchaseError = null;
         await using var db = await DbFactory.CreateDbContextAsync();
         var dealerState = (await db.Settings.FirstOrDefaultAsync())?.State;
         var supplierState = _suppliers!.First(s => s.Id == _supplierId).State;
+
+        // Validated before anything is saved -- see
+        // SerialLedger.ValidateSerialsForPurchase's own doc comment for
+        // why (a bad serial list must never leave a partially-created
+        // Purchase behind).
+        foreach (var item in _items.Where(i => i.ProductId != 0 && i.Quantity != 0))
+        {
+            var serials = ParseSerials(item.SerialNumbers);
+            if (serials.Count == 0) continue;
+            var product = await db.Products.FindAsync(item.ProductId);
+            if (product is null) continue;
+            try
+            {
+                await SerialLedger.ValidateSerialsForPurchase(db, product, item.Quantity, serials);
+            }
+            catch (SerialLedger.SerialValidationError e)
+            {
+                _purchaseError = e.Message;
+                return;
+            }
+        }
 
         var purchase = new Purchase
         {
@@ -334,6 +375,20 @@ else
         await db.SaveChangesAsync();
         StockLedger.PostPurchaseStockIn(db, purchase);
         await db.SaveChangesAsync();
+
+        // Serial/engine/chassis capture (spec section 40) -- needs each
+        // PurchaseItem's own real Id, hence done after the save above.
+        // Zips the same filtered _items list against purchase.Items,
+        // since both were built by the same in-order loop. Already
+        // validated above, so this only fails on a genuine concurrent-
+        // save race.
+        var filteredItems = _items.Where(i => i.ProductId != 0 && i.Quantity != 0).ToList();
+        for (var i = 0; i < filteredItems.Count; i++)
+        {
+            var serials = ParseSerials(filteredItems[i].SerialNumbers);
+            if (serials.Count > 0)
+                await SerialLedger.RecordSerialsForPurchase(db, purchase.Items[i], serials);
+        }
 
         _supplierId = 0;
         _companyId = 0;

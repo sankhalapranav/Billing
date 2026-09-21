@@ -3781,6 +3781,71 @@ cascading; the MAUI-side wiring is exercised through the same
 `CompanyGovernanceLedger`/`ProductsController` code these tests already
 cover, per this port's standing MAUI-verification limitation).
 
-Still open, tracked as Waves N through Q: non-drip product
-traceability fields, the Farmer 360 profile, global search + dashboard,
-and audit-trail hardening (no hard deletes).
+## Wave 102 (Wave N): non-drip product type-specific fields + traceability
+
+Closes spec section 40's Purchase -> Batch/Serial -> Delivery ->
+Farmer -> Invoice -> Warranty traceability chain for serial-tracked
+equipment. Before this wave `Product.SerialNumberRequired` was a
+decorative checkbox from Wave 81 -- stored, redisplayed on the
+Equipment edit form, and never read or enforced by anything at
+purchase, sale, or delivery time. No per-unit Serial/Engine/Chassis
+number existed anywhere in the schema; the only real traceability was
+`BatchNo`, a bare string repeated on `PurchaseItem`/`InvoiceItem`/
+`DeliveryChallanItem`/`StockMovement` with no per-unit identity and no
+FIFO consumption tracking (unchanged by this wave, and still exactly
+that approximate).
+
+**`Domain/Entities/ProductSerial.cs`** (new): one row per physical
+serial-tracked unit -- `ProductId`, `PurchaseItemId`, `SerialNumber`
+(globally unique), `EngineNumber?`, `ChassisNumber?`, `Status`
+(in_stock/sold), and, stamped only once sold, `InvoiceItemId?`,
+`FarmerId?`, `SoldOn?`, `WarrantyExpiresOn?`. One row carries the whole
+chain end to end -- no separate warranty table to join through.
+
+**`Data/SerialLedger.cs`** (new): `ValidateSerialsForPurchase` (checked
+*before* the owning Purchase is ever saved, so a bad serial list --
+wrong count against a `SerialNumberRequired` product's quantity, a
+blank entry, a serial already recorded -- never leaves a
+partially-created Purchase behind) + `RecordSerialsForPurchase` (the
+actual insert, once each `PurchaseItem` has a real Id);
+`AvailableSerials` (in-stock serials for a product); `AssignToInvoiceItem`
+(consumes exactly `Quantity` in-stock serials belonging to the item's
+own product, marks them sold, and stamps
+`FarmerId`/`SoldOn`/`WarrantyExpiresOn` -- the expiry computed from
+`Product.WarrantyMonths` applied to the invoice's own date); `Trace`
+(the whole Purchase -> Serial -> Invoice -> Farmer -> Warranty chain
+for one bare serial number in a single call).
+
+**API**: `PurchaseItemIn` gained an optional `Serials` list
+(`PurchaseSerialIn(SerialNumber, EngineNumber?, ChassisNumber?)`);
+`PurchasesController.Create` validates every serial list up front (400
+before anything is saved) then records the real rows right after the
+Purchase's own items get their ids. New `SerialsController`: `GET
+/api/products/{id}/serials` (available to sell), `POST
+/api/invoice-items/{id}/serials` (assign -- 400 on wrong count/
+not-in-stock/wrong-product, 404 on an unknown invoice item), `GET
+/api/serials/{serialNumber}/trace` (404 if never recorded).
+
+**MAUI**: `Purchases.razor`'s stock-in item table gained a "Serial
+numbers" column (comma-separated, enabled once the selected product is
+marked `SerialNumberRequired`) with the same validate-before-save
+guard as the API. `Equipment.razor` gained a "Serial number lookup"
+section -- type a serial, see its product/purchase/status and, once
+sold, who bought it, which invoice, and when its warranty runs out.
+Engine/chassis number capture is API-only for now (not yet in the
+MAUI Purchases quick-entry form) -- a real, acknowledged scope
+reduction rather than a silent gap.
+
+8 new tests (`SerialsControllerTests`): too-few-serials-for-quantity
+and a duplicate serial number are both refused with nothing left
+behind, the happy path creates exactly the right in-stock rows with
+engine/chassis carried through, assigning serials to an invoice item
+marks them sold and computes the exact warranty-expiry date, an
+already-sold serial can't be assigned twice, the two 404 paths, and a
+non-serial-required product is completely unaffected (purchasable with
+no serials at all, exactly as before this wave). 386/386 tests passing
+(378 existing + 8 new).
+
+Still open, tracked as Waves O through Q: the Farmer 360 profile,
+global search + dashboard, and audit-trail hardening (no hard
+deletes).

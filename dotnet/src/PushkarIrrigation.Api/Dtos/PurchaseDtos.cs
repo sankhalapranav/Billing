@@ -37,7 +37,15 @@ public record PurchaseIn(
     List<PurchaseItemIn>? Items = null
 );
 
-public record PurchaseItemIn(int ProductId, double Quantity, long RatePaise, double GstPct, string? BatchNo = null, bool IsBillable = true, string? PaymentMode = null);
+public record PurchaseItemIn(
+    int ProductId, double Quantity, long RatePaise, double GstPct, string? BatchNo = null, bool IsBillable = true,
+    string? PaymentMode = null, List<PurchaseSerialIn>? Serials = null
+);
+
+/// <summary>One physical unit's identifying numbers, captured at
+/// purchase time for a serial-tracked equipment product -- see
+/// SerialLedger's own doc comment.</summary>
+public record PurchaseSerialIn(string SerialNumber, string? EngineNumber = null, string? ChassisNumber = null);
 
 public record PurchaseItemOut(int Id, int ProductId, double Quantity, long RatePaise, double GstPct, long AmountPaise, string? BatchNo, bool IsBillable, string? PaymentMode, long CgstPaise, long SgstPaise, long IgstPaise);
 

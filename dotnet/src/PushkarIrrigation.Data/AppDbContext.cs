@@ -61,6 +61,7 @@ public class AppDbContext : DbContext
     public DbSet<SalesReturnItem> SalesReturnItems => Set<SalesReturnItem>();
     public DbSet<PurchaseReturn> PurchaseReturns => Set<PurchaseReturn>();
     public DbSet<PurchaseReturnItem> PurchaseReturnItems => Set<PurchaseReturnItem>();
+    public DbSet<ProductSerial> ProductSerials => Set<ProductSerial>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -84,6 +85,34 @@ public class AppDbContext : DbContext
             .HasOne<Quotation>()
             .WithMany()
             .HasForeignKey(q => q.SupersededByQuotationId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<ProductSerial>()
+            .HasIndex(s => s.SerialNumber)
+            .IsUnique();
+
+        modelBuilder.Entity<ProductSerial>()
+            .HasOne<Product>()
+            .WithMany()
+            .HasForeignKey(s => s.ProductId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<ProductSerial>()
+            .HasOne<PurchaseItem>()
+            .WithMany()
+            .HasForeignKey(s => s.PurchaseItemId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<ProductSerial>()
+            .HasOne<InvoiceItem>()
+            .WithMany()
+            .HasForeignKey(s => s.InvoiceItemId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<ProductSerial>()
+            .HasOne<Farmer>()
+            .WithMany()
+            .HasForeignKey(s => s.FarmerId)
             .OnDelete(DeleteBehavior.Restrict);
 
         modelBuilder.Entity<ProductCategory>()

@@ -238,6 +238,40 @@ else
     <button type="submit" class="btn btn-primary" disabled="@(!CanEdit || string.IsNullOrWhiteSpace(_newModel.SizeSpec))">Add equipment</button>
 </EditForm>
 
+<hr />
+<h2>Serial number lookup</h2>
+<p class="text-muted"><em>The full Purchase -&gt; Serial -&gt; Invoice -&gt; Farmer -&gt; Warranty trace (spec section 40) for one physical unit -- recorded at Purchase time (Purchases page, for any product marked "Serial number required at sale" below) and consumed at sale time.</em></p>
+<div class="row g-2 mb-2 align-items-end">
+    <div class="col-auto">
+        <label class="form-label">Serial number</label>
+        <input class="form-control" @bind="_traceSerialNumber" @bind:event="oninput" />
+    </div>
+    <div class="col-auto">
+        <button class="btn btn-secondary" @onclick="TraceSerialAsync">Trace</button>
+    </div>
+</div>
+@if (_traceError is not null)
+{
+    <p class="text-danger">@_traceError</p>
+}
+@if (_trace is not null)
+{
+    <table class="table table-sm" style="max-width: 40rem;">
+        <tbody>
+            <tr><th>Product</th><td>@_trace.ProductSizeSpec</td></tr>
+            <tr><th>Engine / Chassis</th><td>@(_trace.EngineNumber ?? "-") / @(_trace.ChassisNumber ?? "-")</td></tr>
+            <tr><th>Purchased on</th><td>Bill @_trace.PurchaseBillNo, @_trace.PurchaseBillDate</td></tr>
+            <tr><th>Status</th><td>@_trace.Status</td></tr>
+            @if (_trace.Status == "sold")
+            {
+                <tr><th>Sold to</th><td>@_trace.FarmerName</td></tr>
+                <tr><th>Invoice</th><td>@_trace.InvoiceNumber (@_trace.InvoiceDate)</td></tr>
+                <tr><th>Warranty expires</th><td>@_trace.WarrantyExpiresOn</td></tr>
+            }
+        </tbody>
+    </table>
+}
+
 @code {
     // RolePermissions.Module.Equipment, Action.Edit -- e.g. an
     // Accountant role (read + export/print only, see RolePermissions.cs)
@@ -250,6 +284,27 @@ else
     private readonly Dictionary<int, decimal> _editedRupees = new();
     private int? _ledgerOpenProductId;
     private List<StockLedger.StockMovementRow>? _ledger;
+
+    private string _traceSerialNumber = "";
+    private SerialLedger.TraceRow? _trace;
+    private string? _traceError;
+
+    private async Task TraceSerialAsync()
+    {
+        _traceError = null;
+        _trace = null;
+        if (string.IsNullOrWhiteSpace(_traceSerialNumber)) return;
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        try
+        {
+            _trace = await SerialLedger.Trace(db, _traceSerialNumber.Trim());
+        }
+        catch (SerialLedger.SerialValidationError e)
+        {
+            _traceError = e.Message;
+        }
+    }
 
     private int? _editingId;
     private Product? _editModel;

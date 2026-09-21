@@ -41,6 +41,26 @@ public class PurchasesController(AppDbContext db) : ControllerBase
         if (supplier is null) return NotFound("Supplier not found");
         var dealerState = (await db.Settings.FirstOrDefaultAsync())?.State;
 
+        // Validated before anything is saved -- see
+        // SerialLedger.ValidateSerialsForPurchase's own doc comment for
+        // why (a bad serial list must never leave a partially-created
+        // Purchase behind).
+        foreach (var item in payload.Items ?? [])
+        {
+            if (item.Serials is not { Count: > 0 } serials) continue;
+            var product = await db.Products.FindAsync(item.ProductId);
+            if (product is null) return NotFound("Product not found");
+            try
+            {
+                await SerialLedger.ValidateSerialsForPurchase(db, product, item.Quantity,
+                    serials.Select(s => new SerialLedger.SerialIn(s.SerialNumber, s.EngineNumber, s.ChassisNumber)).ToList());
+            }
+            catch (SerialLedger.SerialValidationError e)
+            {
+                return BadRequest(e.Message);
+            }
+        }
+
         var purchase = new Purchase
         {
             SupplierId = payload.SupplierId,
@@ -86,6 +106,22 @@ public class PurchasesController(AppDbContext db) : ControllerBase
         await db.SaveChangesAsync();
         StockLedger.PostPurchaseStockIn(db, purchase);
         await db.SaveChangesAsync();
+
+        // Serial/engine/chassis capture (spec section 40) -- needs each
+        // PurchaseItem's own real Id, hence done after the save above.
+        // Zips payload.Items 1:1 against purchase.Items since both were
+        // built by the same in-order loop. Already validated above, so
+        // this only fails on a genuine concurrent-save race.
+        var payloadItems = payload.Items ?? [];
+        for (var i = 0; i < payloadItems.Count; i++)
+        {
+            if (payloadItems[i].Serials is { Count: > 0 } serials)
+            {
+                await SerialLedger.RecordSerialsForPurchase(db, purchase.Items[i],
+                    serials.Select(s => new SerialLedger.SerialIn(s.SerialNumber, s.EngineNumber, s.ChassisNumber)).ToList());
+            }
+        }
+
         return ToDto(purchase);
     }
 
