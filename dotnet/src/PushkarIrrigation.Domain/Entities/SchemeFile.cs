@@ -51,6 +51,16 @@ public class LandParcel : EntityBase
     public int? DistrictId { get; set; }
     public int? TalukaId { get; set; }
     public int? VillageId { get; set; }
+
+    // The customer's own spec (section 4) distinguishes a land's Shivar
+    // from its Village -- a farmer's residence village and a land's
+    // Shivar are conceptually different even when the name matches
+    // (e.g. Village: Shahapur, Shivar: Shahapur). Plain string, same
+    // "not yet a location-master FK" convention VillageId itself used
+    // before the LGD import existed -- there's no Shivar master to link
+    // against.
+    public string? Shivar { get; set; }
+
     public string? SurveyGatNo { get; set; }
     public string? Subdivision { get; set; }
     public double? Area712Ha { get; set; }
@@ -75,6 +85,30 @@ public class LandParcelCorner : EntityBase
     public double Latitude { get; set; }
     public double Longitude { get; set; }
     public int Sequence { get; set; }
+}
+
+/// <summary>
+/// Genuinely new -- the customer's own full-architecture spec's Project
+/// layer, sitting between a farmer's LandParcel and its Scheme/
+/// Application (SchemeFile): "Farmer -> Land/Shivar -> Project ->
+/// Scheme/Application". One land can carry several Projects opened at
+/// different times (e.g. a drip project one year, an equipment project
+/// the next), and one Project can in turn carry more than one
+/// Scheme/Application (SchemeFile.ProjectId) -- the cardinality a flat
+/// Farmer-> SchemeFile link could never express. Quotation.ProjectId
+/// lets a quotation attach to a project before any SchemeFile/
+/// application exists yet (a project can be opened, quoted, and even
+/// invoiced as a plain cash sale with no subsidy application at all).
+/// </summary>
+public class Project : EntityBase
+{
+    public int FarmerId { get; set; }
+    public int LandParcelId { get; set; }
+    public string Name { get; set; } = "";
+    public int? CropId { get; set; }
+    public string FinancialYear { get; set; } = "";
+    public string Status { get; set; } = "active"; // active / closed / cancelled
+    public string? Note { get; set; }
 }
 
 /// <summary>
@@ -104,6 +138,13 @@ public class SchemeFile : EntityBase
 {
     public int FarmerId { get; set; }
     public int? LandParcelId { get; set; }
+
+    // Nullable, not required -- a SchemeFile predating this wave (or one
+    // created without ever routing through the Project entity) still
+    // works exactly as before; only new UI flows are expected to set it
+    // going forward. See Project.cs's own doc comment.
+    public int? ProjectId { get; set; }
+
     public int SchemeId { get; set; }
     public string FileNumber { get; set; } = "";
     public string FinancialYear { get; set; } = "";

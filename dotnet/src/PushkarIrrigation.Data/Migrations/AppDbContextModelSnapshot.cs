@@ -741,6 +741,9 @@ namespace PushkarIrrigation.Data.Migrations
                     b.Property<string>("SevenTwelvePdfPath")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Shivar")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Subdivision")
                         .HasColumnType("TEXT");
 
@@ -994,6 +997,49 @@ namespace PushkarIrrigation.Data.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("ProductCategories");
+                });
+
+            modelBuilder.Entity("PushkarIrrigation.Domain.Entities.Project", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("CropId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("FarmerId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("FinancialYear")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("LandParcelId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LandParcelId");
+
+                    b.ToTable("Projects");
                 });
 
             modelBuilder.Entity("PushkarIrrigation.Domain.Entities.Purchase", b =>
@@ -1259,6 +1305,9 @@ namespace PushkarIrrigation.Data.Migrations
                     b.Property<string>("IrrigationSetType")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("ProjectId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("QuotationNumber")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -1295,6 +1344,8 @@ namespace PushkarIrrigation.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ProjectId");
 
                     b.HasIndex("QuotationNumber")
                         .IsUnique();
@@ -1594,6 +1645,9 @@ namespace PushkarIrrigation.Data.Migrations
                     b.Property<int?>("PresanctionRecordedByUserId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("ProjectId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<double?>("PumpCapacityHp")
                         .HasColumnType("REAL");
 
@@ -1644,6 +1698,8 @@ namespace PushkarIrrigation.Data.Migrations
                     b.HasIndex("LandParcelId");
 
                     b.HasIndex("ManufacturingCompanyId");
+
+                    b.HasIndex("ProjectId");
 
                     b.HasIndex("SchemeId");
 
@@ -2153,6 +2209,15 @@ namespace PushkarIrrigation.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("PushkarIrrigation.Domain.Entities.Project", b =>
+                {
+                    b.HasOne("PushkarIrrigation.Domain.Entities.LandParcel", null)
+                        .WithMany()
+                        .HasForeignKey("LandParcelId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("PushkarIrrigation.Domain.Entities.Purchase", b =>
                 {
                     b.HasOne("PushkarIrrigation.Domain.Entities.ManufacturingCompany", null)
@@ -2215,6 +2280,14 @@ namespace PushkarIrrigation.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("PushkarIrrigation.Domain.Entities.Quotation", b =>
+                {
+                    b.HasOne("PushkarIrrigation.Domain.Entities.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("PushkarIrrigation.Domain.Entities.QuotationItem", b =>
                 {
                     b.HasOne("PushkarIrrigation.Domain.Entities.Product", null)
@@ -2268,6 +2341,11 @@ namespace PushkarIrrigation.Data.Migrations
                     b.HasOne("PushkarIrrigation.Domain.Entities.ManufacturingCompany", null)
                         .WithMany()
                         .HasForeignKey("ManufacturingCompanyId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PushkarIrrigation.Domain.Entities.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("PushkarIrrigation.Domain.Entities.Scheme", null)

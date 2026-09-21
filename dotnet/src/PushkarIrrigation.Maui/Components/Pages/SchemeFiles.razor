@@ -345,6 +345,16 @@ else
                     }
                 </select>
             </div>
+            <div class="col">
+                <label class="form-label">Project (optional)</label>
+                <select class="form-select" @bind="_newProjectId" disabled="@(_farmerProjects is null || _farmerProjects.Count == 0)">
+                    <option value="0">-- none --</option>
+                    @foreach (var p in _farmerProjects ?? [])
+                    {
+                        <option value="@p.Id">@p.Name</option>
+                    }
+                </select>
+            </div>
         </div>
         @if (_newFarmerId != 0 && (_farmerLandParcels is null || _farmerLandParcels.Count == 0))
         {
@@ -364,6 +374,8 @@ else
     private int _newSchemeId;
     private int _newLandParcelId;
     private List<LandParcel>? _farmerLandParcels;
+    private int _newProjectId;
+    private List<Project>? _farmerProjects;
 
     private Dictionary<int, string> _statusEdits = new();
     private int? _expandedTimeline;
@@ -488,10 +500,12 @@ else
     private async Task OnFarmerChangedAsync()
     {
         _newLandParcelId = 0;
-        if (_newFarmerId == 0) { _farmerLandParcels = null; return; }
+        _newProjectId = 0;
+        if (_newFarmerId == 0) { _farmerLandParcels = null; _farmerProjects = null; return; }
 
         await using var db = await DbFactory.CreateDbContextAsync();
         _farmerLandParcels = await db.LandParcels.Where(p => p.FarmerId == _newFarmerId).OrderByDescending(p => p.Id).ToListAsync();
+        _farmerProjects = await db.Projects.Where(p => p.FarmerId == _newFarmerId && p.Status == "active").OrderByDescending(p => p.Id).ToListAsync();
     }
 
     private static int? PresanctionDaysRemaining(SchemeFile f)
@@ -526,6 +540,7 @@ else
             FarmerId = _newFarmerId,
             SchemeId = _newSchemeId,
             LandParcelId = _newLandParcelId == 0 ? null : _newLandParcelId,
+            ProjectId = _newProjectId == 0 ? null : _newProjectId,
             FileNumber = fileNumber,
             FinancialYear = FinancialYear.Current(),
             SubsidyRateId = activeRate?.Id,
@@ -536,7 +551,9 @@ else
         _newFarmerId = 0;
         _newSchemeId = 0;
         _newLandParcelId = 0;
+        _newProjectId = 0;
         _farmerLandParcels = null;
+        _farmerProjects = null;
         await LoadFilesAsync();
     }
 

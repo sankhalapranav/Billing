@@ -64,6 +64,7 @@ public static class CustomerFixedLedger
             {
                 FarmerId = quotation.FarmerId,
                 SchemeId = schemeId,
+                ProjectId = quotation.ProjectId,
                 FileNumber = await NextSchemeFileNumberAsync(db, scheme),
                 FinancialYear = FinancialYear.Current(),
                 SubsidyRateId = subsidyRate?.Id,

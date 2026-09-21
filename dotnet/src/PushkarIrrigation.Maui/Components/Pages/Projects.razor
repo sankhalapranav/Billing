@@ -1,0 +1,190 @@
+@page "/projects"
+@using Microsoft.EntityFrameworkCore
+@using PushkarIrrigation.Data
+@using PushkarIrrigation.Domain.Entities
+@using PushkarIrrigation.Maui.Services
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject UiLanguageService Lang
+@implements IDisposable
+
+<h1>Projects</h1>
+
+<p><em>One land can carry several projects over time (e.g. a drip project one year, an equipment project the next) -- Farmer &rarr; Land/Shivar &rarr; Project &rarr; Scheme/Application. Quotations and Scheme Files can link to a project below.</em></p>
+
+@if (_projects is null || _farmers is null)
+{
+    <p><em>Loading...</em></p>
+}
+else
+{
+    <table class="table">
+        <thead>
+            <tr><th>Name</th><th>Farmer</th><th>Land</th><th>Financial Year</th><th>Status</th><th></th></tr>
+        </thead>
+        <tbody>
+            @foreach (var p in _projects)
+            {
+                <tr>
+                    <td>@p.Name</td>
+                    <td>@FarmerName(p.FarmerId)</td>
+                    <td>@LandLabel(p.LandParcelId)</td>
+                    <td>@p.FinancialYear</td>
+                    <td>@p.Status</td>
+                    <td>
+                        @if (p.Status == "active")
+                        {
+                            <button class="btn btn-sm btn-outline-secondary" @onclick="() => CloseAsync(p)">Close</button>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    @if (_projects.Count == 0)
+    {
+        <p><em>No projects yet -- create the first one below.</em></p>
+    }
+
+    <hr />
+    <h2>New project</h2>
+
+    @if (_farmers.Count == 0)
+    {
+        <p><em>Add a farmer first (Farmers page) before creating a project.</em></p>
+    }
+    else
+    {
+        <div class="row mb-3">
+            <div class="col">
+                <label class="form-label">Farmer</label>
+                <select class="form-select" @bind="_farmerId" @bind:after="OnFarmerChangedAsync">
+                    <option value="0">-- select farmer --</option>
+                    @foreach (var f in _farmers)
+                    {
+                        <option value="@f.Id">@f.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col">
+                <label class="form-label">Land/Shivar</label>
+                <select class="form-select" @bind="_landParcelId" disabled="@(_farmerLandParcels is null || _farmerLandParcels.Count == 0)">
+                    <option value="0">-- select land --</option>
+                    @foreach (var p in _farmerLandParcels ?? [])
+                    {
+                        <option value="@p.Id">@LandOptionLabel(p)</option>
+                    }
+                </select>
+            </div>
+            <div class="col">
+                <label class="form-label">Project Name</label>
+                <input class="form-control" @bind="_name" placeholder="e.g. Cotton Drip Project 2026-27" />
+            </div>
+            <div class="col">
+                <label class="form-label">Crop (optional)</label>
+                <select class="form-select" @bind="_cropId">
+                    <option value="">-- none --</option>
+                    @foreach (var c in _crops ?? [])
+                    {
+                        <option value="@c.Id">@c.NameEn</option>
+                    }
+                </select>
+            </div>
+        </div>
+        @if (_farmerId != 0 && (_farmerLandParcels is null || _farmerLandParcels.Count == 0))
+        {
+            <p class="text-muted"><em>This farmer has no land parcels yet -- add one on the Land Parcels page first.</em></p>
+        }
+        <button class="btn btn-primary" disabled="@(_farmerId == 0 || _landParcelId == 0 || string.IsNullOrWhiteSpace(_name))" @onclick="CreateAsync">
+            Create project
+        </button>
+    }
+}
+
+@code {
+    private List<Project>? _projects;
+    private List<Farmer>? _farmers;
+    private List<Crop>? _crops;
+    private List<LandParcel>? _farmerLandParcels;
+    private Dictionary<int, string> _farmerNames = new();
+    private Dictionary<int, LandParcel> _landParcels = new();
+
+    private int _farmerId;
+    private int _landParcelId;
+    private string? _name;
+    private int? _cropId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Lang.Changed += OnLanguageChanged;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _farmers = await db.Farmers.OrderBy(f => f.Name).ToListAsync();
+        _crops = await db.Crops.OrderBy(c => c.NameEn).ToListAsync();
+        await LoadProjectsAsync();
+    }
+
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Lang.Changed -= OnLanguageChanged;
+
+    private async Task LoadProjectsAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _projects = await db.Projects.OrderByDescending(p => p.Id).ToListAsync();
+
+        var farmerIds = _projects.Select(p => p.FarmerId).Distinct().ToList();
+        _farmerNames = await db.Farmers.Where(f => farmerIds.Contains(f.Id)).ToDictionaryAsync(f => f.Id, f => f.Name);
+
+        var landIds = _projects.Select(p => p.LandParcelId).Distinct().ToList();
+        _landParcels = await db.LandParcels.Where(p => landIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p);
+    }
+
+    private string FarmerName(int farmerId) => _farmerNames.GetValueOrDefault(farmerId, "");
+
+    private string LandLabel(int landParcelId)
+    {
+        if (!_landParcels.TryGetValue(landParcelId, out var parcel)) return "";
+        return LandOptionLabel(parcel);
+    }
+
+    private static string LandOptionLabel(LandParcel p) =>
+        string.IsNullOrWhiteSpace(p.Shivar) ? (p.SurveyGatNo ?? $"Parcel #{p.Id}") : $"{p.Shivar} -- {p.SurveyGatNo}";
+
+    private async Task OnFarmerChangedAsync()
+    {
+        _landParcelId = 0;
+        if (_farmerId == 0) { _farmerLandParcels = null; return; }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _farmerLandParcels = await db.LandParcels.Where(p => p.FarmerId == _farmerId).OrderByDescending(p => p.Id).ToListAsync();
+    }
+
+    private async Task CreateAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        db.Projects.Add(new Project
+        {
+            FarmerId = _farmerId,
+            LandParcelId = _landParcelId,
+            Name = _name!.Trim(),
+            CropId = _cropId,
+            FinancialYear = PushkarIrrigation.Domain.Billing.FinancialYear.Current(),
+        });
+        await db.SaveChangesAsync();
+
+        _farmerId = 0;
+        _landParcelId = 0;
+        _name = null;
+        _cropId = null;
+        _farmerLandParcels = null;
+        await LoadProjectsAsync();
+    }
+
+    private async Task CloseAsync(Project p)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var project = await db.Projects.FindAsync(p.Id);
+        if (project is null) return;
+        project.Status = "closed";
+        await db.SaveChangesAsync();
+        await LoadProjectsAsync();
+    }
+}

@@ -27,7 +27,7 @@ namespace PushkarIrrigation.Api.Controllers;
 public class LandParcelsController(AppDbContext db) : ControllerBase
 {
     private static LandParcelOut ToDto(LandParcel p) => new(
-        p.Id, p.FarmerId, p.DistrictId, p.TalukaId, p.VillageId,
+        p.Id, p.FarmerId, p.DistrictId, p.TalukaId, p.VillageId, p.Shivar,
         p.SurveyGatNo, p.Subdivision, p.Area712Ha, p.AreaMapHa, p.JointHolding
     );
 
@@ -59,6 +59,7 @@ public class LandParcelsController(AppDbContext db) : ControllerBase
             DistrictId = payload.DistrictId,
             TalukaId = payload.TalukaId,
             VillageId = payload.VillageId,
+            Shivar = payload.Shivar,
             SurveyGatNo = payload.SurveyGatNo,
             Subdivision = payload.Subdivision,
             Area712Ha = payload.Area712Ha,
@@ -79,6 +80,7 @@ public class LandParcelsController(AppDbContext db) : ControllerBase
         parcel.DistrictId = payload.DistrictId;
         parcel.TalukaId = payload.TalukaId;
         parcel.VillageId = payload.VillageId;
+        parcel.Shivar = payload.Shivar;
         parcel.SurveyGatNo = payload.SurveyGatNo;
         parcel.Subdivision = payload.Subdivision;
         parcel.Area712Ha = payload.Area712Ha;

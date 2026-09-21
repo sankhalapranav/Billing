@@ -173,7 +173,7 @@ public class SchemeFilesController(AppDbContext db) : ControllerBase
         }
 
         return new SchemeFileOut(
-            f.Id, f.FarmerId, f.LandParcelId, f.SchemeId, f.FileNumber, f.FinancialYear, f.Status,
+            f.Id, f.FarmerId, f.LandParcelId, f.ProjectId, f.SchemeId, f.FileNumber, f.FinancialYear, f.Status,
             f.CropId, f.IrrigationAreaHa, f.RowSpacingM, f.PlantSpacingM, f.IrrigationSetType,
             f.IrrigationSource, f.PowerSource, f.SoilType, f.PumpCapacityHp, f.ManufacturingCompanyId,
             f.ApplicationDate, f.PresanctionNumber, f.PresanctionDate, validUntil, daysRemaining,
@@ -238,6 +238,7 @@ public class SchemeFilesController(AppDbContext db) : ControllerBase
             FarmerId = payload.FarmerId,
             SchemeId = payload.SchemeId,
             LandParcelId = payload.LandParcelId,
+            ProjectId = payload.ProjectId,
             CropId = payload.CropId,
             IrrigationAreaHa = payload.IrrigationAreaHa,
             RowSpacingM = payload.RowSpacingM,
@@ -268,6 +269,7 @@ public class SchemeFilesController(AppDbContext db) : ControllerBase
         file.FarmerId = payload.FarmerId;
         file.SchemeId = payload.SchemeId;
         file.LandParcelId = payload.LandParcelId;
+        file.ProjectId = payload.ProjectId;
         file.CropId = payload.CropId;
         file.IrrigationAreaHa = payload.IrrigationAreaHa;
         file.RowSpacingM = payload.RowSpacingM;

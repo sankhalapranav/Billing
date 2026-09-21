@@ -19,7 +19,7 @@ else
 {
     <table class="table">
         <thead>
-            <tr><th>Farmer</th><th>Survey/Gat No.</th><th>Village</th><th>Taluka</th><th>7/12 Area (Ha)</th><th>Map Area (Ha)</th></tr>
+            <tr><th>Farmer</th><th>Survey/Gat No.</th><th>Village</th><th>Shivar</th><th>Taluka</th><th>7/12 Area (Ha)</th><th>Map Area (Ha)</th></tr>
         </thead>
         <tbody>
             @foreach (var p in _parcels)
@@ -28,6 +28,7 @@ else
                     <td>@FarmerName(p.FarmerId)</td>
                     <td>@p.SurveyGatNo</td>
                     <td>@(p.VillageId is null ? "" : VillageName(p.VillageId.Value))</td>
+                    <td>@p.Shivar</td>
                     <td>@(p.TalukaId is null ? "" : TalukaName(p.TalukaId.Value))</td>
                     <td>@p.Area712Ha</td>
                     <td>@p.AreaMapHa</td>
@@ -91,6 +92,10 @@ else
                     }
                 </select>
             </div>
+            <div class="col">
+                <label class="form-label">Shivar</label>
+                <input class="form-control" @bind="_shivar" placeholder="e.g. Shahapur" />
+            </div>
         </div>
 
         <div class="row mb-3">
@@ -129,6 +134,7 @@ else
     private int _districtId;
     private int _talukaId;
     private int _villageId;
+    private string? _shivar;
     private string? _surveyGatNo;
     private string? _subdivision;
     private double? _area712Ha;
@@ -197,6 +203,7 @@ else
             DistrictId = _districtId == 0 ? null : _districtId,
             TalukaId = _talukaId == 0 ? null : _talukaId,
             VillageId = _villageId == 0 ? null : _villageId,
+            Shivar = _shivar,
             SurveyGatNo = _surveyGatNo,
             Subdivision = _subdivision,
             Area712Ha = _area712Ha,
@@ -208,6 +215,7 @@ else
         _districtId = 0;
         _talukaId = 0;
         _villageId = 0;
+        _shivar = null;
         _surveyGatNo = null;
         _subdivision = null;
         _area712Ha = null;

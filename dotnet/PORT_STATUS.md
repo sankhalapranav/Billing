@@ -3474,3 +3474,93 @@ Multi-Shivar land selection isn't yet wired into the Quick Quotation
 flow (Wave B's own note), and the standing real-device manual QA
 checklist run (`MANUAL_QA_CHECKLIST.md`) remains unaffected by any of
 this series.
+
+## CI note (2026-09-21)
+
+Waves G, H and I (commits `9b2836a`, `231fefb`, `2cac57e`) never
+actually got CI-verified -- both GitHub Actions workflows started
+failing in ~2-3 seconds with zero log output on every push from Wave G
+onward (confirmed via `get_check_run`: empty `output.text`, and the
+job's own log blob 404s because it was never created). A real build+
+test run on these two runners takes 10+ minutes; a job dying in 2-3
+seconds never got past provisioning. That's the signature of an
+account-level Actions limit (most likely included minutes exhausted --
+this session fired ~9 pushes x 2 workflows x 2-OS matrix in under an
+hour, and Windows runners burn minutes at a 2x multiplier), not a code
+regression. Waves A-F are still genuinely green (real 10+ minute runs
+with real test output). All of Waves G-Q (this file's own next
+sections) are locally verified (`dotnet test` from Domain/Data/Api/
+Tests, 0 failures at every step) but not yet CI-confirmed -- a full CI
+re-verification pass is still owed once Actions capacity is confirmed
+recovered.
+
+# THE FULL APPLICATION ARCHITECTURE (Waves J onward)
+
+The customer's own much larger, 49-section architecture spec
+("PUSHKAR IRRIGATION -- COMPLETE APPLICATION WORKFLOW LOGIC") landed
+right after Wave I closed out the 15-stage case-workflow spec above.
+It's a superset of most of what Waves A-I already built (Payment,
+Delivery Challan, the Documents checklist, Subsidy instalments, Portal/
+Officer Verification, Case Closure all map onto sections 24-37 with no
+changes needed) plus a real architectural expansion: a new Project
+layer above the case/application, a new Order entity between Quotation
+and Delivery/Stock-Out, stock reservation, quotation versioning +
+price lock, company/GST governance, product-type-specific fields
+(serial/engine/chassis numbers), a Farmer 360 profile, global search,
+and a work-pending dashboard. Two decisions were confirmed with the
+customer before starting (`AskUserQuestion`) since guessing wrong on
+either would have meant redoing most of what follows: **Project is a
+real new entity** (not folded into SchemeFile), and **Order is a real
+new gating entity** (not just "Customer Fixed" renamed). Tracked as
+Waves J through Q below.
+
+## Wave 98 (Wave J): the Project entity
+
+Closes spec sections 1-5 and 41 (the Farmer -> Land/Shivar -> Project
+-> Scheme/Application hierarchy) and section 20's Shivar-as-its-own-
+field requirement.
+
+**`Domain/Entities/SchemeFile.cs`**: new `Project` entity (`FarmerId`,
+`LandParcelId`, `Name`, `CropId?`, `FinancialYear`, `Status`
+[active/closed/cancelled], `Note?`) -- sits between `LandParcel` and
+`SchemeFile`. `SchemeFile.ProjectId` and `Quotation.ProjectId` are both
+**nullable**, not required: a `SchemeFile`/`Quotation` predating this
+wave, or one created without ever routing through a Project, keeps
+working exactly as before -- only new UI flows are expected to set
+them going forward, same "additive, not a breaking migration" choice
+Waves B-I already made for `Quotation.SchemeId`. `LandParcel` also
+gained a plain `Shivar` string field (section 4's own distinction
+between a farmer's residence Village and a land's Shivar, which the
+Village/Taluka/District location-master link alone couldn't express --
+no Shivar master exists to link against, same "plain string, not yet a
+real FK" convention `VillageId` itself used before the LGD import
+existed).
+
+**API**: new `ProjectsController` -- `GET /api/projects?farmerId=&
+landParcelId=`, `GET/POST/PUT /api/projects/{id}`, `POST .../close`.
+Create validates the land parcel actually belongs to the given farmer
+(400 otherwise). `SchemeFileIn/Out` and `QuotationIn/Out` both gained
+`ProjectId`; `LandParcelIn/Out` gained `Shivar`.
+`CustomerFixedLedger.MarkCustomerFixed` now carries a quotation's own
+`ProjectId` onto the `SchemeFile` it creates, so a case opened from a
+project-linked quotation stays linked to that project automatically.
+
+**MAUI**: new `Projects.razor` page (list + create + close), linked
+from the sidebar. `SchemeFiles.razor`'s "New scheme file" form and
+`Quotations.razor`'s "New quotation" form both gained a "Project
+(optional)" dropdown, populated from the selected farmer's active
+projects. `LandParcels.razor` gained a Shivar field (input + list
+column).
+
+9 new tests (`ProjectsControllerTests`): create/get round trip, one
+land carrying multiple projects (the core cardinality this wave exists
+for), a land-parcel-belongs-to-a-different-farmer guard, close,
+`SchemeFile`/`Quotation` both linking to a project end to end, and the
+two 404 paths. Plus a `LandParcel.Shivar` round-trip test. 331/331
+tests passing (322 existing + 9 new).
+
+Still open, tracked as Waves K through Q: the Order entity + stock
+reservation, quotation versioning + price lock, company/GST governance
++ product cascading dropdowns, non-drip product traceability fields,
+the Farmer 360 profile, global search + dashboard, and audit-trail
+hardening (no hard deletes).

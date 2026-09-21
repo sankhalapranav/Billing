@@ -27,7 +27,7 @@ public class QuotationsController(AppDbContext db) : ControllerBase
         q.Items.OrderBy(i => i.SortOrder).Select(i => new QuotationItemOut(
             i.Id, i.ProductId, i.Description, i.SizeSpec, i.Quantity, i.Unit, i.RatePaise, i.DiscountPct, i.AmountPaise, i.SortOrder
         )).ToList(),
-        q.ApplicationId, q.BankName, q.BankBranch, q.BankAccountNo, q.BankIfscCode
+        q.ApplicationId, q.BankName, q.BankBranch, q.BankAccountNo, q.BankIfscCode, q.ProjectId
     );
 
     private static void RecomputeTotals(Quotation q)
@@ -159,6 +159,7 @@ public class QuotationsController(AppDbContext db) : ControllerBase
         {
             SchemeFileId = payload.SchemeFileId,
             SchemeId = payload.SchemeId,
+            ProjectId = payload.ProjectId,
             FarmerId = payload.FarmerId,
             QuotationNumber = number,
             Date = payload.Date,
@@ -216,6 +217,7 @@ public class QuotationsController(AppDbContext db) : ControllerBase
 
         quotation.SchemeFileId = payload.SchemeFileId;
         quotation.SchemeId = payload.SchemeId;
+        quotation.ProjectId = payload.ProjectId;
         quotation.FarmerId = payload.FarmerId;
         quotation.Date = payload.Date;
         quotation.CropId = payload.CropId;

@@ -64,7 +64,8 @@ public record QuotationIn(
     string? BankName = null,
     string? BankBranch = null,
     string? BankAccountNo = null,
-    string? BankIfscCode = null
+    string? BankIfscCode = null,
+    int? ProjectId = null
 );
 
 public record QuotationOut(
@@ -95,5 +96,6 @@ public record QuotationOut(
     string? BankName,
     string? BankBranch,
     string? BankAccountNo,
-    string? BankIfscCode
+    string? BankIfscCode,
+    int? ProjectId
 );

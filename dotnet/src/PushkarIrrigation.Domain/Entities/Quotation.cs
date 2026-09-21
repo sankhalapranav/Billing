@@ -7,6 +7,11 @@ public class Quotation : EntityBase
 {
     public int? SchemeFileId { get; set; }
     public int? SchemeId { get; set; }
+
+    // Genuinely new -- lets a quotation attach to a Project (see
+    // Project.cs's own doc comment) before any SchemeFile/application
+    // exists, or for a plain cash sale that never grows one at all.
+    public int? ProjectId { get; set; }
     public int FarmerId { get; set; }
     public string QuotationNumber { get; set; } = "";
     public string Date { get; set; } = "";

@@ -147,6 +147,16 @@ else
                 }
             </select>
         </div>
+        <div class="col">
+            <label class="form-label">Project (optional)</label>
+            <select class="form-select" @bind="_projectId" disabled="@(_farmerProjects is null || _farmerProjects.Count == 0)">
+                <option value="0">-- none --</option>
+                @foreach (var p in _farmerProjects ?? [])
+                {
+                    <option value="@p.Id">@p.Name</option>
+                }
+            </select>
+        </div>
     </div>
 
     @if (_farmers.Count == 0)
@@ -288,6 +298,8 @@ else
     private int _schemeId;
     private int _schemeFileId;
     private List<SchemeFile>? _farmerSchemeFiles;
+    private int _projectId;
+    private List<Project>? _farmerProjects;
     private string? _newFarmerName;
     private DateTime _date = DateTime.Today;
     private double _cgstPct = 2.5;
@@ -368,10 +380,12 @@ else
     private async Task OnFarmerChangedAsync()
     {
         _schemeFileId = 0;
-        if (_farmerId == 0) { _farmerSchemeFiles = null; return; }
+        _projectId = 0;
+        if (_farmerId == 0) { _farmerSchemeFiles = null; _farmerProjects = null; return; }
 
         await using var db = await DbFactory.CreateDbContextAsync();
         _farmerSchemeFiles = await db.SchemeFiles.Where(sf => sf.FarmerId == _farmerId).OrderByDescending(sf => sf.Id).ToListAsync();
+        _farmerProjects = await db.Projects.Where(p => p.FarmerId == _farmerId && p.Status == "active").OrderByDescending(p => p.Id).ToListAsync();
     }
 
     /// <summary>"Quick Quotation" in the new farmer-workflow sense (not
@@ -533,6 +547,7 @@ else
             FarmerId = _farmerId,
             SchemeFileId = _schemeFileId == 0 ? null : _schemeFileId,
             SchemeId = _schemeId == 0 ? null : _schemeId,
+            ProjectId = _projectId == 0 ? null : _projectId,
             QuotationNumber = await NextQuotationNumberAsync(db),
             Date = _date.ToString("yyyy-MM-dd"),
             CropId = _cropId,
@@ -583,6 +598,8 @@ else
         _schemeId = 0;
         _schemeFileId = 0;
         _farmerSchemeFiles = null;
+        _projectId = 0;
+        _farmerProjects = null;
         _cropId = null;
         _spacingLabel = null;
         _areaHa = null;

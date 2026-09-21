@@ -45,6 +45,7 @@ public class AppDbContext : DbContext
     public DbSet<SchemeSettings> SchemeSettings => Set<SchemeSettings>();
     public DbSet<LandParcel> LandParcels => Set<LandParcel>();
     public DbSet<LandParcelCorner> LandParcelCorners => Set<LandParcelCorner>();
+    public DbSet<Project> Projects => Set<Project>();
     public DbSet<SchemeFile> SchemeFiles => Set<SchemeFile>();
     public DbSet<JointHolder> JointHolders => Set<JointHolder>();
     public DbSet<CaseStatusHistory> CaseStatusHistories => Set<CaseStatusHistory>();
@@ -232,6 +233,27 @@ public class AppDbContext : DbContext
         // LandParcel.FarmerId/DistrictId/TalukaId/VillageId are plain,
         // unconfigured columns -- same convention as Farmer's own
         // location FKs above.
+
+        modelBuilder.Entity<Project>()
+            .HasOne<LandParcel>()
+            .WithMany()
+            .HasForeignKey(p => p.LandParcelId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // Project.FarmerId is a plain, unconfigured column -- same
+        // convention as Farmer's own location FKs above.
+
+        modelBuilder.Entity<SchemeFile>()
+            .HasOne<Project>()
+            .WithMany()
+            .HasForeignKey(f => f.ProjectId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Quotation>()
+            .HasOne<Project>()
+            .WithMany()
+            .HasForeignKey(q => q.ProjectId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         modelBuilder.Entity<SchemeFile>()
             .HasOne<Scheme>()
