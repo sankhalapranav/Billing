@@ -85,6 +85,104 @@ a, .btn-link {
         margin-top: 0.15rem;
     }
 
+/* Dashboard (Home.razor) -- same stat-card pattern SchemeFiles.razor's
+   own Scheme Dashboard section already uses, extended with a coloured
+   icon badge per card (still the reference app's own --pk-* palette,
+   not new colors) so the landing page reads as a real dashboard
+   instead of a column of plain figures. */
+.dashboard-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 1.25rem;
+}
+
+    .dashboard-header h1 {
+        margin-bottom: 0.15rem;
+    }
+
+.stat-card-row {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    height: 100%;
+}
+
+.stat-card-icon {
+    width: 2.75rem;
+    height: 2.75rem;
+    min-width: 2.75rem;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+    .stat-card-icon svg {
+        width: 1.4rem;
+        height: 1.4rem;
+    }
+
+.stat-card-icon-teal { background: var(--pk-teal-light); color: var(--pk-teal-dark); }
+.stat-card-icon-blue { background: #dbeafe; color: var(--pk-blue-dark); }
+.stat-card-icon-amber { background: #fef3c7; color: #b45309; }
+.stat-card-icon-violet { background: #ede9fe; color: #6d28d9; }
+.stat-card-icon-rose { background: #ffe4e6; color: #be123c; }
+.stat-card-icon-slate { background: var(--pk-slate-light); color: var(--pk-slate); }
+
+.dashboard-card {
+    background: var(--pk-card);
+    border: 1px solid var(--pk-border);
+    border-radius: 12px;
+    padding: 1.25rem 1.4rem;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+    height: 100%;
+}
+
+.dashboard-card-title {
+    font-size: 0.95rem;
+    font-weight: 700;
+    margin-bottom: 0.9rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.low-stock-card {
+    border: 1px solid #fecdd3;
+    background: linear-gradient(180deg, #fff1f2 0%, #ffffff 60%);
+}
+
+.quick-action-btn {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    background: var(--pk-card);
+    border: 1px solid var(--pk-border);
+    border-radius: 10px;
+    padding: 0.7rem 1rem;
+    font-weight: 600;
+    color: var(--pk-text);
+    text-decoration: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.1s ease;
+}
+
+    .quick-action-btn:hover {
+        border-color: var(--pk-teal);
+        box-shadow: 0 2px 8px rgba(13, 148, 136, 0.15);
+        color: var(--pk-text);
+        transform: translateY(-1px);
+    }
+
+    .quick-action-btn svg {
+        width: 1.2rem;
+        height: 1.2rem;
+        color: var(--pk-teal-dark);
+        flex-shrink: 0;
+    }
+
 .login-page {
     display: flex;
     align-items: center;

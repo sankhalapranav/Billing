@@ -209,6 +209,13 @@ public static class Translations
 
         ["language.english"] = ("English", "English"),
         ["language.marathi"] = ("Marathi", "मराठी"),
+
+        // Wave: colourful dashboard redesign (Home.razor).
+        ["dashboard.title"] = ("Dashboard", "डॅशबोर्ड"),
+        ["dashboard.quickActions"] = ("Quick Actions", "जलद कृती"),
+        ["dashboard.newQuotation"] = ("New Quotation", "नवीन कोटेशन"),
+        ["dashboard.newInvoice"] = ("New Invoice", "नवीन इनव्हॉईस"),
+        ["dashboard.lately"] = ("Lately", "अलीकडील"),
     };
 
     // Falls back to the English label itself (not the raw key) when no

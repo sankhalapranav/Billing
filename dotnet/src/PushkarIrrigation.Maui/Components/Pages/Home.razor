@@ -6,7 +6,23 @@
 @inject UiLanguageService Lang
 @implements IDisposable
 
-<h1>@Lang.T("app.title", "Pushkar Irrigation")</h1>
+@*
+    Landing dashboard -- was a bare column of "N thing(s) on file" text
+    lines; rebuilt as a real card dashboard matching the reference DRIP
+    app's own Quotation/Scheme Dashboard screens (dark sidebar + teal
+    accents already exist in NavMenu.razor/app.css, pulled from the
+    reference frontend's own index.css -- this page is what hadn't
+    caught up to that palette yet). Reuses the existing .stat-card
+    class SchemeFiles.razor's own Scheme Dashboard section already
+    established, extended with a coloured icon badge per card.
+*@
+
+<div class="dashboard-header">
+    <div>
+        <h1>@Lang.T("app.title", "Pushkar Irrigation")</h1>
+        <p class="text-muted mb-0">@Lang.T("dashboard.title", "Dashboard")</p>
+    </div>
+</div>
 
 @if (_farmerCount is null)
 {
@@ -14,21 +30,146 @@
 }
 else
 {
-    <p>@Lang.T("dashboard.totalFarmers", "Total Farmers"): @_farmerCount</p>
-    <p>@_manufacturingCompanyCount manufacturing compan(y/ies) on file.</p>
-    <p>@_supplierCount supplier(s) on file.</p>
-    <p>@Lang.T("dashboard.quotations", "Quotations"): @_quotationCount</p>
-    <p>@Lang.T("dashboard.purchase", "Purchase"): @_purchaseCount</p>
-    <p>@_invoiceCount invoice(s) on file.</p>
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-lg-4 col-xl-2">
+            <div class="stat-card">
+                <div class="stat-card-row">
+                    <div class="stat-card-icon stat-card-icon-teal">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>
+                    </div>
+                    <div>
+                        <div class="stat-label">@Lang.T("dashboard.totalFarmers", "Total Farmers")</div>
+                        <div class="stat-value">@_farmerCount</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-4 col-xl-2">
+            <div class="stat-card">
+                <div class="stat-card-row">
+                    <div class="stat-card-icon stat-card-icon-blue">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="16" y1="13" x2="8" y2="13" /><line x1="16" y1="17" x2="8" y2="17" /></svg>
+                    </div>
+                    <div>
+                        <div class="stat-label">@Lang.T("dashboard.quotations", "Quotations")</div>
+                        <div class="stat-value">@_quotationCount</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-4 col-xl-2">
+            <div class="stat-card">
+                <div class="stat-card-row">
+                    <div class="stat-card-icon stat-card-icon-amber">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" /><line x1="3" y1="6" x2="21" y2="6" /><path d="M16 10a4 4 0 0 1-8 0" /></svg>
+                    </div>
+                    <div>
+                        <div class="stat-label">@Lang.T("dashboard.purchase", "Purchase")</div>
+                        <div class="stat-value">@_purchaseCount</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-4 col-xl-2">
+            <div class="stat-card">
+                <div class="stat-card-row">
+                    <div class="stat-card-icon stat-card-icon-violet">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="4" width="22" height="16" rx="2" ry="2" /><line x1="1" y1="10" x2="23" y2="10" /></svg>
+                    </div>
+                    <div>
+                        <div class="stat-label">@Lang.T("dashboard.sales", "Sales")</div>
+                        <div class="stat-value">@_invoiceCount</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-4 col-xl-2">
+            <div class="stat-card">
+                <div class="stat-card-row">
+                    <div class="stat-card-icon stat-card-icon-slate">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2" ry="2" /><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" /></svg>
+                    </div>
+                    <div>
+                        <div class="stat-label">@Lang.T("review.manufacturingCompany", "Manufacturing Company")</div>
+                        <div class="stat-value">@_manufacturingCompanyCount</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-4 col-xl-2">
+            <div class="stat-card">
+                <div class="stat-card-row">
+                    <div class="stat-card-icon stat-card-icon-slate">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13" /><polygon points="16 8 20 8 23 11 23 16 16 16 16 8" /><circle cx="5.5" cy="18.5" r="2.5" /><circle cx="18.5" cy="18.5" r="2.5" /></svg>
+                    </div>
+                    <div>
+                        <div class="stat-label">@Lang.T("common.supplier", "Supplier")</div>
+                        <div class="stat-value">@_supplierCount</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
 
-    @if (_lowStock is { Count: > 0 })
-    {
-        <p class="text-danger">
-            <b>@Lang.T("dashboard.lowStock", "Low Stock") (@_lowStock.Count, threshold @StockLedger.LowStockThreshold):</b>
-            @string.Join(", ", _lowStock.Select(r => $"{r.Category} {r.SizeSpec} ({r.Balance})"))
-            -- see <a href="/reports">@Lang.T("nav.reports", "Reports")</a> for the full stock list.
-        </p>
-    }
+    <div class="row g-3">
+        <div class="col-lg-7">
+            <div class="dashboard-card">
+                <div class="dashboard-card-title">@Lang.T("dashboard.quickActions", "Quick Actions")</div>
+                <div class="row g-2">
+                    <div class="col-6 col-md-3">
+                        <a class="quick-action-btn w-100" href="/farmer-filing">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="16" /><line x1="8" y1="12" x2="16" y2="12" /></svg>
+                            @Lang.T("dashboard.newFarmer", "New Farmer")
+                        </a>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <a class="quick-action-btn w-100" href="/quotations">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="12" y1="18" x2="12" y2="12" /><line x1="9" y1="15" x2="15" y2="15" /></svg>
+                            @Lang.T("dashboard.newQuotation", "New Quotation")
+                        </a>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <a class="quick-action-btn w-100" href="/purchases">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" /><line x1="3" y1="6" x2="21" y2="6" /><path d="M16 10a4 4 0 0 1-8 0" /></svg>
+                            @Lang.T("nav.purchase", "Purchase Register")
+                        </a>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <a class="quick-action-btn w-100" href="/reports">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10" /><line x1="12" y1="20" x2="12" y2="4" /><line x1="6" y1="20" x2="6" y2="14" /></svg>
+                            @Lang.T("nav.reports", "Reports")
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-5">
+            <div class="dashboard-card@(_lowStock is { Count: > 0 } ? " low-stock-card" : "")">
+                <div class="dashboard-card-title">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:1.1rem;height:1.1rem;color:var(--pk-danger)"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" /><line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" /></svg>
+                    @Lang.T("dashboard.lowStock", "Low Stock")
+                </div>
+                @if (_lowStock is { Count: > 0 })
+                {
+                    <ul class="mb-2 ps-3">
+                        @foreach (var row in _lowStock.Take(6))
+                        {
+                            <li>@row.Category @row.SizeSpec <span class="text-muted">(@row.Balance)</span></li>
+                        }
+                    </ul>
+                    @if (_lowStock.Count > 6)
+                    {
+                        <p class="text-muted small mb-2">+@(_lowStock.Count - 6) more</p>
+                    }
+                    <a href="/reports" class="btn btn-sm btn-secondary">@Lang.T("nav.reports", "Reports")</a>
+                }
+                else
+                {
+                    <p class="text-muted mb-0">No products below the low-stock threshold (@StockLedger.LowStockThreshold).</p>
+                }
+            </div>
+        </div>
+    </div>
 }
 
 @code {
