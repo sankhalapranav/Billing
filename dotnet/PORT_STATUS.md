@@ -3131,3 +3131,56 @@ flow either -- `SchemeFile.LandParcelId` exists and is nullable, but
 nothing sets it from this new path yet; expected to land alongside the
 Documents/Application waves once there's a concrete "select land" UI
 moment to attach it to.
+
+## Wave 91 (Wave C of the new farmer-case workflow): real Payment recording
+
+Closes a confirmed dead field flagged by the Core Application Flow
+audit: `Invoice.PaidPaise` was set to `0` at Invoice creation and never
+updated anywhere in the codebase -- no payment-recording endpoint or UI
+existed at all before this wave.
+
+**`Domain/Entities/Invoice.cs`**: new `Payment` entity (`InvoiceId`,
+`Date`, `AmountPaise`, `Method`, `Note?`, `RecordedBy`) -- genuinely new,
+no Python precedent, same "flat append-only row" convention as
+`AuditLog`/`CaseStatusHistory`. `AppDbContext` cascade-deletes `Payment`
+rows with their parent `Invoice`, same convention as `CaseStatusHistory`
+with `SchemeFile`. Migration: `AddPayments`.
+
+**`Data/PaymentLedger.cs`** (new) -- `Record` is the only place a
+`Payment` row is ever created, and the only place
+`Invoice.PaidPaise`/`BalancePaise`/`Status` are ever updated after
+creation: validates the amount is positive and doesn't exceed the
+pending balance (throws `PaymentValidationError` otherwise, same
+pattern as `CaseStatusLedger.CaseStatusValidationError`/
+`CustomerFixedLedger.CustomerFixedValidationError`), then sets
+`Status` to `"paid"` once the balance reaches zero or `"partial"`
+otherwise. If the invoice is linked to a `SchemeFile` case, also nudges
+that case into `CaseStages.Payment` -- but only if it hasn't already
+progressed past that stage (a second instalment paid after the case
+reached, say, Tax Invoice must not move it backward). That ordering
+check is now a reusable `CaseStages.IndexOf` helper rather than
+inline logic, since Waves D-I will likely need the same "don't
+regress the case" guard again.
+
+**API**: `POST /api/invoices/{id}/payments` (body: amount/method/date/
+note) returns the updated `InvoiceOut`; `GET /api/invoices/{id}/
+payments` lists the full instalment history.
+
+**MAUI**: `Invoices.razor` gained a "Paid" column, a "Record Payment"
+button (shown while a balance remains) opening an inline amount/method/
+date/note form, and a "Show/Hide payments" toggle listing every
+instalment recorded so far.
+
+11 new tests: 6 `PaymentLedgerTests` (paid/balance/status update, full
+payment marks paid, over-payment throws, zero/negative amount throws,
+unknown invoice throws, the case-status nudge into Payment, and that a
+case already past Payment is never moved backward) and 4 new
+`InvoicesControllerTests` (partial payment, full payment marks paid,
+over-payment 400, unknown-invoice 404). 262/262 tests passing (251
+existing + 11 new).
+
+Still open, tracked as Waves D through I: Delivery Challan, the
+Documents checklist (Bank Passbook/2 Cheques), POCRA/MahaDBT split
+subsidy-receipt tracking, Portal Upload/Officer Verification tracking,
+PR/Sanction-gated Tax Invoice with auto-generated Annexure 5/6/7, and
+the Case Closed gate.

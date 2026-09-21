@@ -45,3 +45,21 @@ public class InvoiceItem : EntityBase
     // Batch No. column.
     public string? BatchNo { get; set; }
 }
+
+/// <summary>Genuinely new -- Invoice.PaidPaise had no Python precedent
+/// and, before this wave, no code anywhere ever set it to anything but
+/// 0 at creation (see PORT_STATUS.md's Core Application Flow audit,
+/// which flagged it as a confirmed dead field). One append-only row per
+/// instalment a farmer pays toward an invoice; PaymentLedger.Record is
+/// the only place these are ever created, and the only place
+/// Invoice.PaidPaise/BalancePaise/Status are ever updated after
+/// creation.</summary>
+public class Payment : EntityBase
+{
+    public int InvoiceId { get; set; }
+    public string Date { get; set; } = "";
+    public long AmountPaise { get; set; } = 0;
+    public string Method { get; set; } = "Cash";
+    public string? Note { get; set; }
+    public string RecordedBy { get; set; } = "";
+}

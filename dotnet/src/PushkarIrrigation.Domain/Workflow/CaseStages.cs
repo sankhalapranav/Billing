@@ -68,4 +68,10 @@ public static class CaseStages
     };
 
     public static bool IsKnown(string status) => LabelsEn.ContainsKey(status);
+
+    /// <summary>Position in Ordered, or -1 for an unknown status -- lets a
+    /// caller guard against auto-advancing a case backward (e.g.
+    /// PaymentLedger only nudges a case into Payment if it hasn't already
+    /// moved past that stage).</summary>
+    public static int IndexOf(string status) => Ordered.ToList().IndexOf(status);
 }

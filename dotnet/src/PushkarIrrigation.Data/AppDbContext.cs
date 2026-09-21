@@ -32,6 +32,7 @@ public class AppDbContext : DbContext
     public DbSet<GstrFiling> GstrFilings => Set<GstrFiling>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<InvoiceItem> InvoiceItems => Set<InvoiceItem>();
+    public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<District> Districts => Set<District>();
     public DbSet<Taluka> Talukas => Set<Taluka>();
     public DbSet<Village> Villages => Set<Village>();
@@ -149,6 +150,14 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Invoice>()
             .HasIndex(i => i.InvoiceNumber)
             .IsUnique();
+
+        // Payment rows are meaningless without their parent Invoice --
+        // Cascade, same convention as CaseStatusHistory/SchemeFile above.
+        modelBuilder.Entity<Payment>()
+            .HasOne<Invoice>()
+            .WithMany()
+            .HasForeignKey(p => p.InvoiceId)
+            .OnDelete(DeleteBehavior.Cascade);
 
         modelBuilder.Entity<InvoiceItem>()
             .HasOne<Product>()

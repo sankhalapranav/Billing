@@ -7,6 +7,7 @@
 @using PushkarIrrigation.Maui.Services
 @inject IDbContextFactory<AppDbContext> DbFactory
 @inject UiLanguageService Lang
+@inject CurrentUserService CurrentUser
 @implements IDisposable
 
 <h1>Invoices</h1>
@@ -21,7 +22,7 @@ else
 {
     <table class="table">
         <thead>
-            <tr><th>Number</th><th>Farmer</th><th>Date</th><th>Total</th><th>Balance</th><th>Status</th><th></th></tr>
+            <tr><th>Number</th><th>Farmer</th><th>Date</th><th>Total</th><th>Paid</th><th>Balance</th><th>Status</th><th></th></tr>
         </thead>
         <tbody>
             @foreach (var invoice in _invoices)
@@ -31,14 +32,91 @@ else
                     <td>@FarmerName(invoice.FarmerId)</td>
                     <td>@invoice.Date</td>
                     <td>@Rupees(invoice.TotalPaise)</td>
+                    <td>@Rupees(invoice.PaidPaise)</td>
                     <td>@Rupees(invoice.BalancePaise)</td>
                     <td>@invoice.Status</td>
                     <td>
                         <button class="btn btn-sm btn-secondary" @onclick="() => SaveTaxInvoicePdfAsync(invoice)">
                             Save Tax Invoice PDF
                         </button>
+                        @if (invoice.BalancePaise > 0)
+                        {
+                            <button class="btn btn-sm btn-success" @onclick="() => TogglePaymentFormAsync(invoice)">Record Payment</button>
+                        }
+                        <button class="btn btn-sm btn-outline-secondary" @onclick="() => TogglePaymentHistoryAsync(invoice)">
+                            @(_expandedHistory == invoice.Id ? "Hide payments" : "Show payments")
+                        </button>
                     </td>
                 </tr>
+                @if (_paymentFormInvoiceId == invoice.Id)
+                {
+                    <tr>
+                        <td colspan="8">
+                            <div class="card card-body">
+                                <div class="row">
+                                    <div class="col-auto">
+                                        <label class="form-label">Amount (Rs.)</label>
+                                        <input type="number" step="0.01" class="form-control" @bind="_paymentAmountRupees" />
+                                    </div>
+                                    <div class="col-auto">
+                                        <label class="form-label">Method</label>
+                                        <select class="form-select" @bind="_paymentMethod">
+                                            <option>Cash</option>
+                                            <option>Bank Transfer</option>
+                                            <option>Cheque</option>
+                                            <option>UPI</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-auto">
+                                        <label class="form-label">Date</label>
+                                        <input type="date" class="form-control" @bind="_paymentDate" />
+                                    </div>
+                                    <div class="col">
+                                        <label class="form-label">Note (optional)</label>
+                                        <input class="form-control" @bind="_paymentNote" />
+                                    </div>
+                                </div>
+                                @if (_paymentError is not null)
+                                {
+                                    <p class="text-danger">@_paymentError</p>
+                                }
+                                <div class="mt-2">
+                                    <button class="btn btn-primary" @onclick="() => SavePaymentAsync(invoice)">Save Payment</button>
+                                    <button class="btn btn-secondary" @onclick="CancelPaymentForm">Cancel</button>
+                                </div>
+                            </div>
+                        </td>
+                    </tr>
+                }
+                @if (_expandedHistory == invoice.Id)
+                {
+                    <tr>
+                        <td colspan="8">
+                            @if (_history is null || _history.Count == 0)
+                            {
+                                <p class="text-muted"><em>No payments recorded yet.</em></p>
+                            }
+                            else
+                            {
+                                <table class="table table-sm mb-0">
+                                    <thead><tr><th>Date</th><th>Amount</th><th>Method</th><th>Recorded By</th><th>Note</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var p in _history)
+                                        {
+                                            <tr>
+                                                <td>@p.Date</td>
+                                                <td>@Rupees(p.AmountPaise)</td>
+                                                <td>@p.Method</td>
+                                                <td>@p.RecordedBy</td>
+                                                <td>@p.Note</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            }
+                        </td>
+                    </tr>
+                }
             }
         </tbody>
     </table>
@@ -56,6 +134,16 @@ else
     private List<Invoice>? _invoices;
     private List<Farmer>? _farmers;
     private string? _lastSavedPath;
+
+    private int? _paymentFormInvoiceId;
+    private decimal _paymentAmountRupees;
+    private string _paymentMethod = "Cash";
+    private DateTime _paymentDate = DateTime.Today;
+    private string? _paymentNote;
+    private string? _paymentError;
+
+    private int? _expandedHistory;
+    private List<Payment>? _history;
 
     protected override async Task OnInitializedAsync()
     {
@@ -77,6 +165,64 @@ else
     private string FarmerName(int farmerId) => _farmers!.FirstOrDefault(f => f.Id == farmerId)?.Name ?? "";
 
     private static string Rupees(long paise) => (paise / 100m).ToString("N2");
+
+    private Task TogglePaymentFormAsync(Invoice invoice)
+    {
+        if (_paymentFormInvoiceId == invoice.Id) { CancelPaymentForm(); return Task.CompletedTask; }
+
+        _paymentFormInvoiceId = invoice.Id;
+        _paymentAmountRupees = invoice.BalancePaise / 100m;
+        _paymentMethod = "Cash";
+        _paymentDate = DateTime.Today;
+        _paymentNote = null;
+        _paymentError = null;
+        return Task.CompletedTask;
+    }
+
+    private void CancelPaymentForm()
+    {
+        _paymentFormInvoiceId = null;
+        _paymentError = null;
+    }
+
+    /// <summary>MAUI-direct-database call into PaymentLedger
+    /// (PushkarIrrigation.Data) -- closes the dead Invoice.PaidPaise
+    /// field (see PORT_STATUS.md's Core Application Flow audit).</summary>
+    private async Task SavePaymentAsync(Invoice invoice)
+    {
+        _paymentError = null;
+        var amountPaise = (long)Math.Round(_paymentAmountRupees * 100m);
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        try
+        {
+            await PaymentLedger.Record(db, invoice.Id, amountPaise, _paymentMethod, CurrentUser.Current?.Name ?? "unknown",
+                _paymentDate.ToString("yyyy-MM-dd"), string.IsNullOrWhiteSpace(_paymentNote) ? null : _paymentNote);
+        }
+        catch (PaymentLedger.PaymentValidationError e)
+        {
+            _paymentError = e.Message;
+            return;
+        }
+
+        CancelPaymentForm();
+        await LoadInvoicesAsync();
+        if (_expandedHistory == invoice.Id) await LoadHistoryAsync(invoice.Id);
+    }
+
+    private async Task TogglePaymentHistoryAsync(Invoice invoice)
+    {
+        if (_expandedHistory == invoice.Id) { _expandedHistory = null; _history = null; return; }
+
+        _expandedHistory = invoice.Id;
+        await LoadHistoryAsync(invoice.Id);
+    }
+
+    private async Task LoadHistoryAsync(int invoiceId)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _history = await PaymentLedger.ListForInvoice(db, invoiceId);
+    }
 
     /// <summary>Same TaxInvoiceDocument (PushkarIrrigation.Domain.Pdf,
     /// shared with InvoicesController.TaxInvoicePdf) the API renders --

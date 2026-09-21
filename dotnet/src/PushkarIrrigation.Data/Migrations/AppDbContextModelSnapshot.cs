@@ -759,6 +759,46 @@ namespace PushkarIrrigation.Data.Migrations
                     b.ToTable("ManufacturingCompanies");
                 });
 
+            modelBuilder.Entity("PushkarIrrigation.Domain.Entities.Payment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("AmountPaise")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Date")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("InvoiceId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RecordedBy")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InvoiceId");
+
+                    b.ToTable("Payments");
+                });
+
             modelBuilder.Entity("PushkarIrrigation.Domain.Entities.Product", b =>
                 {
                     b.Property<int>("Id")
@@ -1922,6 +1962,15 @@ namespace PushkarIrrigation.Data.Migrations
                     b.HasOne("PushkarIrrigation.Domain.Entities.LandParcel", null)
                         .WithMany("Corners")
                         .HasForeignKey("LandParcelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PushkarIrrigation.Domain.Entities.Payment", b =>
+                {
+                    b.HasOne("PushkarIrrigation.Domain.Entities.Invoice", null)
+                        .WithMany()
+                        .HasForeignKey("InvoiceId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

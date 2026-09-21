@@ -57,4 +57,28 @@ public class InvoicesController(AppDbContext db) : ControllerBase
         var pdfBytes = new TaxInvoiceDocument(invoice, farmer, settings).GeneratePdf();
         return File(pdfBytes, "application/pdf", $"tax-invoice-{invoice.InvoiceNumber.Replace('/', '-')}.pdf");
     }
+
+    [HttpGet("{id:int}/payments")]
+    public async Task<ActionResult<List<PaymentOut>>> Payments(int id)
+    {
+        if (!await db.Invoices.AnyAsync(i => i.Id == id)) return NotFound("Invoice not found");
+        var payments = await PaymentLedger.ListForInvoice(db, id);
+        return payments.Select(p => new PaymentOut(p.Id, p.InvoiceId, p.Date, p.AmountPaise, p.Method, p.Note, p.RecordedBy)).ToList();
+    }
+
+    [HttpPost("{id:int}/payments")]
+    public async Task<ActionResult<InvoiceOut>> RecordPayment(int id, PaymentIn payload, string? userName = "api")
+    {
+        try
+        {
+            await PaymentLedger.Record(db, id, payload.AmountPaise, payload.Method, userName ?? "api", payload.Date, payload.Note);
+        }
+        catch (PaymentLedger.PaymentValidationError e)
+        {
+            return e.Message == "Invoice not found" ? NotFound(e.Message) : BadRequest(e.Message);
+        }
+
+        var invoice = await db.Invoices.Include(i => i.Items).FirstAsync(i => i.Id == id);
+        return ToDto(invoice);
+    }
 }

@@ -22,3 +22,7 @@ public record InvoiceOut(
     string Status,
     List<InvoiceItemOut> Items
 );
+
+public record PaymentIn(long AmountPaise, string Method, string? Date, string? Note);
+
+public record PaymentOut(int Id, int InvoiceId, string Date, long AmountPaise, string Method, string? Note, string RecordedBy);

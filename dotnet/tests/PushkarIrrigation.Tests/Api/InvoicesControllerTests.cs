@@ -126,4 +126,63 @@ public class InvoicesControllerTests : IDisposable
         var response = await _client.GetAsync("/api/invoices/999999/tax-invoice.pdf");
         Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
     }
+
+    private async Task<InvoiceOut> CreateInvoiceAsync(string farmerName, string mobile)
+    {
+        var farmer = await CreateFarmerAsync(farmerName, mobile);
+        var quote = await CreateQuotationAsync(farmer.Id);
+        var response = await _client.PostAsync($"/api/quotations/{quote.Id}/convert-to-invoice", null);
+        return (await response.Content.ReadFromJsonAsync<InvoiceOut>())!;
+    }
+
+    [Fact]
+    public async Task RecordPaymentReducesBalanceAndMovesStatusToPartial()
+    {
+        var invoice = await CreateInvoiceAsync("Payment Test Farmer", "9888800087");
+
+        var response = await _client.PostAsJsonAsync($"/api/invoices/{invoice.Id}/payments?userName=shop-owner",
+            new PaymentIn(20000, "Cash", null, "First instalment"));
+        response.EnsureSuccessStatusCode();
+        var updated = (await response.Content.ReadFromJsonAsync<InvoiceOut>())!;
+
+        Assert.Equal(20000, updated.PaidPaise);
+        Assert.Equal(invoice.TotalPaise - 20000, updated.BalancePaise);
+        Assert.Equal("partial", updated.Status);
+
+        var payments = await _client.GetFromJsonAsync<List<PaymentOut>>($"/api/invoices/{invoice.Id}/payments");
+        Assert.Single(payments!);
+        Assert.Equal(20000, payments![0].AmountPaise);
+        Assert.Equal("shop-owner", payments[0].RecordedBy);
+    }
+
+    [Fact]
+    public async Task RecordPaymentForTheFullBalanceMarksTheInvoicePaid()
+    {
+        var invoice = await CreateInvoiceAsync("Full Payment Farmer", "9888800086");
+
+        var response = await _client.PostAsJsonAsync($"/api/invoices/{invoice.Id}/payments",
+            new PaymentIn(invoice.TotalPaise, "Bank Transfer", null, null));
+        response.EnsureSuccessStatusCode();
+        var updated = (await response.Content.ReadFromJsonAsync<InvoiceOut>())!;
+
+        Assert.Equal(0, updated.BalancePaise);
+        Assert.Equal("paid", updated.Status);
+    }
+
+    [Fact]
+    public async Task RecordPaymentExceedingTheBalanceReturnsBadRequest()
+    {
+        var invoice = await CreateInvoiceAsync("Overpay Test Farmer", "9888800085");
+
+        var response = await _client.PostAsJsonAsync($"/api/invoices/{invoice.Id}/payments",
+            new PaymentIn(invoice.TotalPaise + 100, "Cash", null, null));
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task RecordPaymentForAnUnknownInvoiceReturns404()
+    {
+        var response = await _client.PostAsJsonAsync("/api/invoices/999999/payments", new PaymentIn(100, "Cash", null, null));
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
+    }
 }
