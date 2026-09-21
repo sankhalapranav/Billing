@@ -250,18 +250,72 @@ public class SchemeFilesControllerTests : IDisposable
         Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
     }
 
+    /// <summary>
+    /// Wave Q -- the old unguarded hard DELETE (no confirmation, no
+    /// reason, no audit trail, cascade-destroyed the whole case
+    /// timeline) is gone; this is what replaced it. Cancelling never
+    /// removes the row -- the case is still fetchable, just flagged.
+    /// </summary>
     [Fact]
-    public async Task DeleteRemovesTheFile()
+    public async Task CancelRequiresAReasonAndFlagsTheCaseWithoutDeletingIt()
     {
         var farmerId = await CreateFarmerAsync();
         var schemeId = await GetPocraSchemeIdAsync();
         var created = (await (await _client.PostAsJsonAsync("/api/scheme-files", new SchemeFileIn(farmerId, schemeId)))
             .Content.ReadFromJsonAsync<SchemeFileOut>())!;
 
-        (await _client.DeleteAsync($"/api/scheme-files/{created.Id}")).EnsureSuccessStatusCode();
+        var blankReason = await _client.PostAsJsonAsync($"/api/scheme-files/{created.Id}/cancel", new CancelReasonIn(""));
+        Assert.Equal(System.Net.HttpStatusCode.Conflict, blankReason.StatusCode);
 
-        var getResponse = await _client.GetAsync($"/api/scheme-files/{created.Id}");
-        Assert.Equal(System.Net.HttpStatusCode.NotFound, getResponse.StatusCode);
+        var response = await _client.PostAsJsonAsync($"/api/scheme-files/{created.Id}/cancel?userName=shop-owner", new CancelReasonIn("Farmer backed out"));
+        response.EnsureSuccessStatusCode();
+        var cancelled = (await response.Content.ReadFromJsonAsync<SchemeFileOut>())!;
+        Assert.True(cancelled.IsCancelled);
+        Assert.Equal("Farmer backed out", cancelled.CancelledReason);
+        Assert.Equal("shop-owner", cancelled.CancelledBy);
+
+        // Still there -- fetchable, same original Status, case history untouched.
+        var fetched = await _client.GetFromJsonAsync<SchemeFileOut>($"/api/scheme-files/{created.Id}");
+        Assert.NotNull(fetched);
+        Assert.True(fetched!.IsCancelled);
+        Assert.Equal("quotation_prepared", fetched.Status);
+    }
+
+    [Fact]
+    public async Task CancellingAnAlreadyCancelledCaseIsRefused()
+    {
+        var farmerId = await CreateFarmerAsync();
+        var schemeId = await GetPocraSchemeIdAsync();
+        var created = (await (await _client.PostAsJsonAsync("/api/scheme-files", new SchemeFileIn(farmerId, schemeId)))
+            .Content.ReadFromJsonAsync<SchemeFileOut>())!;
+        await _client.PostAsJsonAsync($"/api/scheme-files/{created.Id}/cancel", new CancelReasonIn("First reason"));
+
+        var response = await _client.PostAsJsonAsync($"/api/scheme-files/{created.Id}/cancel", new CancelReasonIn("Second reason"));
+        Assert.Equal(System.Net.HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ReverseCancellationReopensTheCase()
+    {
+        var farmerId = await CreateFarmerAsync();
+        var schemeId = await GetPocraSchemeIdAsync();
+        var created = (await (await _client.PostAsJsonAsync("/api/scheme-files", new SchemeFileIn(farmerId, schemeId)))
+            .Content.ReadFromJsonAsync<SchemeFileOut>())!;
+        await _client.PostAsJsonAsync($"/api/scheme-files/{created.Id}/cancel", new CancelReasonIn("Mistaken cancel"));
+
+        var response = await _client.PostAsJsonAsync($"/api/scheme-files/{created.Id}/reverse-cancellation", new CancelReasonIn("Was cancelled by mistake"));
+        response.EnsureSuccessStatusCode();
+        var reopened = (await response.Content.ReadFromJsonAsync<SchemeFileOut>())!;
+
+        Assert.False(reopened.IsCancelled);
+        Assert.Null(reopened.CancelledReason);
+    }
+
+    [Fact]
+    public async Task CancelOnAnUnknownFileReturns404()
+    {
+        var response = await _client.PostAsJsonAsync("/api/scheme-files/999999/cancel", new CancelReasonIn("Any reason"));
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Fact]

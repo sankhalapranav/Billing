@@ -39,4 +39,35 @@ public static class AuditLogger
             NewValue = newValue,
         });
     }
+
+    /// <summary>Wave Q's Cancel/Reverse actions -- an event row rather
+    /// than a plain field-diff, since "why" (a mandatory reason) matters
+    /// more here than "what changed". Unlike RecordIfChanged, always
+    /// writes a row (no oldValue==newValue skip): a cancel is always
+    /// worth recording even if, say, the status string field itself
+    /// doesn't change.</summary>
+    public static void RecordAction(
+        AppDbContext db,
+        string userName,
+        string module,
+        int entityId,
+        string entityLabel,
+        string action,
+        string? oldValue,
+        string? newValue,
+        string reason)
+    {
+        db.AuditLogs.Add(new AuditLog
+        {
+            UserName = userName,
+            Action = action,
+            Module = module,
+            EntityId = entityId,
+            EntityLabel = entityLabel,
+            FieldName = "Status",
+            OldValue = oldValue,
+            NewValue = newValue,
+            Reason = reason,
+        });
+    }
 }

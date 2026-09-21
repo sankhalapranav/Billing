@@ -3941,5 +3941,92 @@ financial summary tracks real invoiced/paid/outstanding deltas across
 a Convert-to-Invoice + payment). 399/399 tests passing (389 existing +
 10 new).
 
-Still open, tracked as Wave Q: audit-trail hardening (no hard
-deletes).
+## Wave 105 (Wave Q): audit-trail hardening (no hard deletes)
+
+Closes the customer's own full-architecture spec's audit-trail rule:
+"replace hard-delete actions ... with Cancel/Reverse + reason, backed
+by AuditLog; no important financial/stock record can be permanently
+deleted by a normal user." A full inventory of every `.Remove()` call
+and `[HttpDelete]` endpoint in the app (both `src/PushkarIrrigation.Api`
+and the MAUI pages) found exactly one real offender, one already-safe
+pattern worth reusing, and everything else either non-business data or
+already non-destructive:
+
+- **`SchemeFilesController.Delete` + `SchemeFiles.razor`'s Delete
+  button** -- the actual finding this wave exists for. Unguarded, no
+  confirmation, no reason, no audit trail -- and SQLite's own FK
+  cascade rules meant clicking it silently destroyed the entire
+  `CaseStatusHistory` timeline (Wave A) plus every recorded
+  `SubsidyInstallment` (Wave F) and `DeliveryChallan` (Wave D) for that
+  farmer's case, with zero recovery path. Fixed below.
+- `ManufacturingCompaniesController.Delete` -- already guarded
+  (refuses when referenced by a Purchase/opening-balance/GSTR-filing/
+  SchemeFile) and only ever deletes pure master data once genuinely
+  unused. Left as-is; it's the reference pattern Wave Q's own new code
+  cites.
+- `GovernmentRecordsLinksController.Delete` -- already a soft delete
+  (`IsActive = false`, no `.Remove()` at all). Left as-is.
+- `AuthController`'s `UserSession` removals -- session/auth
+  housekeeping, not business data. Left as-is.
+- `Order.Status` already documented `"cancelled"` as a valid value
+  since Wave K, but nothing ever set it -- a real, if adjacent, gap in
+  the same "Cancel with a reason, don't destroy" spirit, closed below
+  alongside the SchemeFile fix.
+
+**`Domain/Entities/AuditLog.cs`**: new `Reason` field -- an "update"
+row from the pre-existing `AuditLogger.RecordIfChanged` never sets it
+(a plain field edit doesn't carry one), but a Cancel/Reverse action
+always does. **`Domain/Entities/SchemeFile.cs`**: new `IsCancelled`/
+`CancelledReason`/`CancelledAt`/`CancelledBy` fields -- deliberately an
+orthogonal flag next to `Status`, not a 16th `CaseStages` value, so
+every place that calls `CaseStages.IndexOf`/`Ordered`/`LabelsEn`
+assuming `Status` is always one of the 15 known workflow stages stays
+correct; a case can be cancelled from any stage without redefining the
+stage vocabulary.
+
+**`Data/AuditLogger.cs`**: new `RecordAction` -- an event row (always
+written, no `oldValue == newValue` skip a plain cancel might trip)
+carrying the mandatory reason, as opposed to `RecordIfChanged`'s
+field-diff shape.
+
+**`Data/CaseCancellationLedger.cs`** (new): `Cancel` (requires a
+non-blank reason, refuses an already-cancelled or already-`CaseClosed`
+case, logs to AuditLog, flips `IsCancelled` -- nothing is ever removed,
+every child record stays exactly as it was) and `Reverse` (reopens a
+cancelled case with its own mandatory reason and its own AuditLog row,
+so the full history -- cancelled, then reversed, with both reasons --
+is preserved rather than overwritten).
+
+**`Data/OrderLedger.cs`**: new `Cancel` -- the real implementation of
+`Order.Status`'s own documented value, refused once already invoiced
+or already cancelled, logged the same way. Deliberately never reverses
+stock a Delivery Challan already moved (that's a Sales Return's job, a
+separate feature this port already has).
+
+**API**: `SchemeFilesController`'s `[HttpDelete]` is gone, replaced by
+`POST /api/scheme-files/{id}/cancel` and `.../reverse-cancellation`
+(both `CancelReasonIn(Reason)`, 409 on a blank reason or an invalid
+state transition, 404 on an unknown file). `SchemeFileOut` gained the
+four new fields. New `POST /api/orders/{orderId}/cancel` on
+`OrdersController`.
+
+**MAUI**: `SchemeFiles.razor`'s Delete button is gone, replaced by an
+inline reason box + Cancel/Reopen pair per row (a "Cancelled" badge
+once flagged). `Orders.razor` gained a matching Cancel-with-reason
+control for any order that isn't yet invoiced.
+
+10 new tests (replacing the one that exercised the now-gone hard
+delete): `SchemeFilesControllerTests` (a blank reason is refused, a
+valid cancel flags the case *without deleting it* -- still fetchable,
+same `Status`, case history untouched -- an already-cancelled case
+can't be cancelled again, Reverse reopens it, and the unknown-file 404)
+and `OrdersControllerTests` (a blank reason is refused, cancelling sets
+`Status` to `"cancelled"`, an already-invoiced order can't be
+cancelled, and the unknown-order 404). 405/405 tests passing (399
+existing + 6 net new, after replacing the obsolete delete test).
+
+This closes the full 17-wave backlog (Waves A through Q) tracked since
+the customer's original 15-stage case-workflow spec and the
+subsequent 49-section full-architecture spec. A standing item remains:
+the full CI re-verification pass owed once GitHub Actions capacity is
+confirmed recovered (see this file's own "CI note" section above).

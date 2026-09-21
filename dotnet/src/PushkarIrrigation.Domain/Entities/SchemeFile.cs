@@ -149,6 +149,22 @@ public class SchemeFile : EntityBase
     public string FileNumber { get; set; } = "";
     public string FinancialYear { get; set; } = "";
     public string Status { get; set; } = CaseStages.QuotationPrepared;
+
+    // Genuinely new -- Wave Q replaces the old hard-delete (Delete
+    // button on SchemeFiles.razor, no confirmation, no reason, no audit
+    // trail -- it cascade-deleted the entire CaseStatusHistory timeline,
+    // every recorded SubsidyInstallment and DeliveryChallan for the
+    // case) with this instead: an orthogonal flag next to Status, not a
+    // 16th CaseStages value, so CaseStages.IndexOf/Ordered/LabelsEn (and
+    // every call site that assumes Status is always one of the 15 known
+    // workflow stages) is untouched -- a case can be cancelled from any
+    // stage without redefining the stage vocabulary, and every child
+    // record (timeline, subsidy, deliveries, documents) stays exactly
+    // as it was for the record.
+    public bool IsCancelled { get; set; } = false;
+    public string? CancelledReason { get; set; }
+    public string? CancelledAt { get; set; }
+    public string? CancelledBy { get; set; }
     public int? CropId { get; set; }
     public double? IrrigationAreaHa { get; set; }
     public double? RowSpacingM { get; set; }

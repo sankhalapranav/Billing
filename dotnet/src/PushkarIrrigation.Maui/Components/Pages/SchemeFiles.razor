@@ -290,7 +290,19 @@ else
                                 </div>
                             }
                         }
-                        <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteFileAsync(f)">Delete</button>
+                        @if (f.IsCancelled)
+                        {
+                            <span class="badge bg-danger" title="@f.CancelledReason">Cancelled</span>
+                            <div class="d-inline-block">
+                                <input class="form-control form-control-sm d-inline-block" style="width:12rem" placeholder="Reason to reopen" @bind="_cancelReasons[f.Id]" />
+                                <button class="btn btn-sm btn-link p-0" @onclick="() => ReverseCancellationAsync(f.Id)">Reopen</button>
+                            </div>
+                        }
+                        else
+                        {
+                            <input class="form-control form-control-sm d-inline-block" style="width:12rem" placeholder="Reason to cancel" @bind="_cancelReasons[f.Id]" />
+                            <button class="btn btn-sm btn-outline-danger" @onclick="() => CancelCaseAsync(f.Id)">Cancel</button>
+                        }
                     </td>
                 </tr>
             }
@@ -299,6 +311,10 @@ else
     @if (!string.IsNullOrEmpty(_lastSavedChallanPath))
     {
         <p class="text-muted">Saved to: @_lastSavedChallanPath</p>
+    }
+    @if (_cancelError is not null)
+    {
+        <p class="text-danger">@_cancelError</p>
     }
     @if (_files.Count == 0)
     {
@@ -397,6 +413,8 @@ else
     private Dictionary<int, DateTime> _officerVerificationDate = new();
     private Dictionary<int, string> _officerVerificationStatus = new();
     private Dictionary<int, string> _officerVerificationRemarks = new();
+    private Dictionary<int, string> _cancelReasons = new();
+    private string? _cancelError;
 
     private int? _expandedClosure;
     private CaseClosureLedger.CaseSummary? _closureSummary;
@@ -491,6 +509,7 @@ else
             _officerVerificationDate.TryAdd(f.Id, DateTime.Today);
             _officerVerificationStatus.TryAdd(f.Id, "verified");
             _officerVerificationRemarks.TryAdd(f.Id, "");
+            _cancelReasons.TryAdd(f.Id, "");
         }
     }
 
@@ -783,13 +802,46 @@ else
         await LoadFilesAsync();
     }
 
-    private async Task DeleteFileAsync(SchemeFile f)
+    /// <summary>Wave Q's audit-trail hardening -- replaces what used to
+    /// be an unguarded hard delete (no confirmation, no reason, no
+    /// audit trail, and it cascade-destroyed the whole case timeline)
+    /// with a real Cancel action via CaseCancellationLedger. Nothing is
+    /// ever removed from the database.</summary>
+    private async Task CancelCaseAsync(int schemeFileId)
     {
+        _cancelError = null;
+        var reason = _cancelReasons.GetValueOrDefault(schemeFileId, "");
         await using var db = await DbFactory.CreateDbContextAsync();
-        var file = await db.SchemeFiles.FindAsync(f.Id);
-        if (file is null) return;
-        db.SchemeFiles.Remove(file);
-        await db.SaveChangesAsync();
+        try
+        {
+            await CaseCancellationLedger.Cancel(db, schemeFileId, reason, CurrentUser.Current?.Name ?? "unknown");
+        }
+        catch (CaseCancellationLedger.CaseCancellationError e)
+        {
+            _cancelError = e.Message;
+            return;
+        }
+
+        _cancelReasons[schemeFileId] = "";
+        await LoadFilesAsync();
+    }
+
+    private async Task ReverseCancellationAsync(int schemeFileId)
+    {
+        _cancelError = null;
+        var reason = _cancelReasons.GetValueOrDefault(schemeFileId, "");
+        await using var db = await DbFactory.CreateDbContextAsync();
+        try
+        {
+            await CaseCancellationLedger.Reverse(db, schemeFileId, reason, CurrentUser.Current?.Name ?? "unknown");
+        }
+        catch (CaseCancellationLedger.CaseCancellationError e)
+        {
+            _cancelError = e.Message;
+            return;
+        }
+
+        _cancelReasons[schemeFileId] = "";
         await LoadFilesAsync();
     }
 

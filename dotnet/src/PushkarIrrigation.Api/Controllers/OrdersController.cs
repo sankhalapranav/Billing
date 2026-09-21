@@ -106,6 +106,26 @@ public class OrdersController(AppDbContext db) : ControllerBase
         );
     }
 
+    /// <summary>Wave Q's audit-trail hardening -- the real
+    /// implementation of Order.Status's own documented "cancelled"
+    /// value (anticipated since Wave K, never wired up). See
+    /// OrderLedger.Cancel's own doc comment: never reverses stock
+    /// already moved by a Delivery Challan (a Sales Return's job), and
+    /// refused once the order's already been invoiced.</summary>
+    [HttpPost("orders/{orderId:int}/cancel")]
+    public async Task<ActionResult<OrderOut>> Cancel(int orderId, CancelReasonIn payload, string? userName = "api")
+    {
+        try
+        {
+            var order = await OrderLedger.Cancel(db, orderId, payload.Reason, userName ?? "api");
+            return ToDto(await OrderLedger.Get(db, order.Id) ?? order);
+        }
+        catch (OrderLedger.OrderValidationError e)
+        {
+            return e.Message == "Order not found" ? NotFound(e.Message) : Conflict(e.Message);
+        }
+    }
+
     [HttpGet("products/{productId:int}/availability")]
     public async Task<ActionResult<AvailabilityOut>> Availability(int productId)
     {

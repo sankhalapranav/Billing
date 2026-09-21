@@ -54,6 +54,9 @@ namespace PushkarIrrigation.Data.Migrations
                     b.Property<string>("OldValue")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Reason")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("TEXT");
 
@@ -1808,6 +1811,15 @@ namespace PushkarIrrigation.Data.Migrations
                     b.Property<string>("BillNumber")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("CancelledAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CancelledBy")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CancelledReason")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("CompletionDate")
                         .HasColumnType("TEXT");
 
@@ -1836,6 +1848,9 @@ namespace PushkarIrrigation.Data.Migrations
 
                     b.Property<string>("IrrigationSource")
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsCancelled")
+                        .HasColumnType("INTEGER");
 
                     b.Property<int?>("LandParcelId")
                         .HasColumnType("INTEGER");

@@ -61,8 +61,14 @@ public record SchemeFileOut(
     string? OfficerName,
     string? OfficerVerificationDate,
     string? VerificationStatus,
-    string? VerificationRemarks
+    string? VerificationRemarks,
+    bool IsCancelled,
+    string? CancelledReason,
+    string? CancelledAt,
+    string? CancelledBy
 );
+
+public record CancelReasonIn(string Reason);
 
 public record CaseStatusIn(string Status, string? Note);
 

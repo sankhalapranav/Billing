@@ -126,6 +126,17 @@ else
         {
             <button class="btn btn-success" @onclick="ConvertToInvoiceAsync">Convert to Invoice</button>
         }
+        @if (_selectedOrder.Status is "open" or "delivered")
+        {
+            <div class="mt-2">
+                <input class="form-control form-control-sm d-inline-block" style="width:16rem" placeholder="Reason to cancel" @bind="_cancelReason" />
+                <button class="btn btn-outline-danger btn-sm" @onclick="CancelOrderAsync">Cancel order</button>
+            </div>
+        }
+        @if (_selectedOrder.Status == "cancelled")
+        {
+            <span class="badge bg-danger">Cancelled</span>
+        }
     }
 }
 
@@ -137,6 +148,7 @@ else
     private List<DeliveryChallan>? _challans;
     private List<DeliveryLine>? _deliveryLines;
     private string? _convertError;
+    private string _cancelReason = "";
 
     protected override async Task OnInitializedAsync()
     {
@@ -281,5 +293,30 @@ else
         _selectedOrder = null;
         _deliveryLines = null;
         _challans = null;
+    }
+
+    /// <summary>Wave Q's audit-trail hardening -- the real
+    /// implementation of Order.Status's own documented "cancelled"
+    /// value. See OrderLedger.Cancel's own doc comment.</summary>
+    private async Task CancelOrderAsync()
+    {
+        if (_selectedOrder is null) return;
+        _convertError = null;
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        try
+        {
+            await OrderLedger.Cancel(db, _selectedOrder.Id, _cancelReason, CurrentUser.Current?.Name ?? "unknown");
+        }
+        catch (OrderLedger.OrderValidationError e)
+        {
+            _convertError = e.Message;
+            return;
+        }
+
+        _cancelReason = "";
+        await LoadOrdersAsync();
+        var reselect = _orders!.First(o => o.Id == _selectedOrder.Id);
+        await SelectOrderAsync(reselect);
     }
 }

@@ -179,7 +179,8 @@ public class SchemeFilesController(AppDbContext db) : ControllerBase
             f.ApplicationDate, f.PresanctionNumber, f.PresanctionDate, validUntil, daysRemaining,
             f.BillNumber, f.BillDate, f.CompletionDate,
             f.PortalApplicationNumber, f.PortalUploadDate, f.OfficerName, f.OfficerVerificationDate,
-            f.VerificationStatus, f.VerificationRemarks
+            f.VerificationStatus, f.VerificationRemarks,
+            f.IsCancelled, f.CancelledReason, f.CancelledAt, f.CancelledBy
         );
     }
 
@@ -286,14 +287,40 @@ public class SchemeFilesController(AppDbContext db) : ControllerBase
         return ToDto(file);
     }
 
-    [HttpDelete("{id:int}")]
-    public async Task<IActionResult> Delete(int id)
+    /// <summary>Wave Q's audit-trail hardening -- replaces what used to
+    /// be an unguarded hard DELETE (no confirmation, no reason, no
+    /// audit trail, and it cascade-destroyed the entire CaseStatusHistory
+    /// timeline plus every SubsidyInstallment/DeliveryChallan for the
+    /// case) with a real Cancel action. See CaseCancellationLedger's own
+    /// doc comment: nothing is ever removed, a mandatory reason is
+    /// recorded to AuditLog, and the case can be reopened via Reverse
+    /// below.</summary>
+    [HttpPost("{id:int}/cancel")]
+    public async Task<ActionResult<SchemeFileOut>> Cancel(int id, CancelReasonIn payload, string userName = "api")
     {
-        var file = await db.SchemeFiles.FindAsync(id);
-        if (file is null) return NotFound("Scheme file not found");
-        db.SchemeFiles.Remove(file);
-        await db.SaveChangesAsync();
-        return Ok(new { ok = true });
+        try
+        {
+            var file = await CaseCancellationLedger.Cancel(db, id, payload.Reason, userName);
+            return ToDto(file);
+        }
+        catch (CaseCancellationLedger.CaseCancellationError e)
+        {
+            return e.Message == "Scheme file not found" ? NotFound(e.Message) : Conflict(e.Message);
+        }
+    }
+
+    [HttpPost("{id:int}/reverse-cancellation")]
+    public async Task<ActionResult<SchemeFileOut>> ReverseCancellation(int id, CancelReasonIn payload, string userName = "api")
+    {
+        try
+        {
+            var file = await CaseCancellationLedger.Reverse(db, id, payload.Reason, userName);
+            return ToDto(file);
+        }
+        catch (CaseCancellationLedger.CaseCancellationError e)
+        {
+            return e.Message == "Scheme file not found" ? NotFound(e.Message) : Conflict(e.Message);
+        }
     }
 
     [HttpPost("{id:int}/presanction")]

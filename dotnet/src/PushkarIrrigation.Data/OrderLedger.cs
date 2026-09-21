@@ -165,4 +165,31 @@ public static class OrderLedger
 
     public static Task<Order?> Get(AppDbContext db, int id) =>
         db.Orders.Include(o => o.Items).FirstOrDefaultAsync(o => o.Id == id);
+
+    /// <summary>Wave Q's audit-trail hardening: Order.Status has
+    /// documented "cancelled" as a valid value since Wave K, but nothing
+    /// ever set it -- this is that real implementation, with a
+    /// mandatory reason recorded to AuditLog, replacing what would
+    /// otherwise be the only way to abandon an order (a hard delete this
+    /// port never actually exposed for Order, but easily could have).
+    /// Never reverses stock already moved by a Delivery Challan -- that
+    /// is a Sales Return's job (a separate, already-real feature), not
+    /// this one; cancelling only stops the order from progressing
+    /// further and is refused once it's already been invoiced.</summary>
+    public static async Task<Order> Cancel(AppDbContext db, int orderId, string reason, string userName)
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+            throw new OrderValidationError("A reason is required to cancel an order");
+
+        var order = await db.Orders.FindAsync(orderId);
+        if (order is null) throw new OrderValidationError("Order not found");
+        if (order.Status == "invoiced") throw new OrderValidationError("Can't cancel an order that's already been invoiced");
+        if (order.Status == "cancelled") throw new OrderValidationError("This order is already cancelled");
+
+        AuditLogger.RecordAction(db, userName, "Order", order.Id, order.OrderNumber, "cancel", order.Status, "cancelled", reason);
+        order.Status = "cancelled";
+        await db.SaveChangesAsync();
+
+        return order;
+    }
 }

@@ -224,4 +224,49 @@ public class OrdersControllerTests : IDisposable
         var response = await _client.GetAsync("/api/products/999999/availability");
         Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
     }
+
+    /// <summary>
+    /// Wave Q -- the real implementation of Order.Status's own
+    /// documented "cancelled" value (anticipated since Wave K, never
+    /// wired up), with a mandatory reason recorded to AuditLog.
+    /// </summary>
+    [Fact]
+    public async Task CancelRequiresAReasonAndSetsStatusToCancelled()
+    {
+        var farmerId = await CreateFarmerAsync("Order API Test Farmer 7");
+        var quotationId = await CreateQuotationAsync(farmerId, null, null);
+        var order = (await (await _client.PostAsync($"/api/quotations/{quotationId}/convert-to-order", null))
+            .Content.ReadFromJsonAsync<OrderOut>())!;
+
+        var blankReason = await _client.PostAsJsonAsync($"/api/orders/{order.Id}/cancel", new CancelReasonIn(""));
+        Assert.Equal(System.Net.HttpStatusCode.Conflict, blankReason.StatusCode);
+
+        var response = await _client.PostAsJsonAsync($"/api/orders/{order.Id}/cancel", new CancelReasonIn("Farmer changed their mind"));
+        response.EnsureSuccessStatusCode();
+        var cancelled = (await response.Content.ReadFromJsonAsync<OrderOut>())!;
+        Assert.Equal("cancelled", cancelled.Status);
+
+        var fetched = await _client.GetFromJsonAsync<OrderOut>($"/api/orders/{order.Id}");
+        Assert.Equal("cancelled", fetched!.Status);
+    }
+
+    [Fact]
+    public async Task CancelOnAnAlreadyInvoicedOrderIsRefused()
+    {
+        var farmerId = await CreateFarmerAsync("Order API Test Farmer 8");
+        var quotationId = await CreateQuotationAsync(farmerId, null, null);
+        var order = (await (await _client.PostAsync($"/api/quotations/{quotationId}/convert-to-order", null))
+            .Content.ReadFromJsonAsync<OrderOut>())!;
+        await _client.PostAsync($"/api/orders/{order.Id}/convert-to-invoice", null);
+
+        var response = await _client.PostAsJsonAsync($"/api/orders/{order.Id}/cancel", new CancelReasonIn("Too late"));
+        Assert.Equal(System.Net.HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CancelOnAnUnknownOrderReturnsNotFound()
+    {
+        var response = await _client.PostAsJsonAsync("/api/orders/999999/cancel", new CancelReasonIn("Any reason"));
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
+    }
 }
