@@ -2732,3 +2732,70 @@ modules (the two largest items from the same original bundle), and the
 location placeholder-name fix UI (not started, needs its own read of the
 real Python `/api/locations/*` "upgrade a placeholder in place" endpoint
 first).
+
+## Wave 85: location placeholder-name fix UI
+
+The smallest item left in the bundle -- closes it out. Read straight from
+the real source first: `backend/app/routers/locations.py` and its
+`frontend/src/features/farmer-filing/AddLocationInline.tsx` counterpart,
+rather than guessed.
+
+**The real feature, once read:** the bulk-seeded District/Taluka/Village
+master (`SeedData`'s LGD import) only covers a starter subset of
+Maharashtra, and wherever no verified Marathi spelling was found during
+that seed, `NameMr` falls back to the English spelling as a placeholder.
+Python's `POST /api/locations/{districts,talukas,villages}` is a
+get-or-create by `name_en`: a brand-new name inserts a row, but a name
+that already exists **upgrades that row's placeholder `name_mr` in
+place** (only when the existing `name_mr` still equals `name_en` -- never
+overwriting a real spelling someone already entered) instead of
+duplicating the row or silently ignoring the real spelling just typed.
+The React frontend exposes this as an inline "+ Add new district/taluka/
+village" control directly inside the Farmer Filing wizard's Land Details
+step, right below each dropdown -- letting whoever is filing a farmer add
+the one real location theirs is in in the moment, rather than being
+blocked on a list that can never realistically be complete (~358 talukas,
+40,000+ villages).
+
+**`Data/LocationUpsert.cs`** (new) -- `UpsertDistrict`/`UpsertTaluka`/
+`UpsertVillage`, the shared get-or-create-and-upgrade-placeholder logic,
+called by both the new `LocationsController` (API) and
+`FarmerFiling.razor`'s own inline affordance (MAUI, direct DB) so the two
+surfaces can't drift into different placeholder-upgrade behavior.
+`UpsertTaluka`/`UpsertVillage` return `null` when the parent id doesn't
+exist, same shape the delete-guard/import work in Wave 84 already
+established for "the API layer turns this into a 404, the caller decides
+what null means."
+
+**`Api/Controllers/LocationsController.cs`** (new) -- `GET
+districts`/`talukas`/`villages` (list, same query-param scoping as
+Python) plus the three `POST` upsert endpoints, 404 when a `POST
+talukas`/`villages` names an unknown parent. `Api/Dtos/LocationDtos.cs`
+mirrors Python's `DistrictOut`/`TalukaOut`/`VillageOut`/`*CreateIn`
+shapes field-for-field.
+
+**`FarmerFiling.razor`** -- an inline "+ Add new district/taluka/village"
+button below each of the three dropdowns in the Land Details section;
+clicking it reveals English-name/Marathi-name inputs and an "Add & use"
+button that calls `LocationUpsert` directly against the same
+`IDbContextFactory<AppDbContext>` every other direct-DB write on this
+page already uses, then selects the new (or placeholder-upgraded) row and
+re-triggers the same cascade `OnDistrictChangedAsync`/
+`OnTalukaChangedAsync`/`OnVillageChangedAsync` already run so the taluka/
+village dropdowns immediately reflect it. Deliberately simpler than the
+React version in one place: the taluka/village "+ Add" control is always
+available once its parent is picked, rather than replicating React's
+auto-open-when-the-list-comes-back-empty behavior -- both solve the same
+real problem (a missing taluka/village blocks nobody), the MAUI version
+just doesn't try to guess when to open itself automatically.
+
+7 new `LocationsControllerTests` (new district creates; re-adding an
+existing `name_en` doesn't duplicate; re-adding with a real Marathi
+spelling upgrades a placeholder in place; re-adding again never
+overwrites an already-real spelling; taluka/village creation chains and
+lists scoped correctly to their parent; unknown parent id on either POST
+returns 404). 219/219 tests passing (212 existing + 7 new).
+
+Deferred, unchanged: Excel export and the Customer/Purchase Returns
+modules -- the two largest items from the original bundle, still not
+started.

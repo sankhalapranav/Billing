@@ -141,6 +141,19 @@ else
                         <option value="@d.Id">@d.NameEn</option>
                     }
                 </select>
+                @if (!_addingDistrict)
+                {
+                    <button type="button" class="btn btn-link btn-sm p-0 mt-1" @onclick="() => _addingDistrict = true">@Lang.T("farmer.addNewDistrict", "+ Add new district")</button>
+                }
+                else
+                {
+                    <div class="mt-1 d-flex gap-1">
+                        <input class="form-control form-control-sm" placeholder="@Lang.T("farmer.newNameEn", "Name (English)")" @bind="_newDistrictNameEn" />
+                        <input class="form-control form-control-sm" placeholder="@Lang.T("farmer.newNameMr", "Name (Marathi)")" @bind="_newDistrictNameMr" />
+                        <button type="button" class="btn btn-primary btn-sm" disabled="@(string.IsNullOrWhiteSpace(_newDistrictNameEn) || string.IsNullOrWhiteSpace(_newDistrictNameMr))" @onclick="AddDistrictAsync">@Lang.T("farmer.addAndUse", "Add & use")</button>
+                        <button type="button" class="btn btn-link btn-sm" @onclick="() => _addingDistrict = false">@Lang.T("farmer.cancel", "Cancel")</button>
+                    </div>
+                }
             </div>
             <div class="col">
                 <label class="form-label">@Lang.T("farmer.taluka", "Taluka")</label>
@@ -151,6 +164,22 @@ else
                         <option value="@t.Id">@t.NameEn</option>
                     }
                 </select>
+                @if (_districtId != 0)
+                {
+                    @if (!_addingTaluka)
+                    {
+                        <button type="button" class="btn btn-link btn-sm p-0 mt-1" @onclick="() => _addingTaluka = true">@Lang.T("farmer.addNewTaluka", "+ Add new taluka")</button>
+                    }
+                    else
+                    {
+                        <div class="mt-1 d-flex gap-1">
+                            <input class="form-control form-control-sm" placeholder="@Lang.T("farmer.newNameEn", "Name (English)")" @bind="_newTalukaNameEn" />
+                            <input class="form-control form-control-sm" placeholder="@Lang.T("farmer.newNameMr", "Name (Marathi)")" @bind="_newTalukaNameMr" />
+                            <button type="button" class="btn btn-primary btn-sm" disabled="@(string.IsNullOrWhiteSpace(_newTalukaNameEn) || string.IsNullOrWhiteSpace(_newTalukaNameMr))" @onclick="AddTalukaAsync">@Lang.T("farmer.addAndUse", "Add & use")</button>
+                            <button type="button" class="btn btn-link btn-sm" @onclick="() => _addingTaluka = false">@Lang.T("farmer.cancel", "Cancel")</button>
+                        </div>
+                    }
+                }
             </div>
             <div class="col">
                 <label class="form-label">@Lang.T("farmer.village", "Village")</label>
@@ -161,6 +190,22 @@ else
                         <option value="@v.Id">@v.NameEn</option>
                     }
                 </select>
+                @if (_talukaId != 0)
+                {
+                    @if (!_addingVillage)
+                    {
+                        <button type="button" class="btn btn-link btn-sm p-0 mt-1" @onclick="() => _addingVillage = true">@Lang.T("farmer.addNewVillage", "+ Add new village")</button>
+                    }
+                    else
+                    {
+                        <div class="mt-1 d-flex gap-1">
+                            <input class="form-control form-control-sm" placeholder="@Lang.T("farmer.newNameEn", "Name (English)")" @bind="_newVillageNameEn" />
+                            <input class="form-control form-control-sm" placeholder="@Lang.T("farmer.newNameMr", "Name (Marathi)")" @bind="_newVillageNameMr" />
+                            <button type="button" class="btn btn-primary btn-sm" disabled="@(string.IsNullOrWhiteSpace(_newVillageNameEn) || string.IsNullOrWhiteSpace(_newVillageNameMr))" @onclick="AddVillageAsync">@Lang.T("farmer.addAndUse", "Add & use")</button>
+                            <button type="button" class="btn btn-link btn-sm" @onclick="() => _addingVillage = false">@Lang.T("farmer.cancel", "Cancel")</button>
+                        </div>
+                    }
+                }
             </div>
             <div class="col">
                 <label class="form-label">@Lang.T("farmer.surveyGatNo", "Survey No. / Gat No.")</label>
@@ -444,6 +489,22 @@ else
     private int _villageId;
     private string? _suggestedCenterQuery;
 
+    // The bulk-seeded location master only covers a starter subset of
+    // Maharashtra (see SeedData's own doc comment) -- these let whoever
+    // is filing a farmer add the one real district/taluka/village theirs
+    // is in, right here, direct-DB via LocationUpsert (same shared
+    // get-or-create/placeholder-upgrade logic LocationsController uses
+    // on the API side).
+    private bool _addingDistrict;
+    private bool _addingTaluka;
+    private bool _addingVillage;
+    private string _newDistrictNameEn = "";
+    private string _newDistrictNameMr = "";
+    private string _newTalukaNameEn = "";
+    private string _newTalukaNameMr = "";
+    private string _newVillageNameEn = "";
+    private string _newVillageNameMr = "";
+
     private List<MapCorner> _corners = new();
 
     /// <summary>
@@ -595,6 +656,8 @@ else
         _villageId = 0;
         _villages = null;
         _suggestedCenterQuery = null;
+        _addingTaluka = false;
+        _addingVillage = false;
         if (_districtId == 0) { _talukas = null; return; }
 
         await using var db = await DbFactory.CreateDbContextAsync();
@@ -605,10 +668,54 @@ else
     {
         _villageId = 0;
         _suggestedCenterQuery = null;
+        _addingVillage = false;
         if (_talukaId == 0) { _villages = null; return; }
 
         await using var db = await DbFactory.CreateDbContextAsync();
         _villages = await db.Villages.Where(v => v.TalukaId == _talukaId).OrderBy(v => v.NameEn).ToListAsync();
+    }
+
+    private async Task AddDistrictAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var district = await LocationUpsert.UpsertDistrict(db, _newDistrictNameEn.Trim(), _newDistrictNameMr.Trim());
+
+        _districts = await db.Districts.OrderBy(d => d.NameEn).ToListAsync();
+        _districtId = district.Id;
+        _newDistrictNameEn = "";
+        _newDistrictNameMr = "";
+        _addingDistrict = false;
+        await OnDistrictChangedAsync();
+    }
+
+    private async Task AddTalukaAsync()
+    {
+        if (_districtId == 0) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var taluka = await LocationUpsert.UpsertTaluka(db, _districtId, _newTalukaNameEn.Trim(), _newTalukaNameMr.Trim());
+        if (taluka is null) return;
+
+        _talukas = await db.Talukas.Where(t => t.DistrictId == _districtId).OrderBy(t => t.NameEn).ToListAsync();
+        _talukaId = taluka.Id;
+        _newTalukaNameEn = "";
+        _newTalukaNameMr = "";
+        _addingTaluka = false;
+        await OnTalukaChangedAsync();
+    }
+
+    private async Task AddVillageAsync()
+    {
+        if (_talukaId == 0) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var village = await LocationUpsert.UpsertVillage(db, _talukaId, _newVillageNameEn.Trim(), _newVillageNameMr.Trim());
+        if (village is null) return;
+
+        _villages = await db.Villages.Where(v => v.TalukaId == _talukaId).OrderBy(v => v.NameEn).ToListAsync();
+        _villageId = village.Id;
+        _newVillageNameEn = "";
+        _newVillageNameMr = "";
+        _addingVillage = false;
+        OnVillageChangedAsync();
     }
 
     /// <summary>

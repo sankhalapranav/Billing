@@ -216,6 +216,16 @@ public static class Translations
         ["dashboard.newQuotation"] = ("New Quotation", "नवीन कोटेशन"),
         ["dashboard.newInvoice"] = ("New Invoice", "नवीन इनव्हॉईस"),
         ["dashboard.lately"] = ("Lately", "अलीकडील"),
+
+        // Wave: "+ Add new district/taluka/village" inline affordance
+        // (FarmerFiling.razor), for filling the bulk-seeded location
+        // master's real gaps in place.
+        ["farmer.addNewDistrict"] = ("+ Add new district", "+ नवीन जिल्हा जोडा"),
+        ["farmer.addNewTaluka"] = ("+ Add new taluka", "+ नवीन तालुका जोडा"),
+        ["farmer.addNewVillage"] = ("+ Add new village", "+ नवीन गाव जोडा"),
+        ["farmer.newNameEn"] = ("Name (English)", "नाव (इंग्रजी)"),
+        ["farmer.newNameMr"] = ("Name (Marathi)", "नाव (मराठी)"),
+        ["farmer.addAndUse"] = ("Add & use", "जोडा आणि वापरा"),
     };
 
     // Falls back to the English label itself (not the raw key) when no
