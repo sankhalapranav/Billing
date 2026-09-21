@@ -131,6 +131,20 @@ public class PurchasesController(AppDbContext db) : ControllerBase
         return File(System.Text.Encoding.UTF8.GetBytes(csvText), "text/csv", $"purchase_register_{fy}.csv");
     }
 
+    /// <summary>Government-form-styled Excel workbook (one worksheet per
+    /// month, matching the printed Parishisht 5(अ)) -- see
+    /// RegisterExcel.cs's own doc comment for why this exists alongside
+    /// the flat CSV export above.</summary>
+    [HttpGet("annexure-5a/xlsx")]
+    public async Task<IActionResult> Annexure5AXlsx(int companyId, string? financialYear)
+    {
+        var fy = financialYear ?? FinancialYear.Current();
+        var reg = PurchaseLedger.PurchaseRegister(db, companyId, fy);
+        var settings = await db.Settings.FirstOrDefaultAsync();
+        var bytes = RegisterExcel.PurchaseRegisterWorkbook(reg, settings?.ShopName, settings?.Address, settings?.Gstin);
+        return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"purchase_register_{fy}.xlsx");
+    }
+
     /// <summary>Bulk-entry for historical Annexure 5(A) bills, at the
     /// category-quantity level the register itself tracks -- see
     /// RegisterCsv's own doc comment for why this stays separate from

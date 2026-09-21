@@ -211,4 +211,25 @@ public class PurchasesControllerTests : IDisposable
         Assert.True(bytes.Length > 2000, "12 month-pages should produce a substantial PDF");
         Assert.Equal("%PDF-", System.Text.Encoding.ASCII.GetString(bytes, 0, 5));
     }
+
+    [Fact]
+    public async Task Annexure5AXlsxReturnsARealTwelveSheetWorkbookWithTheRealBillOnItsMonth()
+    {
+        var supplierId = await CreateSupplierAsync();
+        var companyId = await CreateCompanyAsync("Ledger Test Co XLSX");
+        await CreatePurchaseAsync(supplierId, companyId, "PB-XLSX-1", "2099-04-10", new() { ["pvc_pipe"] = 50 });
+
+        var response = await _client.GetAsync($"/api/purchases/annexure-5a/xlsx?companyId={companyId}&financialYear={Fy}");
+        response.EnsureSuccessStatusCode();
+        Assert.Equal("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", response.Content.Headers.ContentType!.MediaType);
+
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        using var stream = new MemoryStream(bytes);
+        using var workbook = new ClosedXML.Excel.XLWorkbook(stream);
+        Assert.Equal(12, workbook.Worksheets.Count);
+
+        var april = workbook.Worksheets.First(w => w.Name == "04");
+        var text = string.Join("\n", april.CellsUsed().Select(c => c.GetString()));
+        Assert.Contains("PB-XLSX-1", text);
+    }
 }

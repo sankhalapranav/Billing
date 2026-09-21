@@ -6,7 +6,11 @@ customer's decision to move to:
 
 - **Backend**: ASP.NET Core Web API + Entity Framework Core + SQLite
 - **PDF generation**: QuestPDF (Annexures, Tax Invoice, Quotation)
-- **Excel generation**: ClosedXML (Annexure 5K / register exports)
+- **Excel generation**: ClosedXML -- so far the Purchase Register
+  (Parishisht 5(अ)) only, see this file's own Excel-export wave; "Annexure
+  5K" doesn't refer to a real government form (no Python/React precedent
+  exists), it was this line's own aspirational placeholder before that
+  wave scoped it against the customer's real answer
 - **UI**: .NET MAUI + Blazor, native across Windows and iOS, replacing
   the React frontend entirely (the customer's explicit choice over
   keeping React in a WebView shell)
@@ -2874,3 +2878,52 @@ against any real source -- see its own earlier note in this file: it
 traces to this port's own architecture doc, not to anything Python or
 React ever built, so there is nothing concrete to port it from; it would
 need its own requirements pass before implementation, not a guess).
+
+## Wave 87: Excel export, scoped and built -- Purchase Register only
+
+Excel export had no real source to port from (see Wave 86's own note),
+so it genuinely needed a requirements decision rather than a guess --
+asked the customer directly: a government-form-styled workbook (matching
+the printed Parishisht 5(अ) layout, not a flat data dump CSV already
+covers) for the Purchase Register specifically, as the first register.
+Sales Register/Stock Book Excel export, and any other shape, stay out of
+scope for this pass.
+
+**`Data/RegisterExcel.cs`** (new, via the `ClosedXML` NuGet package --
+pure-managed/netstandard2.0, confirmed compatible with every MAUI target
+platform before adding it, same care taken for every other dependency in
+this port) -- mirrors `RegisterDocuments.PurchaseRegister`'s own QuestPDF
+layout field-for-field rather than inventing a second, potentially-
+diverging one: one worksheet per financial-year month, the same तालुका/
+जिल्हा/वितरकाचे नाव-style header fields, a merged "{month} निरंकर"
+banner for a month with no activity, Devanagari row numbers padded to
+the same minimum eleven rows, an "OPENING BALANCE" row and a bold
+"एकूण" (total) row. Worksheet tab names stay a plain "MM" ASCII key
+(Devanagari isn't reliably safe across every Excel version's tab-name
+character set) -- the real Marathi month name is still printed in each
+sheet's own title row, and tab left-to-right order follows the same
+April..March FY order `PurchaseLedger.FyMonths` already establishes, not
+the tab name.
+
+Wired into `GET /api/purchases/annexure-5a/xlsx` (API) and a "Save Excel
+(Parishisht 5(अ))" button on `PurchaseRegister.razor` (MAUI, same
+direct-DB + `Launcher.Default.OpenAsync` pattern the existing Save PDF/
+Export CSV buttons already use).
+
+5 new tests: 4 `RegisterExcelTests` building a workbook from hand-built
+`PurchaseLedger` fixtures and reading it back with ClosedXML itself
+(worksheet count, the real bill's row and totals on April's sheet, the
+nil-month banner on May's sheet, the padded-to-eleven row numbering on a
+month with no bills at all -- not just a byte-length/magic-number
+check), plus 1 wire-level test on the real `/xlsx` endpoint. 231/231
+tests passing (226 existing + 5 new).
+
+The original backlog (Excel export, Customer/Purchase Returns, the
+location placeholder-name fix, the Manufacturing Company delete guard,
+Purchase/Sales/Stock CSV export/import) is now fully closed, each piece
+scoped and built rather than left as an open gap. What's left, honestly:
+Sales Register/Stock Book Excel export (same reasoning as this wave --
+would need its own scope decision, not assumed to want the same
+government-form treatment), and the real-device manual QA run against
+`MANUAL_QA_CHECKLIST.md` (still genuinely outstanding -- this environment
+has no way to run the MAUI app on real hardware).

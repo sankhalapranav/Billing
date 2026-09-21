@@ -44,6 +44,7 @@ else
         </p>
         <button class="btn btn-secondary mb-3" @onclick="SavePdfAsync">Save PDF (Parishisht 5(अ))</button>
         <button class="btn btn-secondary mb-3" @onclick="SaveCsvAsync">Export CSV</button>
+        <button class="btn btn-secondary mb-3" @onclick="SaveExcelAsync">Save Excel (Parishisht 5(अ))</button>
         @if (_lastSavedPdfPath is not null)
         {
             <p class="text-muted">Saved to: @_lastSavedPdfPath</p>
@@ -248,6 +249,24 @@ else
         Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, fileName);
         await File.WriteAllTextAsync(path, csvText, System.Text.Encoding.UTF8);
+
+        await Launcher.Default.OpenAsync(new OpenFileRequest(fileName, new ReadOnlyFile(path)));
+    }
+
+    private async Task SaveExcelAsync()
+    {
+        if (_register is null) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var settings = await db.Settings.FirstOrDefaultAsync();
+        var xlsxBytes = RegisterExcel.PurchaseRegisterWorkbook(_register, settings?.ShopName, settings?.Address, settings?.Gstin);
+
+        var fileName = $"purchase_register_{_register.FinancialYear}.xlsx";
+        var dir = OperatingSystem.IsWindows()
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PushkarIrrigation", "registers")
+            : Path.Combine(FileSystem.CacheDirectory, "registers");
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, fileName);
+        await File.WriteAllBytesAsync(path, xlsxBytes);
 
         await Launcher.Default.OpenAsync(new OpenFileRequest(fileName, new ReadOnlyFile(path)));
     }
