@@ -25,15 +25,36 @@ public static class Geometry
     {
         if (corners.Count == 0) return [];
 
-        var centroidLat = corners.Average(c => c.Latitude);
-        var centroidLon = corners.Average(c => c.Longitude);
-        var metersPerDegreeLon = MetersPerDegreeLat * Math.Cos(centroidLat * Math.PI / 180.0);
+        var (centroidLat, centroidLon) = Centroid(corners);
+        return corners.Select(c => ProjectPoint(c, centroidLat, centroidLon)).ToList();
+    }
 
-        return corners
-            .Select(c => new PlanePoint(
-                (c.Longitude - centroidLon) * metersPerDegreeLon,
-                (c.Latitude - centroidLat) * MetersPerDegreeLat))
-            .ToList();
+    public static (double Lat, double Lon) Centroid(IReadOnlyList<Corner> corners) =>
+        (corners.Average(c => c.Latitude), corners.Average(c => c.Longitude));
+
+    /// <summary>Same equirectangular-centred-on-centroid projection
+    /// ProjectCorners uses, exposed per-point so a single extra point
+    /// (a placed water source, not one of the field's own corners) can
+    /// be projected into the exact same local plane an already-computed
+    /// field polygon uses -- see DesignLayoutGeometry.cs.</summary>
+    public static PlanePoint ProjectPoint(Corner point, double centroidLat, double centroidLon)
+    {
+        var metersPerDegreeLon = MetersPerDegreeLat * Math.Cos(centroidLat * Math.PI / 180.0);
+        return new PlanePoint(
+            (point.Longitude - centroidLon) * metersPerDegreeLon,
+            (point.Latitude - centroidLat) * MetersPerDegreeLat);
+    }
+
+    /// <summary>Inverse of ProjectPoint -- turns a point clicked on an
+    /// on-screen local-plane canvas back into a real lat/lng, using the
+    /// same centroid the rest of that canvas's geometry was projected
+    /// from.</summary>
+    public static Corner UnprojectPoint(PlanePoint point, double centroidLat, double centroidLon)
+    {
+        var metersPerDegreeLon = MetersPerDegreeLat * Math.Cos(centroidLat * Math.PI / 180.0);
+        return new Corner(
+            centroidLat + point.Y / MetersPerDegreeLat,
+            centroidLon + point.X / metersPerDegreeLon);
     }
 
     /// <summary>Shoelace formula. Needs at least 3 points; corners are taken in click order.</summary>

@@ -386,11 +386,13 @@ public static class AnnexureDocuments
     /// - Field boundary is the corners' bounding-box rectangle, not the
     ///   true polygon -- same as Python, which draws `field.polygon`'s
     ///   own bounding box rather than the polygon itself.
-    /// - The well is always drawn at the bounding box's bottom-left
-    ///   corner (Design.WaterSourceX/Y were never ported to either
-    ///   backend's SVG code -- Python's own render_annexure_6 doesn't
-    ///   read them either, even though the columns exist on its Design
-    ///   model).
+    /// - The well is drawn at its own real placed position
+    ///   (Design.WaterSourceLatitude/Longitude, set via the interactive
+    ///   drip layout canvas) when one exists, else the bounding box's
+    ///   bottom-left corner -- the same fixed approximation this method
+    ///   always used, and what Python's own render_annexure_6 still
+    ///   uses unconditionally (its Design model carries WaterSourceX/Y
+    ///   columns that its own SVG generator has never read).
     /// - Submain lines are Design.SubmainCount evenly-spaced vertical
     ///   lines across the bounding box, each with 5 fixed tick marks --
     ///   not real polygon-clipped submain/lateral geometry (neither this
@@ -450,10 +452,16 @@ public static class AnnexureDocuments
             }
         }
 
-        // Well at the bounding box's bottom-left corner, with a dashed
-        // main line running from it up into the field.
-        var wellX = minX;
-        var wellY = minY;
+        // Well at its own real placed position when the design has one
+        // (DesignLayoutGeometry.WaterSourcePoint -- see Design.cs's own
+        // doc comment on WaterSourceLatitude/Longitude), else the
+        // bounding box's bottom-left corner, exactly as before this
+        // feature existed, with a dashed main line running from it up
+        // into the field.
+        var wellPoint = DesignLayoutGeometry.WaterSourcePoint(
+            new DesignLayoutGeometry.Bounds(minX, maxX, minY, maxY), corners, design);
+        var wellX = wellPoint.X;
+        var wellY = wellPoint.Y;
         sb.Append($"<line x1=\"{F(wellX)}\" y1=\"{Y(wellY)}\" x2=\"{F(wellX)}\" y2=\"{Y(minY + h * 0.18)}\" stroke=\"{SchematicInk}\" stroke-width=\"{F(stroke)}\" stroke-dasharray=\"{F(stroke * 3)},{F(stroke * 2)}\" />");
         sb.Append($"<circle cx=\"{F(wellX)}\" cy=\"{Y(wellY)}\" r=\"{F(dotR * 1.8)}\" fill=\"white\" stroke=\"{SchematicInk}\" stroke-width=\"{F(stroke)}\" />");
         sb.Append($"<circle cx=\"{F(wellX)}\" cy=\"{Y(wellY)}\" r=\"{F(dotR * 0.7)}\" fill=\"{SchematicInk}\" />");

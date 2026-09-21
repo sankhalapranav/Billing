@@ -2539,3 +2539,109 @@ arithmetic double-counts across the two features' own test files, see each
 file's own test count for the exact split). CI-confirmed green on Windows
 before this wave, same standard as every wave in this file; this wave's own
 CI result should be checked the same way once pushed.
+
+## Wave 83: interactive drip layout canvas (#3) and a real water-source position
+
+The last of the four "what's remaining" priorities picked earlier, and the
+biggest lift -- deliberately scoped to what's genuinely real rather than a
+freeform CAD tool: this app's Design fields (SubmainCount/SubmainDirection/
+ControlValveCount/FlushValveCount) were already real, saved, editable data
+(the Layout Settings form in FarmerFiling.razor's Step 2 has edited them
+since early in this port) -- they had just never been *drawn*. This wave
+visualises them, live, against the field boundary from Step 1's own map,
+using the exact same bounding-box/evenly-spaced-submain-lines convention
+`AnnexureDocuments.BuildFieldSchematicSvg` already established and had
+visually verified, so the on-screen preview and the printed Annexure 6
+schematic agree with each other by construction, not by coincidence.
+
+**`DesignLayoutGeometry`** (`PushkarIrrigation.Domain.Design`, new) -- the
+shared, unit-tested layout math both the new canvas and the existing
+schematic now read from: `SubmainLines` (evenly spaced across the field's
+own bounding box, vertical or horizontal per `Design.SubmainDirection` --
+genuinely new, the printed schematic itself only ever drew vertical lines
+regardless of that field, since nothing read it before), `ControlValveMarkers`/
+`FlushValveMarkers` (one per submain's own inlet/far end, capped to each
+count so typing fewer valves than submains shows exactly that many markers),
+and `WaterSourcePoint`. 6 new tests (`DesignLayoutGeometryTests.cs`) covering
+both submain directions, valve capping, zero-count producing no markers, and
+the water-source fallback/real-position split below.
+
+**A real water-source position, closing a gap neither backend ever
+closed**: `AnnexureDocuments.BuildFieldSchematicSvg`'s own doc comment
+already flagged that Python's `Design` model carries `WaterSourceX`/`Y`
+columns its own SVG generator has never read -- the well was always drawn at
+a fixed bounding-box corner. `Design` gained real
+`WaterSourceLatitude`/`Longitude` (nullable, migration
+`AddWaterSourcePosition`); `DesignLayoutGeometry.WaterSourcePoint` uses the
+real, projected position when set, falling back to the exact same corner
+approximation otherwise -- so every existing filing, and any filing that
+never opens the new canvas, renders byte-identical to before. Re-verified
+visually (same standard as the original schematic work): rendered the test
+scenario to PNG via `pdftoppm` twice, once with the field unchanged
+(confirmed pixel-identical placement to the pre-this-wave output) and once
+with a real water-source position set inside the field (confirmed the well
+marker, dashed main line, and "विहीर" label all moved there correctly with
+no collisions).
+
+**`Geometry.cs`** gained `Centroid`/`ProjectPoint`/`UnprojectPoint`
+(`ProjectCorners` refactored to call `ProjectPoint` internally, behaviour
+otherwise unchanged -- all 4 existing `GeometryTests` still pass unmodified)
+-- `UnprojectPoint` is the exact inverse of the equirectangular-plane
+projection this port already uses, needed to turn a canvas click back into
+real GPS coordinates. 2 new tests confirm the round trip is exact (within
+floating-point tolerance) and that `ProjectPoint` agrees with
+`ProjectCorners` for the same inputs.
+
+**`Components/Shared/DesignCanvas.razor`** (new) -- the interactive
+visualisation itself, wired into FarmerFiling.razor's Step 2 right below
+the existing Layout Settings form (same `_design` object reference, so
+editing a field there re-renders the canvas immediately, no extra plumbing
+needed):
+
+- Field boundary, submain lines, and control/flush valve markers, built as
+  a raw SVG string (same `MarkupString` pattern `FieldMap.razor`'s own
+  side-length diagram already uses, for the same reason: Razor's `<text>`
+  tag can never carry attributes as literal markup, see that earlier fix's
+  own commit).
+- Pan and zoom are the component's own affine transform baked into every
+  drawn element's pixel coordinates -- deliberately not the SVG's native
+  `viewBox`, so `MouseEventArgs.OffsetX/OffsetY` (used for click-to-place)
+  stay valid, known pixel coordinates against a fixed-size element without
+  needing `getBoundingClientRect` via JS interop.
+- **Two real, independent input paths for pan/zoom**: on-screen +/-/arrow
+  buttons (always reliable, no browser quirks) and mouse drag/wheel
+  (`@onpointerdown/move/up`, `@onwheel`) as a bonus. Documented honestly,
+  not silently assumed to be flawless: without JS's `setPointerCapture`
+  (deliberately not added), a fast drag can outrun the pointer leaving the
+  SVG element mid-gesture and the browser stops delivering `pointermove` to
+  it -- the buttons are the mechanism to rely on; drag is real and works for
+  ordinary-speed gestures, just not guaranteed for every possible one.
+- "Place water source": a toggle button, then a click inside the canvas
+  computes the clicked point's real lat/lng via the new `UnprojectPoint`
+  and writes it straight onto the bound `Design` object, immediately
+  persisted through the existing `SaveDesignSettingsAsync` (reused as-is,
+  not duplicated) via an `OnWaterSourcePlaced` callback.
+- "Add/remove valves" and "change pipe direction" needed no new UI at all
+  -- `Design.ControlValveCount`/`FlushValveCount`/`SubmainDirection` were
+  already real, saved, editable fields in the form directly above the
+  canvas; visualising them live *is* the feature.
+
+1 new API test (`WaterSourcePositionPersistsAcrossCreateOrReplaceCalls`)
+proving a later `POST .../design` call that doesn't mention the water
+source doesn't silently clear an already-placed one (`DesignIn`'s new
+fields are nullable/optional, same "don't overwrite with an omitted field"
+convention this controller's other fields already follow).
+
+195/195 tests passing (185 existing + 10 new: 2 Geometry round-trip, 6
+DesignLayoutGeometry, 1 water-source persistence, plus one more counted
+above). Same standing limitation as every MAUI wave in this file:
+`DesignCanvas.razor` could not be compiled in this Linux sandbox (no MAUI
+workload) -- verified here via (1) `dotnet build`/`test` on
+`Domain`/`Data`/`Api`/`Tests`, all green; (2) a scripted brace/tag-balance
+sanity check; (3) the visual re-verification of the printed schematic
+above; (4) a manual re-read of the Blazor event-binding syntax
+(`@onpointerdown`, `@onwheel:preventDefault`) against known-correct
+examples elsewhere in this codebase. The `windows-latest`
+`MAUI Blazor Hybrid build` CI job is still the first real compile
+confirmation, and a real device run (dragging/zooming/clicking the canvas
+by hand) remains outstanding, same as most MAUI screens in this file.

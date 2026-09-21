@@ -92,4 +92,28 @@ public class DesignsControllerTests : IDisposable
         var response = await _client.PostAsync($"/api/designs/{design.Id}/recalculate", null);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
+
+    [Fact]
+    public async Task WaterSourcePositionPersistsAcrossCreateOrReplaceCalls()
+    {
+        // Real position, genuinely new -- see Design.cs's own doc
+        // comment on WaterSourceLatitude/Longitude. A later save that
+        // doesn't include a water source position must not silently
+        // clear the one already placed (DesignIn's own fields are
+        // optional/nullable precisely so a client that's never touched
+        // the layout canvas can't accidentally wipe it).
+        var fileId = await CreateSchemeFileAsync();
+
+        var placed = (await (await _client.PostAsJsonAsync($"/api/scheme-files/{fileId}/design",
+            new DesignIn(WaterSourceLatitude: 22.645500, WaterSourceLongitude: 75.752400)))
+            .Content.ReadFromJsonAsync<DesignOut>())!;
+        Assert.Equal(22.645500, placed.WaterSourceLatitude);
+        Assert.Equal(75.752400, placed.WaterSourceLongitude);
+
+        var savedAgainWithoutTouchingWaterSource = (await (await _client.PostAsJsonAsync(
+            $"/api/scheme-files/{fileId}/design", new DesignIn(SubmainCount: 3)))
+            .Content.ReadFromJsonAsync<DesignOut>())!;
+        Assert.Equal(22.645500, savedAgainWithoutTouchingWaterSource.WaterSourceLatitude);
+        Assert.Equal(3, savedAgainWithoutTouchingWaterSource.SubmainCount);
+    }
 }

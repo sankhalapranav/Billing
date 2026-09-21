@@ -7,7 +7,9 @@ public record DesignIn(
     string SubmainDirection = "vertical",
     double LateralMaxLengthM = 60.0,
     int ControlValveCount = 1,
-    int FlushValveCount = 1
+    int FlushValveCount = 1,
+    double? WaterSourceLatitude = null,
+    double? WaterSourceLongitude = null
 );
 
 public record DesignOut(
@@ -23,7 +25,9 @@ public record DesignOut(
     string Status,
     double? SuggestedLateralLengthM,
     int? EstimatedPlants,
-    int? EstimatedDrippers
+    int? EstimatedDrippers,
+    double? WaterSourceLatitude,
+    double? WaterSourceLongitude
 );
 
 /// <summary>

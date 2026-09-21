@@ -1,0 +1,191 @@
+@using PushkarIrrigation.Domain.Design
+@using DesignEntity = PushkarIrrigation.Domain.Entities.Design
+
+@*
+    Interactive drip layout canvas -- genuinely new, not a Python port.
+    Visualises the real, already-editable Design fields (SubmainCount/
+    SubmainDirection/ControlValveCount/FlushValveCount, all bound to
+    the same @bind inputs the Layout Settings form above it already
+    uses, see FarmerFiling.razor's Step 2) via DesignLayoutGeometry,
+    instead of leaving them as plain unvisualised numbers. Pan and zoom
+    are their own affine transform baked into each drawn element's own
+    pixel coordinates, not the SVG's native viewBox -- deliberately, so
+    MouseEventArgs.OffsetX/OffsetY (used for click-to-place-water-source)
+    stay valid pixel coordinates within a fixed-size element, with no
+    JS interop needed to read the element's rendered size.
+
+    Pan/zoom have two input paths: on-screen +/-/arrow buttons (always
+    reliable) and mouse drag/wheel (best-effort -- a fast drag can
+    outrun the pointer leaving this SVG element mid-gesture without
+    JS's setPointerCapture, which this deliberately doesn't add; the
+    button controls are what to rely on, drag/wheel are a bonus, not
+    the primary mechanism).
+*@
+
+<div class="design-canvas-toolbar mb-2">
+    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => Zoom(1.25)">+</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => Zoom(0.8)">-</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="ResetView">Reset view</button>
+    <span class="mx-1"></span>
+    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => Pan(0, -PanStepPx)">&uarr;</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => Pan(0, PanStepPx)">&darr;</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => Pan(-PanStepPx, 0)">&larr;</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => Pan(PanStepPx, 0)">&rarr;</button>
+    <span class="mx-1"></span>
+    <button type="button" class="btn btn-sm @(_placingWaterSource ? "btn-primary" : "btn-outline-primary")" @onclick="TogglePlacingWaterSource">
+        @(_placingWaterSource ? "Click the field to place the water source..." : "Place water source")
+    </button>
+    @if (Design.WaterSourceLatitude is not null)
+    {
+        <button type="button" class="btn btn-sm btn-outline-danger" @onclick="ClearWaterSource">Clear placed water source</button>
+    }
+</div>
+
+@if (Corners.Count < 3)
+{
+    <p class="text-muted"><em>Mark at least 3 field corners on the map (Step 1) to see the layout canvas.</em></p>
+}
+else
+{
+    <svg width="@CanvasWidthPx" height="@CanvasHeightPx" viewBox="@($"0 0 {CanvasWidthPx} {CanvasHeightPx}")"
+         style="background:#f7faf9;border:1px solid var(--pk-border,#d8e2df);border-radius:8px;cursor:@(_placingWaterSource ? "crosshair" : (_isDragging ? "grabbing" : "grab"))"
+         @onclick="OnCanvasClick"
+         @onpointerdown="OnPointerDown" @onpointermove="OnPointerMove" @onpointerup="OnPointerUp" @onpointerleave="OnPointerUp"
+         @onwheel="OnWheel" @onwheel:preventDefault="true">
+        @((MarkupString)BuildSvgContent())
+    </svg>
+    <p class="text-muted small mt-1">
+        @Design.SubmainCount submain(s) (@Design.SubmainDirection), @Design.ControlValveCount control valve(s), @Design.FlushValveCount flush valve(s) --
+        @(Design.WaterSourceLatitude is not null ? "water source placed" : "water source not placed yet (shown at the field's own corner as a placeholder)")
+    </p>
+}
+
+@code {
+    private const double CanvasWidthPx = 720;
+    private const double CanvasHeightPx = 440;
+    private const double PanStepPx = 40;
+    private const string Ink = "#0d9488";
+    private const string ValveColor = "#ef4444";
+
+    // A plain lat/lng list, not the LandParcelCorner entity directly --
+    // decouples this component from that shape so a caller can pass
+    // either a saved parcel's own corners or Step 1's own in-progress,
+    // not-yet-saved MapCorner list (converted by the caller) without
+    // this component needing to know about either type.
+    [Parameter, EditorRequired] public List<Geometry.Corner> Corners { get; set; } = [];
+    [Parameter, EditorRequired] public DesignEntity Design { get; set; } = new();
+    [Parameter] public EventCallback OnWaterSourcePlaced { get; set; }
+
+    private double _zoom = 1.0;
+    private double _panXPx;
+    private double _panYPx;
+    private bool _placingWaterSource;
+    private bool _isDragging;
+    private double _dragStartClientX;
+    private double _dragStartClientY;
+    private double _dragStartPanX;
+    private double _dragStartPanY;
+
+    private void Zoom(double factor) => _zoom = Math.Clamp(_zoom * factor, 0.4, 5.0);
+    private void Pan(double dx, double dy) { _panXPx += dx; _panYPx += dy; }
+    private void ResetView() { _zoom = 1.0; _panXPx = 0; _panYPx = 0; }
+    private void TogglePlacingWaterSource() => _placingWaterSource = !_placingWaterSource;
+
+    private async Task ClearWaterSource()
+    {
+        Design.WaterSourceLatitude = null;
+        Design.WaterSourceLongitude = null;
+        if (OnWaterSourcePlaced.HasDelegate) await OnWaterSourcePlaced.InvokeAsync();
+    }
+
+    private void OnWheel(WheelEventArgs e) => Zoom(e.DeltaY < 0 ? 1.1 : 0.9);
+
+    private void OnPointerDown(PointerEventArgs e)
+    {
+        if (_placingWaterSource) return;
+        _isDragging = true;
+        _dragStartClientX = e.ClientX;
+        _dragStartClientY = e.ClientY;
+        _dragStartPanX = _panXPx;
+        _dragStartPanY = _panYPx;
+    }
+
+    private void OnPointerMove(PointerEventArgs e)
+    {
+        if (!_isDragging) return;
+        _panXPx = _dragStartPanX + (e.ClientX - _dragStartClientX);
+        _panYPx = _dragStartPanY + (e.ClientY - _dragStartClientY);
+    }
+
+    private void OnPointerUp(PointerEventArgs e) => _isDragging = false;
+
+    private (double PixelsPerMeter, double CenterX, double CenterY, double CentroidLat, double CentroidLon, List<Geometry.PlanePoint> Points, DesignLayoutGeometry.Bounds Bounds) ComputeTransform()
+    {
+        var points = Geometry.ProjectCorners(Corners).ToList();
+        var bounds = DesignLayoutGeometry.FieldBounds(points);
+        var (centroidLat, centroidLon) = Geometry.Centroid(Corners);
+
+        var baseScale = Math.Min(
+            CanvasWidthPx / Math.Max(bounds.Width, 1.0),
+            CanvasHeightPx / Math.Max(bounds.Height, 1.0)) * 0.78;
+
+        return (baseScale * _zoom, (bounds.MinX + bounds.MaxX) / 2, (bounds.MinY + bounds.MaxY) / 2, centroidLat, centroidLon, points, bounds);
+    }
+
+    private double PxX(double x, (double PixelsPerMeter, double CenterX, double CenterY, double CentroidLat, double CentroidLon, List<Geometry.PlanePoint> Points, DesignLayoutGeometry.Bounds Bounds) t) =>
+        CanvasWidthPx / 2.0 + (x - t.CenterX) * t.PixelsPerMeter + _panXPx;
+
+    private double PxY(double y, (double PixelsPerMeter, double CenterX, double CenterY, double CentroidLat, double CentroidLon, List<Geometry.PlanePoint> Points, DesignLayoutGeometry.Bounds Bounds) t) =>
+        CanvasHeightPx / 2.0 - (y - t.CenterY) * t.PixelsPerMeter + _panYPx;
+
+    private async Task OnCanvasClick(MouseEventArgs e)
+    {
+        if (!_placingWaterSource || Corners.Count < 3) return;
+        var t = ComputeTransform();
+
+        var localX = (e.OffsetX - CanvasWidthPx / 2.0 - _panXPx) / t.PixelsPerMeter + t.CenterX;
+        var localY = -(e.OffsetY - CanvasHeightPx / 2.0 - _panYPx) / t.PixelsPerMeter + t.CenterY;
+        var corner = Geometry.UnprojectPoint(new Geometry.PlanePoint(localX, localY), t.CentroidLat, t.CentroidLon);
+
+        Design.WaterSourceLatitude = corner.Latitude;
+        Design.WaterSourceLongitude = corner.Longitude;
+        _placingWaterSource = false;
+        if (OnWaterSourcePlaced.HasDelegate) await OnWaterSourcePlaced.InvokeAsync();
+    }
+
+    private static string F(double v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
+    private string BuildSvgContent()
+    {
+        var t = ComputeTransform();
+        var sb = new System.Text.StringBuilder();
+
+        // Field boundary (bounding box -- same convention the printed
+        // Annexure 6 schematic uses).
+        sb.Append($"<rect x=\"{F(PxX(t.Bounds.MinX, t))}\" y=\"{F(PxY(t.Bounds.MaxY, t))}\" width=\"{F(t.Bounds.Width * t.PixelsPerMeter)}\" height=\"{F(t.Bounds.Height * t.PixelsPerMeter)}\" fill=\"none\" stroke=\"{Ink}\" stroke-width=\"1.5\" />");
+
+        var submains = DesignLayoutGeometry.SubmainLines(t.Bounds, Design.SubmainCount, Design.SubmainDirection);
+        foreach (var line in submains)
+        {
+            sb.Append($"<line x1=\"{F(PxX(line.Start.X, t))}\" y1=\"{F(PxY(line.Start.Y, t))}\" x2=\"{F(PxX(line.End.X, t))}\" y2=\"{F(PxY(line.End.Y, t))}\" stroke=\"{Ink}\" stroke-width=\"1.2\" />");
+        }
+
+        foreach (var v in DesignLayoutGeometry.ControlValveMarkers(submains, Design.ControlValveCount))
+        {
+            sb.Append($"<circle cx=\"{F(PxX(v.X, t))}\" cy=\"{F(PxY(v.Y, t))}\" r=\"5\" fill=\"{ValveColor}\" stroke=\"white\" stroke-width=\"1\" />");
+        }
+        foreach (var v in DesignLayoutGeometry.FlushValveMarkers(submains, Design.FlushValveCount))
+        {
+            sb.Append($"<rect x=\"{F(PxX(v.X, t) - 4)}\" y=\"{F(PxY(v.Y, t) - 4)}\" width=\"8\" height=\"8\" fill=\"none\" stroke=\"{ValveColor}\" stroke-width=\"1.5\" />");
+        }
+
+        var wellPoint = DesignLayoutGeometry.WaterSourcePoint(t.Bounds, Corners, Design);
+        var wellPx = PxX(wellPoint.X, t);
+        var wellPy = PxY(wellPoint.Y, t);
+        sb.Append($"<line x1=\"{F(wellPx)}\" y1=\"{F(wellPy)}\" x2=\"{F(PxX(t.Bounds.MinX + t.Bounds.Width * 0.18, t))}\" y2=\"{F(PxY(t.Bounds.MinY + t.Bounds.Height * 0.18, t))}\" stroke=\"{Ink}\" stroke-width=\"1.2\" stroke-dasharray=\"4,3\" />");
+        sb.Append($"<circle cx=\"{F(wellPx)}\" cy=\"{F(wellPy)}\" r=\"7\" fill=\"white\" stroke=\"{Ink}\" stroke-width=\"1.5\" />");
+        sb.Append($"<circle cx=\"{F(wellPx)}\" cy=\"{F(wellPy)}\" r=\"3\" fill=\"{Ink}\" />");
+
+        return sb.ToString();
+    }
+}

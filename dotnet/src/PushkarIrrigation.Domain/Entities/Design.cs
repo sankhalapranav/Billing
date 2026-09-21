@@ -25,6 +25,17 @@ public class Design : EntityBase
     public int FlushValveCount { get; set; } = 1;
     public string Status { get; set; } = "draft";
 
+    // The water source's own real position -- genuinely new, not left
+    // unused the way Python's own Design model carries WaterSourceX/Y
+    // columns that neither backend's schematic SVG generator has ever
+    // read (see AnnexureDocuments.BuildFieldSchematicSvg's own doc
+    // comment). Null means "not placed yet" -- every existing filing,
+    // and every filing that never touches the interactive layout
+    // canvas, stays on the same bounding-box-corner approximation the
+    // schematic always used.
+    public double? WaterSourceLatitude { get; set; }
+    public double? WaterSourceLongitude { get; set; }
+
     // Persisted from the last recalculate call so printed papers show
     // exactly what the operator saw on screen, not a silent recompute --
     // same reasoning as the Python original's own persisted columns.

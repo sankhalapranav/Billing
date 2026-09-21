@@ -23,7 +23,8 @@ public class DesignsController(AppDbContext db) : ControllerBase
     private static DesignOut ToDto(Design d) => new(
         d.Id, d.SchemeFileId, d.OrientationMode, d.ScaleCmToM, d.SubmainCount, d.SubmainDirection,
         d.LateralMaxLengthM, d.ControlValveCount, d.FlushValveCount, d.Status,
-        d.SuggestedLateralLengthM, d.EstimatedPlants, d.EstimatedDrippers
+        d.SuggestedLateralLengthM, d.EstimatedPlants, d.EstimatedDrippers,
+        d.WaterSourceLatitude, d.WaterSourceLongitude
     );
 
     [HttpGet("scheme-files/{fileId:int}/design")]
@@ -53,6 +54,8 @@ public class DesignsController(AppDbContext db) : ControllerBase
         design.LateralMaxLengthM = payload.LateralMaxLengthM;
         design.ControlValveCount = payload.ControlValveCount;
         design.FlushValveCount = payload.FlushValveCount;
+        if (payload.WaterSourceLatitude is not null) design.WaterSourceLatitude = payload.WaterSourceLatitude;
+        if (payload.WaterSourceLongitude is not null) design.WaterSourceLongitude = payload.WaterSourceLongitude;
 
         await db.SaveChangesAsync();
         return ToDto(design);

@@ -250,6 +250,12 @@ namespace PushkarIrrigation.Data.Migrations
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<double?>("WaterSourceLatitude")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("WaterSourceLongitude")
+                        .HasColumnType("REAL");
+
                     b.Property<string>("WaterSourceType")
                         .IsRequired()
                         .HasColumnType("TEXT");

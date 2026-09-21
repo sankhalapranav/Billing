@@ -236,6 +236,10 @@ else
         <button class="btn btn-secondary mb-3" @onclick="SaveDesignSettingsAsync">Save layout settings</button>
         <button class="btn btn-outline-primary mb-3 ms-2" @onclick="RecalculateAsync">@Lang.T("design.fillFromCalculation", "Fill from calculation")</button>
 
+        <h4>Layout preview</h4>
+        <p class="text-muted"><em>A live drawing of the submains/valves above against the field marked in Step 1 -- drag or use the arrow buttons to pan, the +/- buttons (or mouse wheel) to zoom, and "Place water source" to mark its real position (used here and on the printed Annexure 6 schematic instead of a corner placeholder).</em></p>
+        <DesignCanvas Corners="DesignCanvasCorners" Design="_design" OnWaterSourcePlaced="SaveDesignSettingsAsync" />
+
         @if (_design.SuggestedLateralLengthM is not null)
         {
             <div class="row mb-3">
@@ -635,6 +639,14 @@ else
         _mapAreaHa = Geometry.AreaHa(points);
     }
 
+    // Same not-yet-saved-corner filter ComputeAreaFromCorners uses --
+    // DesignCanvas.razor draws against Step 1's own live corners, not a
+    // separately-reloaded LandParcel, so it stays in sync the moment a
+    // corner is placed/moved without needing to save and reload.
+    private List<Geometry.Corner> DesignCanvasCorners =>
+        _corners.Where(c => c.Latitude is not null && c.Longitude is not null)
+            .Select(c => new Geometry.Corner(c.Latitude!.Value, c.Longitude!.Value)).ToList();
+
     // Uploads directory for this MAUI app's own local files (7/12
     // extracts, presanction letters) -- same OS-dependent convention
     // SavePapersPdfAsync already uses for saved PDFs, just a different
@@ -761,6 +773,8 @@ else
         design.LateralMaxLengthM = _design.LateralMaxLengthM;
         design.ControlValveCount = _design.ControlValveCount;
         design.FlushValveCount = _design.FlushValveCount;
+        design.WaterSourceLatitude = _design.WaterSourceLatitude;
+        design.WaterSourceLongitude = _design.WaterSourceLongitude;
         await db.SaveChangesAsync();
         _design = design;
     }

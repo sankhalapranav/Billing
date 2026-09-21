@@ -46,4 +46,35 @@ public class GeometryTests
         Assert.Equal(4, sides.Count);
         Assert.All(sides, s => Assert.True(s > 0));
     }
+
+    [Fact]
+    public void ProjectThenUnprojectRoundTripsBackToTheOriginalLatLng()
+    {
+        // The interactive canvas's own click-to-place-water-source
+        // feature depends on this round trip being exact (within
+        // floating-point tolerance) -- a click projected to a local
+        // point must unproject back to real GPS coordinates a farmer
+        // would recognise as where they actually clicked.
+        var (centroidLat, centroidLon) = Geometry.Centroid(ReferenceCorners);
+        foreach (var corner in ReferenceCorners)
+        {
+            var projected = Geometry.ProjectPoint(corner, centroidLat, centroidLon);
+            var roundTripped = Geometry.UnprojectPoint(projected, centroidLat, centroidLon);
+            Assert.Equal(corner.Latitude, roundTripped.Latitude, precision: 9);
+            Assert.Equal(corner.Longitude, roundTripped.Longitude, precision: 9);
+        }
+    }
+
+    [Fact]
+    public void ProjectPointAgreesWithProjectCornersForTheSamePoints()
+    {
+        var (centroidLat, centroidLon) = Geometry.Centroid(ReferenceCorners);
+        var viaProjectCorners = Geometry.ProjectCorners(ReferenceCorners);
+        for (var i = 0; i < ReferenceCorners.Length; i++)
+        {
+            var viaProjectPoint = Geometry.ProjectPoint(ReferenceCorners[i], centroidLat, centroidLon);
+            Assert.Equal(viaProjectCorners[i].X, viaProjectPoint.X, precision: 6);
+            Assert.Equal(viaProjectCorners[i].Y, viaProjectPoint.Y, precision: 6);
+        }
+    }
 }
