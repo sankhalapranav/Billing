@@ -386,4 +386,75 @@ public class SchemeFilesControllerTests : IDisposable
         var response = await _client.GetAsync("/api/scheme-files/999999/documents-checklist");
         Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
     }
+
+    [Fact]
+    public async Task RecordPortalUploadSetsFieldsAndTransitionsTheCase()
+    {
+        var farmerId = await CreateFarmerAsync();
+        var schemeId = await GetPocraSchemeIdAsync();
+        var created = (await (await _client.PostAsJsonAsync("/api/scheme-files", new SchemeFileIn(farmerId, schemeId)))
+            .Content.ReadFromJsonAsync<SchemeFileOut>())!;
+
+        var response = await _client.PostAsJsonAsync($"/api/scheme-files/{created.Id}/portal-upload", new PortalUploadIn("MHDBT-99887", "2026-09-21"));
+        response.EnsureSuccessStatusCode();
+        var updated = (await response.Content.ReadFromJsonAsync<SchemeFileOut>())!;
+
+        Assert.Equal("MHDBT-99887", updated.PortalApplicationNumber);
+        Assert.Equal("portal_upload", updated.Status);
+    }
+
+    [Fact]
+    public async Task RecordOfficerVerificationVerifiedTransitionsTheCase()
+    {
+        var farmerId = await CreateFarmerAsync();
+        var schemeId = await GetPocraSchemeIdAsync();
+        var created = (await (await _client.PostAsJsonAsync("/api/scheme-files", new SchemeFileIn(farmerId, schemeId)))
+            .Content.ReadFromJsonAsync<SchemeFileOut>())!;
+
+        var response = await _client.PostAsJsonAsync($"/api/scheme-files/{created.Id}/officer-verification",
+            new OfficerVerificationIn("K. Patil", "2026-09-22", "verified", "All good"));
+        response.EnsureSuccessStatusCode();
+        var updated = (await response.Content.ReadFromJsonAsync<SchemeFileOut>())!;
+
+        Assert.Equal("K. Patil", updated.OfficerName);
+        Assert.Equal("verified", updated.VerificationStatus);
+        Assert.Equal("officer_verification", updated.Status);
+    }
+
+    [Fact]
+    public async Task RecordOfficerVerificationRejectedNeverAdvancesTheCase()
+    {
+        var farmerId = await CreateFarmerAsync();
+        var schemeId = await GetPocraSchemeIdAsync();
+        var created = (await (await _client.PostAsJsonAsync("/api/scheme-files", new SchemeFileIn(farmerId, schemeId)))
+            .Content.ReadFromJsonAsync<SchemeFileOut>())!;
+
+        var response = await _client.PostAsJsonAsync($"/api/scheme-files/{created.Id}/officer-verification",
+            new OfficerVerificationIn("K. Patil", "2026-09-22", "rejected", "Missing bank passbook"));
+        response.EnsureSuccessStatusCode();
+        var updated = (await response.Content.ReadFromJsonAsync<SchemeFileOut>())!;
+
+        Assert.Equal("rejected", updated.VerificationStatus);
+        Assert.Equal("quotation_prepared", updated.Status);
+    }
+
+    [Fact]
+    public async Task RecordOfficerVerificationWithAnUnknownStatusReturnsBadRequest()
+    {
+        var farmerId = await CreateFarmerAsync();
+        var schemeId = await GetPocraSchemeIdAsync();
+        var created = (await (await _client.PostAsJsonAsync("/api/scheme-files", new SchemeFileIn(farmerId, schemeId)))
+            .Content.ReadFromJsonAsync<SchemeFileOut>())!;
+
+        var response = await _client.PostAsJsonAsync($"/api/scheme-files/{created.Id}/officer-verification",
+            new OfficerVerificationIn("K. Patil", "2026-09-22", "maybe", null));
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task RecordPortalUploadForAnUnknownFileReturns404()
+    {
+        var response = await _client.PostAsJsonAsync("/api/scheme-files/999999/portal-upload", new PortalUploadIn("X", "2026-09-21"));
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
+    }
 }

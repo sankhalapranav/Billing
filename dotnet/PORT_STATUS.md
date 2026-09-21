@@ -3331,3 +3331,46 @@ zero-amount 400, unknown-file/installment 404s). 299/299 tests passing
 Still open, tracked as Waves G through I: Portal Upload/Officer
 Verification tracking, PR/Sanction-gated Tax Invoice with
 auto-generated Annexure 5/6/7, and the Case Closed gate.
+
+## Wave 95 (Wave G of the new farmer-case workflow): Portal Upload + Agriculture Officer Verification
+
+Closes "Portal: Upload all required documents and track verification"
+and the "Agriculture Officer Verification" stage. Unlike Delivery
+Challans/Payments/Subsidy Instalments, a case realistically has exactly
+*one* portal submission and *one* verification outcome, not a
+repeatable list -- so this landed as six new plain fields on
+`SchemeFile` itself (`PortalApplicationNumber`, `PortalUploadDate`,
+`OfficerName`, `OfficerVerificationDate`, `VerificationStatus`,
+`VerificationRemarks`), same convention as the existing
+`PresanctionNumber`/`PresanctionDate` pair, rather than a new entity.
+Migration: `AddPortalAndOfficerVerification`.
+
+**`Data/PortalVerificationLedger.cs`** (new) -- `RecordPortalUpload` is
+the only place the portal fields are set; it nudges the case into
+`CaseStages.PortalUpload` (same non-regression guard established for
+every other wave in this series). `RecordOfficerVerification` takes a
+`"verified"`/`"rejected"` status (throws on anything else): a
+**verified** outcome nudges the case into `CaseStages.OfficerVerification`;
+a **rejected** outcome never advances the case (the shop needs to fix
+something and re-submit) but the officer's name/date/remarks are still
+saved, so the rejection reason stays visible on the case.
+
+**API**: `POST /api/scheme-files/{id}/portal-upload`, `POST
+.../officer-verification`. `SchemeFileOut` gained the six new fields.
+
+**MAUI**: `SchemeFiles.razor` gained a "Show/Hide portal/verification"
+toggle per file revealing two small inline forms -- Portal Upload
+(application number + date) and Officer Verification (officer name,
+date, Verified/Rejected, optional remarks) -- each showing its current
+recorded state (with a red/green remark line) once something has been
+entered.
+
+11 new tests: 6 `PortalVerificationLedgerTests` (field updates, both
+status nudges, that a rejection never advances the case, invalid-status
+throwing, the non-regression guard) and 5 new
+`SchemeFilesControllerTests` (portal upload + status nudge, verified
+transitions, rejected stays put, invalid status 400, unknown-file 404).
+310/310 tests passing (299 existing + 11 new).
+
+Still open, tracked as Waves H and I: PR/Sanction-gated Tax Invoice
+with auto-generated Annexure 5/6/7, and the Case Closed gate.

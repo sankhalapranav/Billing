@@ -53,7 +53,13 @@ public record SchemeFileOut(
     int? PresanctionDaysRemaining,
     string? BillNumber,
     string? BillDate,
-    string? CompletionDate
+    string? CompletionDate,
+    string? PortalApplicationNumber,
+    string? PortalUploadDate,
+    string? OfficerName,
+    string? OfficerVerificationDate,
+    string? VerificationStatus,
+    string? VerificationRemarks
 );
 
 public record CaseStatusIn(string Status, string? Note);
@@ -61,3 +67,7 @@ public record CaseStatusIn(string Status, string? Note);
 public record CaseStatusHistoryOut(int Id, string Status, string? Note, string UserName, DateTime AtUtc);
 
 public record DocumentChecklistOut(List<string> Missing, bool IsComplete);
+
+public record PortalUploadIn(string ApplicationNumber, string UploadDate);
+
+public record OfficerVerificationIn(string OfficerName, string VerificationDate, string Status, string? Remarks);

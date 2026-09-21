@@ -222,6 +222,41 @@ else
                                 </ul>
                             }
                         }
+                        <button class="btn btn-sm btn-link" @onclick="() => TogglePortalAsync(f.Id)">
+                            @(_expandedPortal == f.Id ? "Hide portal/verification" : "Show portal/verification")
+                        </button>
+                        @if (_expandedPortal == f.Id)
+                        {
+                            <div class="border rounded p-2 mb-1">
+                                <div>
+                                    <strong>Portal Upload</strong>
+                                    @if (!string.IsNullOrEmpty(f.PortalApplicationNumber))
+                                    {
+                                        <span class="text-success"> -- @f.PortalApplicationNumber (@f.PortalUploadDate)</span>
+                                    }
+                                    <br />
+                                    <input class="form-control form-control-sm d-inline-block" style="width:10rem" placeholder="Application No." @bind="_portalApplicationNumber[f.Id]" />
+                                    <input type="date" class="form-control form-control-sm d-inline-block" style="width:9rem" @bind="_portalUploadDate[f.Id]" />
+                                    <button class="btn btn-sm btn-link p-0" @onclick="() => RecordPortalUploadAsync(f.Id)">Record</button>
+                                </div>
+                                <div class="mt-1">
+                                    <strong>Officer Verification</strong>
+                                    @if (!string.IsNullOrEmpty(f.VerificationStatus))
+                                    {
+                                        <span class="@(f.VerificationStatus == "verified" ? "text-success" : "text-danger")"> -- @f.VerificationStatus by @f.OfficerName on @f.OfficerVerificationDate@(string.IsNullOrEmpty(f.VerificationRemarks) ? "" : $" ({f.VerificationRemarks})")</span>
+                                    }
+                                    <br />
+                                    <input class="form-control form-control-sm d-inline-block" style="width:9rem" placeholder="Officer name" @bind="_officerName[f.Id]" />
+                                    <input type="date" class="form-control form-control-sm d-inline-block" style="width:9rem" @bind="_officerVerificationDate[f.Id]" />
+                                    <select class="form-select form-select-sm d-inline-block" style="width:8rem" @bind="_officerVerificationStatus[f.Id]">
+                                        <option value="verified">Verified</option>
+                                        <option value="rejected">Rejected</option>
+                                    </select>
+                                    <input class="form-control form-control-sm d-inline-block" style="width:10rem" placeholder="Remarks (optional)" @bind="_officerVerificationRemarks[f.Id]" />
+                                    <button class="btn btn-sm btn-link p-0" @onclick="() => RecordOfficerVerificationAsync(f.Id)">Record</button>
+                                </div>
+                            </div>
+                        }
                         <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteFileAsync(f)">Delete</button>
                     </td>
                 </tr>
@@ -310,6 +345,14 @@ else
     private Dictionary<int, decimal> _receiptAmountRupees = new();
     private Dictionary<int, DateTime> _receiptDate = new();
 
+    private int? _expandedPortal;
+    private Dictionary<int, string> _portalApplicationNumber = new();
+    private Dictionary<int, DateTime> _portalUploadDate = new();
+    private Dictionary<int, string> _officerName = new();
+    private Dictionary<int, DateTime> _officerVerificationDate = new();
+    private Dictionary<int, string> _officerVerificationStatus = new();
+    private Dictionary<int, string> _officerVerificationRemarks = new();
+
     private static string Rupees(long paise) => (paise / 100m).ToString("N2");
 
     private const int PresanctionValidityDays = 30;
@@ -393,6 +436,13 @@ else
             _presanctionNumber.TryAdd(f.Id, "");
             _presanctionDate.TryAdd(f.Id, DateTime.Today);
             _statusEdits[f.Id] = f.Status;
+
+            _portalApplicationNumber.TryAdd(f.Id, "");
+            _portalUploadDate.TryAdd(f.Id, DateTime.Today);
+            _officerName.TryAdd(f.Id, "");
+            _officerVerificationDate.TryAdd(f.Id, DateTime.Today);
+            _officerVerificationStatus.TryAdd(f.Id, "verified");
+            _officerVerificationRemarks.TryAdd(f.Id, "");
         }
     }
 
@@ -605,6 +655,47 @@ else
 
         await LoadFilesAsync();
         await LoadSubsidyInstallmentsAsync(inst.SchemeFileId);
+    }
+
+    private void TogglePortalAsync(int schemeFileId) =>
+        _expandedPortal = _expandedPortal == schemeFileId ? null : schemeFileId;
+
+    /// <summary>MAUI-direct-database call into PortalVerificationLedger
+    /// (PushkarIrrigation.Data) -- see that file's own doc comment.</summary>
+    private async Task RecordPortalUploadAsync(int schemeFileId)
+    {
+        if (string.IsNullOrWhiteSpace(_portalApplicationNumber.GetValueOrDefault(schemeFileId))) return;
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        try
+        {
+            await PortalVerificationLedger.RecordPortalUpload(db, schemeFileId, _portalApplicationNumber[schemeFileId],
+                _portalUploadDate.GetValueOrDefault(schemeFileId, DateTime.Today).ToString("yyyy-MM-dd"), CurrentUser.Current?.Name ?? "unknown");
+        }
+        catch (PortalVerificationLedger.PortalVerificationValidationError)
+        {
+            return;
+        }
+        await LoadFilesAsync();
+    }
+
+    private async Task RecordOfficerVerificationAsync(int schemeFileId)
+    {
+        if (string.IsNullOrWhiteSpace(_officerName.GetValueOrDefault(schemeFileId))) return;
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        try
+        {
+            await PortalVerificationLedger.RecordOfficerVerification(db, schemeFileId, _officerName[schemeFileId],
+                _officerVerificationDate.GetValueOrDefault(schemeFileId, DateTime.Today).ToString("yyyy-MM-dd"),
+                _officerVerificationStatus.GetValueOrDefault(schemeFileId, "verified"), CurrentUser.Current?.Name ?? "unknown",
+                string.IsNullOrWhiteSpace(_officerVerificationRemarks.GetValueOrDefault(schemeFileId)) ? null : _officerVerificationRemarks[schemeFileId]);
+        }
+        catch (PortalVerificationLedger.PortalVerificationValidationError)
+        {
+            return;
+        }
+        await LoadFilesAsync();
     }
 
     private async Task DeleteFileAsync(SchemeFile f)

@@ -1567,8 +1567,20 @@ namespace PushkarIrrigation.Data.Migrations
                     b.Property<int?>("ManufacturingCompanyId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("OfficerName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OfficerVerificationDate")
+                        .HasColumnType("TEXT");
+
                     b.Property<double?>("PlantSpacingM")
                         .HasColumnType("REAL");
+
+                    b.Property<string>("PortalApplicationNumber")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PortalUploadDate")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("PowerSource")
                         .HasColumnType("TEXT");
@@ -1602,6 +1614,12 @@ namespace PushkarIrrigation.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("VerificationRemarks")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("VerificationStatus")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Witness1Name")

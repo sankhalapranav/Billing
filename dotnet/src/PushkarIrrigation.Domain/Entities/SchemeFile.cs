@@ -132,6 +132,20 @@ public class SchemeFile : EntityBase
     public int? SubsidyRateId { get; set; }
     public string? LastSavedAt { get; set; }
 
+    // "Portal: Upload all required documents and track verification" and
+    // "Agriculture Officer Verification" (CaseStages.PortalUpload /
+    // OfficerVerification) -- genuinely new, no Python precedent. Plain
+    // fields rather than their own entity: unlike Delivery
+    // Challans/Payments/Subsidy Instalments, a case realistically has
+    // exactly one portal submission and one verification outcome, not a
+    // repeatable list. See PortalVerificationLedger.cs's own doc comment.
+    public string? PortalApplicationNumber { get; set; }
+    public string? PortalUploadDate { get; set; }
+    public string? OfficerName { get; set; }
+    public string? OfficerVerificationDate { get; set; }
+    public string? VerificationStatus { get; set; } // pending / verified / rejected
+    public string? VerificationRemarks { get; set; }
+
     public List<JointHolder> JointHolders { get; set; } = new();
 }
 

@@ -177,7 +177,9 @@ public class SchemeFilesController(AppDbContext db) : ControllerBase
             f.CropId, f.IrrigationAreaHa, f.RowSpacingM, f.PlantSpacingM, f.IrrigationSetType,
             f.IrrigationSource, f.PowerSource, f.SoilType, f.PumpCapacityHp, f.ManufacturingCompanyId,
             f.ApplicationDate, f.PresanctionNumber, f.PresanctionDate, validUntil, daysRemaining,
-            f.BillNumber, f.BillDate, f.CompletionDate
+            f.BillNumber, f.BillDate, f.CompletionDate,
+            f.PortalApplicationNumber, f.PortalUploadDate, f.OfficerName, f.OfficerVerificationDate,
+            f.VerificationStatus, f.VerificationRemarks
         );
     }
 
@@ -380,6 +382,40 @@ public class SchemeFilesController(AppDbContext db) : ControllerBase
             await DocumentChecklistLedger.MarkComplete(db, id, userName ?? "api");
         }
         catch (DocumentChecklistLedger.DocumentChecklistValidationError e)
+        {
+            return e.Message == "Scheme file not found" ? NotFound(e.Message) : BadRequest(e.Message);
+        }
+        var schemeFile = await db.SchemeFiles.FindAsync(id);
+        return ToDto(schemeFile!);
+    }
+
+    /// <summary>The "Portal Upload" step -- see
+    /// PortalVerificationLedger.cs's own doc comment.</summary>
+    [HttpPost("{id:int}/portal-upload")]
+    public async Task<ActionResult<SchemeFileOut>> RecordPortalUpload(int id, PortalUploadIn payload, string? userName = "api")
+    {
+        try
+        {
+            await PortalVerificationLedger.RecordPortalUpload(db, id, payload.ApplicationNumber, payload.UploadDate, userName ?? "api");
+        }
+        catch (PortalVerificationLedger.PortalVerificationValidationError e)
+        {
+            return NotFound(e.Message);
+        }
+        var schemeFile = await db.SchemeFiles.FindAsync(id);
+        return ToDto(schemeFile!);
+    }
+
+    /// <summary>The "Agriculture Officer Verification" step -- see
+    /// PortalVerificationLedger.cs's own doc comment.</summary>
+    [HttpPost("{id:int}/officer-verification")]
+    public async Task<ActionResult<SchemeFileOut>> RecordOfficerVerification(int id, OfficerVerificationIn payload, string? userName = "api")
+    {
+        try
+        {
+            await PortalVerificationLedger.RecordOfficerVerification(db, id, payload.OfficerName, payload.VerificationDate, payload.Status, userName ?? "api", payload.Remarks);
+        }
+        catch (PortalVerificationLedger.PortalVerificationValidationError e)
         {
             return e.Message == "Scheme file not found" ? NotFound(e.Message) : BadRequest(e.Message);
         }
