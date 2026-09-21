@@ -74,6 +74,18 @@ public class AppDbContext : DbContext
             .HasIndex(q => q.QuotationNumber)
             .IsUnique();
 
+        modelBuilder.Entity<Quotation>()
+            .HasOne<Quotation>()
+            .WithMany()
+            .HasForeignKey(q => q.RootQuotationId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Quotation>()
+            .HasOne<Quotation>()
+            .WithMany()
+            .HasForeignKey(q => q.SupersededByQuotationId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         modelBuilder.Entity<ProductCategory>()
             .HasMany(c => c.Products)
             .WithOne()

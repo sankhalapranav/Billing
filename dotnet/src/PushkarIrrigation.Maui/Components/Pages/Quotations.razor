@@ -24,38 +24,71 @@ else
 {
     <table class="table">
         <thead>
-            <tr><th>Number</th><th>Farmer</th><th>Scheme File</th><th>Date</th><th>Grand Total</th><th>Status</th><th></th></tr>
+            <tr><th>Number</th><th>Version</th><th>Farmer</th><th>Scheme File</th><th>Date</th><th>Grand Total</th><th>Status</th><th></th></tr>
         </thead>
         <tbody>
             @foreach (var q in _quotations)
             {
-                <tr>
+                <tr class="@(q.SupersededByQuotationId is not null ? "text-muted" : "")">
                     <td>@q.QuotationNumber</td>
+                    <td>
+                        V@(q.VersionNumber)
+                        @if (q.IsLocked) { <span class="badge bg-secondary" title="Locked -- customer fixed">&#128274;</span> }
+                        @if (q.SupersededByQuotationId is not null) { <span class="badge bg-warning text-dark">superseded</span> }
+                    </td>
                     <td>@FarmerName(q.FarmerId)</td>
                     <td>@(q.SchemeFileId is null ? "" : SchemeFileNumber(q.SchemeFileId.Value))</td>
                     <td>@q.Date</td>
                     <td>@Rupees(q.GrandTotalPaise)</td>
                     <td>@q.Status</td>
                     <td>
-                        @if (q.Status == "open")
+                        @if (q.Status == "open" && q.SupersededByQuotationId is null)
                         {
                             <button class="btn btn-sm btn-primary" @onclick="() => BeginConvertAsync(q)">Convert to Invoice</button>
                             <button class="btn btn-sm btn-outline-primary" @onclick="() => ConvertToOrderAsync(q)">Convert to Order</button>
                         }
                         <button class="btn btn-sm btn-secondary" @onclick="() => SaveQuotationPdfAsync(q)">Save PDF</button>
-                        @if (q.SchemeId is not null && !IsCustomerFixedOrLater(q))
+                        @if (q.SupersededByQuotationId is null)
                         {
-                            <button class="btn btn-sm btn-success" @onclick="() => MarkCustomerFixedAsync(q)">Customer Fixed</button>
+                            @if (q.IsLocked)
+                            {
+                                <button class="btn btn-sm btn-outline-warning" @onclick="() => BeginNewVersionAsync(q)">New Version</button>
+                            }
+                            else if (q.SchemeId is not null && !IsCustomerFixedOrLater(q))
+                            {
+                                <button class="btn btn-sm btn-success" @onclick="() => MarkCustomerFixedAsync(q)">Customer Fixed</button>
+                            }
+                            else if (q.SchemeFileId is not null)
+                            {
+                                <a class="btn btn-sm btn-outline-secondary" href="/farmer-filing/@q.SchemeFileId">Case &raquo;</a>
+                            }
                         }
-                        else if (q.SchemeFileId is not null)
+                        @if (q.VersionNumber > 1 || q.SupersededByQuotationId is not null)
                         {
-                            <a class="btn btn-sm btn-outline-secondary" href="/farmer-filing/@q.SchemeFileId">Case &raquo;</a>
+                            <button class="btn btn-sm btn-outline-secondary" @onclick="() => ShowHistoryAsync(q)">History</button>
                         }
                     </td>
                 </tr>
             }
         </tbody>
     </table>
+
+    @if (_historyQuotationNumber is not null && _history is not null)
+    {
+        <div class="card card-body mb-3">
+            <h5>Version history -- @_historyQuotationNumber</h5>
+            <table class="table table-sm">
+                <thead><tr><th>Version</th><th>Number</th><th>Grand Total</th><th>Status</th></tr></thead>
+                <tbody>
+                    @foreach (var v in _history)
+                    {
+                        <tr><td>V@(v.VersionNumber)</td><td>@v.QuotationNumber</td><td>@Rupees(v.GrandTotalPaise)</td><td>@(v.SupersededByQuotationId is null ? "current" : "superseded")</td></tr>
+                    }
+                </tbody>
+            </table>
+            <button class="btn btn-secondary" @onclick="() => { _history = null; _historyQuotationNumber = null; }">Close</button>
+        </div>
+    }
     @if (_quotations.Count == 0)
     {
         <p><em>No quotations yet -- create the first one below.</em></p>
@@ -110,7 +143,12 @@ else
     }
 
     <hr />
-    <h2>New quotation</h2>
+    <h2>@(_versioningQuotationId is null ? "New quotation" : $"New version of {_versioningQuotationNumber}")</h2>
+    @if (_versioningQuotationId is not null)
+    {
+        <p class="text-muted"><em>This quotation is locked (customer fixed) -- saving here creates a new, again-editable version carrying these numbers; the locked version's own numbers stay untouched for history.</em></p>
+        <button class="btn btn-sm btn-outline-secondary mb-3" @onclick="CancelNewVersion">Cancel</button>
+    }
 
     <div class="row mb-3">
         <div class="col">
@@ -287,7 +325,7 @@ else
             <p><b>@Lang.T("quotation.farmerPayable", "Farmer Payable"): @Rupees(_totals.FarmerPayablePaise)</b></p>
         </div>
 
-        <button class="btn btn-primary" disabled="@(_farmerId == 0 || _items.Count == 0)" @onclick="SaveAsync">Save quotation</button>
+        <button class="btn btn-primary" disabled="@(_farmerId == 0 || _items.Count == 0)" @onclick="SaveAsync">@(_versioningQuotationId is null ? "Save quotation" : "Save new version")</button>
     }
 }
 
@@ -310,6 +348,11 @@ else
     private List<ItemRow> _items = new();
     private QuotationEngine.QuotationTotals _totals = new(0, 0, 0, 0, 0, 0);
     private string? _lastSavedPath;
+
+    private int? _versioningQuotationId;
+    private string? _versioningQuotationNumber;
+    private List<Quotation>? _history;
+    private string? _historyQuotationNumber;
 
     private List<Crop>? _crops;
     private int? _cropId;
@@ -563,6 +606,12 @@ else
 
     private async Task SaveAsync()
     {
+        if (_versioningQuotationId is int versioningId)
+        {
+            await SaveNewVersionAsync(versioningId);
+            return;
+        }
+
         await using var db = await DbFactory.CreateDbContextAsync();
 
         var quotation = new Quotation
@@ -617,6 +666,12 @@ else
         db.Quotations.Add(quotation);
         await db.SaveChangesAsync();
 
+        ResetForm();
+        await LoadQuotationsAsync();
+    }
+
+    private void ResetForm()
+    {
         _farmerId = 0;
         _schemeId = 0;
         _schemeFileId = 0;
@@ -633,7 +688,89 @@ else
         _bankIfscCode = null;
         _items = new();
         AddItem();
+    }
+
+    /// <summary>Loads the locked quotation's current numbers into the
+    /// same "New quotation" form above, in versioning mode -- Save then
+    /// routes to SaveNewVersionAsync instead of creating a brand-new
+    /// quotation. See QuotationVersionLedger's own doc comment for why
+    /// this is the only way to change a locked quotation's rates.</summary>
+    private async Task BeginNewVersionAsync(Quotation q)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var full = await db.Quotations.Include(x => x.Items).FirstAsync(x => x.Id == q.Id);
+
+        _versioningQuotationId = full.Id;
+        _versioningQuotationNumber = full.QuotationNumber;
+        _farmerId = full.FarmerId;
+        await OnFarmerChangedAsync();
+        _schemeId = full.SchemeId ?? 0;
+        _schemeFileId = full.SchemeFileId ?? 0;
+        _projectId = full.ProjectId ?? 0;
+        _date = DateTime.Today;
+        _cropId = full.CropId;
+        _spacingLabel = full.SpacingLabel;
+        _areaHa = full.AreaHa;
+        _cgstPct = full.CgstPct;
+        _sgstPct = full.SgstPct;
+        _subsidyPct = full.SubsidyPct;
+        _fileExpenseRupees = full.FileExpensePaise / 100m;
+        _applicationId = full.ApplicationId;
+        _bankName = full.BankName;
+        _bankBranch = full.BankBranch;
+        _bankAccountNo = full.BankAccountNo;
+        _bankIfscCode = full.BankIfscCode;
+        _items = full.Items.OrderBy(i => i.SortOrder).Select(i => new ItemRow
+        {
+            Description = i.Description,
+            SizeSpec = i.SizeSpec,
+            Quantity = i.Quantity,
+            Unit = i.Unit,
+            RateRupees = i.RatePaise / 100m,
+            DiscountPct = i.DiscountPct,
+        }).ToList();
+        if (_items.Count == 0) AddItem();
+        Recompute();
+    }
+
+    private void CancelNewVersion()
+    {
+        _versioningQuotationId = null;
+        _versioningQuotationNumber = null;
+        ResetForm();
+    }
+
+    private async Task SaveNewVersionAsync(int quotationId)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var edits = new QuotationVersionLedger.VersionEdits(
+            _areaHa, _cgstPct, _sgstPct, _subsidyPct, (long)Math.Round(_fileExpenseRupees * 100m), 0,
+            _items.Select((item, i) => new QuotationVersionLedger.ItemEdit(
+                null, item.Description, item.SizeSpec, item.Quantity, item.Unit, (long)Math.Round(item.RateRupees * 100m), item.DiscountPct, i
+            )).ToList()
+        );
+
+        try
+        {
+            await QuotationVersionLedger.CreateNextVersion(db, quotationId, edits, CurrentUser.Current?.Name ?? "unknown");
+        }
+        catch (QuotationVersionLedger.QuotationVersionError e)
+        {
+            _convertError = e.Message;
+            return;
+        }
+
+        _versioningQuotationId = null;
+        _versioningQuotationNumber = null;
+        ResetForm();
         await LoadQuotationsAsync();
+    }
+
+    private async Task ShowHistoryAsync(Quotation q)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _history = await QuotationVersionLedger.GetHistory(db, q.Id);
+        _historyQuotationNumber = q.QuotationNumber;
     }
 
     /// <summary>Same "{prefix}/{fy}/{seq:0000}" numbering

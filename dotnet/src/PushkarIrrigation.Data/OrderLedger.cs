@@ -76,6 +76,10 @@ public static class OrderLedger
 
         db.Orders.Add(order);
         quotation.Status = "ordered";
+        // Same lock point as CustomerFixedLedger.MarkCustomerFixed --
+        // committing to an Order is "the customer is fixed" for a plain
+        // cash quotation that never gets a SchemeFile at all.
+        QuotationVersionLedger.Lock(quotation);
         await db.SaveChangesAsync();
 
         if (order.SchemeFileId is int schemeFileId)

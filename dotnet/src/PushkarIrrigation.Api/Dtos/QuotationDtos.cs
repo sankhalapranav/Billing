@@ -97,5 +97,9 @@ public record QuotationOut(
     string? BankBranch,
     string? BankAccountNo,
     string? BankIfscCode,
-    int? ProjectId
+    int? ProjectId,
+    int VersionNumber,
+    bool IsLocked,
+    int? RootQuotationId,
+    int? SupersededByQuotationId
 );

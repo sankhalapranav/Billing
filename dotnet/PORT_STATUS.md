@@ -3648,7 +3648,70 @@ real HTTP surface, plus the availability endpoint dropping to zero
 Reserved after a full delivery). 358/358 tests passing (331 existing +
 27 new).
 
-Still open, tracked as Waves L through Q: quotation versioning + price
-lock, company/GST governance + product cascading dropdowns, non-drip
-product traceability fields, the Farmer 360 profile, global search +
-dashboard, and audit-trail hardening (no hard deletes).
+## Wave 100 (Wave L): quotation versioning + price lock
+
+Closes spec section 8's "V1 -> V2 -> V3" quotation history and section
+9's "once customer is fixed, the agreed rates must be locked" rule.
+Before this wave `PUT /api/quotations/{id}` would silently overwrite a
+quotation's own rates at any point in its lifecycle, including after
+the customer had already committed (Customer Fixed, or converted to an
+Order) -- nothing stopped a shop from quietly changing what a farmer
+had agreed to. Now that moment freezes the quotation; any further
+change has to go through a new, auditable version instead.
+
+**`Domain/Entities/Quotation.cs`**: four new fields -- `VersionNumber`
+(starts at 1), `RootQuotationId` (null on a chain's first version,
+points to that first version's own Id on every version after it),
+`SupersededByQuotationId` (set on an old version the instant a newer
+one replaces it, null on whichever version is current), and `IsLocked`.
+All additive/nullable-or-defaulted, so every quotation from before this
+wave is simply "version 1, unlocked, no history" -- no backfill needed.
+
+**`Data/QuotationVersionLedger.cs`** (new): `Lock` (called by
+`CustomerFixedLedger.MarkCustomerFixed` the instant a case reaches
+CustomerFixed, and by `OrderLedger.ConvertToOrder` the instant a plain
+cash quotation with no SchemeFile is turned into an Order -- both are
+the same real-world moment, the customer has committed) and
+`CreateNextVersion` (copies identity fields -- Farmer/SchemeFile/
+Scheme/Project/bank details/ApplicationId -- from the current version
+untouched, applies the given edits to items and the tax/expense/
+deposit fields, marks the old version superseded via
+`SupersededByQuotationId`, and starts a fresh, again-editable version;
+throws if the quotation is already superseded, so a version chain can
+only ever be extended from its current tip) plus `GetHistory` (the
+whole chain, oldest first, findable from any version in it via
+`RootQuotationId`).
+
+**API**: `QuotationsController.Update` now returns 409 Conflict on a
+locked quotation instead of silently applying the edit. New `POST
+/api/quotations/{id}/new-version` (creates the next version -- the
+payload's own Farmer/SchemeFile/Scheme/Project/bank fields are ignored,
+since a version can only change priced content, not identity) and `GET
+/api/quotations/{id}/versions` (the chain). `QuotationOut` gained
+`VersionNumber`/`IsLocked`/`RootQuotationId`/`SupersededByQuotationId`.
+
+**MAUI**: `Quotations.razor`'s table gained a Version column (V{n}
+badge, a lock icon once locked, a "superseded" badge on an old
+version), a "New Version" button in place of "Customer Fixed"/"Case"
+once a quotation is locked (pre-fills the same "New quotation" form
+with the locked version's current numbers, in an explicit "New version
+of ..." mode with its own Cancel button), and a "History" button that
+lists the whole chain inline. A quotation's own row hides its Convert
+to Invoice/Convert to Order/Customer Fixed actions once superseded,
+since those only ever make sense against whichever version is current.
+
+12 new tests: `QuotationVersionLedgerTests` (8 -- a fresh quotation
+starts at version 1 unlocked, `MarkCustomerFixed`/`ConvertToOrder` both
+actually lock it, `CreateNextVersion` bumps the version number and
+supersedes the old one while leaving its own numbers untouched, a
+third version keeps the same root, `GetHistory` returns the whole
+chain from any version in it, and the two error paths) and
+`QuotationsControllerTests` additions (4 -- `Update` returns 409 once
+locked, `new-version` creates an unlocked V2 with the old numbers
+intact, the `versions` endpoint returns the chain, the unknown-
+quotation 404). 370/370 tests passing (358 existing + 12 new).
+
+Still open, tracked as Waves M through Q: company/GST governance +
+product cascading dropdowns, non-drip product traceability fields, the
+Farmer 360 profile, global search + dashboard, and audit-trail
+hardening (no hard deletes).

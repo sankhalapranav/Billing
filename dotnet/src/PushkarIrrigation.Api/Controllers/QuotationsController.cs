@@ -27,7 +27,8 @@ public class QuotationsController(AppDbContext db) : ControllerBase
         q.Items.OrderBy(i => i.SortOrder).Select(i => new QuotationItemOut(
             i.Id, i.ProductId, i.Description, i.SizeSpec, i.Quantity, i.Unit, i.RatePaise, i.DiscountPct, i.AmountPaise, i.SortOrder
         )).ToList(),
-        q.ApplicationId, q.BankName, q.BankBranch, q.BankAccountNo, q.BankIfscCode, q.ProjectId
+        q.ApplicationId, q.BankName, q.BankBranch, q.BankAccountNo, q.BankIfscCode, q.ProjectId,
+        q.VersionNumber, q.IsLocked, q.RootQuotationId, q.SupersededByQuotationId
     );
 
     private static void RecomputeTotals(Quotation q)
@@ -214,6 +215,8 @@ public class QuotationsController(AppDbContext db) : ControllerBase
     {
         var quotation = await db.Quotations.Include(q => q.Items).FirstOrDefaultAsync(q => q.Id == id);
         if (quotation is null) return NotFound("Quotation not found");
+        if (quotation.IsLocked)
+            return Conflict("Quotation is locked (customer fixed) -- create a new version instead of editing it in place");
 
         quotation.SchemeFileId = payload.SchemeFileId;
         quotation.SchemeId = payload.SchemeId;
@@ -261,6 +264,50 @@ public class QuotationsController(AppDbContext db) : ControllerBase
         RecomputeTotals(quotation);
         await db.SaveChangesAsync();
         return ToDto(quotation);
+    }
+
+    /// <summary>The other side of Update's lock guard -- once a
+    /// quotation is locked (customer fixed), this is how its rates get
+    /// changed instead: a brand-new, again-editable version carrying the
+    /// new numbers, with the old version's own numbers left untouched
+    /// for history. FarmerId/SchemeFileId/SchemeId/ProjectId/bank
+    /// details on the payload are ignored -- a version can't change a
+    /// quotation's identity, only its priced content.</summary>
+    [HttpPost("{id:int}/new-version")]
+    public async Task<ActionResult<QuotationOut>> NewVersion(int id, QuotationIn payload, string? userName = "api")
+    {
+        var edits = new QuotationVersionLedger.VersionEdits(
+            payload.AreaHa, payload.CgstPct, payload.SgstPct, payload.SubsidyPct, payload.FileExpensePaise, payload.AmountDepositedPaise,
+            payload.Items.Select(i => new QuotationVersionLedger.ItemEdit(i.ProductId, i.Description, i.SizeSpec, i.Quantity, i.Unit, i.RatePaise, i.DiscountPct, i.SortOrder)).ToList()
+        );
+
+        Quotation nextVersion;
+        try
+        {
+            nextVersion = await QuotationVersionLedger.CreateNextVersion(db, id, edits, userName ?? "api");
+        }
+        catch (QuotationVersionLedger.QuotationVersionError e)
+        {
+            return e.Message == "Quotation not found" ? NotFound(e.Message) : Conflict(e.Message);
+        }
+
+        return ToDto(nextVersion);
+    }
+
+    [HttpGet("{id:int}/versions")]
+    public async Task<ActionResult<List<QuotationOut>>> Versions(int id)
+    {
+        List<Quotation> history;
+        try
+        {
+            history = await QuotationVersionLedger.GetHistory(db, id);
+        }
+        catch (QuotationVersionLedger.QuotationVersionError e)
+        {
+            return NotFound(e.Message);
+        }
+
+        return history.Select(ToDto).ToList();
     }
 
     [HttpGet("{id:int}/quotation.pdf")]

@@ -81,6 +81,13 @@ public static class CustomerFixedLedger
         await CaseStatusLedger.TransitionTo(db, schemeFileId, CaseStages.CustomerFixed, userName,
             $"Customer fixed from quotation {quotation.QuotationNumber}");
 
+        // Wave 100 (Wave L): the moment the customer is fixed, this
+        // quotation's rates are locked -- any further change now has to
+        // go through QuotationVersionLedger.CreateNextVersion instead of
+        // editing this one in place.
+        QuotationVersionLedger.Lock(quotation);
+        await db.SaveChangesAsync();
+
         return schemeFileId;
     }
 }

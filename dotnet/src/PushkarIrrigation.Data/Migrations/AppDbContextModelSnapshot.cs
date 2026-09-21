@@ -1446,12 +1446,18 @@ namespace PushkarIrrigation.Data.Migrations
                     b.Property<string>("IrrigationSetType")
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("IsLocked")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int?>("ProjectId")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("QuotationNumber")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("RootQuotationId")
+                        .HasColumnType("INTEGER");
 
                     b.Property<int?>("SchemeFileId")
                         .HasColumnType("INTEGER");
@@ -1481,8 +1487,14 @@ namespace PushkarIrrigation.Data.Migrations
                     b.Property<long>("SubtotalPaise")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("SupersededByQuotationId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("TEXT");
+
+                    b.Property<int>("VersionNumber")
+                        .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
 
@@ -1490,6 +1502,10 @@ namespace PushkarIrrigation.Data.Migrations
 
                     b.HasIndex("QuotationNumber")
                         .IsUnique();
+
+                    b.HasIndex("RootQuotationId");
+
+                    b.HasIndex("SupersededByQuotationId");
 
                     b.ToTable("Quotations");
                 });
@@ -2481,6 +2497,16 @@ namespace PushkarIrrigation.Data.Migrations
                     b.HasOne("PushkarIrrigation.Domain.Entities.Project", null)
                         .WithMany()
                         .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PushkarIrrigation.Domain.Entities.Quotation", null)
+                        .WithMany()
+                        .HasForeignKey("RootQuotationId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PushkarIrrigation.Domain.Entities.Quotation", null)
+                        .WithMany()
+                        .HasForeignKey("SupersededByQuotationId")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 

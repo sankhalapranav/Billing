@@ -193,4 +193,77 @@ public class QuotationsControllerTests : IDisposable
         var response = await _client.GetAsync("/api/quotations/materials-by-area?areaHa=1.21&lateralSpacing=bogus");
         Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
     }
+
+    private static QuotationIn SimpleQuotationPayload(int farmerId, long ratePaise = 1000, int? schemeFileId = null, int? schemeId = null) => new(
+        SchemeFileId: schemeFileId, SchemeId: schemeId, FarmerId: farmerId, Date: "2026-09-21",
+        CropId: null, SpacingLabel: null, IrrigationSetType: null, AreaHa: null,
+        CgstPct: 0, SgstPct: 0, SubsidyPct: 0, FileExpensePaise: 0, AmountDepositedPaise: 0,
+        Items: [new QuotationItemIn(null, "Item", 10, "No.", ratePaise)]
+    );
+
+    /// <summary>
+    /// Wave L -- "V1 -> V2 -> V3" quotation history and the "once
+    /// customer is fixed, rates are locked" rule. A fresh quotation
+    /// starts unlocked at version 1; PUT keeps working on it exactly as
+    /// UpdateCanChangeFileExpenseAndRecomputes above already proves.
+    /// These cover what happens once it's locked.
+    /// </summary>
+    [Fact]
+    public async Task UpdateOnALockedQuotationReturnsConflict()
+    {
+        var farmer = await CreateFarmerAsync("Lock Test Farmer 1", "9888800093");
+        var quote = (await (await _client.PostAsJsonAsync("/api/quotations", SimpleQuotationPayload(farmer.Id)))
+            .Content.ReadFromJsonAsync<QuotationOut>())!;
+        await _client.PostAsync($"/api/quotations/{quote.Id}/convert-to-order", null);
+
+        var response = await _client.PutAsJsonAsync($"/api/quotations/{quote.Id}", SimpleQuotationPayload(farmer.Id, 2000));
+        Assert.Equal(System.Net.HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task NewVersionOnALockedQuotationCreatesAnUnlockedV2WithTheOldNumbersUntouched()
+    {
+        var farmer = await CreateFarmerAsync("Lock Test Farmer 2", "9888800092");
+        var quote = (await (await _client.PostAsJsonAsync("/api/quotations", SimpleQuotationPayload(farmer.Id, 1000)))
+            .Content.ReadFromJsonAsync<QuotationOut>())!;
+        await _client.PostAsync($"/api/quotations/{quote.Id}/convert-to-order", null);
+
+        var response = await _client.PostAsJsonAsync($"/api/quotations/{quote.Id}/new-version", SimpleQuotationPayload(farmer.Id, 1500));
+        response.EnsureSuccessStatusCode();
+        var v2 = (await response.Content.ReadFromJsonAsync<QuotationOut>())!;
+
+        Assert.Equal(2, v2.VersionNumber);
+        Assert.False(v2.IsLocked);
+        Assert.Equal(quote.Id, v2.RootQuotationId);
+        Assert.Equal(15000, v2.SubtotalPaise);
+
+        var v1 = await _client.GetFromJsonAsync<QuotationOut>($"/api/quotations/{quote.Id}");
+        Assert.Equal(v2.Id, v1!.SupersededByQuotationId);
+        Assert.Equal(10000, v1.SubtotalPaise);
+    }
+
+    [Fact]
+    public async Task VersionsEndpointReturnsTheWholeChainOldestFirst()
+    {
+        var farmer = await CreateFarmerAsync("Lock Test Farmer 3", "9888800091");
+        var v1 = (await (await _client.PostAsJsonAsync("/api/quotations", SimpleQuotationPayload(farmer.Id)))
+            .Content.ReadFromJsonAsync<QuotationOut>())!;
+        await _client.PostAsync($"/api/quotations/{v1.Id}/convert-to-order", null);
+        var v2 = (await (await _client.PostAsJsonAsync($"/api/quotations/{v1.Id}/new-version", SimpleQuotationPayload(farmer.Id, 1500)))
+            .Content.ReadFromJsonAsync<QuotationOut>())!;
+
+        var history = (await _client.GetFromJsonAsync<List<QuotationOut>>($"/api/quotations/{v2.Id}/versions"))!;
+
+        Assert.Equal([1, 2], history.Select(q => q.VersionNumber));
+        Assert.Equal(v1.Id, history[0].Id);
+        Assert.Equal(v2.Id, history[1].Id);
+    }
+
+    [Fact]
+    public async Task NewVersionOnAnUnknownQuotationReturnsNotFound()
+    {
+        var farmer = await CreateFarmerAsync("Lock Test Farmer 4", "9888800090");
+        var response = await _client.PostAsJsonAsync("/api/quotations/999999/new-version", SimpleQuotationPayload(farmer.Id));
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
+    }
 }

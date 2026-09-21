@@ -63,6 +63,19 @@ public class Quotation : EntityBase
     public string? BankAccountNo { get; set; }
     public string? BankIfscCode { get; set; }
 
+    // Genuinely new -- spec section 8's "V1 -> V2 -> V3" quotation
+    // history and section 9's "once customer is fixed, rates must be
+    // locked" rule (see QuotationVersionLedger's own doc comment).
+    // VersionNumber starts at 1; RootQuotationId is null on the first
+    // version of a chain and points to that first version's own Id on
+    // every version after it, so the whole chain is findable from any
+    // one version. SupersededByQuotationId is set on an old version the
+    // instant a newer one replaces it (null on the current version).
+    public int VersionNumber { get; set; } = 1;
+    public int? RootQuotationId { get; set; }
+    public int? SupersededByQuotationId { get; set; }
+    public bool IsLocked { get; set; } = false;
+
     public List<QuotationItem> Items { get; set; } = new();
 }
 
