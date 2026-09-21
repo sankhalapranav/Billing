@@ -193,23 +193,9 @@ else
         </p>
 
         <h4>Field corners</h4>
-        <p class="text-muted"><em>No interactive map yet in this port -- enter each corner's latitude/longitude directly (from the government records links above, or a phone GPS reading), in walking order around the field.</em></p>
-        <table class="table">
-            <thead><tr><th>Corner</th><th>Latitude</th><th>Longitude</th><th></th></tr></thead>
-            <tbody>
-                @foreach (var corner in _corners)
-                {
-                    <tr>
-                        <td><input class="form-control" @bind="corner.Label" /></td>
-                        <td><input type="number" step="0.000001" class="form-control" @bind="corner.Latitude" /></td>
-                        <td><input type="number" step="0.000001" class="form-control" @bind="corner.Longitude" /></td>
-                        <td><button class="btn btn-sm btn-danger" @onclick="() => _corners.Remove(corner)">Remove</button></td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-        <button class="btn btn-secondary mb-3" @onclick="() => _corners.Add(new CornerRow())">Add corner</button>
-        <button class="btn btn-outline-primary mb-3 ms-2" @onclick="ComputeAreaFromCorners">Use this as the plot area</button>
+        <p class="text-muted"><em>Click the map to place each corner (North-west, North-east, South-east, South-west, in that order), or type latitude/longitude directly from the government records links above or a phone GPS reading.</em></p>
+        <FieldMap Corners="_corners" CornersChanged="cs => _corners = cs" AreaChanged="ComputeAreaFromCorners" />
+        <button class="btn btn-outline-primary mt-2 mb-3" @onclick="ComputeAreaFromCorners">Use this as the plot area</button>
         @if (_mapAreaHa is not null)
         {
             <p><b>Area from the map: @_mapAreaHa.Value.ToString("0.###") ha</b></p>
@@ -450,13 +436,7 @@ else
     private int _talukaId;
     private int _villageId;
 
-    private sealed class CornerRow
-    {
-        public string Label { get; set; } = "";
-        public double? Latitude { get; set; }
-        public double? Longitude { get; set; }
-    }
-    private List<CornerRow> _corners = new();
+    private List<MapCorner> _corners = new();
 
     /// <summary>
     /// UI-side view of a BoqItem with money in rupees, not paise -- a
@@ -538,8 +518,10 @@ else
         if (_districtId != 0) _talukas = await db2.Talukas.Where(t => t.DistrictId == _districtId).OrderBy(t => t.NameEn).ToListAsync();
         if (_talukaId != 0) _villages = await db2.Villages.Where(v => v.TalukaId == _talukaId).OrderBy(v => v.NameEn).ToListAsync();
 
-        _corners = (_parcel.Corners.Count == 0 ? Enumerable.Range(1, 4).Select(i => new LandParcelCorner { Corner = $"Corner {i}" }) : _parcel.Corners.OrderBy(c => c.Sequence))
-            .Select(c => new CornerRow { Label = c.Corner, Latitude = c.Latitude == 0 ? null : c.Latitude, Longitude = c.Longitude == 0 ? null : c.Longitude })
+        _corners = (_parcel.Corners.Count == 0
+                ? new[] { "North-west", "North-east", "South-east", "South-west" }.Select(label => new LandParcelCorner { Corner = label })
+                : _parcel.Corners.OrderBy(c => c.Sequence))
+            .Select(c => new MapCorner { Label = c.Corner, Latitude = c.Latitude == 0 ? null : c.Latitude, Longitude = c.Longitude == 0 ? null : c.Longitude })
             .ToList();
         _mapAreaHa = _parcel.AreaMapHa;
 

@@ -247,3 +247,24 @@ h1:focus {
         padding-left: env(safe-area-inset-left);
     }
 }
+
+/* FieldMap.razor -- interactive Leaflet field-corner map. */
+.field-map-toolbar {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.field-map-search {
+    flex: 1;
+    display: flex;
+    gap: 6px;
+    min-width: 200px;
+}
+
+.field-map-canvas {
+    height: 360px;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid #dee2e6;
+}

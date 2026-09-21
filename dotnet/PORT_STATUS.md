@@ -2075,3 +2075,87 @@ one; each was a genuine, separate defect (three in the app's own
 runtime dependencies/recovery logic, one a real gap in how thoroughly
 its own crash-diagnostics covered the startup path), not four guesses
 at the same problem.
+
+## New feature: interactive Leaflet map for field corners (Farmer Filing Step 1)
+
+With the app confirmed running end to end, replaced Step 1's manual
+lat/lng-only corner table with a real interactive map -- the largest
+remaining structural gap this port had left against the reference
+React app's own `FieldMap.tsx`, and one that was previously assumed
+hard to reach from a native-MAUI approach. `BlazorWebView` hosts a
+genuine Chromium browser context (WebView2 on Windows), so it can
+embed the same Leaflet.js library the reference app uses, not a
+simulation of it.
+
+What was ported, matching `frontend/src/features/map/FieldMap.tsx`:
+- Click-to-place-corner in a fixed North-west / North-east /
+  South-east / South-west rotation (up to 4 corners), with a
+  below-minimum-zoom guard (`MIN_CLICK_ZOOM = 15` in
+  `wwwroot/js/fieldMap.js`) so an accidental click at a wide zoom
+  can't silently place a corner tens or hundreds of metres off.
+- Satellite (Esri World_Imagery) / street (OpenStreetMap) tile
+  toggle.
+- Nominatim place search (`nominatim.openstreetmap.org`), with the
+  same explicit `User-Agent` header Nominatim's usage policy requires
+  for a non-browser HTTP client (Python's own React app doesn't need
+  this, since a browser's own `fetch()` already identifies itself;
+  a plain .NET `HttpClient` does not).
+- Manual latitude/longitude entry per corner, kept alongside the map
+  (not replaced by it) for a government-records-link or phone-GPS
+  workflow, same as the table it replaces.
+- Live schematic preview (marker + polygon on the map itself, plus an
+  SVG side-length diagram below it). This is actually *more*
+  authoritative than the reference app's own live preview: Python's
+  React frontend uses a fast haversine approximation client-side and
+  only computes the real figure server-side once saved, whereas this
+  MAUI app is local-first with no server round-trip to avoid, so its
+  `FieldMap.razor` calls the exact same `Geometry.ProjectCorners` /
+  `Geometry.AreaHa` / `Geometry.SideLengthsM` the rest of this port
+  already uses for the authoritative figure -- what's shown live here
+  *is* the real number, not an approximation.
+
+New/changed files: `wwwroot/js/fieldMap.js` (the JS-interop backend,
+a `window.pushkarFieldMap` module wired to Leaflet), `Components/
+Shared/FieldMap.razor` (reusable component) and `Components/Shared/
+MapCorner.cs` (promoted from `FarmerFiling.razor`'s own previously-
+private `CornerRow`, so the component and its caller share one
+shape), `wwwroot/index.html` (Leaflet 1.9.4 CDN CSS/JS, with SRI
+hashes), `wwwroot/app.css` (`.field-map-*` styles), `Components/
+_Imports.razor` (added `PushkarIrrigation.Maui.Components.Shared` so
+pages resolve `MapCorner`/`FieldMap` without a per-file `@using`),
+and `MauiProgram.cs` (registered a plain `HttpClient` singleton --
+only `FieldMap.razor`'s own Nominatim search needs one; the map
+tiles themselves are loaded directly by the WebView's own browser
+engine, and this is not registered against this app's own backend,
+since the MAUI app talks to its local SQLite database directly, not
+over HTTP).
+
+Deliberately scoped out:
+- Auto-suggesting a map center from the selected village. The map
+  currently centers on the first already-placed corner, or a fixed
+  Maharashtra centroid otherwise -- there's no village-centroid
+  coordinate data in this port's seed data to support a real
+  village-based center without adding a separate geocoding-on-load
+  step, which felt like scope creep for this pass.
+- The printable Annexure 6 schematic drawing embedded in the PDF
+  papers output. That's a separate, still-deferred gap (a *print*
+  rendering of the field schematic, distinct from this *on-screen*
+  map/preview feature) and is not addressed here.
+
+Unlike the earlier debugging waves, this feature needs an internet
+connection while the map is actively in use (to load tiles and query
+Nominatim), same as the reference app's own map -- it doesn't change
+this port's offline story for its actual transactional data, which
+stays 100% local SQLite regardless.
+
+This Linux sandbox has no MAUI Android/Windows workloads installed
+(`dotnet build` on `PushkarIrrigation.Maui.csproj` fails immediately
+with `NETSDK1147`, asking to install them), so as with every other
+MAUI-only change in this port, this cannot be compiled locally here --
+CI (which does have the workloads) is the only build-verification
+path, and a real Windows run by the reporting user is the only way to
+confirm it works in practice. The rest of the solution (`Domain`,
+`Data`, `Api`, and all 140 tests) was verified unaffected: `dotnet
+test tests/PushkarIrrigation.Tests/PushkarIrrigation.Tests.csproj`
+still passes 140/140, since none of the new files touch those
+projects.

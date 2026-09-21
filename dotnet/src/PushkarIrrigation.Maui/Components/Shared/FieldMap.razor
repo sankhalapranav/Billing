@@ -1,0 +1,293 @@
+@using PushkarIrrigation.Domain.Design
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject HttpClient Http
+
+@*
+    Real Leaflet map (frontend/src/features/map/FieldMap.tsx's own
+    library/tile sources) via JS interop -- BlazorWebView hosts a real
+    Chromium browser context, so unlike the rest of this MAUI port this
+    genuinely needs an internet connection while in use, same as the
+    reference app's own map feature. Click-to-place-corner in a fixed
+    NW/NE/SE/SW rotation (up to 4 corners), satellite/street toggle,
+    Nominatim place search, and a live schematic preview. Unlike
+    Python's own live preview (a fast haversine approximation, with the
+    authoritative figure computed server-side once saved), this one
+    calls the same Geometry.cs the rest of this port already uses for
+    its authoritative figure, so what's shown live IS the real number,
+    not an approximation -- there's no separate server round-trip to
+    wait for in a local-first MAUI app the way there is for Python's own
+    web app.
+*@
+
+<div class="field-map-toolbar mb-2">
+    <form @onsubmit="SearchAsync" class="field-map-search">
+        <input class="form-control form-control-sm" placeholder="Search for a village or place..."
+               @bind="_searchText" @bind:event="oninput" />
+        <button class="btn btn-sm btn-secondary" type="submit">Search</button>
+    </form>
+    <button type="button" class="btn btn-sm @(_satellite ? "btn-primary" : "btn-outline-secondary")" @onclick="() => SetSatelliteAsync(true)">Satellite</button>
+    <button type="button" class="btn btn-sm @(!_satellite ? "btn-primary" : "btn-outline-secondary")" @onclick="() => SetSatelliteAsync(false)">Map</button>
+    <button type="button" class="btn btn-sm btn-outline-danger" @onclick="ClearAsync">Clear points</button>
+</div>
+
+<div id="@_elementId" class="field-map-canvas"></div>
+
+@if (_zoomWarning)
+{
+    <p class="text-danger small mt-1 mb-0">Zoom in closer before clicking to place a corner.</p>
+}
+@if (NextCornerLabel is not null)
+{
+    <p class="text-muted small mt-1 mb-0">Click the map to place corner @(_placedCount + 1): @NextCornerLabel</p>
+}
+
+<div class="row mt-2">
+    @foreach (var corner in Corners)
+    {
+        <div class="col-md-3 mb-2">
+            <label class="form-label small mb-0">@corner.Label</label>
+            <div class="d-flex gap-1">
+                <input type="number" step="0.000001" class="form-control form-control-sm" placeholder="Latitude"
+                       value="@corner.Latitude" @onchange="e => OnManualEditAsync(corner, latitude: ParseCoord(e.Value))" />
+                <input type="number" step="0.000001" class="form-control form-control-sm" placeholder="Longitude"
+                       value="@corner.Longitude" @onchange="e => OnManualEditAsync(corner, longitude: ParseCoord(e.Value))" />
+            </div>
+        </div>
+    }
+</div>
+
+@if (_sideLengthsM is { Count: > 0 })
+{
+    <div class="mt-2">
+        <svg viewBox="@_svgViewBox" style="width:100%;height:220px;background:#fbfcfc;border:1px solid #dee2e6;border-radius:8px;">
+            <polyline points="@_svgPolylinePoints" fill="@(_sideLengthsM.Count >= 3 ? "rgba(10,159,124,0.08)" : "none")" stroke="#0a9f7c" stroke-width="@_svgStrokeWidth" />
+            @foreach (var (x, y) in _svgPoints)
+            {
+                <circle cx="@x" cy="@(-y)" r="@_svgDotRadius" fill="#14302c" />
+            }
+            @for (var i = 0; i < _svgMidpoints.Count; i++)
+            {
+                var (mx, my, label) = _svgMidpoints[i];
+                <text x="@mx" y="@(-my)" font-size="@_svgFontSize" fill="#14302c" text-anchor="middle">@label</text>
+            }
+        </svg>
+        @if (AreaHa is not null)
+        {
+            <p class="mt-1 mb-0"><b>Area from the map: @AreaHa.Value.ToString("0.###") ha</b></p>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public List<MapCorner> Corners { get; set; } = new();
+    [Parameter] public EventCallback<List<MapCorner>> CornersChanged { get; set; }
+    [Parameter] public EventCallback AreaChanged { get; set; }
+
+    private static readonly string[] CornerOrder = ["North-west", "North-east", "South-east", "South-west"];
+    private const double MaharashtraCentroidLat = 19.9975;
+    private const double MaharashtraCentroidLon = 76.0;
+
+    private readonly string _elementId = $"field-map-{Guid.NewGuid():N}";
+    private DotNetObjectReference<FieldMap>? _dotNetRef;
+    private bool _mapInitialized;
+    private bool _satellite = true;
+    private string _searchText = "";
+    private bool _zoomWarning;
+
+    public double? AreaHa { get; private set; }
+    private List<double>? _sideLengthsM;
+    private string _svgViewBox = "";
+    private string _svgPolylinePoints = "";
+    private List<(double X, double Y)> _svgPoints = new();
+    private List<(double X, double Y, string Label)> _svgMidpoints = new();
+    private double _svgStrokeWidth = 1;
+    private double _svgDotRadius = 2;
+    private double _svgFontSize = 8;
+
+    private int _placedCount => Corners.Count(c => c.Latitude is not null && c.Longitude is not null);
+    private string? NextCornerLabel => _placedCount < 4 ? CornerOrder[_placedCount] : null;
+
+    protected override void OnInitialized()
+    {
+        if (Corners.Count == 0)
+            Corners = CornerOrder.Select(label => new MapCorner { Label = label }).ToList();
+        RecomputeGeometry();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        _dotNetRef = DotNetObjectReference.Create(this);
+        var first = Corners.FirstOrDefault(c => c.Latitude is not null && c.Longitude is not null);
+        var lat = first?.Latitude ?? MaharashtraCentroidLat;
+        var lon = first?.Longitude ?? MaharashtraCentroidLon;
+        await JS.InvokeVoidAsync("pushkarFieldMap.init", _elementId, _dotNetRef, lat, lon, _satellite);
+        _mapInitialized = true;
+        await SyncMapCornersAsync();
+        if (first is not null)
+            await JS.InvokeVoidAsync("pushkarFieldMap.flyTo", _elementId, first.Latitude, first.Longitude, 18);
+    }
+
+    [JSInvokable]
+    public async Task OnMapClick(double lat, double lng)
+    {
+        if (_placedCount >= 4) return;
+        _zoomWarning = false;
+
+        var corner = Corners[_placedCount];
+        corner.Latitude = lat;
+        corner.Longitude = lng;
+
+        await SyncMapCornersAsync();
+        RecomputeGeometry();
+        StateHasChanged();
+        await CornersChanged.InvokeAsync(Corners);
+        await AreaChanged.InvokeAsync();
+    }
+
+    [JSInvokable]
+    public void OnMapTooFarOut()
+    {
+        _zoomWarning = true;
+        StateHasChanged();
+    }
+
+    private async Task OnManualEditAsync(MapCorner corner, double? latitude = null, double? longitude = null)
+    {
+        if (latitude is not null) corner.Latitude = latitude;
+        if (longitude is not null) corner.Longitude = longitude;
+
+        await SyncMapCornersAsync();
+        RecomputeGeometry();
+        await CornersChanged.InvokeAsync(Corners);
+        await AreaChanged.InvokeAsync();
+
+        // Typed (rather than clicked) a coordinate -- fly there so the
+        // operator can see the plot and click the remaining corners.
+        if (corner.Latitude is not null && corner.Longitude is not null)
+            await JS.InvokeVoidAsync("pushkarFieldMap.flyTo", _elementId, corner.Latitude, corner.Longitude, 18);
+    }
+
+    private static double? ParseCoord(object? value) =>
+        double.TryParse(value?.ToString(), out var v) ? v : null;
+
+    private async Task SetSatelliteAsync(bool satellite)
+    {
+        _satellite = satellite;
+        if (_mapInitialized)
+            await JS.InvokeVoidAsync("pushkarFieldMap.setTileLayer", _elementId, _satellite);
+    }
+
+    private async Task ClearAsync()
+    {
+        foreach (var corner in Corners)
+        {
+            corner.Latitude = null;
+            corner.Longitude = null;
+        }
+        _zoomWarning = false;
+        await SyncMapCornersAsync();
+        RecomputeGeometry();
+        await CornersChanged.InvokeAsync(Corners);
+        await AreaChanged.InvokeAsync();
+    }
+
+    private async Task SearchAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_searchText)) return;
+        try
+        {
+            var url = $"https://nominatim.openstreetmap.org/search?format=json&limit=1&q={Uri.EscapeDataString(_searchText + ", Maharashtra, India")}";
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            request.Headers.UserAgent.ParseAdd("PushkarIrrigation-Maui/1.0");
+            var response = await Http.SendAsync(request);
+            if (!response.IsSuccessStatusCode) return;
+
+            var results = await response.Content.ReadFromJsonAsync<List<NominatimResult>>();
+            var top = results?.FirstOrDefault();
+            if (top is null) return;
+
+            if (double.TryParse(top.Lat, System.Globalization.CultureInfo.InvariantCulture, out var lat) &&
+                double.TryParse(top.Lon, System.Globalization.CultureInfo.InvariantCulture, out var lon))
+            {
+                await JS.InvokeVoidAsync("pushkarFieldMap.flyTo", _elementId, lat, lon, 16);
+            }
+        }
+        catch
+        {
+            // Offline / blocked -- the operator can still pan/zoom manually,
+            // same graceful degradation as the reference app's own search.
+        }
+    }
+
+    private sealed record NominatimResult(string Lat, string Lon);
+
+    private async Task SyncMapCornersAsync()
+    {
+        if (!_mapInitialized) return;
+        var points = Corners
+            .Where(c => c.Latitude is not null && c.Longitude is not null)
+            .Select(c => new { lat = c.Latitude!.Value, lng = c.Longitude!.Value })
+            .ToArray();
+        await JS.InvokeVoidAsync("pushkarFieldMap.setCorners", _elementId, points);
+    }
+
+    // Real Geometry.cs, not an approximation -- see this component's own
+    // top-of-file comment for why that's affordable here.
+    private void RecomputeGeometry()
+    {
+        var placed = Corners.Where(c => c.Latitude is not null && c.Longitude is not null).ToList();
+        if (placed.Count < 2)
+        {
+            AreaHa = null;
+            _sideLengthsM = null;
+            return;
+        }
+
+        var geoCorners = placed.Select(c => new Geometry.Corner(c.Latitude!.Value, c.Longitude!.Value)).ToList();
+        var points = Geometry.ProjectCorners(geoCorners);
+        AreaHa = Geometry.AreaHa(points);
+        _sideLengthsM = Geometry.SideLengthsM(points).ToList();
+
+        var pts = points.Select(p => (p.X, p.Y)).ToList();
+        var xs = pts.Select(p => p.X).Append(0).ToList();
+        var ys = pts.Select(p => p.Y).Append(0).ToList();
+        var minX = xs.Min(); var maxX = xs.Max();
+        var minY = ys.Min(); var maxY = ys.Max();
+        var pad = Math.Max(maxX - minX, maxY - minY) * 0.25 + 5;
+        var width = maxX - minX + 2 * pad;
+        var height = maxY - minY + 2 * pad;
+
+        _svgViewBox = $"{(minX - pad).ToString(System.Globalization.CultureInfo.InvariantCulture)} {(-(maxY + pad)).ToString(System.Globalization.CultureInfo.InvariantCulture)} {width.ToString(System.Globalization.CultureInfo.InvariantCulture)} {height.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+        _svgPoints = pts;
+
+        var closed = points.Count >= 3 ? pts.Append(pts[0]).ToList() : pts;
+        _svgPolylinePoints = string.Join(" ", closed.Select(p => $"{p.X.ToString(System.Globalization.CultureInfo.InvariantCulture)},{(-p.Y).ToString(System.Globalization.CultureInfo.InvariantCulture)}"));
+
+        var scale = Math.Max(width, height);
+        _svgStrokeWidth = scale / 200;
+        _svgDotRadius = scale / 60;
+        _svgFontSize = scale / 35;
+
+        _svgMidpoints = new List<(double, double, string)>();
+        for (var i = 0; i < closed.Count - 1; i++)
+        {
+            var (x1, y1) = closed[i];
+            var (x2, y2) = closed[i + 1];
+            var distM = Math.Sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1));
+            _svgMidpoints.Add(((x1 + x2) / 2, (y1 + y2) / 2, $"{distM:0.#} m"));
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_mapInitialized)
+        {
+            try { await JS.InvokeVoidAsync("pushkarFieldMap.destroy", _elementId); }
+            catch (JSDisconnectedException) { /* WebView already tearing down */ }
+        }
+        _dotNetRef?.Dispose();
+    }
+}

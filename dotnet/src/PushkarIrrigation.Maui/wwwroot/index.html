@@ -9,6 +9,16 @@
     <link rel="stylesheet" href="app.css" />
     <link rel="stylesheet" href="PushkarIrrigation.Maui.styles.css" />
     <link rel="icon" href="data:,">
+
+    <!-- Leaflet, for FieldMap.razor's interactive field-corner map (the
+         same library and version Python's own frontend uses, per
+         FieldMap.tsx). CDN-loaded, same as the tile imagery itself
+         already requires an internet connection -- this doesn't change
+         this app's own offline story for its actual transactional data,
+         which stays 100% local SQLite regardless of whether the map
+         feature has a connection. -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+          integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
 </head>
 
 <body>
@@ -23,6 +33,9 @@
         <span class="dismiss">🗙</span>
     </div>
 
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+            integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <script src="js/fieldMap.js"></script>
     <script src="_framework/blazor.webview.js" autostart="false"></script>
 
 </body>
