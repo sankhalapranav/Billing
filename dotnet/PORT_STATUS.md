@@ -2001,3 +2001,29 @@ exception needed to write it.
 
 Not yet CI-verified on Windows (pushed alongside this entry); not yet
 re-confirmed on the reporting user's own machine either.
+
+## Fix, confirmed by Windows Event Viewer: bundle the Windows App SDK runtime
+
+The QuestPDF native-asset fix above did clear the DLL-not-found crash
+(confirmed: `$LASTEXITCODE` changed from the `STATUS_DLL_NOT_FOUND`
+NTSTATUS code to a plain `1`), and the stale-database fix above cleared
+that second bug too. Windows Event Viewer's own Application log then
+surfaced a third, unrelated crash: `Microsoft.UI.Xaml.dll` faulting
+with exception `0xc000027b` (`combase.dll` in the paired APPCRASH
+bucket) -- a COM-activation failure. This is the well-known failure
+mode for an unpackaged WinUI3/MAUI-Windows app (`WindowsPackageType`
+is `None` here, same as the scaffold's own default) on a machine that
+has the MAUI *build* workload installed but not the Windows App SDK
+*Runtime* redistributable that an unpackaged app depends on
+system-wide by default -- exactly the gap between "can build this
+project" and "can run this app" that a freshly-provisioned dev machine
+falls into.
+
+Fixed the same way as the QuestPDF native asset: added
+`WindowsAppSDKSelfContained=true` (Windows-target-only) to
+`PushkarIrrigation.Maui.csproj`, which bundles the Windows App SDK
+runtime directly into the app's own output instead of depending on a
+separate system-wide installer step nobody would otherwise know to
+run. Not yet CI-verified (CI only builds, never runs the packaged exe,
+so it can't confirm a runtime-only fix like this one) or re-confirmed
+on the reporting user's own machine.

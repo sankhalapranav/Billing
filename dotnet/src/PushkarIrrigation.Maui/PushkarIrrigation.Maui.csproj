@@ -41,6 +41,22 @@
         <!-- To develop, package, and publish an app to the Microsoft Store, see: https://aka.ms/MauiTemplateUnpackaged -->
         <WindowsPackageType>None</WindowsPackageType>
 
+        <!-- Confirmed on a real Windows run: this unpackaged app
+             crashed at launch inside Microsoft.UI.Xaml.dll itself
+             (exception 0xc000027b, faulting module combase.dll);
+             Windows Event Viewer's own Application log named the exact
+             faulting module. This is the well-known failure mode for an
+             unpackaged WinUI3/MAUI-Windows app on a machine that has the
+             MAUI *build* workload installed but not the Windows App SDK
+             *Runtime* redistributable, which an unpackaged app depends
+             on system-wide by default. Rather than documenting a
+             separate installer step every developer/user has to
+             remember, this bundles the Windows App SDK runtime directly
+             into the app's own output; same "prefer a self-contained
+             native asset over an external system prerequisite" fix
+             already applied above for QuestPDF's own native library. -->
+        <WindowsAppSDKSelfContained Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">true</WindowsAppSDKSelfContained>
+
         <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
         <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">15.0</SupportedOSPlatformVersion>
         <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">24.0</SupportedOSPlatformVersion>
