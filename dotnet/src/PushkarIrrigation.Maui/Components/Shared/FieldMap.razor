@@ -1,7 +1,9 @@
 @using PushkarIrrigation.Domain.Design
+@using PushkarIrrigation.Maui.Services
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 @inject HttpClient Http
+@inject UiLanguageService Lang
 
 @*
     Real Leaflet map (frontend/src/features/map/FieldMap.tsx's own
@@ -22,13 +24,13 @@
 
 <div class="field-map-toolbar mb-2">
     <form @onsubmit="SearchAsync" class="field-map-search">
-        <input class="form-control form-control-sm" placeholder="Search for a village or place..."
+        <input class="form-control form-control-sm" placeholder="@Lang.T("map.search", "Search for a village or place...")"
                @bind="_searchText" @bind:event="oninput" />
-        <button class="btn btn-sm btn-secondary" type="submit">Search</button>
+        <button class="btn btn-sm btn-secondary" type="submit">@Lang.T("common.search", "Search")</button>
     </form>
-    <button type="button" class="btn btn-sm @(_satellite ? "btn-primary" : "btn-outline-secondary")" @onclick="() => SetSatelliteAsync(true)">Satellite</button>
-    <button type="button" class="btn btn-sm @(!_satellite ? "btn-primary" : "btn-outline-secondary")" @onclick="() => SetSatelliteAsync(false)">Map</button>
-    <button type="button" class="btn btn-sm btn-outline-danger" @onclick="ClearAsync">Clear points</button>
+    <button type="button" class="btn btn-sm @(_satellite ? "btn-primary" : "btn-outline-secondary")" @onclick="() => SetSatelliteAsync(true)">@Lang.T("map.satellite", "Satellite")</button>
+    <button type="button" class="btn btn-sm @(!_satellite ? "btn-primary" : "btn-outline-secondary")" @onclick="() => SetSatelliteAsync(false)">@Lang.T("map.mapView", "Map")</button>
+    <button type="button" class="btn btn-sm btn-outline-danger" @onclick="ClearAsync">@Lang.T("map.clearPoints", "Clear points")</button>
 </div>
 
 <div id="@_elementId" class="field-map-canvas"></div>
@@ -127,10 +129,13 @@
 
     protected override void OnInitialized()
     {
+        Lang.Changed += OnLanguageChanged;
         if (Corners.Count == 0)
             Corners = CornerOrder.Select(label => new MapCorner { Label = label }).ToList();
         RecomputeGeometry();
     }
+
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -349,6 +354,7 @@
 
     public async ValueTask DisposeAsync()
     {
+        Lang.Changed -= OnLanguageChanged;
         if (_mapInitialized)
         {
             try { await JS.InvokeVoidAsync("pushkarFieldMap.destroy", _elementId); }

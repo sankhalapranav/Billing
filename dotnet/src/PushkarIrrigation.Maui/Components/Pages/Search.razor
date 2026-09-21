@@ -2,10 +2,13 @@
 @using Microsoft.EntityFrameworkCore
 @using PushkarIrrigation.Data
 @using PushkarIrrigation.Domain.Entities
+@using PushkarIrrigation.Maui.Services
 @inject IDbContextFactory<AppDbContext> DbFactory
 @inject NavigationManager Nav
+@inject UiLanguageService Lang
+@implements IDisposable
 
-<h1>Search</h1>
+<h1>@Lang.T("common.search", "Search")</h1>
 
 @if (string.IsNullOrWhiteSpace(_query))
 {
@@ -15,7 +18,7 @@ else
 {
     <p class="text-muted">Results for "@_query"</p>
 
-    <h2>Farmers</h2>
+    <h2>@Lang.T("reports.farmers", "Farmers")</h2>
     @if (_farmers is null || _farmers.Count == 0)
     {
         <p><em>No matches.</em></p>
@@ -45,7 +48,7 @@ else
         </ul>
     }
 
-    <h2>Quotations</h2>
+    <h2>@Lang.T("nav.quotations", "Quotations")</h2>
     @if (_quotations is null || _quotations.Count == 0)
     {
         <p><em>No matches.</em></p>
@@ -69,6 +72,10 @@ else
     private List<Farmer>? _farmers;
     private List<SchemeFile>? _schemeFiles;
     private List<Quotation>? _quotations;
+
+    protected override void OnInitialized() => Lang.Changed += OnLanguageChanged;
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Lang.Changed -= OnLanguageChanged;
 
     protected override async Task OnParametersSetAsync()
     {

@@ -3,9 +3,12 @@
 @using PushkarIrrigation.Data
 @using PushkarIrrigation.Domain.Billing
 @using PushkarIrrigation.Domain.Entities
+@using PushkarIrrigation.Maui.Services
 @inject IDbContextFactory<AppDbContext> DbFactory
+@inject UiLanguageService Lang
+@implements IDisposable
 
-<h1>Sales Register (Annexure D)</h1>
+<h1>@Lang.T("nav.sales", "Sales Register") (Annexure D)</h1>
 
 <p><em>Leave company unselected to see every invoice regardless of Scheme File; pick a company to scope to invoices whose Scheme File names it (same as the Python reference).</em></p>
 
@@ -17,7 +20,7 @@ else
 {
     <div class="row mb-3">
         <div class="col">
-            <label class="form-label">Manufacturing Company (optional)</label>
+            <label class="form-label">@Lang.T("common.authorisedCompany", "Manufacturing Company") (optional)</label>
             <select class="form-select" @bind="_companyId">
                 <option value="0">-- all invoices --</option>
                 @foreach (var c in _companies)
@@ -27,7 +30,7 @@ else
             </select>
         </div>
         <div class="col">
-            <label class="form-label">Financial Year</label>
+            <label class="form-label">@Lang.T("common.financialYear", "Financial Year")</label>
             <input class="form-control" @bind="_financialYear" />
         </div>
         <div class="col d-flex align-items-end">
@@ -104,9 +107,13 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        Lang.Changed += OnLanguageChanged;
         await using var db = await DbFactory.CreateDbContextAsync();
         _companies = await db.ManufacturingCompanies.OrderBy(c => c.Name).ToListAsync();
     }
+
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Lang.Changed -= OnLanguageChanged;
 
     private static string Rupees(long paise) => (paise / 100m).ToString("N2");
 

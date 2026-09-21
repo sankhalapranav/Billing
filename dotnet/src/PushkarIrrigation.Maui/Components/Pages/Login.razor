@@ -3,9 +3,11 @@
 @using PushkarIrrigation.Maui.Services
 @inject CurrentUserService CurrentUser
 @inject NavigationManager Nav
+@inject UiLanguageService Lang
+@implements IDisposable
 
 <div class="login-card">
-    <h1>Pushkar Irrigation</h1>
+    <h1>@Lang.T("app.title", "Pushkar Irrigation")</h1>
     <p class="text-muted">Sign in to record who's using the app.</p>
 
     <EditForm Model="this" OnValidSubmit="SubmitAsync">
@@ -35,6 +37,10 @@
     private string _password = "";
     private string? _error;
     private bool _busy;
+
+    protected override void OnInitialized() => Lang.Changed += OnLanguageChanged;
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Lang.Changed -= OnLanguageChanged;
 
     private async Task SubmitAsync()
     {

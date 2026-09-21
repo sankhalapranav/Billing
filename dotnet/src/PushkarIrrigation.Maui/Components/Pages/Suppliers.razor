@@ -2,9 +2,12 @@
 @using Microsoft.EntityFrameworkCore
 @using PushkarIrrigation.Data
 @using PushkarIrrigation.Domain.Entities
+@using PushkarIrrigation.Maui.Services
 @inject IDbContextFactory<AppDbContext> DbFactory
+@inject UiLanguageService Lang
+@implements IDisposable
 
-<h1>Suppliers</h1>
+<h1>@Lang.T("nav.suppliers", "Suppliers")</h1>
 
 @if (_suppliers is null)
 {
@@ -77,7 +80,14 @@ else
     private List<Supplier>? _suppliers;
     private Supplier _newSupplier = new();
 
-    protected override Task OnInitializedAsync() => LoadSuppliersAsync();
+    protected override Task OnInitializedAsync()
+    {
+        Lang.Changed += OnLanguageChanged;
+        return LoadSuppliersAsync();
+    }
+
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Lang.Changed -= OnLanguageChanged;
 
     private async Task LoadSuppliersAsync()
     {

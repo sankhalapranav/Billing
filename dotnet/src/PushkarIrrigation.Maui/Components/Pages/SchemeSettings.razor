@@ -3,7 +3,10 @@
 @using PushkarIrrigation.Data
 @using PushkarIrrigation.Domain.Entities
 @using SchemeSettingsEntity = PushkarIrrigation.Domain.Entities.SchemeSettings
+@using PushkarIrrigation.Maui.Services
 @inject IDbContextFactory<AppDbContext> DbFactory
+@inject UiLanguageService Lang
+@implements IDisposable
 
 <h1>Scheme Settings@(_scheme is not null ? $" -- {_scheme.NameEn}" : "")</h1>
 
@@ -174,6 +177,10 @@ else
     private double _newRateSmall = 80;
     private double _newRateOther = 75;
     private double _newRateThresholdHa = 2.0;
+
+    protected override void OnInitialized() => Lang.Changed += OnLanguageChanged;
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Lang.Changed -= OnLanguageChanged;
 
     protected override Task OnParametersSetAsync() => LoadAsync();
 

@@ -3,9 +3,12 @@
 @using PushkarIrrigation.Data
 @using SettingsEntity = PushkarIrrigation.Domain.Entities.Settings
 @using QuotationSettingsEntity = PushkarIrrigation.Domain.Entities.QuotationSettings
+@using PushkarIrrigation.Maui.Services
 @inject IDbContextFactory<AppDbContext> DbFactory
+@inject UiLanguageService Lang
+@implements IDisposable
 
-<h1>Settings</h1>
+<h1>@Lang.T("nav.settings", "Settings")</h1>
 
 @if (_settings is null || _quotationSettings is null)
 {
@@ -94,6 +97,7 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        Lang.Changed += OnLanguageChanged;
         await using var db = await DbFactory.CreateDbContextAsync();
 
         _settings = await db.Settings.FirstOrDefaultAsync();
@@ -141,4 +145,7 @@ else
         await db.SaveChangesAsync();
         _savedMessage = "Quotation defaults saved.";
     }
+
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Lang.Changed -= OnLanguageChanged;
 }

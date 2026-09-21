@@ -3,7 +3,10 @@
 @using PushkarIrrigation.Data
 @using PushkarIrrigation.Domain.Billing
 @using PushkarIrrigation.Domain.Entities
+@using PushkarIrrigation.Maui.Services
 @inject IDbContextFactory<AppDbContext> DbFactory
+@inject UiLanguageService Lang
+@implements IDisposable
 
 <h1>Purchases</h1>
 
@@ -46,7 +49,7 @@ else
     {
         <div class="row mb-3">
             <div class="col">
-                <label class="form-label">Supplier</label>
+                <label class="form-label">@Lang.T("common.supplier", "Supplier")</label>
                 <select class="form-select" @bind="_supplierId">
                     <option value="0">-- select supplier --</option>
                     @foreach (var s in _suppliers)
@@ -56,7 +59,7 @@ else
                 </select>
             </div>
             <div class="col">
-                <label class="form-label">Manufacturing Company</label>
+                <label class="form-label">@Lang.T("review.manufacturingCompany", "Manufacturing Company")</label>
                 <select class="form-select" @bind="_companyId">
                     <option value="0">-- none --</option>
                     @foreach (var c in _companies)
@@ -66,15 +69,15 @@ else
                 </select>
             </div>
             <div class="col">
-                <label class="form-label">Bill No.</label>
+                <label class="form-label">@Lang.T("common.billNo", "Bill No.")</label>
                 <input class="form-control" @bind="_billNo" />
             </div>
             <div class="col">
-                <label class="form-label">Bill Date</label>
+                <label class="form-label">@Lang.T("common.billDate", "Bill Date")</label>
                 <input type="date" class="form-control" @bind="_billDate" />
             </div>
             <div class="col">
-                <label class="form-label">Financial Year</label>
+                <label class="form-label">@Lang.T("common.financialYear", "Financial Year")</label>
                 <input class="form-control" @bind="_financialYear" />
             </div>
         </div>
@@ -103,7 +106,7 @@ else
         <h3>Stock-in items (optional)</h3>
         <p class="text-muted"><em>Priced lines against a real catalog product -- each posts to the stock ledger (current stock, low-stock alerts, batch remaining-quantity), unlike the component quantities above which only feed the BIS-category Purchase Register.</em></p>
         <table class="table">
-            <thead><tr><th>Product</th><th>Quantity</th><th>Rate (Rs.)</th><th>GST %</th><th>Batch no.</th><th></th></tr></thead>
+            <thead><tr><th>@Lang.T("common.product", "Product")</th><th>@Lang.T("common.qty", "Quantity")</th><th>@Lang.T("common.rate", "Rate") (Rs.)</th><th>@Lang.T("purchase.gstPct", "GST %")</th><th>@Lang.T("common.batchNo", "Batch no.")</th><th></th></tr></thead>
             <tbody>
                 @foreach (var item in _items)
                 {
@@ -129,11 +132,11 @@ else
                 }
             </tbody>
         </table>
-        <button class="btn btn-secondary mb-3" @onclick="() => _items.Add(new PurchaseItemRow())">Add stock-in item</button>
+        <button class="btn btn-secondary mb-3" @onclick="() => _items.Add(new PurchaseItemRow())">@Lang.T("purchase.addProduct", "+ Add product")</button>
 
         <div>
             <button class="btn btn-primary" disabled="@(_supplierId == 0 || string.IsNullOrWhiteSpace(_billNo))" @onclick="SaveAsync">
-                Save purchase
+                @Lang.T("purchase.saveBill", "Save bill")
             </button>
         </div>
     }
@@ -195,6 +198,7 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        Lang.Changed += OnLanguageChanged;
         await using var db = await DbFactory.CreateDbContextAsync();
         _suppliers = await db.Suppliers.OrderBy(s => s.Name).ToListAsync();
         _companies = await db.ManufacturingCompanies.OrderBy(c => c.Name).ToListAsync();
@@ -287,4 +291,7 @@ else
         await LoadPurchasesAsync();
         await LoadBatchesAsync();
     }
+
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Lang.Changed -= OnLanguageChanged;
 }

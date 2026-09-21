@@ -2,7 +2,10 @@
 @using Microsoft.EntityFrameworkCore
 @using PushkarIrrigation.Data
 @using PushkarIrrigation.Domain.Entities
+@using PushkarIrrigation.Maui.Services
 @inject IDbContextFactory<AppDbContext> DbFactory
+@inject UiLanguageService Lang
+@implements IDisposable
 
 <h1>Land Parcels</h1>
 
@@ -59,7 +62,7 @@ else
 
         <div class="row mb-3">
             <div class="col">
-                <label class="form-label">District</label>
+                <label class="form-label">@Lang.T("farmer.district", "District")</label>
                 <select class="form-select" @bind="_districtId" @bind:after="OnDistrictChangedAsync">
                     <option value="0">-- select district --</option>
                     @foreach (var d in _districts ?? [])
@@ -69,7 +72,7 @@ else
                 </select>
             </div>
             <div class="col">
-                <label class="form-label">Taluka</label>
+                <label class="form-label">@Lang.T("farmer.taluka", "Taluka")</label>
                 <select class="form-select" @bind="_talukaId" @bind:after="OnTalukaChangedAsync" disabled="@(_talukas is null || _talukas.Count == 0)">
                     <option value="0">-- select taluka --</option>
                     @foreach (var t in _talukas ?? [])
@@ -137,11 +140,15 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        Lang.Changed += OnLanguageChanged;
         await using var db = await DbFactory.CreateDbContextAsync();
         _farmers = await db.Farmers.OrderBy(f => f.Name).ToListAsync();
         _districts = await db.Districts.OrderBy(d => d.NameEn).ToListAsync();
         await LoadParcelsAsync();
     }
+
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Lang.Changed -= OnLanguageChanged;
 
     private async Task LoadParcelsAsync()
     {

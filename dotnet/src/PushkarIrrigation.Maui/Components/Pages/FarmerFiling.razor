@@ -7,8 +7,11 @@
 @using PushkarIrrigation.Domain.Design
 @using PushkarIrrigation.Domain.Entities
 @using PushkarIrrigation.Domain.Pdf
+@using PushkarIrrigation.Maui.Services
 @inject IDbContextFactory<AppDbContext> DbFactory
 @inject NavigationManager Nav
+@inject UiLanguageService Lang
+@implements IDisposable
 
 <h1>Farmer Filing</h1>
 
@@ -16,10 +19,7 @@
     <em>
         The reference app's own 3-step wizard (Farmer &amp; field / Material &amp; layout /
         Review &amp; papers), consolidating what the Farmers/Land Parcels/Scheme Files/Reports
-        pages otherwise do separately. The Leaflet interactive map, the printable schematic
-        drawing, and the Papers PDF panel (Annexures/Undertaking) are still deferred --
-        corners are entered as plain lat/lng pairs below, and area/material-quantity
-        calculations run exactly as the reference app's own would. See PORT_STATUS.md.
+        pages otherwise do separately.
     </em>
 </p>
 
@@ -49,7 +49,7 @@
                 </select>
             </div>
             <div class="col">
-                <label class="form-label">Scheme</label>
+                <label class="form-label">@Lang.T("farmer.scheme", "Scheme")</label>
                 <select class="form-select" @bind="_newSchemeId">
                     <option value="0">-- select scheme --</option>
                     @foreach (var s in _schemes)
@@ -79,9 +79,9 @@ else
     </div>
 
     <ul class="nav nav-tabs mb-3">
-        <li class="nav-item"><a class="nav-link @(_step == 1 ? "active" : "")" style="cursor:pointer" @onclick="() => _step = 1">1. Farmer &amp; field</a></li>
-        <li class="nav-item"><a class="nav-link @(_step == 2 ? "active" : "")" style="cursor:pointer" @onclick="() => _step = 2">2. Material &amp; layout</a></li>
-        <li class="nav-item"><a class="nav-link @(_step == 3 ? "active" : "")" style="cursor:pointer" @onclick="() => _step = 3">3. Review &amp; papers</a></li>
+        <li class="nav-item"><a class="nav-link @(_step == 1 ? "active" : "")" style="cursor:pointer" @onclick="() => _step = 1">1. @Lang.T("workflow.farmerField", "Farmer & field")</a></li>
+        <li class="nav-item"><a class="nav-link @(_step == 2 ? "active" : "")" style="cursor:pointer" @onclick="() => _step = 2">2. @Lang.T("workflow.materialLayout", "Material & layout")</a></li>
+        <li class="nav-item"><a class="nav-link @(_step == 3 ? "active" : "")" style="cursor:pointer" @onclick="() => _step = 3">3. @Lang.T("workflow.reviewPapers", "Review & papers")</a></li>
     </ul>
 
     @if (_step == 1)
@@ -89,7 +89,7 @@ else
         <h3>Crop &amp; irrigation</h3>
         <div class="row mb-3">
             <div class="col">
-                <label class="form-label">Crop</label>
+                <label class="form-label">@Lang.T("farmer.crop", "Crop")</label>
                 <select class="form-select" @bind="_file.CropId" @bind:after="OnCropChanged">
                     <option value="">-- select crop --</option>
                     @foreach (var c in _crops ?? [])
@@ -99,41 +99,41 @@ else
                 </select>
             </div>
             <div class="col">
-                <label class="form-label">Row spacing (m)</label>
+                <label class="form-label">@Lang.T("farmer.rowSpacing", "Row spacing (m)")</label>
                 <input type="number" step="0.01" class="form-control" @bind="_file.RowSpacingM" />
             </div>
             <div class="col">
-                <label class="form-label">Plant spacing (m)</label>
+                <label class="form-label">@Lang.T("farmer.plantSpacing", "Plant spacing (m)")</label>
                 <input type="number" step="0.01" class="form-control" @bind="_file.PlantSpacingM" />
             </div>
             <div class="col">
-                <label class="form-label">Drip installation area (ha)</label>
+                <label class="form-label">@Lang.T("farmer.area", "Drip installation area (ha)")</label>
                 <input type="number" step="0.01" class="form-control" @bind="_file.IrrigationAreaHa" />
             </div>
         </div>
         <div class="row mb-3">
             <div class="col">
-                <label class="form-label">Irrigation source</label>
+                <label class="form-label">@Lang.T("farmer.irrigationSource", "Irrigation source")</label>
                 <input class="form-control" @bind="_file.IrrigationSource" placeholder="Well / Canal / Borewell" />
             </div>
             <div class="col">
-                <label class="form-label">Power source</label>
+                <label class="form-label">@Lang.T("farmer.powerSource", "Power source")</label>
                 <input class="form-control" @bind="_file.PowerSource" placeholder="Electric motor / Diesel" />
             </div>
             <div class="col">
-                <label class="form-label">Soil type</label>
+                <label class="form-label">@Lang.T("farmer.soilType", "Soil type")</label>
                 <input class="form-control" @bind="_file.SoilType" />
             </div>
             <div class="col">
-                <label class="form-label">Pump capacity (HP)</label>
+                <label class="form-label">@Lang.T("farmer.pumpCapacity", "Pump capacity (HP)")</label>
                 <input type="number" step="0.1" class="form-control" @bind="_file.PumpCapacityHp" />
             </div>
         </div>
 
-        <h3>Land / Farm Details</h3>
+        <h3>@Lang.T("farmer.landDetails", "Land / Farm Details")</h3>
         <div class="row mb-3">
             <div class="col">
-                <label class="form-label">District</label>
+                <label class="form-label">@Lang.T("farmer.district", "District")</label>
                 <select class="form-select" @bind="_districtId" @bind:after="OnDistrictChangedAsync">
                     <option value="0">-- select district --</option>
                     @foreach (var d in _districts ?? [])
@@ -143,7 +143,7 @@ else
                 </select>
             </div>
             <div class="col">
-                <label class="form-label">Taluka</label>
+                <label class="form-label">@Lang.T("farmer.taluka", "Taluka")</label>
                 <select class="form-select" @bind="_talukaId" @bind:after="OnTalukaChangedAsync" disabled="@(_talukas is null || _talukas.Count == 0)">
                     <option value="0">-- select taluka --</option>
                     @foreach (var t in _talukas ?? [])
@@ -153,7 +153,7 @@ else
                 </select>
             </div>
             <div class="col">
-                <label class="form-label">Village</label>
+                <label class="form-label">@Lang.T("farmer.village", "Village")</label>
                 <select class="form-select" @bind="_villageId" @bind:after="OnVillageChangedAsync" disabled="@(_villages is null || _villages.Count == 0)">
                     <option value="0">-- select village --</option>
                     @foreach (var v in _villages ?? [])
@@ -163,7 +163,7 @@ else
                 </select>
             </div>
             <div class="col">
-                <label class="form-label">Survey No. / Gat No.</label>
+                <label class="form-label">@Lang.T("farmer.surveyGatNo", "Survey No. / Gat No.")</label>
                 <input class="form-control" @bind="_parcel!.SurveyGatNo" />
             </div>
         </div>
@@ -174,7 +174,7 @@ else
             </div>
             <div class="col d-flex align-items-end">
                 <div>
-                    <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="PickSevenTwelveFileAsync">Attach 7/12 PDF</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="PickSevenTwelveFileAsync">@Lang.T("farmer.upload712", "Attach 7/12 PDF")</button>
                     @if (_sevenTwelveFileName is not null)
                     {
                         <span class="text-muted ms-2">Selected: @_sevenTwelveFileName (saved with "Continue" below)</span>
@@ -202,7 +202,7 @@ else
         }
 
         <div>
-            <button class="btn btn-primary" @onclick="SaveStep1Async">Save &amp; continue</button>
+            <button class="btn btn-primary" @onclick="SaveStep1Async">@Lang.T("common.save", "Save") &amp; @Lang.T("common.continue", "Continue")</button>
         </div>
     }
     else if (_step == 2)
@@ -210,43 +210,43 @@ else
         <h3>Layout settings</h3>
         <div class="row mb-3">
             <div class="col">
-                <label class="form-label">Scale (1 cm = ? m)</label>
+                <label class="form-label">@Lang.T("design.scale", "Scale (1 cm = ? m)")</label>
                 <input type="number" step="0.1" class="form-control" @bind="_design.ScaleCmToM" />
             </div>
             <div class="col">
-                <label class="form-label">Number of submains</label>
+                <label class="form-label">@Lang.T("design.submains", "Number of submains")</label>
                 <input type="number" class="form-control" @bind="_design.SubmainCount" />
             </div>
             <div class="col">
-                <label class="form-label">Submain direction</label>
+                <label class="form-label">@Lang.T("design.submainDirection", "Submain direction")</label>
                 <select class="form-select" @bind="_design.SubmainDirection">
                     <option value="vertical">Vertical</option>
                     <option value="horizontal">Horizontal</option>
                 </select>
             </div>
             <div class="col">
-                <label class="form-label">Control valves</label>
+                <label class="form-label">@Lang.T("design.controlValves", "Control valves")</label>
                 <input type="number" class="form-control" @bind="_design.ControlValveCount" />
             </div>
             <div class="col">
-                <label class="form-label">Flush valves</label>
+                <label class="form-label">@Lang.T("design.flushValves", "Flush valves")</label>
                 <input type="number" class="form-control" @bind="_design.FlushValveCount" />
             </div>
         </div>
         <button class="btn btn-secondary mb-3" @onclick="SaveDesignSettingsAsync">Save layout settings</button>
-        <button class="btn btn-outline-primary mb-3 ms-2" @onclick="RecalculateAsync">Fill from calculation</button>
+        <button class="btn btn-outline-primary mb-3 ms-2" @onclick="RecalculateAsync">@Lang.T("design.fillFromCalculation", "Fill from calculation")</button>
 
         @if (_design.SuggestedLateralLengthM is not null)
         {
             <div class="row mb-3">
-                <div class="col"><b>Drip installation area</b><br />@(_lastAreaHa?.ToString("0.###")) ha</div>
-                <div class="col"><b>Suggested lateral</b><br />@_design.SuggestedLateralLengthM.Value.ToString("0.##") m</div>
-                <div class="col"><b>Estimated plants</b><br />@_design.EstimatedPlants</div>
-                <div class="col"><b>Number of drippers</b><br />@_design.EstimatedDrippers</div>
+                <div class="col"><b>@Lang.T("farmer.area", "Drip installation area")</b><br />@(_lastAreaHa?.ToString("0.###")) ha</div>
+                <div class="col"><b>@Lang.T("design.suggestedLateral", "Suggested lateral")</b><br />@_design.SuggestedLateralLengthM.Value.ToString("0.##") m</div>
+                <div class="col"><b>@Lang.T("design.estimatedPlants", "Estimated plants")</b><br />@_design.EstimatedPlants</div>
+                <div class="col"><b>@Lang.T("design.drippers", "Number of drippers")</b><br />@_design.EstimatedDrippers</div>
             </div>
         }
 
-        <h3>Material List</h3>
+        <h3>@Lang.T("boq.materialList", "Material List")</h3>
         <div class="row mb-3">
             <div class="col">
                 <label class="form-label">Lateral spacing (for area lookup)</label>
@@ -261,11 +261,11 @@ else
                 <button class="btn btn-outline-primary" @onclick="FillFromAreaLookupAsync">Fill Fixed Cost from area lookup</button>
             </div>
             <div class="col d-flex align-items-end">
-                <button class="btn btn-outline-primary" disabled="@(_design.SuggestedLateralLengthM is null)" @onclick="UseCalculatedCountsAsync">Use calculated counts</button>
+                <button class="btn btn-outline-primary" disabled="@(_design.SuggestedLateralLengthM is null)" @onclick="UseCalculatedCountsAsync">@Lang.T("design.useCalculatedCounts", "Use calculated counts")</button>
             </div>
         </div>
 
-        <h4>Fixed Cost</h4>
+        <h4>@Lang.T("boq.fixedCost", "Fixed Cost")</h4>
         <table class="table">
             <thead><tr><th>Item</th><th>Batch no.</th><th>CML no.</th><th>Size</th><th>Qty</th><th>Unit</th><th>Govt rate</th><th>Rate</th><th>Amount</th><th></th></tr></thead>
             <tbody>
@@ -286,9 +286,9 @@ else
                 }
             </tbody>
         </table>
-        <button class="btn btn-secondary mb-3" @onclick="AddFixedCostItem">Add item</button>
+        <button class="btn btn-secondary mb-3" @onclick="AddFixedCostItem">@Lang.T("boq.addItem", "Add item")</button>
 
-        <h4>PVC Fittings and Accessories</h4>
+        <h4>@Lang.T("boq.pvcFittings", "PVC Fittings and Accessories")</h4>
         <table class="table">
             <thead><tr><th>Item</th><th>Batch no.</th><th>CML no.</th><th>Size</th><th>Qty</th><th>Unit</th><th>Govt rate</th><th>Rate</th><th>Amount</th><th></th></tr></thead>
             <tbody>
@@ -309,19 +309,19 @@ else
                 }
             </tbody>
         </table>
-        <button class="btn btn-secondary mb-3" @onclick="AddPvcFittingItem">Add item</button>
+        <button class="btn btn-secondary mb-3" @onclick="AddPvcFittingItem">@Lang.T("boq.addItem", "Add item")</button>
 
         <button class="btn btn-secondary mb-3" @onclick="SaveBoqAsync">Save material list</button>
         <div>
-            <button class="btn btn-primary" @onclick="() => _step = 3">Continue</button>
+            <button class="btn btn-primary" @onclick="() => _step = 3">@Lang.T("common.continue", "Continue")</button>
         </div>
     }
     else
     {
-        <h3>Company and Dealer</h3>
+        <h3>@Lang.T("review.companyDealer", "Company and Dealer")</h3>
         <div class="row mb-3">
             <div class="col">
-                <label class="form-label">Manufacturing Company</label>
+                <label class="form-label">@Lang.T("review.manufacturingCompany", "Manufacturing Company")</label>
                 <select class="form-select" @bind="_file.ManufacturingCompanyId">
                     <option value="">-- select --</option>
                     @foreach (var c in _companies ?? [])
@@ -332,7 +332,7 @@ else
             </div>
         </div>
 
-        <h3>Numbers and Dates</h3>
+        <h3>@Lang.T("review.numbersDates", "Numbers and Dates")</h3>
         <div class="row mb-3">
             <div class="col"><label class="form-label">Application Date</label><input type="date" class="form-control" @bind="_applicationDate" /></div>
             <div class="col"><label class="form-label">Pre-sanction Number</label><input class="form-control" @bind="_file.PresanctionNumber" /></div>
@@ -357,7 +357,7 @@ else
             <div class="col"><label class="form-label">Witness 2 -- Village</label><input class="form-control" @bind="_file.Witness2Village" /></div>
         </div>
 
-        <h3>Still to Complete</h3>
+        <h3>@Lang.T("review.stillToComplete", "Still to Complete")</h3>
         @if (StillToComplete().Count == 0)
         {
             <p class="text-success">Nothing outstanding.</p>
@@ -372,9 +372,8 @@ else
             </ul>
         }
 
-        <h3>Papers</h3>
-        <p><em>Annexure 5/6/7 print in Marathi only, matching the department's own requirement -- the schematic field
-        drawing on Annexure 6 isn't reproduced yet (see PORT_STATUS.md), everything else is. The Tax Invoice PDF
+        <h3>@Lang.T("review.papers", "Papers")</h3>
+        <p><em>Annexure 5/6/7 print in Marathi only, matching the department's own requirement. The Tax Invoice PDF
         (once this filing is billed) is on the Invoices page.</em></p>
         <table class="table table-sm">
             <tbody>
@@ -401,12 +400,16 @@ else
             <p class="text-muted">Saved to: @_lastSavedPapersPath</p>
         }
 
-        <button class="btn btn-primary" @onclick="SaveStep3Async">Save</button>
+        <button class="btn btn-primary" @onclick="SaveStep3Async">@Lang.T("common.save", "Save")</button>
     }
 }
 
 @code {
     [Parameter] public int? SchemeFileId { get; set; }
+
+    protected override void OnInitialized() => Lang.Changed += OnLanguageChanged;
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Lang.Changed -= OnLanguageChanged;
 
     private bool _loading;
     private int _step = 1;

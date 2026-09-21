@@ -6,9 +6,12 @@
 @using PushkarIrrigation.Domain.Entities
 @using PushkarIrrigation.Domain.Pdf
 @using QuestPDF.Fluent
+@using PushkarIrrigation.Maui.Services
 @inject IDbContextFactory<AppDbContext> DbFactory
+@inject UiLanguageService Lang
+@implements IDisposable
 
-<h1>Quotations</h1>
+<h1>@Lang.T("nav.quotations", "Quotations")</h1>
 
 @if (_quotations is null || _farmers is null)
 {
@@ -112,7 +115,7 @@ else
                 <input type="date" class="form-control" @bind="_date" />
             </div>
             <div class="col">
-                <label class="form-label">Crop</label>
+                <label class="form-label">@Lang.T("farmer.crop", "Crop")</label>
                 <select class="form-select" @bind="_cropId">
                     <option value="">-- select crop --</option>
                     @foreach (var c in _crops ?? [])
@@ -122,7 +125,7 @@ else
                 </select>
             </div>
             <div class="col">
-                <label class="form-label">Spacing</label>
+                <label class="form-label">@Lang.T("farmer.spacing", "Spacing")</label>
                 <input class="form-control" @bind="_spacingLabel" placeholder="1.20 x 0.60 m" />
             </div>
             <div class="col">
@@ -154,19 +157,19 @@ else
 
         <div class="row mb-3">
             <div class="col">
-                <label class="form-label">CGST %</label>
+                <label class="form-label">@Lang.T("quotation.cgst", "CGST") %</label>
                 <input type="number" step="0.01" class="form-control" @bind="_cgstPct" @bind:after="Recompute" />
             </div>
             <div class="col">
-                <label class="form-label">SGST %</label>
+                <label class="form-label">@Lang.T("quotation.sgst", "SGST") %</label>
                 <input type="number" step="0.01" class="form-control" @bind="_sgstPct" @bind:after="Recompute" />
             </div>
             <div class="col">
-                <label class="form-label">Subsidy %</label>
+                <label class="form-label">@Lang.T("quotation.subsidy", "Subsidy") %</label>
                 <input type="number" step="0.01" class="form-control" @bind="_subsidyPct" @bind:after="Recompute" />
             </div>
             <div class="col">
-                <label class="form-label">File expense (Rs.)</label>
+                <label class="form-label">@Lang.T("quotation.fileExpense", "File expense") (Rs.)</label>
                 <input type="number" step="0.01" class="form-control" @bind="_fileExpenseRupees" @bind:after="Recompute" />
             </div>
         </div>
@@ -191,15 +194,15 @@ else
                 }
             </tbody>
         </table>
-        <button class="btn btn-secondary mb-3" @onclick="AddItem">Add item</button>
+        <button class="btn btn-secondary mb-3" @onclick="AddItem">@Lang.T("boq.addItem", "Add item")</button>
 
         <div class="mb-3">
-            <p>Subtotal: @Rupees(_totals.SubtotalPaise)</p>
-            <p>CGST: @Rupees(_totals.CgstPaise)</p>
-            <p>SGST: @Rupees(_totals.SgstPaise)</p>
-            <p>Grand Total: @Rupees(_totals.GrandTotalPaise)</p>
-            <p>Subsidy: @Rupees(_totals.SubsidyPaise)</p>
-            <p><b>Farmer Payable: @Rupees(_totals.FarmerPayablePaise)</b></p>
+            <p>@Lang.T("quotation.subtotal", "Subtotal"): @Rupees(_totals.SubtotalPaise)</p>
+            <p>@Lang.T("quotation.cgst", "CGST"): @Rupees(_totals.CgstPaise)</p>
+            <p>@Lang.T("quotation.sgst", "SGST"): @Rupees(_totals.SgstPaise)</p>
+            <p>@Lang.T("quotation.grandTotal", "Grand Total"): @Rupees(_totals.GrandTotalPaise)</p>
+            <p>@Lang.T("quotation.subsidy", "Subsidy"): @Rupees(_totals.SubsidyPaise)</p>
+            <p><b>@Lang.T("quotation.farmerPayable", "Farmer Payable"): @Rupees(_totals.FarmerPayablePaise)</b></p>
         </div>
 
         <button class="btn btn-primary" disabled="@(_farmerId == 0 || _items.Count == 0)" @onclick="SaveAsync">Save quotation</button>
@@ -245,6 +248,7 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        Lang.Changed += OnLanguageChanged;
         await using var db = await DbFactory.CreateDbContextAsync();
         _farmers = await db.Farmers.OrderBy(f => f.Name).ToListAsync();
         _crops = await db.Crops.OrderBy(c => c.NameEn).ToListAsync();
@@ -330,17 +334,11 @@ else
 
         await using var db = await DbFactory.CreateDbContextAsync();
 
-        async Task<Product?> FindProductAsync(string categoryName, string sizeSpec) =>
-            await db.Products
-                .Where(p => p.IsActive && p.SizeSpec == sizeSpec)
-                .Join(db.ProductCategories.Where(c => c.Name == categoryName), p => p.CategoryId, c => c.Id, (p, c) => p)
-                .FirstOrDefaultAsync();
-
         foreach (var (sizeMm, lengthM) in lookup.PipeLengthsM)
         {
             if (lengthM <= 0) continue;
             var sizeSpec = $"{sizeMm} X 4 KG";
-            var product = await FindProductAsync("Pipe", sizeSpec);
+            var product = await CatalogMatcher.FindProductAsync(db, "Pipe", sizeSpec);
             _items.Add(new ItemRow
             {
                 Description = $"Main / Sub Main Line - {sizeSpec}", SizeSpec = sizeSpec, Quantity = lengthM, Unit = "m",
@@ -356,7 +354,7 @@ else
 
         foreach (var valve in lookup.ControlValves)
         {
-            var product = await FindProductAsync("Control Ball Valve", valve.SizeMm);
+            var product = await CatalogMatcher.FindProductAsync(db, "Control Ball Valve", valve.SizeMm);
             _items.Add(new ItemRow
             {
                 Description = $"Control Ball Valve - {valve.SizeMm}", SizeSpec = valve.SizeMm, Quantity = valve.Count, Unit = "No.",
@@ -366,7 +364,7 @@ else
 
         if (lookup.FlushValve is { } flush)
         {
-            var product = await FindProductAsync("Flush Valve", flush.SizeMm);
+            var product = await CatalogMatcher.FindProductAsync(db, "Flush Valve", flush.SizeMm);
             _items.Add(new ItemRow
             {
                 Description = $"Flush Valve - {flush.SizeMm}", SizeSpec = flush.SizeMm, Quantity = flush.Count, Unit = "No.",
@@ -483,8 +481,8 @@ else
     }
 
     /// <summary>Same MAUI-direct-database version of
-    /// QuotationsController.ConvertToInvoice -- StockMovement
-    /// (post_invoice_stock_out) stays deferred, same as there.</summary>
+    /// QuotationsController.ConvertToInvoice, including posting stock-out
+    /// movements via StockLedger.PostInvoiceStockOut.</summary>
     private async Task ConvertToInvoiceAsync(Quotation q)
     {
         await using var db = await DbFactory.CreateDbContextAsync();
@@ -521,6 +519,8 @@ else
 
         db.Invoices.Add(invoice);
         await db.SaveChangesAsync();
+        StockLedger.PostInvoiceStockOut(db, invoice);
+        await db.SaveChangesAsync();
 
         await LoadQuotationsAsync();
     }
@@ -552,4 +552,7 @@ else
 
         await Launcher.Default.OpenAsync(new OpenFileRequest(fileName, new ReadOnlyFile(path)));
     }
+
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Lang.Changed -= OnLanguageChanged;
 }

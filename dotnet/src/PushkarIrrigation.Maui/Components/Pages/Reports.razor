@@ -2,19 +2,22 @@
 @using Microsoft.EntityFrameworkCore
 @using PushkarIrrigation.Data
 @using PushkarIrrigation.Domain.Entities
+@using PushkarIrrigation.Maui.Services
 @inject IDbContextFactory<AppDbContext> DbFactory
+@inject UiLanguageService Lang
+@implements IDisposable
 
-<h1>Reports</h1>
+<h1>@Lang.T("nav.reports", "Reports")</h1>
 
 <p><em>CSV export and printable views aren't built yet -- these are data-only for now, same as every other register/report in this port.</em></p>
 
 <div class="row mb-3">
     <div class="col">
-        <label class="form-label">Date From</label>
+        <label class="form-label">@Lang.T("reports.dateFrom", "Date From")</label>
         <input type="date" class="form-control" @bind="_dateFrom" />
     </div>
     <div class="col">
-        <label class="form-label">Date To</label>
+        <label class="form-label">@Lang.T("reports.dateTo", "Date To")</label>
         <input type="date" class="form-control" @bind="_dateTo" />
     </div>
     <div class="col d-flex align-items-end">
@@ -22,7 +25,7 @@
     </div>
 </div>
 
-<h2>Sales Report</h2>
+<h2>@Lang.T("dashboard.sales", "Sales") Report</h2>
 @if (_sales is not null)
 {
     <table class="table">
@@ -36,7 +39,7 @@
     </table>
 }
 
-<h2>Purchase Report</h2>
+<h2>@Lang.T("dashboard.purchase", "Purchase") Report</h2>
 @if (_purchases is not null)
 {
     <table class="table">
@@ -64,7 +67,7 @@
     </table>
 }
 
-<h2>Farmers Report</h2>
+<h2>@Lang.T("reports.farmers", "Farmers") Report</h2>
 @if (_farmers is not null)
 {
     <table class="table">
@@ -78,7 +81,7 @@
     </table>
 }
 
-<h2>Stock Report</h2>
+<h2>@Lang.T("reports.stock", "Stock") Report</h2>
 <p class="text-muted"><em>Every active catalog product's current running balance (StockLedger.CurrentStock) -- rows below the low-stock threshold (@StockLedger.LowStockThreshold) are highlighted, same threshold /api/stock/low uses.</em></p>
 @if (_stock is not null)
 {
@@ -110,7 +113,14 @@
     private List<FarmerRow>? _farmers;
     private List<StockLedger.CurrentStockRow>? _stock;
 
-    protected override Task OnInitializedAsync() => LoadAllAsync();
+    protected override Task OnInitializedAsync()
+    {
+        Lang.Changed += OnLanguageChanged;
+        return LoadAllAsync();
+    }
+
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Lang.Changed -= OnLanguageChanged;
 
     private bool InRange(string date)
     {

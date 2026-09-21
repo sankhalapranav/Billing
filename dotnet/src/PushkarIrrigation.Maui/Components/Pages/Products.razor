@@ -2,9 +2,12 @@
 @using Microsoft.EntityFrameworkCore
 @using PushkarIrrigation.Data
 @using PushkarIrrigation.Domain.Entities
+@using PushkarIrrigation.Maui.Services
 @inject IDbContextFactory<AppDbContext> DbFactory
+@inject UiLanguageService Lang
+@implements IDisposable
 
-<h1>Products</h1>
+<h1>@Lang.T("nav.products", "Products")</h1>
 
 @if (_categories is null)
 {
@@ -92,7 +95,14 @@ else
     private int? _ledgerOpenProductId;
     private List<StockLedger.StockMovementRow>? _ledger;
 
-    protected override Task OnInitializedAsync() => LoadAsync();
+    protected override Task OnInitializedAsync()
+    {
+        Lang.Changed += OnLanguageChanged;
+        return LoadAsync();
+    }
+
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Lang.Changed -= OnLanguageChanged;
 
     private async Task LoadAsync()
     {

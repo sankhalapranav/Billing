@@ -1,9 +1,12 @@
 @page "/"
 @using Microsoft.EntityFrameworkCore
 @using PushkarIrrigation.Data
+@using PushkarIrrigation.Maui.Services
 @inject IDbContextFactory<AppDbContext> DbFactory
+@inject UiLanguageService Lang
+@implements IDisposable
 
-<h1>Pushkar Irrigation</h1>
+<h1>@Lang.T("app.title", "Pushkar Irrigation")</h1>
 
 @if (_farmerCount is null)
 {
@@ -11,19 +14,19 @@
 }
 else
 {
-    <p>@_farmerCount farmer(s) on file.</p>
+    <p>@Lang.T("dashboard.totalFarmers", "Total Farmers"): @_farmerCount</p>
     <p>@_manufacturingCompanyCount manufacturing compan(y/ies) on file.</p>
     <p>@_supplierCount supplier(s) on file.</p>
-    <p>@_quotationCount quotation(s) on file.</p>
-    <p>@_purchaseCount purchase(s) on file.</p>
+    <p>@Lang.T("dashboard.quotations", "Quotations"): @_quotationCount</p>
+    <p>@Lang.T("dashboard.purchase", "Purchase"): @_purchaseCount</p>
     <p>@_invoiceCount invoice(s) on file.</p>
 
     @if (_lowStock is { Count: > 0 })
     {
         <p class="text-danger">
-            <b>@_lowStock.Count product(s) below the low-stock threshold (@StockLedger.LowStockThreshold):</b>
+            <b>@Lang.T("dashboard.lowStock", "Low Stock") (@_lowStock.Count, threshold @StockLedger.LowStockThreshold):</b>
             @string.Join(", ", _lowStock.Select(r => $"{r.Category} {r.SizeSpec} ({r.Balance})"))
-            -- see <a href="/reports">Reports</a> for the full stock list.
+            -- see <a href="/reports">@Lang.T("nav.reports", "Reports")</a> for the full stock list.
         </p>
     }
 }
@@ -39,6 +42,7 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        Lang.Changed += OnLanguageChanged;
         await using var db = await DbFactory.CreateDbContextAsync();
         _farmerCount = await db.Farmers.CountAsync();
         _manufacturingCompanyCount = await db.ManufacturingCompanies.CountAsync();
@@ -48,4 +52,7 @@ else
         _invoiceCount = await db.Invoices.CountAsync();
         _lowStock = await StockLedger.LowStock(db);
     }
+
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Lang.Changed -= OnLanguageChanged;
 }
