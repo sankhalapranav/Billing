@@ -1,0 +1,185 @@
+@page "/sales-returns"
+@using Microsoft.EntityFrameworkCore
+@using PushkarIrrigation.Data
+@using PushkarIrrigation.Domain.Auth
+@using PushkarIrrigation.Domain.Entities
+@using PushkarIrrigation.Maui.Services
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject UiLanguageService Lang
+@inject CurrentUserService CurrentUser
+@implements IDisposable
+
+<h1>@Lang.T("nav.salesReturns", "Customer Returns")</h1>
+
+<p><em>Record a farmer returning already-invoiced components (defective, wrong size, etc.). Each line is capped at what's still left to return on that invoice -- stock is added back automatically.</em></p>
+
+@if (_invoices is null)
+{
+    <p><em>Loading...</em></p>
+}
+else
+{
+    <div class="row mb-3">
+        <div class="col">
+            <label class="form-label">Invoice</label>
+            <select class="form-select" @bind="_invoiceId" @bind:after="LoadReturnableAsync">
+                <option value="0">-- select invoice --</option>
+                @foreach (var i in _invoices)
+                {
+                    <option value="@i.Id">@i.InvoiceNumber -- @FarmerName(i.FarmerId)</option>
+                }
+            </select>
+        </div>
+    </div>
+
+    @if (_returnableLines is not null)
+    {
+        @if (_returnableLines.Count == 0)
+        {
+            <p><em>This invoice has no product-linked lines to return.</em></p>
+        }
+        else
+        {
+            <table class="table">
+                <thead><tr><th>Description</th><th>Invoiced Qty</th><th>Remaining Returnable</th><th>Return Qty</th></tr></thead>
+                <tbody>
+                    @foreach (var line in _returnableLines)
+                    {
+                        <tr>
+                            <td>@line.Description</td>
+                            <td>@line.OriginalQuantity</td>
+                            <td>@line.RemainingQuantity</td>
+                            <td>
+                                <input type="number" min="0" max="@line.RemainingQuantity" step="0.01" class="form-control"
+                                       value="@_returnQuantities.GetValueOrDefault(line.InvoiceItemId, 0.0)"
+                                       @onchange="e => _returnQuantities[line.InvoiceItemId] = ParseQuantity(e.Value)"
+                                       disabled="@(line.RemainingQuantity <= 0)" />
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+
+            <div class="mb-2">
+                <label class="form-label">Reason</label>
+                <input class="form-control" @bind="_reason" placeholder="Defective / wrong size / etc." />
+            </div>
+
+            @if (CanRecordReturn)
+            {
+                <button class="btn btn-primary mb-3" @onclick="RecordReturnAsync">Record Return</button>
+            }
+            @if (_error is not null)
+            {
+                <p class="text-danger">@_error</p>
+            }
+        }
+    }
+
+    <hr />
+    <h3>Recorded returns @(_invoiceId != 0 ? "for this invoice" : "")</h3>
+    @if (_pastReturns is null)
+    {
+        <p><em>Loading...</em></p>
+    }
+    else if (_pastReturns.Count == 0)
+    {
+        <p><em>No returns recorded yet.</em></p>
+    }
+    else
+    {
+        <table class="table">
+            <thead><tr><th>Date</th><th>Reason</th><th>Total</th><th>Lines</th></tr></thead>
+            <tbody>
+                @foreach (var r in _pastReturns)
+                {
+                    <tr>
+                        <td>@r.Date</td>
+                        <td>@(r.Reason ?? "-")</td>
+                        <td>@Rupees(r.TotalPaise)</td>
+                        <td>@r.Items.Count</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+
+@code {
+    private List<Invoice>? _invoices;
+    private List<Farmer>? _farmers;
+    private int _invoiceId;
+    private List<ReturnableLine>? _returnableLines;
+    private Dictionary<int, double> _returnQuantities = new();
+    private string _reason = "";
+    private string? _error;
+    private List<SalesReturn>? _pastReturns;
+
+    private bool CanRecordReturn => RolePermissions.Has(CurrentUser.Current?.Role, RolePermissions.Module.Sales, RolePermissions.Action.Create);
+
+    private sealed record ReturnableLine(int InvoiceItemId, int? ProductId, string Description, double OriginalQuantity, double RemainingQuantity);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Lang.Changed += OnLanguageChanged;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _farmers = await db.Farmers.ToListAsync();
+        _invoices = await db.Invoices.OrderByDescending(i => i.Id).ToListAsync();
+        await LoadPastReturnsAsync();
+    }
+
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Lang.Changed -= OnLanguageChanged;
+
+    private string FarmerName(int farmerId) => _farmers!.FirstOrDefault(f => f.Id == farmerId)?.Name ?? "";
+    private static string Rupees(long paise) => (paise / 100m).ToString("N2");
+    private static double ParseQuantity(object? value) => double.TryParse(value?.ToString(), out var qty) ? qty : 0;
+
+    private async Task LoadReturnableAsync()
+    {
+        _error = null;
+        _returnQuantities = new();
+        if (_invoiceId == 0) { _returnableLines = null; await LoadPastReturnsAsync(); return; }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var invoice = await db.Invoices.Include(i => i.Items).FirstAsync(i => i.Id == _invoiceId);
+        var lines = new List<ReturnableLine>();
+        foreach (var item in invoice.Items)
+        {
+            var remaining = await ReturnsLedger.RemainingSalesReturnableQuantity(db, item.Id);
+            lines.Add(new ReturnableLine(item.Id, item.ProductId, item.Description, item.Quantity, remaining));
+        }
+        _returnableLines = lines;
+        await LoadPastReturnsAsync();
+    }
+
+    private async Task LoadPastReturnsAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var query = db.SalesReturns.Include(r => r.Items).AsQueryable();
+        if (_invoiceId != 0) query = query.Where(r => r.InvoiceId == _invoiceId);
+        _pastReturns = await query.OrderByDescending(r => r.Id).ToListAsync();
+    }
+
+    private async Task RecordReturnAsync()
+    {
+        _error = null;
+        var lines = _returnQuantities.Where(kv => kv.Value > 0)
+            .Select(kv => new ReturnsLedger.SalesReturnLineIn(kv.Key, kv.Value)).ToList();
+        if (lines.Count == 0) { _error = "Enter at least one return quantity"; return; }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        try
+        {
+            await ReturnsLedger.CreateSalesReturn(db, _invoiceId, DateTime.Today.ToString("yyyy-MM-dd"), string.IsNullOrWhiteSpace(_reason) ? null : _reason, lines);
+        }
+        catch (ReturnsLedger.ReturnValidationError e)
+        {
+            _error = e.Message;
+            return;
+        }
+
+        _reason = "";
+        await LoadReturnableAsync();
+    }
+}

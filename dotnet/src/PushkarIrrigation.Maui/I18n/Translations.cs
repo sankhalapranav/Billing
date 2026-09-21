@@ -226,6 +226,10 @@ public static class Translations
         ["farmer.newNameEn"] = ("Name (English)", "नाव (इंग्रजी)"),
         ["farmer.newNameMr"] = ("Name (Marathi)", "नाव (मराठी)"),
         ["farmer.addAndUse"] = ("Add & use", "जोडा आणि वापरा"),
+
+        // Wave: Customer/Purchase Returns (genuinely new, no Python precedent).
+        ["nav.salesReturns"] = ("Customer Returns", "ग्राहक परतावा"),
+        ["nav.purchaseReturns"] = ("Purchase Returns", "खरेदी परतावा"),
     };
 
     // Falls back to the English label itself (not the raw key) when no

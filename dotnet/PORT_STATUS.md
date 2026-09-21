@@ -2799,3 +2799,78 @@ returns 404). 219/219 tests passing (212 existing + 7 new).
 Deferred, unchanged: Excel export and the Customer/Purchase Returns
 modules -- the two largest items from the original bundle, still not
 started.
+
+## Wave 86: Customer (Sales) and Purchase Returns
+
+The last of the two large items in the original bundle -- genuinely new,
+same as its own earlier "deferred" notes already said: there is no Python
+precedent for either module (`backend/` has no return/Return model at
+all, confirmed by search before writing a line of this), so this is
+designed rather than ported. Scoped deliberately narrow and honest: a
+return is always against a specific, already-recorded Invoice or
+Purchase (never a bare "return with nothing on file"), priced at that
+line's own original rate (a return is never re-priced), and capped at
+what that line has left to return -- enforced server-side, not just
+trusted from the UI. What's explicitly NOT built: credit notes/refund
+tracking, a returns-specific printed document, and GST reversal
+accounting (CGST/SGST/IGST on a return are informational-only gaps the
+existing GstSplitter doesn't reach either, same "Purchase-only" scope
+decision Wave 82 already made).
+
+**`Domain/Entities/Returns.cs`** (new) -- `SalesReturn`/`SalesReturnItem`
+and `PurchaseReturn`/`PurchaseReturnItem`, structurally mirrored. Each
+Item carries its own `RatePaise`/`AmountPaise` (computed once at creation
+from the originating line, not looked up again later) and `BatchNo`
+(carried through for the same StockMovement traceability convention
+every other movement already follows).
+
+**`Data/ReturnsLedger.cs`** (new) -- the shared create/validate/stock-
+reversal logic, called by both the API controllers and the MAUI pages
+directly (same "one copy of the logic" pattern `RegisterCsv
+.ImportPurchasesAsync`/`LocationUpsert` already established):
+
+- `RemainingSalesReturnableQuantity`/`RemainingPurchaseReturnableQuantity`
+  -- the originally sold/purchased quantity minus every return already
+  recorded against that specific line, across every return on file for
+  it (not just the most recent one).
+- `CreateSalesReturn`/`CreatePurchaseReturn` -- validate every line
+  (real invoice/purchase, real line on it, quantity > 0 and within what's
+  left), price and total the return, save it, then post the stock
+  reversal via `StockLedger`'s own running-balance convention (`"in"` /
+  `ReferenceType: "sales_return"` for a customer return; `"out"` /
+  `ReferenceType: "purchase_return"` for a purchase return) -- current
+  stock stays correct with no separate reconciliation step. Throws
+  `ReturnValidationError` (a message safe to show directly, never a raw
+  exception) for anything the caller should have caught first.
+
+**API**: `SalesReturnsController`/`PurchaseReturnsController` --
+`GET`/`POST` plus a `GET .../returnable` picker endpoint (what's left to
+return, line by line, so a UI can cap its own inputs instead of letting
+the operator type an over-return `Create` would then reject). 404 for an
+unknown invoice/purchase, 400 for anything else `ReturnValidationError`
+catches.
+
+**MAUI**: `SalesReturns.razor`/`PurchaseReturns.razor` (new) -- pick an
+Invoice/Purchase, see its lines with original vs. remaining-returnable
+quantity, type a quantity per line plus a free-text reason, "Record
+Return" (gated by `RolePermissions.Has(..., Module.Sales/Purchase,
+Action.Create)`, same convention Wave 82 established); a list of
+already-recorded returns underneath, filtered to the selected invoice/
+purchase once one is picked. Wired into `NavMenu.razor`'s existing Sales/
+Purchase sections -- the class comment there that used to flag "Customer
+Returns, Purchase Returns... simply not listed" is updated, since they
+now are.
+
+7 new `ReturnsControllerTests` (customer return posts an "in" movement
+and shrinks remaining-returnable; over-returning is refused; returning
+the same line twice cumulatively is capped by what's already gone;
+unknown invoice returns 404; purchase return posts an "out" movement and
+shrinks remaining-returnable; over-returning on a purchase is refused;
+unknown purchase returns 404). 226/226 tests passing (219 existing + 7
+new).
+
+Still deferred: Excel export (the one item genuinely never scoped
+against any real source -- see its own earlier note in this file: it
+traces to this port's own architecture doc, not to anything Python or
+React ever built, so there is nothing concrete to port it from; it would
+need its own requirements pass before implementation, not a guess).

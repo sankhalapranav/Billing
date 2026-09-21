@@ -26,10 +26,9 @@
            translate from, same as before (see Translations.cs's own doc
            comment). Every leaf links to a real, working page; nothing
            here is a placeholder/"coming soon" entry -- a module the spec
-           asked for that has no page yet (Customer Returns, Purchase
-           Returns, a full Stock In/Out/Transfer/Adjustment set beyond
-           the existing Stock Book + Batches view) is simply not listed,
-           rather than linked to nothing. *@
+           asked for that has no page yet (a full Stock In/Out/Transfer/
+           Adjustment set beyond the existing Stock Book + Batches view)
+           is simply not listed, rather than linked to nothing. *@
 
         @foreach (var section in VisibleSections)
         {
@@ -64,11 +63,13 @@
             new NavItem("quotations", Lang.T("nav.quotations", "Quotations"), "bi-list-nested-nav-menu"),
             new NavItem("invoices", "Tax Invoices", "bi-plus-square-fill-nav-menu"),
             new NavItem("sales-register", Lang.T("nav.sales", "Sales Register"), "bi-list-nested-nav-menu"),
+            new NavItem("sales-returns", Lang.T("nav.salesReturns", "Customer Returns"), "bi-list-nested-nav-menu"),
         }),
         new NavSection("purchase", "Purchase", RolePermissions.Module.Purchase, new[]
         {
             new NavItem("purchases", "Purchase Entry", "bi-list-nested-nav-menu"),
             new NavItem("purchase-register", Lang.T("nav.purchase", "Purchase Register"), "bi-list-nested-nav-menu"),
+            new NavItem("purchase-returns", Lang.T("nav.purchaseReturns", "Purchase Returns"), "bi-list-nested-nav-menu"),
         }),
         new NavSection("inventory", "Inventory", RolePermissions.Module.Inventory, new[]
         {

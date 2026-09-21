@@ -49,6 +49,10 @@ public class AppDbContext : DbContext
     public DbSet<User> Users => Set<User>();
     public DbSet<UserSession> UserSessions => Set<UserSession>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<SalesReturn> SalesReturns => Set<SalesReturn>();
+    public DbSet<SalesReturnItem> SalesReturnItems => Set<SalesReturnItem>();
+    public DbSet<PurchaseReturn> PurchaseReturns => Set<PurchaseReturn>();
+    public DbSet<PurchaseReturnItem> PurchaseReturnItems => Set<PurchaseReturnItem>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -256,6 +260,46 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<UserSession>()
             .HasIndex(s => s.Token)
             .IsUnique();
+
+        // Returns are genuinely new (no Python precedent) -- Restrict on
+        // the parent Invoice/Purchase FK (a bill with a return against it
+        // shouldn't be deletable out from under it, same convention as
+        // ManufacturingCompany above), Cascade on each return's own Items.
+        modelBuilder.Entity<SalesReturn>()
+            .HasOne<Invoice>()
+            .WithMany()
+            .HasForeignKey(r => r.InvoiceId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<SalesReturn>()
+            .HasMany(r => r.Items)
+            .WithOne()
+            .HasForeignKey(i => i.SalesReturnId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<SalesReturnItem>()
+            .HasOne<InvoiceItem>()
+            .WithMany()
+            .HasForeignKey(i => i.InvoiceItemId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<PurchaseReturn>()
+            .HasOne<Purchase>()
+            .WithMany()
+            .HasForeignKey(r => r.PurchaseId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<PurchaseReturn>()
+            .HasMany(r => r.Items)
+            .WithOne()
+            .HasForeignKey(i => i.PurchaseReturnId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<PurchaseReturnItem>()
+            .HasOne<PurchaseItem>()
+            .WithMany()
+            .HasForeignKey(i => i.PurchaseItemId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 
     /// <summary>
