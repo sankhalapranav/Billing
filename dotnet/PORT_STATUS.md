@@ -2059,3 +2059,19 @@ standing between this and a silent, undiagnosable failure).
 
 Not yet CI-verified or re-confirmed on the reporting user's own
 machine.
+
+## Confirmed: the MAUI app now launches and runs on a real Windows machine
+
+The chain of four fixes above (QuestPDF native asset, stale-database
+auto-recovery, self-contained Windows App SDK runtime, and the
+SQLite-connection-pooling bug the widened crash logging caught in the
+recovery fix itself) is now confirmed to work together end to end: the
+app launches and runs on the reporting user's own Windows machine --
+the first time this port's MAUI app has been confirmed running outside
+this project's own CI (which only ever builds, never runs, the
+packaged exe). Each of the four bugs was invisible until the one
+before it was fixed, which is why this took four rounds rather than
+one; each was a genuine, separate defect (three in the app's own
+runtime dependencies/recovery logic, one a real gap in how thoroughly
+its own crash-diagnostics covered the startup path), not four guesses
+at the same problem.
