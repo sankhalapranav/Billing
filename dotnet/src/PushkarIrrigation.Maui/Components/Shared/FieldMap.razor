@@ -66,11 +66,7 @@
             {
                 <circle cx="@x" cy="@(-y)" r="@_svgDotRadius" fill="#14302c" />
             }
-            @for (var i = 0; i < _svgMidpoints.Count; i++)
-            {
-                var (mx, my, label) = _svgMidpoints[i];
-                <text x="@mx" y="@(-my)" font-size="@_svgFontSize" fill="#14302c" text-anchor="middle">@label</text>
-            }
+            @((MarkupString)_svgMidpointLabelsMarkup)
         </svg>
         @if (AreaHa is not null)
         {
@@ -104,6 +100,15 @@
     private double _svgStrokeWidth = 1;
     private double _svgDotRadius = 2;
     private double _svgFontSize = 8;
+    // Built as raw markup rather than literal <text> elements below --
+    // Razor always treats the tag name "text" as its own reserved
+    // markup-transition pseudo-element (used to emit literal text from
+    // inside a code block), regardless of context, so a real SVG <text>
+    // with attributes can never appear as literal Razor markup (RZ1023:
+    // "<text> and </text> tags cannot contain attributes"). Hit for real
+    // on the Windows CI build, which is the only thing that can compile
+    // this MAUI project.
+    private string _svgMidpointLabelsMarkup = "";
 
     private int _placedCount => Corners.Count(c => c.Latitude is not null && c.Longitude is not null);
     private string? NextCornerLabel => _placedCount < 4 ? CornerOrder[_placedCount] : null;
@@ -243,6 +248,7 @@
         {
             AreaHa = null;
             _sideLengthsM = null;
+            _svgMidpointLabelsMarkup = "";
             return;
         }
 
@@ -279,6 +285,9 @@
             var distM = Math.Sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1));
             _svgMidpoints.Add(((x1 + x2) / 2, (y1 + y2) / 2, $"{distM:0.#} m"));
         }
+
+        _svgMidpointLabelsMarkup = string.Concat(_svgMidpoints.Select(m =>
+            $"<text x=\"{m.X.ToString(System.Globalization.CultureInfo.InvariantCulture)}\" y=\"{(-m.Y).ToString(System.Globalization.CultureInfo.InvariantCulture)}\" font-size=\"{_svgFontSize.ToString(System.Globalization.CultureInfo.InvariantCulture)}\" fill=\"#14302c\" text-anchor=\"middle\">{System.Net.WebUtility.HtmlEncode(m.Label)}</text>"));
     }
 
     public async ValueTask DisposeAsync()
