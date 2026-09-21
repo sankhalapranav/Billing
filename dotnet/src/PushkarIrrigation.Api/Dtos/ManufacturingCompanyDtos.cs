@@ -12,7 +12,9 @@ public record ManufacturingCompanyOut(
     string? CmlFilter,
     string? CmlSandFilter,
     string? Gstin,
-    string? Address
+    string? Address,
+    bool IsDripCompany,
+    bool IsActive
 );
 
 public record ManufacturingCompanyIn(
@@ -26,5 +28,7 @@ public record ManufacturingCompanyIn(
     string? CmlFilter,
     string? CmlSandFilter,
     string? Gstin,
-    string? Address
+    string? Address,
+    bool IsDripCompany = false,
+    bool IsActive = true
 );

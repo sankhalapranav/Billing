@@ -90,4 +90,59 @@ public class ManufacturingCompaniesControllerTests : IDisposable
         var listed = await _client.GetFromJsonAsync<List<ManufacturingCompanyOut>>("/api/manufacturing-companies");
         Assert.Contains(listed!, c => c.Id == company.Id);
     }
+
+    private static ManufacturingCompanyIn DripCompanyPayload(string name, bool isDripCompany = true, bool isActive = true) => new(
+        name, null, null, null, null, null, null, null, null, null, null, isDripCompany, isActive
+    );
+
+    /// <summary>
+    /// Wave M -- spec section 25's non-negotiable "a GST registration
+    /// can represent at most 2 active drip companies at a time" rule.
+    /// </summary>
+    [Fact]
+    public async Task ANonDripOrInactiveCompanyIsNeverGated()
+    {
+        var response = await _client.PostAsJsonAsync("/api/manufacturing-companies", DripCompanyPayload("Plain Co", isDripCompany: false));
+        response.EnsureSuccessStatusCode();
+
+        var inactiveResponse = await _client.PostAsJsonAsync("/api/manufacturing-companies", DripCompanyPayload("Inactive Drip Co", isDripCompany: true, isActive: false));
+        inactiveResponse.EnsureSuccessStatusCode();
+    }
+
+    [Fact]
+    public async Task AThirdActiveDripCompanyIsRefused()
+    {
+        (await _client.PostAsJsonAsync("/api/manufacturing-companies", DripCompanyPayload("Drip Co 1"))).EnsureSuccessStatusCode();
+        (await _client.PostAsJsonAsync("/api/manufacturing-companies", DripCompanyPayload("Drip Co 2"))).EnsureSuccessStatusCode();
+
+        var response = await _client.PostAsJsonAsync("/api/manufacturing-companies", DripCompanyPayload("Drip Co 3"));
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task DeactivatingOneDripCompanyMakesRoomForAnother()
+    {
+        var first = (await (await _client.PostAsJsonAsync("/api/manufacturing-companies", DripCompanyPayload("Drip Co A")))
+            .Content.ReadFromJsonAsync<ManufacturingCompanyOut>())!;
+        (await _client.PostAsJsonAsync("/api/manufacturing-companies", DripCompanyPayload("Drip Co B"))).EnsureSuccessStatusCode();
+
+        var deactivate = await _client.PutAsJsonAsync($"/api/manufacturing-companies/{first.Id}", DripCompanyPayload("Drip Co A", isActive: false));
+        deactivate.EnsureSuccessStatusCode();
+
+        var response = await _client.PostAsJsonAsync("/api/manufacturing-companies", DripCompanyPayload("Drip Co C"));
+        response.EnsureSuccessStatusCode();
+    }
+
+    [Fact]
+    public async Task UpdatingACompanyDoesNotCountItselfTwice()
+    {
+        var company = (await (await _client.PostAsJsonAsync("/api/manufacturing-companies", DripCompanyPayload("Drip Co Self")))
+            .Content.ReadFromJsonAsync<ManufacturingCompanyOut>())!;
+        (await _client.PostAsJsonAsync("/api/manufacturing-companies", DripCompanyPayload("Drip Co Other"))).EnsureSuccessStatusCode();
+
+        // Re-saving the same already-active drip company (e.g. editing
+        // its mobile number) must not be blocked by its own count.
+        var response = await _client.PutAsJsonAsync($"/api/manufacturing-companies/{company.Id}", DripCompanyPayload("Drip Co Self"));
+        response.EnsureSuccessStatusCode();
+    }
 }

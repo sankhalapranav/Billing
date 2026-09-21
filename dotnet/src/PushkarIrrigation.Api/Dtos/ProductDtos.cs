@@ -20,7 +20,8 @@ public record ProductOut(
     bool SubsidyEligible,
     string? SubsidySchemeName,
     double? SubsidyPct,
-    long? MaxSubsidyAmountPaise
+    long? MaxSubsidyAmountPaise,
+    int? ManufacturingCompanyId
 );
 
 public record ProductCategoryOut(
@@ -55,5 +56,6 @@ public record EquipmentIn(
     bool SubsidyEligible,
     string? SubsidySchemeName,
     double? SubsidyPct,
-    long? MaxSubsidyAmountPaise
+    long? MaxSubsidyAmountPaise,
+    int? ManufacturingCompanyId = null
 );

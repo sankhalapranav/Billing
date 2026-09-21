@@ -849,6 +849,12 @@ namespace PushkarIrrigation.Data.Migrations
                     b.Property<string>("Gstin")
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsDripCompany")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("LayoutPreparedBy")
                         .HasColumnType("TEXT");
 
@@ -1061,6 +1067,9 @@ namespace PushkarIrrigation.Data.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("ManufacturingCompanyId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<long?>("MaxSubsidyAmountPaise")
                         .HasColumnType("INTEGER");
 
@@ -1105,6 +1114,8 @@ namespace PushkarIrrigation.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CategoryId");
+
+                    b.HasIndex("ManufacturingCompanyId");
 
                     b.ToTable("Products");
                 });
@@ -2419,6 +2430,11 @@ namespace PushkarIrrigation.Data.Migrations
                         .HasForeignKey("CategoryId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("PushkarIrrigation.Domain.Entities.ManufacturingCompany", null)
+                        .WithMany()
+                        .HasForeignKey("ManufacturingCompanyId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("PushkarIrrigation.Domain.Entities.Project", b =>

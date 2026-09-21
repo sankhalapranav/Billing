@@ -15,7 +15,8 @@ public class ManufacturingCompaniesController(AppDbContext db) : ControllerBase
 {
     private static ManufacturingCompanyOut ToDto(ManufacturingCompany c) => new(
         c.Id, c.Name, c.TechnicalRepresentativeName, c.LayoutPreparedBy, c.Mobile,
-        c.CmlPipe, c.CmlSubMainLine, c.CmlLateral, c.CmlFilter, c.CmlSandFilter, c.Gstin, c.Address
+        c.CmlPipe, c.CmlSubMainLine, c.CmlLateral, c.CmlFilter, c.CmlSandFilter, c.Gstin, c.Address,
+        c.IsDripCompany, c.IsActive
     );
 
     [HttpGet]
@@ -23,8 +24,17 @@ public class ManufacturingCompaniesController(AppDbContext db) : ControllerBase
         await db.ManufacturingCompanies.OrderBy(c => c.Name).Select(c => ToDto(c)).ToListAsync();
 
     [HttpPost]
-    public async Task<ManufacturingCompanyOut> Create(ManufacturingCompanyIn payload)
+    public async Task<ActionResult<ManufacturingCompanyOut>> Create(ManufacturingCompanyIn payload)
     {
+        try
+        {
+            await CompanyGovernanceLedger.EnsureDripCompanyCapNotExceeded(db, payload.IsDripCompany, payload.IsActive);
+        }
+        catch (CompanyGovernanceLedger.CompanyGovernanceError e)
+        {
+            return Conflict(e.Message);
+        }
+
         var company = new ManufacturingCompany
         {
             Name = payload.Name,
@@ -38,6 +48,8 @@ public class ManufacturingCompaniesController(AppDbContext db) : ControllerBase
             CmlSandFilter = payload.CmlSandFilter,
             Gstin = payload.Gstin,
             Address = payload.Address,
+            IsDripCompany = payload.IsDripCompany,
+            IsActive = payload.IsActive,
         };
         db.ManufacturingCompanies.Add(company);
         await db.SaveChangesAsync();
@@ -50,6 +62,15 @@ public class ManufacturingCompaniesController(AppDbContext db) : ControllerBase
         var company = await db.ManufacturingCompanies.FindAsync(id);
         if (company is null) return NotFound("Manufacturing company not found");
 
+        try
+        {
+            await CompanyGovernanceLedger.EnsureDripCompanyCapNotExceeded(db, payload.IsDripCompany, payload.IsActive, excludeCompanyId: id);
+        }
+        catch (CompanyGovernanceLedger.CompanyGovernanceError e)
+        {
+            return Conflict(e.Message);
+        }
+
         company.Name = payload.Name;
         company.TechnicalRepresentativeName = payload.TechnicalRepresentativeName;
         company.LayoutPreparedBy = payload.LayoutPreparedBy;
@@ -61,6 +82,8 @@ public class ManufacturingCompaniesController(AppDbContext db) : ControllerBase
         company.CmlSandFilter = payload.CmlSandFilter;
         company.Gstin = payload.Gstin;
         company.Address = payload.Address;
+        company.IsDripCompany = payload.IsDripCompany;
+        company.IsActive = payload.IsActive;
         await db.SaveChangesAsync();
         return ToDto(company);
     }

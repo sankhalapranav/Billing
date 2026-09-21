@@ -82,6 +82,15 @@ else
                                 <InputText class="form-control" @bind-Value="_editModel.CmlSandFilter" />
                             </div>
                         </div>
+                        <div class="form-check form-check-inline">
+                            <InputCheckbox class="form-check-input" @bind-Value="_editModel.IsDripCompany" id="edit-drip-@company.Id" />
+                            <label class="form-check-label" for="edit-drip-@company.Id">Drip company</label>
+                        </div>
+                        <div class="form-check form-check-inline mb-2">
+                            <InputCheckbox class="form-check-input" @bind-Value="_editModel.IsActive" id="edit-active-@company.Id" />
+                            <label class="form-check-label" for="edit-active-@company.Id">Active</label>
+                        </div>
+                        <br />
                         <button type="submit" class="btn btn-primary">Save</button>
                         <button type="button" class="btn btn-secondary" @onclick="CancelEdit">Cancel</button>
                     </EditForm>
@@ -90,7 +99,15 @@ else
                 {
                     <div class="d-flex justify-content-between align-items-start">
                         <div>
-                            <h5 class="mb-1">@company.Name</h5>
+                            <h5 class="mb-1">
+                                @company.Name
+                                @if (company.IsDripCompany)
+                                {
+                                    <span class="badge @(company.IsActive ? "bg-success" : "bg-secondary")">
+                                        drip company -- @(company.IsActive ? "active" : "inactive")
+                                    </span>
+                                }
+                            </h5>
                             <div class="text-muted small">
                                 @company.Mobile &nbsp; @company.Gstin
                             </div>
@@ -150,6 +167,16 @@ else
             <InputText class="form-control" @bind-Value="_newCompany.LayoutPreparedBy" />
         </div>
     </div>
+    <div class="form-check form-check-inline">
+        <InputCheckbox class="form-check-input" @bind-Value="_newCompany.IsDripCompany" id="new-drip" />
+        <label class="form-check-label" for="new-drip">Drip company</label>
+    </div>
+    <div class="form-check form-check-inline mb-2">
+        <InputCheckbox class="form-check-input" @bind-Value="_newCompany.IsActive" id="new-active" />
+        <label class="form-check-label" for="new-active">Active</label>
+    </div>
+    <p class="text-muted"><small>Only @CompanyGovernanceLedger.MaxActiveDripCompanies drip companies can be active under this shop's GST registration at a time (spec section 25) -- deactivate one first if you hit the cap.</small></p>
+    <br />
     <button type="submit" class="btn btn-primary" disabled="@string.IsNullOrWhiteSpace(_newCompany.Name)">Add company</button>
 </EditForm>
 
@@ -177,7 +204,18 @@ else
 
     private async Task AddCompanyAsync()
     {
+        _error = null;
         await using var db = await DbFactory.CreateDbContextAsync();
+        try
+        {
+            await CompanyGovernanceLedger.EnsureDripCompanyCapNotExceeded(db, _newCompany.IsDripCompany, _newCompany.IsActive);
+        }
+        catch (CompanyGovernanceLedger.CompanyGovernanceError e)
+        {
+            _error = e.Message;
+            return;
+        }
+
         db.ManufacturingCompanies.Add(_newCompany);
         await db.SaveChangesAsync();
         _newCompany = new ManufacturingCompany();
@@ -201,6 +239,8 @@ else
             CmlLateral = company.CmlLateral,
             CmlFilter = company.CmlFilter,
             CmlSandFilter = company.CmlSandFilter,
+            IsDripCompany = company.IsDripCompany,
+            IsActive = company.IsActive,
         };
     }
 
@@ -213,9 +253,20 @@ else
     private async Task SaveEditAsync()
     {
         if (_editModel is null) return;
+        _error = null;
         await using var db = await DbFactory.CreateDbContextAsync();
         var company = await db.ManufacturingCompanies.FindAsync(_editModel.Id);
         if (company is null) return;
+
+        try
+        {
+            await CompanyGovernanceLedger.EnsureDripCompanyCapNotExceeded(db, _editModel.IsDripCompany, _editModel.IsActive, excludeCompanyId: company.Id);
+        }
+        catch (CompanyGovernanceLedger.CompanyGovernanceError e)
+        {
+            _error = e.Message;
+            return;
+        }
 
         company.Name = _editModel.Name;
         company.Mobile = _editModel.Mobile;
@@ -228,6 +279,8 @@ else
         company.CmlLateral = _editModel.CmlLateral;
         company.CmlFilter = _editModel.CmlFilter;
         company.CmlSandFilter = _editModel.CmlSandFilter;
+        company.IsDripCompany = _editModel.IsDripCompany;
+        company.IsActive = _editModel.IsActive;
         await db.SaveChangesAsync();
 
         CancelEdit();

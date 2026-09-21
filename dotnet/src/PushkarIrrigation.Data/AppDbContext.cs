@@ -115,6 +115,12 @@ public class AppDbContext : DbContext
             .HasForeignKey(p => p.ManufacturingCompanyId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        modelBuilder.Entity<Product>()
+            .HasOne<ManufacturingCompany>()
+            .WithMany()
+            .HasForeignKey(p => p.ManufacturingCompanyId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         modelBuilder.Entity<Purchase>()
             .HasMany(p => p.ComponentItems)
             .WithOne()

@@ -37,6 +37,13 @@ public class ProductCategory : EntityBase
 public class Product : EntityBase
 {
     public int CategoryId { get; set; }
+
+    // Genuinely new -- the Category -> Company -> Item -> Batch
+    // cascade (spec section 12). Nullable/additive: a product row from
+    // before this field existed, or one that simply has no single
+    // manufacturer behind it (a fixed-cost or generic item), stays
+    // exactly as it was -- only the cascading pickers need it set.
+    public int? ManufacturingCompanyId { get; set; }
     public string SizeSpec { get; set; } = "";
     public string Unit { get; set; } = "No.";
     public long? GovtRatePaise { get; set; }

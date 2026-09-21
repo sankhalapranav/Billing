@@ -14,7 +14,8 @@ public class ProductsController(AppDbContext db) : ControllerBase
     private static ProductOut ToDto(Product p) => new(
         p.Id, p.CategoryId, p.SizeSpec, p.Unit, p.GovtRatePaise, p.DefaultRatePaise, p.SortOrder, p.IsActive,
         p.Brand, p.Model, p.Hsn, p.GstPct, p.MrpPaise, p.WarrantyMonths, p.SerialNumberRequired,
-        p.MinStockOverride, p.SubsidyEligible, p.SubsidySchemeName, p.SubsidyPct, p.MaxSubsidyAmountPaise
+        p.MinStockOverride, p.SubsidyEligible, p.SubsidySchemeName, p.SubsidyPct, p.MaxSubsidyAmountPaise,
+        p.ManufacturingCompanyId
     );
 
     [HttpGet("categories")]
@@ -32,12 +33,53 @@ public class ProductsController(AppDbContext db) : ControllerBase
     }
 
     [HttpGet]
-    public async Task<List<ProductOut>> List(int? category)
+    public async Task<List<ProductOut>> List(int? category, int? companyId)
     {
         var query = db.Products.Where(p => p.IsActive);
         if (category is not null) query = query.Where(p => p.CategoryId == category);
+        if (companyId is not null) query = query.Where(p => p.ManufacturingCompanyId == companyId);
         var products = await query.OrderBy(p => p.SortOrder).ToListAsync();
         return products.Select(ToDto).ToList();
+    }
+
+    /// <summary>The "Company" step of the Category -&gt; Company -&gt;
+    /// Item -&gt; Batch cascade (spec section 12): every company that has
+    /// at least one active product in the given category, so a picker
+    /// only ever offers a choice that actually resolves to a real item
+    /// underneath it.</summary>
+    [HttpGet("companies")]
+    public async Task<List<ManufacturingCompanyOut>> CompaniesForCategory(int categoryId)
+    {
+        var companyIds = await db.Products
+            .Where(p => p.IsActive && p.CategoryId == categoryId && p.ManufacturingCompanyId != null)
+            .Select(p => p.ManufacturingCompanyId!.Value)
+            .Distinct()
+            .ToListAsync();
+
+        var companies = await db.ManufacturingCompanies.Where(c => companyIds.Contains(c.Id)).OrderBy(c => c.Name).ToListAsync();
+        return companies.Select(c => new ManufacturingCompanyOut(
+            c.Id, c.Name, c.TechnicalRepresentativeName, c.LayoutPreparedBy, c.Mobile,
+            c.CmlPipe, c.CmlSubMainLine, c.CmlLateral, c.CmlFilter, c.CmlSandFilter, c.Gstin, c.Address,
+            c.IsDripCompany, c.IsActive
+        )).ToList();
+    }
+
+    /// <summary>Assigns (or clears, with null) the company a product
+    /// belongs to -- the one write path for Product.ManufacturingCompanyId
+    /// outside the Equipment create/update pair above, since a
+    /// drip-catalog product has no create endpoint of its own to carry
+    /// it in.</summary>
+    [HttpPost("{id:int}/company")]
+    public async Task<ActionResult<ProductOut>> SetCompany(int id, int? manufacturingCompanyId)
+    {
+        var product = await db.Products.FindAsync(id);
+        if (product is null) return NotFound("Product not found");
+        if (manufacturingCompanyId is int companyId && !await db.ManufacturingCompanies.AnyAsync(c => c.Id == companyId))
+            return NotFound("Manufacturing company not found");
+
+        product.ManufacturingCompanyId = manufacturingCompanyId;
+        await db.SaveChangesAsync();
+        return ToDto(product);
     }
 
     [HttpPut("{id:int}")]
@@ -104,6 +146,7 @@ public class ProductsController(AppDbContext db) : ControllerBase
         product.SubsidySchemeName = payload.SubsidySchemeName;
         product.SubsidyPct = payload.SubsidyPct;
         product.MaxSubsidyAmountPaise = payload.MaxSubsidyAmountPaise;
+        product.ManufacturingCompanyId = payload.ManufacturingCompanyId;
     }
 
     // New vs. the Python original: the reference recording's Scheme

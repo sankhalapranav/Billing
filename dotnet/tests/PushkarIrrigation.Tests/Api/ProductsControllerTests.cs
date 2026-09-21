@@ -154,4 +154,76 @@ public class ProductsControllerTests : IDisposable
         Assert.Equal(18, first!.Count(c => c.Section != "equipment"));
         Assert.Equal(18, second!.Count(c => c.Section != "equipment"));
     }
+
+    private async Task<ManufacturingCompanyOut> CreateCompanyAsync(string name) =>
+        (await (await _client.PostAsJsonAsync("/api/manufacturing-companies",
+            new ManufacturingCompanyIn(name, null, null, null, null, null, null, null, null, null, null)))
+            .Content.ReadFromJsonAsync<ManufacturingCompanyOut>())!;
+
+    /// <summary>
+    /// Wave M -- the Category -&gt; Company -&gt; Item -&gt; Batch
+    /// cascade (spec section 12). A product with no company assigned
+    /// (every seeded product, before this wave) simply doesn't
+    /// participate in the Company step -- it's still listable by
+    /// category exactly as before.
+    /// </summary>
+    [Fact]
+    public async Task SetCompanyRoundTripsAndFiltersTheProductList()
+    {
+        var categories = await _client.GetFromJsonAsync<List<ProductCategoryOut>>("/api/products/categories");
+        var lateral = categories!.First(c => c.Name == "Lateral");
+        var product = lateral.Products.First();
+        var company = await CreateCompanyAsync("Cascade Test Co 1");
+
+        var response = await _client.PostAsync($"/api/products/{product.Id}/company?manufacturingCompanyId={company.Id}", null);
+        response.EnsureSuccessStatusCode();
+        var updated = (await response.Content.ReadFromJsonAsync<ProductOut>())!;
+        Assert.Equal(company.Id, updated.ManufacturingCompanyId);
+
+        var filtered = await _client.GetFromJsonAsync<List<ProductOut>>($"/api/products?category={lateral.Id}&companyId={company.Id}");
+        Assert.Single(filtered!);
+        Assert.Equal(product.Id, filtered![0].Id);
+    }
+
+    [Fact]
+    public async Task SetCompanyToNullClearsIt()
+    {
+        var categories = await _client.GetFromJsonAsync<List<ProductCategoryOut>>("/api/products/categories");
+        var product = categories![0].Products[0];
+        var company = await CreateCompanyAsync("Cascade Test Co 2");
+        await _client.PostAsync($"/api/products/{product.Id}/company?manufacturingCompanyId={company.Id}", null);
+
+        var response = await _client.PostAsync($"/api/products/{product.Id}/company", null);
+        response.EnsureSuccessStatusCode();
+        var updated = (await response.Content.ReadFromJsonAsync<ProductOut>())!;
+        Assert.Null(updated.ManufacturingCompanyId);
+    }
+
+    [Fact]
+    public async Task SetCompanyWithAnUnknownCompanyReturns404()
+    {
+        var categories = await _client.GetFromJsonAsync<List<ProductCategoryOut>>("/api/products/categories");
+        var product = categories![0].Products[0];
+
+        var response = await _client.PostAsync($"/api/products/{product.Id}/company?manufacturingCompanyId=999999", null);
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CompaniesForCategoryOnlyReturnsCompaniesWithAProductThere()
+    {
+        var categories = await _client.GetFromJsonAsync<List<ProductCategoryOut>>("/api/products/categories");
+        var lateral = categories!.First(c => c.Name == "Lateral");
+        var filter = categories!.First(c => c.Name == "Filter");
+        var lateralCompany = await CreateCompanyAsync("Lateral Only Co");
+        var unusedCompany = await CreateCompanyAsync("Unused Co");
+        await _client.PostAsync($"/api/products/{lateral.Products[0].Id}/company?manufacturingCompanyId={lateralCompany.Id}", null);
+
+        var companiesForLateral = await _client.GetFromJsonAsync<List<ManufacturingCompanyOut>>($"/api/products/companies?categoryId={lateral.Id}");
+        Assert.Contains(companiesForLateral!, c => c.Id == lateralCompany.Id);
+        Assert.DoesNotContain(companiesForLateral!, c => c.Id == unusedCompany.Id);
+
+        var companiesForFilter = await _client.GetFromJsonAsync<List<ManufacturingCompanyOut>>($"/api/products/companies?categoryId={filter.Id}");
+        Assert.DoesNotContain(companiesForFilter!, c => c.Id == lateralCompany.Id);
+    }
 }

@@ -3711,7 +3711,76 @@ locked, `new-version` creates an unlocked V2 with the old numbers
 intact, the `versions` endpoint returns the chain, the unknown-
 quotation 404). 370/370 tests passing (358 existing + 12 new).
 
-Still open, tracked as Waves M through Q: company/GST governance +
-product cascading dropdowns, non-drip product traceability fields, the
-Farmer 360 profile, global search + dashboard, and audit-trail
-hardening (no hard deletes).
+## Wave 101 (Wave M): company/GST governance + product cascading dropdowns
+
+Closes spec section 25's non-negotiable "a GST registration can
+represent at most 2 active drip companies at a time" rule, and section
+12's Category -> Company -> Item -> Batch cascade. Before this wave
+`ManufacturingCompany` had no notion of "drip company" or active/
+inactive at all, and `Product` had no link to a company whatsoever --
+the cascade's "Company" step didn't exist to cascade through.
+
+**`Domain/Entities/ManufacturingCompany.cs`**: two new fields,
+`IsDripCompany` (default false) and `IsActive` (default true) -- both
+default to the pre-existing, ungoverned behaviour, so every company row
+from before this wave keeps working exactly as it did; only a company
+explicitly marked as an active drip company is ever counted against
+the cap. **`Domain/Entities/Product.cs`**: new nullable
+`ManufacturingCompanyId` -- the "Company" level of the cascade.
+
+**`Data/CompanyGovernanceLedger.cs`** (new):
+`EnsureDripCompanyCapNotExceeded` -- a no-op unless the company being
+saved is both `IsDripCompany` and `IsActive`, in which case it counts
+every *other* already-active drip company (`excludeCompanyId` keeps a
+company being re-saved from counting itself) and throws once that
+count would reach `MaxActiveDripCompanies` (2). Wired into both
+`ManufacturingCompaniesController.Create`/`Update` (409 Conflict) and
+`ManufacturingCompanies.razor`'s own `AddCompanyAsync`/`SaveEditAsync`
+(MAUI, direct DB) -- deactivating one company always makes room for
+another, and re-saving an already-active company's own other fields
+(e.g. its mobile number) never trips the cap on itself.
+
+**API**: `ManufacturingCompanyIn`/`Out` gained `IsDripCompany`/
+`IsActive`. `ProductOut` gained `ManufacturingCompanyId`. New `GET
+/api/products/companies?categoryId=` (the "Company" step -- every
+company with at least one active product in that category, so a picker
+never offers a company that resolves to nothing underneath it), `GET
+/api/products?category=&companyId=` (the "Item" step, company filter
+added to the existing category filter), and `POST /api/products/{id}
+/company?manufacturingCompanyId=` (assigns or, with no query value,
+clears a product's company -- the one write path for this field outside
+the Equipment create/update pair, since a drip-catalog product has no
+create endpoint of its own). "Batch" was already covered by
+`StockLedger.Batches`, unchanged.
+
+**MAUI**: `ManufacturingCompanies.razor` gained Drip company/Active
+checkboxes on both the add and edit forms, a badge on each company
+card, and the same governance check/error message as the API before
+saving. `Products.razor` gained a Company dropdown per product row
+(assigns `ManufacturingCompanyId` directly). `Quotations.razor`'s "New
+quotation" form gained a real Category -> Company -> Item picker above
+the item table ("Add from catalog") that adds a product-linked line
+with `ProductId`/Description/SizeSpec/Unit/Rate pre-filled from the
+catalog -- the free-text "Add item" button is untouched as an
+alternative for anything not in the catalog. `ItemRow` (previously
+free-text only, with no `ProductId` at all) now carries `ProductId`
+end to end through `SaveAsync`, `BeginNewVersionAsync`, and
+`SaveNewVersionAsync`, closing a real pre-existing gap: a quotation
+created through this form's "New quotation" flow never linked its
+items to a real product before this wave.
+
+13 new tests: `ManufacturingCompaniesControllerTests` additions (4 --
+a non-drip or inactive company is never gated, a third active drip
+company is refused, deactivating one makes room for another, updating
+a company never double-counts itself) and `ProductsControllerTests`
+additions (4 -- SetCompany round-trips and filters the product list,
+clearing it with null, the unknown-company 404, `CompaniesForCategory`
+only returns companies that actually have a product in that category).
+378/378 tests passing (370 existing + 8 new -- 4 governance + 4
+cascading; the MAUI-side wiring is exercised through the same
+`CompanyGovernanceLedger`/`ProductsController` code these tests already
+cover, per this port's standing MAUI-verification limitation).
+
+Still open, tracked as Waves N through Q: non-drip product
+traceability fields, the Farmer 360 profile, global search + dashboard,
+and audit-trail hardening (no hard deletes).

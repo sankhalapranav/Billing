@@ -23,4 +23,15 @@ public class ManufacturingCompany : EntityBase
     public string? CmlSandFilter { get; set; }
     public string? Gstin { get; set; }
     public string? Address { get; set; }
+
+    // Genuinely new -- spec section 25's non-negotiable "a GST
+    // registration can represent at most 2 active drip-irrigation
+    // companies at a time" rule (see CompanyGovernanceLedger's own doc
+    // comment). Both default to the pre-existing, ungoverned behaviour
+    // (IsDripCompany false, IsActive true) so every company row from
+    // before this field existed keeps working exactly as it did --
+    // only a company explicitly marked as a drip company is ever
+    // counted against the cap.
+    public bool IsDripCompany { get; set; } = false;
+    public bool IsActive { get; set; } = true;
 }

@@ -25,6 +25,7 @@ else
                     <th>Size / spec</th>
                     <th>Unit</th>
                     <th>Rate (Rs.)</th>
+                    <th>Company</th>
                     <th></th>
                 </tr>
             </thead>
@@ -43,6 +44,16 @@ else
                                    value="@RupeesFor(product.Id)"
                                    @onchange="e => OnRateChanged(product.Id, e.Value)" />
                         </td>
+                        <td style="width:12rem;">
+                            <select class="form-select form-select-sm" value="@(product.ManufacturingCompanyId?.ToString() ?? "")"
+                                    @onchange="e => SetCompanyAsync(product.Id, e.Value)">
+                                <option value="">-- none --</option>
+                                @foreach (var c in _companies ?? [])
+                                {
+                                    <option value="@c.Id">@c.Name</option>
+                                }
+                            </select>
+                        </td>
                         <td>
                             <button class="btn btn-sm btn-primary" @onclick="() => SaveRateAsync(product.Id)">Save</button>
                             <button class="btn btn-sm btn-outline-secondary" @onclick="() => ToggleLedgerAsync(product.Id)">
@@ -53,7 +64,7 @@ else
                     @if (_ledgerOpenProductId == product.Id)
                     {
                         <tr>
-                            <td colspan="5">
+                            <td colspan="6">
                                 @if (_ledger is null)
                                 {
                                     <em>Loading...</em>
@@ -94,6 +105,7 @@ else
     private readonly Dictionary<int, decimal> _editedRupees = new();
     private int? _ledgerOpenProductId;
     private List<StockLedger.StockMovementRow>? _ledger;
+    private List<ManufacturingCompany>? _companies;
 
     protected override Task OnInitializedAsync()
     {
@@ -116,7 +128,25 @@ else
             .Where(c => c.Section != "equipment")
             .OrderBy(c => c.SortOrder)
             .ToListAsync();
+        _companies = await db.ManufacturingCompanies.OrderBy(c => c.Name).ToListAsync();
         _editedRupees.Clear();
+    }
+
+    /// <summary>The "Company" step of the Category -&gt; Company -&gt;
+    /// Item -&gt; Batch cascade (spec section 12) -- assigns which
+    /// manufacturer a drip-catalog product belongs to, same write path
+    /// ProductsController.SetCompany exposes over the API.</summary>
+    private async Task SetCompanyAsync(int productId, object? value)
+    {
+        var raw = value?.ToString();
+        int? companyId = string.IsNullOrWhiteSpace(raw) ? null : int.Parse(raw);
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var product = await db.Products.FindAsync(productId);
+        if (product is null) return;
+        product.ManufacturingCompanyId = companyId;
+        await db.SaveChangesAsync();
+        await LoadAsync();
     }
 
     private decimal RupeesFor(int productId)

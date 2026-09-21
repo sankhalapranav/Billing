@@ -294,6 +294,43 @@ else
             </div>
         </div>
 
+        <div class="row mb-2 align-items-end">
+            <div class="col">
+                <label class="form-label">Category</label>
+                <select class="form-select" @bind="_pickCategoryId" @bind:after="OnPickCategoryChangedAsync">
+                    <option value="0">-- select category --</option>
+                    @foreach (var c in _pickCategories ?? [])
+                    {
+                        <option value="@c.Id">@c.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col">
+                <label class="form-label">Company</label>
+                <select class="form-select" @bind="_pickCompanyId" @bind:after="OnPickCompanyChangedAsync" disabled="@(_pickCategoryId == 0)">
+                    <option value="0">-- any / none --</option>
+                    @foreach (var c in _pickCompanies ?? [])
+                    {
+                        <option value="@c.Id">@c.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col">
+                <label class="form-label">Item</label>
+                <select class="form-select" @bind="_pickProductId" disabled="@(_pickCategoryId == 0)">
+                    <option value="0">-- select item --</option>
+                    @foreach (var p in _pickProducts ?? [])
+                    {
+                        <option value="@p.Id">@p.SizeSpec</option>
+                    }
+                </select>
+            </div>
+            <div class="col-auto">
+                <button class="btn btn-secondary" disabled="@(_pickProductId == 0)" @onclick="AddItemFromCatalog">Add from catalog</button>
+            </div>
+        </div>
+        <p class="text-muted"><small>Category -&gt; Company -&gt; Item picker (spec section 12) -- only companies/items that actually have a real catalog product show up. Batch is picked later, at delivery/invoice time. You can still add a free-text line below instead.</small></p>
+
         <table class="table">
             <thead>
                 <tr><th>Description</th><th>Size</th><th>Qty</th><th>Unit</th><th>Rate (Rs.)</th><th>Disc %</th><th>Amount</th><th></th></tr>
@@ -359,6 +396,13 @@ else
     private string? _spacingLabel;
     private double? _areaHa;
     private string _lateralSpacing = PipeLookup.LateralSpacings.First();
+
+    private List<ProductCategory>? _pickCategories;
+    private List<ManufacturingCompany>? _pickCompanies;
+    private List<Product>? _pickProducts;
+    private int _pickCategoryId;
+    private int _pickCompanyId;
+    private int _pickProductId;
     private string? _quickQuotationError;
     private string? _applicationId;
     private string? _bankName;
@@ -368,6 +412,7 @@ else
 
     private class ItemRow
     {
+        public int? ProductId { get; set; }
         public string Description { get; set; } = "";
         public string? SizeSpec { get; set; }
         public double Quantity { get; set; } = 1;
@@ -383,6 +428,7 @@ else
         _farmers = await db.Farmers.OrderBy(f => f.Name).ToListAsync();
         _schemes = await db.Schemes.OrderBy(s => s.NameEn).ToListAsync();
         _crops = await db.Crops.OrderBy(c => c.NameEn).ToListAsync();
+        _pickCategories = await db.ProductCategories.Where(c => c.Section != "equipment").OrderBy(c => c.SortOrder).ToListAsync();
 
         // Same defaults QuotationSettings already seeds for the API's
         // own Quotation Settings screen -- the .NET port's own
@@ -515,6 +561,65 @@ else
         Recompute();
     }
 
+    /// <summary>The "Company" step of the Category -&gt; Company -&gt;
+    /// Item -&gt; Batch cascade (spec section 12) -- companies are
+    /// filtered to only the ones that actually have a product in the
+    /// chosen category, same as ProductsController.CompaniesForCategory
+    /// over the API.</summary>
+    private async Task OnPickCategoryChangedAsync()
+    {
+        _pickCompanyId = 0;
+        _pickProductId = 0;
+        _pickProducts = null;
+        if (_pickCategoryId == 0) { _pickCompanies = null; return; }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var companyIds = await db.Products
+            .Where(p => p.IsActive && p.CategoryId == _pickCategoryId && p.ManufacturingCompanyId != null)
+            .Select(p => p.ManufacturingCompanyId!.Value).Distinct().ToListAsync();
+        _pickCompanies = await db.ManufacturingCompanies.Where(c => companyIds.Contains(c.Id)).OrderBy(c => c.Name).ToListAsync();
+
+        await LoadPickProductsAsync(db);
+    }
+
+    private async Task OnPickCompanyChangedAsync()
+    {
+        _pickProductId = 0;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        await LoadPickProductsAsync(db);
+    }
+
+    private async Task LoadPickProductsAsync(AppDbContext db)
+    {
+        var query = db.Products.Where(p => p.IsActive && p.CategoryId == _pickCategoryId);
+        if (_pickCompanyId != 0) query = query.Where(p => p.ManufacturingCompanyId == _pickCompanyId);
+        _pickProducts = await query.OrderBy(p => p.SortOrder).ToListAsync();
+    }
+
+    /// <summary>The "Item" step -- adds a real, product-linked line
+    /// instead of the free-text row AddItem above creates, so the rate
+    /// locked forward into an Order/Invoice later actually traces back
+    /// to a catalog product.</summary>
+    private async Task AddItemFromCatalog()
+    {
+        if (_pickProductId == 0) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var product = await db.Products.FindAsync(_pickProductId);
+        if (product is null) return;
+        var category = _pickCategories!.First(c => c.Id == product.CategoryId);
+
+        _items.Add(new ItemRow
+        {
+            ProductId = product.Id,
+            Description = $"{category.Name} - {product.SizeSpec}",
+            SizeSpec = product.SizeSpec,
+            Quantity = 1,
+            Unit = product.Unit,
+            RateRupees = product.DefaultRatePaise / 100m,
+        });
+        Recompute();
+    }
+
     // Port of app/routers/quotations.py::materials_by_area -- the "Quick
     // Quotation" flow's own material list for a quotation with no
     // scheme file behind it. Direct DB access, same convention as the
@@ -642,6 +747,7 @@ else
         {
             quotation.Items.Add(new QuotationItem
             {
+                ProductId = item.ProductId,
                 Description = item.Description,
                 SizeSpec = item.SizeSpec,
                 Quantity = item.Quantity,
@@ -722,6 +828,7 @@ else
         _bankIfscCode = full.BankIfscCode;
         _items = full.Items.OrderBy(i => i.SortOrder).Select(i => new ItemRow
         {
+            ProductId = i.ProductId,
             Description = i.Description,
             SizeSpec = i.SizeSpec,
             Quantity = i.Quantity,
@@ -746,7 +853,7 @@ else
         var edits = new QuotationVersionLedger.VersionEdits(
             _areaHa, _cgstPct, _sgstPct, _subsidyPct, (long)Math.Round(_fileExpenseRupees * 100m), 0,
             _items.Select((item, i) => new QuotationVersionLedger.ItemEdit(
-                null, item.Description, item.SizeSpec, item.Quantity, item.Unit, (long)Math.Round(item.RateRupees * 100m), item.DiscountPct, i
+                item.ProductId, item.Description, item.SizeSpec, item.Quantity, item.Unit, (long)Math.Round(item.RateRupees * 100m), item.DiscountPct, i
             )).ToList()
         );
 
