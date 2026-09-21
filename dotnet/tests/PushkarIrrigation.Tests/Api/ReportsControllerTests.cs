@@ -118,4 +118,38 @@ public class ReportsControllerTests : IDisposable
         Assert.NotEmpty(rows!);
         Assert.Contains(rows!, r => r.Name == "Lateral");
     }
+
+    [Fact]
+    public async Task SalesReportWithFormatCsvReturnsTextCsvWithHeaderRow()
+    {
+        var farmerId = await CreateFarmerAsync("Csv Sales Report Farmer");
+        var quotation = (await (await _client.PostAsJsonAsync("/api/quotations",
+            new QuotationIn(null, null, farmerId, "2052-02-01", null, null, null, null, 0, 0, 0, 0, 0,
+                [new QuotationItemIn(null, "Item", 1, "No.", 50000)])))
+            .Content.ReadFromJsonAsync<QuotationOut>())!;
+        var invoice = (await (await _client.PostAsync($"/api/quotations/{quotation.Id}/convert-to-invoice", null))
+            .Content.ReadFromJsonAsync<InvoiceOut>())!;
+
+        var response = await _client.GetAsync("/api/reports/sales?format=csv");
+        Assert.Equal("text/csv", response.Content.Headers.ContentType!.MediaType);
+
+        var csv = await response.Content.ReadAsStringAsync();
+        var lines = csv.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.Equal("InvoiceNumber,Date,FarmerName,TotalRupees", lines[0]);
+        Assert.Contains(lines, l => l.StartsWith(invoice.InvoiceNumber) && l.Contains("Csv Sales Report Farmer"));
+    }
+
+    [Fact]
+    public async Task FarmersReportWithFormatCsvReturnsTextCsvWithHeaderRow()
+    {
+        await CreateFarmerAsync("Csv Farmers Report Farmer");
+
+        var response = await _client.GetAsync("/api/reports/farmers?format=csv");
+        Assert.Equal("text/csv", response.Content.Headers.ContentType!.MediaType);
+
+        var csv = await response.Content.ReadAsStringAsync();
+        var lines = csv.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.Equal("Name,Mobile,Village", lines[0]);
+        Assert.Contains(lines, l => l.StartsWith("Csv Farmers Report Farmer"));
+    }
 }

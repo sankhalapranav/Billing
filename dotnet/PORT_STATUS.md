@@ -1746,5 +1746,40 @@ not assumed from codepoint coverage alone.
 14 new tests (`PdfFontsTests` verifies the embedded-resource ->
 `FontManager` -> real PDF pipeline; `PapersControllerTests` covers all
 3 Annexures + the combined document + 404s) -- 130 total, all passing.
-Not yet CI-verified on Windows (pushed alongside this entry) or on a
-real machine.
+CI-confirmed green on Windows (run 36, commit `2ace689`).
+
+## Wave 4: CSV export for Reports
+
+Small, self-contained follow-up closing part of the reports gap that
+didn't need the deferred `StockMovement` model: `app/routers/reports.py`'s
+`sales`/`purchase`/`farmers`/`quotations` endpoints all take an optional
+`?format=csv`, and none of the four already-ported .NET equivalents did.
+`scheme`/`design-materials` never had one in Python either, so neither
+gained one here -- this isn't a partial port, it's the same scope Python
+itself has.
+
+- **`CsvExport.cs`** (new, `PushkarIrrigation.Api`): a small,
+  dependency-free RFC 4180 CSV writer using reflection over a record's
+  public properties for the header row, mirroring Python's own
+  `_csv_response` (stdlib `csv`, no package pulled in for six report
+  shapes).
+- **`ReportsController.cs`**: `Sales`/`Purchase`/`Farmers`/`Quotations`
+  each gained a `string? format` parameter and now return
+  `IActionResult` (previously the bare row list) via a shared
+  `RespondCsv<T>` helper -- `format=csv` returns `text/csv`, anything
+  else returns the same JSON array as before (existing tests deserializing
+  the JSON shape were unaffected).
+
+2 new tests (`SalesReportWithFormatCsvReturnsTextCsvWithHeaderRow`,
+`FarmersReportWithFormatCsvReturnsTextCsvWithHeaderRow`) -- 132 total,
+all passing locally. Not yet CI-verified on Windows (pushed alongside
+this entry).
+
+Remaining backlog per the gap analysis: print/PDF views for Purchase/
+Sales/Stock registers, presanction letter + 7/12 file upload, the
+interactive map + auto-generated schematic drawing (the largest
+remaining structural gap), and full bilingual UI text (the language
+toggle in `TopBar.razor` persists the preference but doesn't yet
+translate page content). `StockMovement`/`PurchaseItem`-dependent items
+(`/stock`, `/stock/low`, `/stock/ledger`, Purchases `/batches`) remain
+deliberately deferred, same as noted in Wave 2 above.

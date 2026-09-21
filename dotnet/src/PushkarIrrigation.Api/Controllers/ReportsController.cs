@@ -7,10 +7,13 @@ namespace PushkarIrrigation.Api.Controllers;
 
 /// <summary>
 /// Port of app/routers/reports.py's JSON slice -- sales/purchase/
-/// farmers/quotations/scheme/design-materials. CSV export and the
-/// `print` HTML rendering aren't carried over yet, same "data view
-/// first, presentation later" pattern as every other register/report
-/// in this port. Stock Report is the one still genuinely missing --
+/// farmers/quotations/scheme/design-materials -- plus, now, the same
+/// `?format=csv` Python's own sales/purchase/farmers/quotations
+/// endpoints support (scheme/design-materials never had one in Python
+/// either, so none is added here). The `print` HTML rendering still
+/// isn't carried over, same "data view first, presentation later"
+/// pattern as every other register/report in this port. Stock Report
+/// is the one still genuinely missing --
 /// it needs `current_stock`/`StockMovement`, a whole second,
 /// product-batch-level purchase/sale ledger Python keeps in parallel
 /// to the BIS-category one this port already has, and that parallel
@@ -34,32 +37,39 @@ public class ReportsController(AppDbContext db) : ControllerBase
         (from is null || string.CompareOrdinal(value, from) >= 0) &&
         (to is null || string.CompareOrdinal(value, to) <= 0);
 
+    private IActionResult RespondCsv<T>(List<T> rows, string filename, string? format) =>
+        format == "csv"
+            ? File(System.Text.Encoding.UTF8.GetBytes(CsvExport.Render(rows)), "text/csv", filename)
+            : Ok(rows);
+
     [HttpGet("sales")]
-    public async Task<List<SalesReportRow>> Sales(string? dateFrom, string? dateTo)
+    public async Task<IActionResult> Sales(string? dateFrom, string? dateTo, string? format)
     {
         var invoices = await db.Invoices.ToListAsync();
         var farmerNames = await db.Farmers.ToDictionaryAsync(f => f.Id, f => f.Name);
-        return invoices
+        var rows = invoices
             .Where(i => InRange(i.Date, dateFrom, dateTo))
             .OrderBy(i => i.Date)
             .Select(i => new SalesReportRow(i.InvoiceNumber, i.Date, farmerNames.GetValueOrDefault(i.FarmerId, ""), i.TotalPaise / 100m))
             .ToList();
+        return RespondCsv(rows, "sales_report.csv", format);
     }
 
     [HttpGet("purchase")]
-    public async Task<List<PurchaseReportRow>> Purchase(string? dateFrom, string? dateTo)
+    public async Task<IActionResult> Purchase(string? dateFrom, string? dateTo, string? format)
     {
         var purchases = await db.Purchases.ToListAsync();
         var supplierNames = await db.Suppliers.ToDictionaryAsync(s => s.Id, s => s.Name);
-        return purchases
+        var rows = purchases
             .Where(p => InRange(p.BillDate, dateFrom, dateTo))
             .OrderBy(p => p.BillDate)
             .Select(p => new PurchaseReportRow(p.BillNo, p.BillDate, supplierNames.GetValueOrDefault(p.SupplierId, ""), p.TotalPaise / 100m))
             .ToList();
+        return RespondCsv(rows, "purchase_report.csv", format);
     }
 
     [HttpGet("farmers")]
-    public async Task<List<FarmersReportRow>> Farmers(int? villageId)
+    public async Task<IActionResult> Farmers(int? villageId, string? format)
     {
         var query = db.Farmers.AsQueryable();
         if (villageId is not null) query = query.Where(f => f.VillageId == villageId);
@@ -68,23 +78,25 @@ public class ReportsController(AppDbContext db) : ControllerBase
         var villageIds = farmers.Where(f => f.VillageId is not null).Select(f => f.VillageId!.Value).Distinct().ToList();
         var villageNames = await db.Villages.Where(v => villageIds.Contains(v.Id)).ToDictionaryAsync(v => v.Id, v => v.NameEn);
 
-        return farmers
+        var rows = farmers
             .Select(f => new FarmersReportRow(f.Name, f.Mobile, f.VillageId is null ? "" : villageNames.GetValueOrDefault(f.VillageId.Value, "")))
             .ToList();
+        return RespondCsv(rows, "farmers_report.csv", format);
     }
 
     [HttpGet("quotations")]
-    public async Task<List<QuotationsReportRow>> Quotations(string? status, string? dateFrom, string? dateTo)
+    public async Task<IActionResult> Quotations(string? status, string? dateFrom, string? dateTo, string? format)
     {
         var query = db.Quotations.AsQueryable();
         if (!string.IsNullOrEmpty(status)) query = query.Where(q => q.Status == status);
         var quotations = await query.ToListAsync();
 
-        return quotations
+        var rows = quotations
             .Where(q => InRange(q.Date, dateFrom, dateTo))
             .OrderBy(q => q.Date)
             .Select(q => new QuotationsReportRow(q.QuotationNumber, q.Date, q.Status, q.GrandTotalPaise / 100m))
             .ToList();
+        return RespondCsv(rows, "quotations_report.csv", format);
     }
 
     // Port of app/routers/reports.py::scheme_report -- literally just
