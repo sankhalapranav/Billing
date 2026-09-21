@@ -1866,5 +1866,52 @@ Python's multipart contracts exactly.
   Api; this app talks to its local DB directly, never over HTTP, same
   reasoning as every other MAUI page in this port).
 
-9 new tests -- 140 total, all passing locally. Not yet CI-verified on
-Windows (pushed alongside this entry).
+9 new tests -- 140 total, all passing locally. CI-confirmed green on
+Windows (run 38, commit `3511129`) -- this is also the first
+confirmation that `FilePicker`/`PickOptions`/`FileSystem` resolve via
+MAUI's own `UseMaui=true` global usings without an explicit `@using`,
+which couldn't be verified on this Linux sandbox before pushing.
+
+## Wave 7: bilingual sidebar + top bar (first slice of full bilingual UI)
+
+`TopBar.razor`'s own language toggle has persisted `Settings.UiLanguage`
+since Wave 1, but nothing ever read it back to actually translate
+anything -- this wave makes that toggle real for the sidebar, the
+highest-visibility surface in the whole app, without claiming the much
+larger "every page's every label" job is done.
+
+- **`Translations.cs`** (new, `PushkarIrrigation.Maui/I18n`): a
+  curated, verbatim port of a subset of `frontend/src/i18n/en.json`/
+  `mr.json`'s own keys -- real Marathi wording copied from the
+  reference app's own translation file, never invented here. Only
+  covers nav concepts that have a genuine Python equivalent
+  (Dashboard, Farmer Filing, Quotations, Reports, Administration,
+  Products, Suppliers, Settings, Purchase/Sales/Stock registers).
+  Several of this port's own nav items (Scheme Files, Land Parcels,
+  Manufacturing Companies, Purchases, Invoices, Farmers, the
+  "Operations"/"Schemes" section labels) have no Python nav item to
+  port a translation from -- rather than fabricate Marathi wording
+  with no source of truth, those stay in English, same as every other
+  page's still-untranslated body text.
+- **`UiLanguageService.cs`** (new, singleton, same
+  singleton-plus-`Changed`-event shape as `CurrentUserService`): the
+  one thing `TopBar.razor`'s own toggle was missing -- a way to tell
+  `NavMenu.razor` (a sibling component that persists across page
+  navigations inside `MainLayout`, not re-created per page) that the
+  language changed. `TopBar.razor` now drives this shared service
+  instead of holding its own local, non-reactive copy of the language.
+- **`NavMenu.razor`**: subscribes to `UiLanguageService.Changed`,
+  renders each translatable label through `Lang.T(key, englishFallback)`.
+
+Not yet done, and not claimed as done: every page's own body text
+(forms, buttons, table headers, messages) stays English-only. That's
+the real remaining size of this gap -- 27 `.razor` files, roughly 300
+real translation keys in the Python reference's own `mr.json` to work
+through page by page. This wave establishes the mechanism
+(`UiLanguageService`/`Translations.T`) a later wave can extend one page
+at a time, rather than leaving the toggle a dead switch.
+
+Not yet CI-verified on Windows (pushed alongside this entry) -- this
+wave in particular is worth watching closely: `NavMenu.razor`/
+`TopBar.razor` are on the render path of every single page in the app,
+so any mistake here is maximally disruptive, unlike a single new page.

@@ -1,9 +1,8 @@
-@using Microsoft.EntityFrameworkCore
-@using PushkarIrrigation.Data
 @using PushkarIrrigation.Maui.Services
-@inject IDbContextFactory<AppDbContext> DbFactory
 @inject CurrentUserService CurrentUser
+@inject UiLanguageService Lang
 @inject NavigationManager Nav
+@implements IDisposable
 
 <header class="pk-topbar">
     <form @onsubmit="OnSearch" style="flex:1;display:flex;">
@@ -11,8 +10,8 @@
     </form>
 
     <div class="pk-lang-switch">
-        <button type="button" class="@(_uiLanguage == "en" ? "active" : "")" @onclick='() => SetLanguageAsync("en")'>English</button>
-        <button type="button" class="@(_uiLanguage == "mr" ? "active" : "")" @onclick='() => SetLanguageAsync("mr")'>मराठी</button>
+        <button type="button" class="@(Lang.Language == "en" ? "active" : "")" @onclick='() => Lang.SetLanguageAsync("en")'>English</button>
+        <button type="button" class="@(Lang.Language == "mr" ? "active" : "")" @onclick='() => Lang.SetLanguageAsync("mr")'>मराठी</button>
     </div>
 
     @if (CurrentUser.Current is not null)
@@ -26,30 +25,22 @@
 
 @code {
     private string _query = "";
-    // Full bilingual UI text isn't ported yet (see PORT_STATUS.md) --
-    // this toggle persists the preference to Settings.UiLanguage (the
-    // same field the real app reads), but most page text stays English
-    // until each page gets its own translated strings.
-    private string _uiLanguage = "en";
 
+    // Full bilingual UI text isn't ported yet (see PORT_STATUS.md) --
+    // UiLanguageService now drives the sidebar's own labels for the
+    // concepts that have a real Python translation, but most page body
+    // text stays English until each page gets its own translated
+    // strings. Shared with NavMenu.razor via a singleton so both react
+    // to the same toggle instead of each holding its own stale copy.
     protected override async Task OnInitializedAsync()
     {
-        await using var db = await DbFactory.CreateDbContextAsync();
-        var settings = await db.Settings.FirstOrDefaultAsync();
-        if (settings is not null) _uiLanguage = settings.UiLanguage;
+        await Lang.InitializeAsync();
+        Lang.Changed += OnLanguageChanged;
     }
 
-    private async Task SetLanguageAsync(string language)
-    {
-        _uiLanguage = language;
-        await using var db = await DbFactory.CreateDbContextAsync();
-        var settings = await db.Settings.FirstOrDefaultAsync();
-        if (settings is not null)
-        {
-            settings.UiLanguage = language;
-            await db.SaveChangesAsync();
-        }
-    }
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Lang.Changed -= OnLanguageChanged;
 
     private void OnSearch()
     {

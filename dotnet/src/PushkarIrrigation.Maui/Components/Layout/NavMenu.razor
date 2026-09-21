@@ -1,6 +1,10 @@
+@using PushkarIrrigation.Maui.Services
+@inject UiLanguageService Lang
+@implements IDisposable
+
 <div class="top-row ps-3 navbar navbar-dark">
     <div class="container-fluid">
-        <a class="navbar-brand" href="">Pushkar Irrigation</a>
+        <a class="navbar-brand" href="">@Lang.T("app.title", "Pushkar Irrigation")</a>
     </div>
 </div>
 
@@ -8,20 +12,23 @@
 
 <div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
     <nav class="nav flex-column">
+        @* "Operations"/"Schemes" have no matching Python nav-section key
+           to translate from (this port's own grouping) -- see
+           Translations.cs's own doc comment on why they stay English. *@
         <div class="nav-section-label">Operations</div>
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
-                <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span> Dashboard
+                <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span> @Lang.T("nav.dashboard", "Dashboard")
             </NavLink>
         </div>
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="farmer-filing">
-                <span class="bi bi-plus-square-fill-nav-menu" aria-hidden="true"></span> Farmer Filing
+                <span class="bi bi-plus-square-fill-nav-menu" aria-hidden="true"></span> @Lang.T("nav.farmerFiling", "Farmer Filing")
             </NavLink>
         </div>
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="quotations">
-                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Quotations
+                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> @Lang.T("nav.quotations", "Quotations")
             </NavLink>
         </div>
         <div class="nav-item px-3">
@@ -31,7 +38,7 @@
         </div>
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="reports">
-                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Reports
+                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> @Lang.T("nav.reports", "Reports")
             </NavLink>
         </div>
 
@@ -53,21 +60,21 @@
         </div>
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="purchase-register">
-                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Purchase Register
+                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> @Lang.T("nav.purchase", "Purchase Register")
             </NavLink>
         </div>
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="sales-register">
-                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Sales Register
+                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> @Lang.T("nav.sales", "Sales Register")
             </NavLink>
         </div>
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="stock-book">
-                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Stock Book
+                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> @Lang.T("nav.stockRegister", "Stock Book")
             </NavLink>
         </div>
 
-        <div class="nav-section-label">Administration</div>
+        <div class="nav-section-label">@Lang.T("nav.administration", "Administration")</div>
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="farmers">
                 <span class="bi bi-person-fill-nav-menu" aria-hidden="true"></span> Farmers
@@ -80,18 +87,26 @@
         </div>
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="products">
-                <span class="bi bi-plus-square-fill-nav-menu" aria-hidden="true"></span> Products
+                <span class="bi bi-plus-square-fill-nav-menu" aria-hidden="true"></span> @Lang.T("nav.products", "Products")
             </NavLink>
         </div>
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="suppliers">
-                <span class="bi bi-person-fill-nav-menu" aria-hidden="true"></span> Suppliers
+                <span class="bi bi-person-fill-nav-menu" aria-hidden="true"></span> @Lang.T("nav.suppliers", "Suppliers")
             </NavLink>
         </div>
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="settings">
-                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Settings
+                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> @Lang.T("nav.settings", "Settings")
             </NavLink>
         </div>
     </nav>
 </div>
+
+@code {
+    protected override void OnInitialized() => Lang.Changed += OnLanguageChanged;
+
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Lang.Changed -= OnLanguageChanged;
+}

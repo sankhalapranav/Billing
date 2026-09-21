@@ -55,6 +55,7 @@ public static class MauiProgram
 		Directory.CreateDirectory(Path.GetDirectoryName(dbPath)!);
 		builder.Services.AddDbContextFactory<AppDbContext>(options => options.UseSqlite($"Data Source={dbPath}"));
 		builder.Services.AddSingleton<CurrentUserService>();
+		builder.Services.AddSingleton<UiLanguageService>();
 
 #if DEBUG
 		builder.Services.AddBlazorWebViewDeveloperTools();
