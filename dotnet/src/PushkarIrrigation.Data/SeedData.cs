@@ -29,6 +29,7 @@ public static class SeedData
         SeedSettings(db);
         SeedQuotationSettings(db);
         SeedCatalog(db);
+        SeedEquipment(db);
         SeedCrops(db);
         SeedSchemes(db);
         SeedGovernmentRecordsLinks(db);
@@ -176,6 +177,66 @@ public static class SeedData
                     Unit = catalogProduct.Unit,
                     DefaultRatePaise = (long)Math.Round(catalogProduct.RateRupees * 100),
                     SortOrder = sOrder,
+                });
+            }
+        }
+    }
+
+    // Starter/demo Agricultural Equipment catalog -- genuinely new, not
+    // a Python port (this app has no equipment concept at all), and
+    // explicitly demo data, not researched real market prices: a dealer
+    // is expected to correct rates/GST/subsidy config to their own
+    // actual numbers, same spirit as every other seeded rate in this
+    // catalog that's 0 pending a real figure. Power Weeder is marked
+    // subsidy-eligible against a plainly-labeled example scheme/
+    // percentage, illustrating the subsidy fields end to end without
+    // claiming to be a real, currently-verified government rate --
+    // contrast with QuotationEngine's own drip subsidy rates, which
+    // *are* the Python app's real, dealer-confirmed PMKSY/PoCRA figures.
+    private sealed record EquipmentSeed(
+        string SizeSpec, string Unit, double RateRupees, string Brand, double GstPct,
+        bool SubsidyEligible = false, string? SubsidySchemeName = null, double? SubsidyPct = null, long? MaxSubsidyAmountPaise = null);
+
+    private static readonly (string Category, EquipmentSeed[] Items)[] EquipmentCatalog =
+    [
+        ("Power Weeder", [
+            new EquipmentSeed("4 HP Petrol", "No.", 28000, "Demo Brand", 12,
+                SubsidyEligible: true, SubsidySchemeName: "Krishi Yantrikaran (example -- confirm with Scheme Master)", SubsidyPct: 40, MaxSubsidyAmountPaise: 4000000),
+        ]),
+        ("Brush Cutter", [new EquipmentSeed("2-Stroke Petrol", "No.", 9500, "Demo Brand", 12)]),
+        ("Chaff Cutter", [new EquipmentSeed("3 HP Electric", "No.", 22000, "Demo Brand", 12)]),
+        ("Water Pump", [new EquipmentSeed("5 HP Monoblock", "No.", 12500, "Demo Brand", 18)]),
+    ];
+
+    private static void SeedEquipment(AppDbContext db)
+    {
+        var order = 1000; // after the drip catalog's own sort orders
+        foreach (var (categoryName, items) in EquipmentCatalog)
+        {
+            var category = db.ProductCategories.FirstOrDefault(c => c.Name == categoryName && c.Section == "equipment");
+            if (category is null)
+            {
+                category = new ProductCategory { Name = categoryName, Section = "equipment", SortOrder = order++ };
+                db.ProductCategories.Add(category);
+                db.SaveChanges();
+            }
+            for (var sOrder = 0; sOrder < items.Length; sOrder++)
+            {
+                var item = items[sOrder];
+                if (db.Products.Any(p => p.CategoryId == category.Id && p.SizeSpec == item.SizeSpec)) continue;
+                db.Products.Add(new Product
+                {
+                    CategoryId = category.Id,
+                    SizeSpec = item.SizeSpec,
+                    Unit = item.Unit,
+                    DefaultRatePaise = (long)Math.Round(item.RateRupees * 100),
+                    SortOrder = sOrder,
+                    Brand = item.Brand,
+                    GstPct = item.GstPct,
+                    SubsidyEligible = item.SubsidyEligible,
+                    SubsidySchemeName = item.SubsidySchemeName,
+                    SubsidyPct = item.SubsidyPct,
+                    MaxSubsidyAmountPaise = item.MaxSubsidyAmountPaise,
                 });
             }
         }

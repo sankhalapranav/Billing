@@ -58,6 +58,19 @@ public class PurchaseItem : EntityBase
     public double GstPct { get; set; }
     public long AmountPaise { get; set; }
     public string? BatchNo { get; set; }
+
+    // Genuinely new, not a Python port: a cash purchase with no GST bill
+    // behind it is still real, sellable stock -- StockLedger posts a
+    // movement for it exactly like a billable line (physical stock
+    // doesn't know or care whether a bill exists). IsBillable exists so
+    // the *reporting* layer (PurchaseLedger's Annexure 5A GST register,
+    // a future GST purchase report) can exclude it, while the Stock
+    // Book/current-stock figures still count it -- see PurchaseLedger.cs
+    // for where that exclusion is applied. Defaults true so every
+    // existing row/test (all entered against a real GST bill) is
+    // unaffected.
+    public bool IsBillable { get; set; } = true;
+    public string? PaymentMode { get; set; } // Cash / UPI / Bank / Credit / Other -- free text, no enum needed for a single display field
 }
 
 /// <summary>The one figure of the year that is typed, per authorised

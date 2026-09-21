@@ -106,7 +106,7 @@ else
         <h3>Stock-in items (optional)</h3>
         <p class="text-muted"><em>Priced lines against a real catalog product -- each posts to the stock ledger (current stock, low-stock alerts, batch remaining-quantity), unlike the component quantities above which only feed the BIS-category Purchase Register.</em></p>
         <table class="table">
-            <thead><tr><th>@Lang.T("common.product", "Product")</th><th>@Lang.T("common.qty", "Quantity")</th><th>@Lang.T("common.rate", "Rate") (Rs.)</th><th>@Lang.T("purchase.gstPct", "GST %")</th><th>@Lang.T("common.batchNo", "Batch no.")</th><th></th></tr></thead>
+            <thead><tr><th>@Lang.T("common.product", "Product")</th><th>@Lang.T("common.qty", "Quantity")</th><th>@Lang.T("common.rate", "Rate") (Rs.)</th><th>@Lang.T("purchase.gstPct", "GST %")</th><th>@Lang.T("common.batchNo", "Batch no.")</th><th>Stock Type</th><th>Payment Mode</th><th></th></tr></thead>
             <tbody>
                 @foreach (var item in _items)
                 {
@@ -127,11 +127,34 @@ else
                         <td><input type="number" step="0.01" class="form-control" @bind="item.RateRupees" /></td>
                         <td><input type="number" step="0.01" class="form-control" @bind="item.GstPct" /></td>
                         <td><input class="form-control" @bind="item.BatchNo" /></td>
+                        <td>
+                            @* Option values must match Blazor's own bool->string
+                               formatting ("True"/"False", capitalised) -- a native
+                               <select>'s two-way @bind for a bool property sets
+                               .value to that exact string on render, and a
+                               non-matching option value would silently reset the
+                               dropdown to its first option on every re-render. *@
+                            <select class="form-select" @bind="item.IsBillable">
+                                <option value="True">Billable</option>
+                                <option value="False">Non-billable / Cash</option>
+                            </select>
+                        </td>
+                        <td>
+                            <select class="form-select" @bind="item.PaymentMode">
+                                <option value="">--</option>
+                                <option value="Cash">Cash</option>
+                                <option value="UPI">UPI</option>
+                                <option value="Bank">Bank</option>
+                                <option value="Credit">Credit</option>
+                                <option value="Other">Other</option>
+                            </select>
+                        </td>
                         <td><button class="btn btn-sm btn-danger" @onclick="() => _items.Remove(item)">Remove</button></td>
                     </tr>
                 }
             </tbody>
         </table>
+        <p class="text-muted"><em>Non-billable / Cash stock still posts to the stock ledger like any other stock-in -- it's real, sellable stock -- but is excluded from the GST-facing Annexure 5A Purchase Register and Reports &gt; GST-relevant totals (see Reports for a dedicated Non-billable Stock view).</em></p>
         <button class="btn btn-secondary mb-3" @onclick="() => _items.Add(new PurchaseItemRow())">@Lang.T("purchase.addProduct", "+ Add product")</button>
 
         <div>
@@ -194,6 +217,8 @@ else
         public decimal RateRupees { get; set; }
         public double GstPct { get; set; }
         public string? BatchNo { get; set; }
+        public bool IsBillable { get; set; } = true;
+        public string? PaymentMode { get; set; }
     }
 
     protected override async Task OnInitializedAsync()
@@ -270,6 +295,8 @@ else
                 GstPct = item.GstPct,
                 AmountPaise = amountPaise,
                 BatchNo = string.IsNullOrWhiteSpace(item.BatchNo) ? null : item.BatchNo,
+                IsBillable = item.IsBillable,
+                PaymentMode = string.IsNullOrWhiteSpace(item.PaymentMode) ? null : item.PaymentMode,
             });
         }
         purchase.TotalPaise = totalPaise;

@@ -33,4 +33,15 @@ public class InvoiceItem : EntityBase
     public string Unit { get; set; } = "No.";
     public long RatePaise { get; set; } = 0;
     public long AmountPaise { get; set; } = 0;
+
+    // Which purchased batch this line's stock-out was taken from --
+    // chosen at Convert-to-Invoice time (StockLedger.Batches lists what's
+    // still available), never at Quotation time: a Quotation doesn't
+    // reduce stock and has no real batch to commit to yet. Null when the
+    // linked Product has never had a batch-tracked purchase (e.g. a BOQ
+    // "Lateral" line, which is catalog-linked by class/flow-rate only,
+    // same honest gap BoqEngine already documents) or when ProductId
+    // itself is null (a free-text line). Printed as the Tax Invoice's own
+    // Batch No. column.
+    public string? BatchNo { get; set; }
 }

@@ -17,6 +17,58 @@ namespace PushkarIrrigation.Data.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.0");
 
+            modelBuilder.Entity("PushkarIrrigation.Domain.Entities.AuditLog", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("AtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("EntityId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("EntityLabel")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("FieldName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Module")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NewValue")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OldValue")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("UserName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("AuditLogs");
+                });
+
             modelBuilder.Entity("PushkarIrrigation.Domain.Entities.BoqItem", b =>
                 {
                     b.Property<int>("Id")
@@ -465,6 +517,9 @@ namespace PushkarIrrigation.Data.Migrations
                     b.Property<long>("AmountPaise")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("BatchNo")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
@@ -668,6 +723,9 @@ namespace PushkarIrrigation.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Brand")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("CategoryId")
                         .HasColumnType("INTEGER");
 
@@ -680,7 +738,28 @@ namespace PushkarIrrigation.Data.Migrations
                     b.Property<long?>("GovtRatePaise")
                         .HasColumnType("INTEGER");
 
+                    b.Property<double>("GstPct")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("Hsn")
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("MaxSubsidyAmountPaise")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double?>("MinStockOverride")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("Model")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("MrpPaise")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("SerialNumberRequired")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("SizeSpec")
@@ -690,12 +769,24 @@ namespace PushkarIrrigation.Data.Migrations
                     b.Property<int>("SortOrder")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("SubsidyEligible")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double?>("SubsidyPct")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("SubsidySchemeName")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Unit")
                         .IsRequired()
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("WarrantyMonths")
+                        .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
 
@@ -823,6 +914,12 @@ namespace PushkarIrrigation.Data.Migrations
 
                     b.Property<double>("GstPct")
                         .HasColumnType("REAL");
+
+                    b.Property<bool>("IsBillable")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("PaymentMode")
+                        .HasColumnType("TEXT");
 
                     b.Property<int>("ProductId")
                         .HasColumnType("INTEGER");
@@ -1352,12 +1449,18 @@ namespace PushkarIrrigation.Data.Migrations
                     b.Property<double>("BalanceAfter")
                         .HasColumnType("REAL");
 
+                    b.Property<string>("BatchNo")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("FinancialYear")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsBillable")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("MovedAt")
                         .IsRequired()

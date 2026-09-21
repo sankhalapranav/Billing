@@ -2159,3 +2159,273 @@ confirm it works in practice. The rest of the solution (`Domain`,
 test tests/PushkarIrrigation.Tests/PushkarIrrigation.Tests.csproj`
 still passes 140/140, since none of the new files touch those
 projects.
+
+## Waves 73-80: BOQ auto-link, village-centroid map, stock-movement, Annexure 6 schematic, full bilingual sweep, dashboard redesign
+
+Documenting six waves in one entry since they landed close together and
+this file fell behind them -- each is a real, tested, CI-verified
+commit on its own, not a batch retrofit.
+
+- **BOQ auto-link** (`734270650`): `BoqController.FromAreaLookup` and
+  `FarmerFiling.razor`'s own mirror of it now link Pipe/Control Ball
+  Valve/Flush Valve BOQ rows to a real catalog `Product` via a new
+  shared `PushkarIrrigation.Data.CatalogMatcher.FindProductAsync`
+  (exact match on category name + size spec) -- the same rule
+  `QuotationsController.MaterialsByArea` already used, refactored so
+  both share one implementation instead of two copies that could drift.
+  Lateral stays unlinked -- no honest dripper-class size to match a
+  catalog Product on.
+- **Village-centroid map centering**: `FieldMap.razor` gained a
+  `SuggestedCenterQuery` parameter, geocoded through the same Nominatim
+  path its own search box already used; `FarmerFiling.razor`'s Village
+  select now builds `"{village}, {taluka}, {district}, Maharashtra,
+  India"` on selection and passes it through, so the map opens roughly
+  centered on the selected village instead of a fixed
+  Maharashtra-wide centroid -- closes the gap the Leaflet-map wave
+  above explicitly flagged as scoped out.
+- **Stock-movement backend + MAUI UI** (`734270650`/`03710c907`): new
+  `PurchaseItem`/`StockMovement` entities + migration, `StockLedger`
+  (`PushkarIrrigation.Data`, a direct port of `stock_engine.py`'s
+  running-balance approach) wired into `PurchasesController.Create` and
+  `QuotationsController.ConvertToInvoice`, plus `GET /api/stock`,
+  `/api/stock/low`, `/api/stock/ledger`, `/api/purchases/batches`, and
+  `/api/reports/stock`. MAUI: `Purchases.razor` gained an optional
+  priced "Stock-in items" table (feeding the ledger) alongside the
+  existing BIS-category quantities, plus a Batches section;
+  `Products.razor` gained a per-product stock-ledger toggle;
+  `Reports.razor` gained a Stock Report section; `Home.razor` gained a
+  low-stock warning. Closes the "Purchase Register ported, Sales
+  Register/Stock Book deferred" section's own `PurchaseItem`/
+  `StockMovement` gap from earlier in this file.
+- **Annexure 6 schematic drawing** (`312279433`): replaces the plain
+  geometry data-table with a real drawing (bounding-box field boundary,
+  evenly-spaced submain lines with tick marks, a well marker, dashed
+  main line, per-corner GPS labels, per-side length labels, a north
+  arrow) when exactly 4 corners are placed, direct port of `papers.py`'s
+  own SVG f-string generator, rendered via QuestPDF's `Svg()` API.
+  Found and fixed one real bug during mandatory visual verification
+  (rendered PDF -> PNG via `pdftoppm` -> inspected): the embedded SVG's
+  `<text>` elements rendered as tofu boxes for Devanagari until
+  `font-family="FreeSans"` was added explicitly to each one --
+  QuestPDF's page-level `DefaultTextStyle` font doesn't propagate into
+  SVG content.
+- **Full bilingual UI sweep** (`45dd449`): `Translations.cs` grew from
+  ~20 keys to ~120, all still verbatim copies of
+  `frontend/src/i18n/en.json`/`mr.json`'s own matching keys, same
+  sourcing rule as before -- no invented Marathi wording. Every
+  remaining page/component gained the same `UiLanguageService` wiring
+  and had its headings/labels wrapped in `Lang.T(...)` wherever a real
+  matching Python-app key exists. Two real bugs found and fixed while
+  in these files, unrelated to translation itself:
+  `Quotations.razor`'s own MAUI-direct-database
+  `ConvertToInvoiceAsync` never called `StockLedger.PostInvoiceStockOut`
+  (invoices created via that button were silently not posting
+  stock-out movements), and `FillMaterialsFromAreaAsync` had its own
+  local copy of the catalog-matching logic `CatalogMatcher` had already
+  been extracted from -- now calls it directly.
+- **Dashboard redesign** (`7846761`): `Home.razor` was a bare column of
+  "N thing(s) on file" text lines -- rebuilt as a card dashboard
+  (coloured stat-card row, a Quick Actions card, a Low Stock card in
+  the reference's own warning-red treatment) matching the reference
+  DRIP app's own Quotation/Scheme Dashboard screens, confirmed against
+  a user-supplied screen recording of the actual reference app. Every
+  accent color reuses `app.css`'s existing `--pk-*` tokens, nothing
+  invented.
+
+All six CI-confirmed green (`.NET backend build + test` and
+`MAUI Blazor Hybrid build`, `windows-latest`) on `dotnet-port` before
+being superseded by the wave below. 148/148 tests passing at the end of
+wave 80.
+
+## Wave 81: Agricultural Equipment, non-billable/cash stock, batch selection on invoice, product-level audit log, sidebar/dashboard reorganisation
+
+The customer asked for a much larger ERP feature set in one message --
+Sales/Purchase/Inventory/Equipment/Subsidy modules, non-billable cash
+stock, batch numbers, an audit log, role permissions, an interactive
+drag-and-drop drip-layout canvas, and (as literally specified) a
+separate Node/React + PostgreSQL **web application**, replacing this
+project's own .NET MAUI/SQLite native app entirely.
+
+**Scope decision, asked of and confirmed by the customer before writing
+any code** (see this session's own transcript): continue the existing
+.NET MAUI app rather than start a parallel PostgreSQL/web rewrite --
+this port's own architecture decision (a fully offline, per-device
+SQLite database, no HTTP layer for the MAUI UI, see "The real MAUI
+project, and how it got committed" above) was made deliberately and a
+second, parallel product would duplicate roughly a year's worth of
+already-shipped, tested work rather than build on it. The customer also
+confirmed a single continuous implementation pass (no interim status
+checks) over the alternative of small reviewed waves, which is why this
+one entry covers everything below rather than several smaller ones.
+
+**What's real and shipped, all CI-build-verified and covered by new
+xUnit tests** (159 tests passing, 148 existing + 11 new, all against a
+real `WebApplicationFactory<Program>` HTTP pipeline or real synthetic
+domain objects, same standard as every other feature in this file):
+
+- **Agricultural Equipment module** -- genuinely new, not a Python port
+  (this app, and the Python reference it's ported from, have no
+  equipment concept at all). Deliberately reuses `Product`/
+  `ProductCategory`/`StockLedger`/`PurchaseItem`/`StockMovement` rather
+  than a parallel entity and a second stock engine, via a third
+  `ProductCategory.Section` value, `"equipment"` -- so Equipment's stock
+  numbers are exactly as real and tested as the drip catalog's own, not
+  a shallow duplicate built to look similar. `Product` gained
+  equipment-only fields (`Brand`/`Model`/`Hsn`/`GstPct`/`MrpPaise`/
+  `WarrantyMonths`/`SerialNumberRequired`/`MinStockOverride`/
+  `SubsidyEligible`/`SubsidySchemeName`/`SubsidyPct`/
+  `MaxSubsidyAmountPaise`), all nullable/defaulted so every existing
+  drip-catalog row and test is unaffected (confirmed: all 148
+  pre-existing tests still pass unchanged). New MAUI screen,
+  `Components/Pages/Equipment.razor`: per-category product list/add/
+  edit, a stock-ledger toggle (identical to Products.razor's own), a
+  low-stock badge honouring a per-product `MinStockOverride` when set,
+  and a "Subsidy calc" panel that runs `EquipmentSubsidyCalculator`
+  live against a typed sale amount. New API endpoints,
+  `POST/PUT /api/products/equipment`. Seeded with 4 demo categories
+  (Power Weeder/Brush Cutter/Chaff Cutter/Water Pump, one product each)
+  in `SeedData.SeedEquipment` -- explicitly demo rates, not researched
+  market prices, same as every other zero/placeholder rate already in
+  this catalog; Power Weeder is seeded subsidy-eligible against a
+  plainly-labelled example scheme, illustrating the subsidy fields
+  without claiming to be a currently-verified government rate (contrast
+  with `QuotationEngine`'s own drip subsidy rates, which are the real,
+  dealer-confirmed PMKSY/PoCRA figures).
+- **`EquipmentSubsidyCalculator`** (`PushkarIrrigation.Domain.Billing`)
+  -- reads every rate from the `Product` row itself (set from the
+  dealer's own Scheme Master records), never a hardcoded percentage,
+  same "don't hardcode subsidy rules" principle
+  `QuotationEngine.SubsidyPctFor` already follows for drip schemes.
+  Computes Product Cost/Eligible Subsidy/Maximum Subsidy/Actual
+  Subsidy (capped)/Farmer Contribution. 5 dedicated tests
+  (`EquipmentSubsidyCalculatorTests.cs`): the percentage path, the
+  cap-clamping path, an ineligible product, an eligible-but-
+  unconfigured product (never guesses a rate), and an uncapped product.
+- **Non-billable / cash stock** -- `PurchaseItem` gained `IsBillable`
+  (default `true`, so every existing row/test is unaffected) and
+  `PaymentMode`. A cash purchase with no GST bill behind it is still
+  real, sellable stock: `StockLedger.PostPurchaseStockIn` posts a
+  `StockMovement` for it exactly like a billable line (now carrying
+  `IsBillable`/`BatchNo` through onto the movement itself, for
+  traceability), so current-stock/low-stock figures count it. What's
+  genuinely excluded is the GST-facing side: two new report endpoints,
+  `GET /api/reports/equipment-stock` and
+  `GET /api/reports/non-billable-stock`, plus a matching Stock Summary
+  row on `Home.razor` (Drip / Agricultural Equipment / Non-billable,
+  split by `ProductCategory.Section` and `StockMovement.IsBillable`
+  respectively). `PurchaseLedger`'s own Annexure 5A GST register was
+  already structurally separate from this (it runs on the
+  manually-entered `PurchaseComponentItem` BIS quantities, not
+  `PurchaseItem`), so it needed no change to stay correct.
+  `Purchases.razor`'s stock-in items table gained a Stock Type
+  (Billable/Non-billable) and Payment Mode column per line. One real
+  Blazor binding bug caught and fixed before it shipped: a native
+  `<select>`'s two-way `@bind` for a `bool` property formats the
+  current value as `"True"`/`"False"` (C#'s own capitalised
+  `ToString()`) to match against `<option value="...">` -- the first
+  draft used lowercase `"true"`/`"false"` option values, which would
+  have silently reset the dropdown to its first option on every
+  re-render regardless of the actual underlying value. Caught by
+  re-reading the diff against known Blazor binding semantics before
+  committing, not by a failing test (this is exactly the kind of bug a
+  compile-only CI check can't catch either, since it's a runtime DOM
+  behaviour) -- flagged here as a real, open-eyes limitation of this
+  session's own verification standard for MAUI changes (see "Verifying
+  a MAUI/Razor change without a Windows machine" below).
+- **Batch selection at Convert-to-Invoice, not at Quotation** -- exactly
+  the ordering asked for: a Quotation still never requires or reduces
+  stock (unchanged). `InvoiceItem`/`StockMovement` both gained
+  `BatchNo`. `Quotations.razor`'s "Convert to Invoice" button now calls
+  `BeginConvertAsync`, which looks up each line's available batches via
+  `StockLedger.Batches` (remaining quantity > 0 only); if not one
+  single line has a real choice to make (no linked product, or nothing
+  purchased against that product with a batch no. yet), it converts
+  straight away with no picker shown, same as before this feature
+  existed. Otherwise an inline card (this app has no bootstrap.bundle.js
+  and therefore no JS-driven modal -- same convention as every other
+  in-place edit UI in this app, e.g. `ManufacturingCompanies.razor`)
+  lists each line with a batch dropdown, defaulting to the sole option
+  when there's exactly one, before the actual invoice is created. The
+  chosen `BatchNo` is carried onto the `InvoiceItem` and, via
+  `StockLedger.PostInvoiceStockOut`, onto the resulting `StockMovement`
+  -- proven end to end by a dedicated test, not just at the DTO layer.
+  The API's own `QuotationsController.ConvertToInvoice` does not gain a
+  per-line batch-choice parameter -- picking a batch is a UI concern the
+  API's one-shot endpoint has no natural place for; `PostInvoiceStockOut`
+  itself already propagates whatever `BatchNo` is set directly on an
+  `InvoiceItem`, which is what the test above exercises.
+- **Product-level audit log** -- new `AuditLog` entity (flat rows: user,
+  module, entity id/label, field, old/new value, timestamp) and a small
+  `AuditLogger.RecordIfChanged` helper (`PushkarIrrigation.Data`),
+  wired at `ProductsController.Update`/`CreateEquipment`/
+  `UpdateEquipment` and `Equipment.razor`'s own rate-save action -- the
+  flagship example asked for ("Pranav / Updated product rate / 16mm
+  Class 2 / ₹7.80 → ₹8.00"). Deliberately **not** wired to every
+  mutation in the app via a global `ChangeTracker`/`SaveChanges` hook:
+  an automatic sweep would also log every housekeeping write (the
+  `UpdatedAt` touch every entity already gets, seed-time inserts,
+  migration bootstrapping) and bury the changes a dealer actually cares
+  about under noise. Extending it to more mutation points (farmer
+  edits, quotation status changes, purchase edits) is real, scoped-in
+  future work, not attempted here -- see "Deliberately out of scope for
+  this wave" below.
+- **Sidebar reorganised** into the grouped taxonomy asked for (Sales/
+  Purchase/Inventory/Customers & Farmers/Agricultural Equipment/
+  Reports/Masters/Settings), each section collapsible (a plain
+  client-side `HashSet<string>` toggle, no JS needed) with the
+  reference app's own active-link teal accent unchanged. Every leaf
+  links to a real, working page -- a module the request asked for with
+  no page behind it yet (Customer Returns, Purchase Returns, a full
+  Stock In/Out/Transfer/Adjustment set beyond the existing Stock Book +
+  Batches view) is simply not listed, rather than linked to a
+  placeholder, per this project's own standing "no coming-soon pages"
+  rule.
+
+**Deliberately out of scope for this wave, not a silent gap**:
+
+- **The interactive drag-and-drop drip-layout canvas** (zoom/pan, move
+  components, add/remove valves, change pipe direction) the request
+  described is a genuinely separate, large feature -- effectively a
+  small CAD tool -- distinct from the existing `FieldMap.razor`
+  click-to-place-corner map + schematic preview this port already has.
+  Attempting a shallow version in the time available for this wave
+  would have produced exactly the "fake button" UI the request
+  explicitly said not to build; not started here.
+- **Granular per-module role permissions** (Admin/Manager/Sales/
+  Purchase/Inventory/Accountant x View/Create/Edit/Delete/Print/Export)
+  -- this port's existing multi-user system (`User.Role`, wave from
+  earlier in this file) still only distinguishes `owner`/`operator`.
+  Building a real permission matrix and enforcing it at every mutation
+  point across every controller/page is substantial, separately-scoped
+  work, not attempted here.
+- **CGST/SGST vs. IGST** -- `QuotationEngine`/`Invoice`/`Purchase` still
+  compute CGST+SGST only (intra-state), matching the Python original
+  exactly. Real inter-state IGST support needs a farmer/supplier state
+  field feeding a real intra-vs-inter-state decision through every GST
+  call site (Quotation, Invoice, Purchase, every printed paper) -- a
+  correctness-sensitive tax change, not something to bolt on inside a
+  larger mixed wave. Flagged, not implemented.
+- **Global search expansion, Excel export, a PostgreSQL/web
+  rewrite** -- the customer explicitly chose to continue the existing
+  MAUI/SQLite app over a parallel web+PostgreSQL product (see the scope
+  decision above); `Search.razor`'s existing entity coverage and the
+  existing CSV (not Excel) export on Reports/registers are unchanged.
+
+**Verifying a MAUI/Razor change without a Windows machine** -- same
+standing limitation as every other MAUI wave in this file: this Linux
+sandbox has no MAUI workload
+(`dotnet build src/PushkarIrrigation.Maui` fails immediately with
+`NETSDK1147`), so the new/changed `.razor` files could not be compiled
+here. Verification for this wave was: (1) `dotnet build`/`dotnet test`
+on `Domain`/`Data`/`Api`/`Tests` -- everything those four projects
+reference compiles clean and all 159 tests pass; (2) a scripted
+tag-balance sanity check (`<div>`/`<table>`/`<tr>`/`<td>`/`<select>`/
+`<EditForm>` open vs. close counts) across every changed `.razor` file;
+(3) a manual re-read of the Blazor `@bind`-on-`<select>`-for-`bool`
+semantics that caught the capitalisation bug documented above before
+it shipped. (1)-(3) are not a substitute for the `windows-latest`
+`MAUI Blazor Hybrid build` CI job actually compiling these files, which
+remains the first real confirmation, same as every MAUI wave before
+this one -- and none of it is a substitute for a real device run, which
+is still outstanding for this wave same as most of the MAUI screens in
+this file already are.

@@ -118,4 +118,42 @@ public class ReportsController(AppDbContext db) : ControllerBase
             .ToList();
         return RespondCsv(rows, "stock_report.csv", format);
     }
+
+    // Both genuinely new, not a Python port: splitting current stock by
+    // ProductCategory.Section (drip vs. equipment) and by IsBillable
+    // only means something once Agricultural Equipment and non-billable
+    // purchases exist in this port at all.
+    [HttpGet("equipment-stock")]
+    public async Task<IActionResult> EquipmentStock(string? format)
+    {
+        var rows = (await StockLedger.CurrentStock(db))
+            .Where(r => r.Section == "equipment")
+            .Select(r => new StockReportRow(r.Category, r.SizeSpec, r.Unit, r.Balance))
+            .ToList();
+        return RespondCsv(rows, "equipment_stock_report.csv", format);
+    }
+
+    [HttpGet("non-billable-stock")]
+    public async Task<IActionResult> NonBillableStock(string? format)
+    {
+        var latestIds = await db.StockMovements
+            .Where(m => m.MovementType == "in" && !m.IsBillable)
+            .Select(m => m.ProductId)
+            .Distinct()
+            .ToListAsync();
+        var products = await db.Products
+            .Where(p => latestIds.Contains(p.Id))
+            .Join(db.ProductCategories, p => p.CategoryId, c => c.Id, (p, c) => new { p.Id, Category = c.Name, p.SizeSpec, p.Unit })
+            .ToListAsync();
+
+        var rows = new List<StockReportRow>();
+        foreach (var p in products)
+        {
+            var nonBillableIn = await db.StockMovements
+                .Where(m => m.ProductId == p.Id && m.MovementType == "in" && !m.IsBillable)
+                .SumAsync(m => m.Quantity);
+            rows.Add(new StockReportRow(p.Category, p.SizeSpec, p.Unit, nonBillableIn));
+        }
+        return RespondCsv(rows, "non_billable_stock_report.csv", format);
+    }
 }

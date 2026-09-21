@@ -12,98 +12,100 @@
 
 <div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
     <nav class="nav flex-column">
-        @* "Operations"/"Schemes" have no matching Python nav-section key
-           to translate from (this port's own grouping) -- see
-           Translations.cs's own doc comment on why they stay English. *@
-        <div class="nav-section-label">Operations</div>
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
                 <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span> @Lang.T("nav.dashboard", "Dashboard")
             </NavLink>
         </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="farmer-filing">
-                <span class="bi bi-plus-square-fill-nav-menu" aria-hidden="true"></span> @Lang.T("nav.farmerFiling", "Farmer Filing")
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="quotations">
-                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> @Lang.T("nav.quotations", "Quotations")
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="invoices">
-                <span class="bi bi-plus-square-fill-nav-menu" aria-hidden="true"></span> Invoices
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="reports">
-                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> @Lang.T("nav.reports", "Reports")
-            </NavLink>
-        </div>
 
-        <div class="nav-section-label">Schemes</div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="scheme-files">
-                <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span> Scheme Files
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="land-parcels">
-                <span class="bi bi-person-fill-nav-menu" aria-hidden="true"></span> Land Parcels
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="purchases">
-                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Purchases
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="purchase-register">
-                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> @Lang.T("nav.purchase", "Purchase Register")
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="sales-register">
-                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> @Lang.T("nav.sales", "Sales Register")
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="stock-book">
-                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> @Lang.T("nav.stockRegister", "Stock Book")
-            </NavLink>
-        </div>
+        @* Section grouping below follows this port's own module taxonomy,
+           not a literal Python-source nav structure -- "Operations"/
+           "Schemes" etc. have no matching Python nav-section key to
+           translate from, same as before (see Translations.cs's own doc
+           comment). Every leaf links to a real, working page; nothing
+           here is a placeholder/"coming soon" entry -- a module the spec
+           asked for that has no page yet (Customer Returns, Purchase
+           Returns, a full Stock In/Out/Transfer/Adjustment set beyond
+           the existing Stock Book + Batches view) is simply not listed,
+           rather than linked to nothing. *@
 
-        <div class="nav-section-label">@Lang.T("nav.administration", "Administration")</div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="farmers">
-                <span class="bi bi-person-fill-nav-menu" aria-hidden="true"></span> Farmers
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="manufacturing-companies">
-                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Manufacturing Companies
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="products">
-                <span class="bi bi-plus-square-fill-nav-menu" aria-hidden="true"></span> @Lang.T("nav.products", "Products")
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="suppliers">
-                <span class="bi bi-person-fill-nav-menu" aria-hidden="true"></span> @Lang.T("nav.suppliers", "Suppliers")
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="settings">
-                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> @Lang.T("nav.settings", "Settings")
-            </NavLink>
-        </div>
+        @foreach (var section in Sections)
+        {
+            <div class="nav-section-label nav-section-toggle" @onclick="() => ToggleSection(section.Key)">
+                <span class="nav-section-chevron">@(IsExpanded(section.Key) ? "▾" : "▸")</span> @section.Label
+            </div>
+            @if (IsExpanded(section.Key))
+            {
+                @foreach (var item in section.Items)
+                {
+                    <div class="nav-item px-3">
+                        <NavLink class="nav-link" href="@item.Href">
+                            <span class="@item.Icon" aria-hidden="true"></span> @item.Label
+                        </NavLink>
+                    </div>
+                }
+            }
+        }
     </nav>
 </div>
 
 @code {
+    private sealed record NavItem(string Href, string Label, string Icon);
+    private sealed record NavSection(string Key, string Label, NavItem[] Items);
+
+    private readonly HashSet<string> _collapsed = new();
+
+    private NavSection[] Sections => new[]
+    {
+        new NavSection("sales", "Sales", new[]
+        {
+            new NavItem("quotations", Lang.T("nav.quotations", "Quotations"), "bi-list-nested-nav-menu"),
+            new NavItem("invoices", "Tax Invoices", "bi-plus-square-fill-nav-menu"),
+            new NavItem("sales-register", Lang.T("nav.sales", "Sales Register"), "bi-list-nested-nav-menu"),
+        }),
+        new NavSection("purchase", "Purchase", new[]
+        {
+            new NavItem("purchases", "Purchase Entry", "bi-list-nested-nav-menu"),
+            new NavItem("purchase-register", Lang.T("nav.purchase", "Purchase Register"), "bi-list-nested-nav-menu"),
+        }),
+        new NavSection("inventory", "Inventory", new[]
+        {
+            new NavItem("stock-book", Lang.T("nav.stockRegister", "Stock Book"), "bi-list-nested-nav-menu"),
+        }),
+        new NavSection("customers", "Customers / Farmers", new[]
+        {
+            new NavItem("farmer-filing", Lang.T("nav.farmerFiling", "Farmer Filing"), "bi-plus-square-fill-nav-menu"),
+            new NavItem("farmers", "Farmers", "bi-person-fill-nav-menu"),
+            new NavItem("scheme-files", "Farmer Files", "bi-house-door-fill-nav-menu"),
+            new NavItem("land-parcels", "Land Parcels", "bi-person-fill-nav-menu"),
+        }),
+        new NavSection("equipment", "Agricultural Equipment", new[]
+        {
+            new NavItem("equipment", Lang.T("nav.equipment", "Equipment"), "bi-plus-square-fill-nav-menu"),
+        }),
+        new NavSection("reports", "Reports", new[]
+        {
+            new NavItem("reports", Lang.T("nav.reports", "Reports"), "bi-list-nested-nav-menu"),
+        }),
+        new NavSection("masters", "Masters", new[]
+        {
+            new NavItem("products", Lang.T("nav.products", "Products"), "bi-plus-square-fill-nav-menu"),
+            new NavItem("manufacturing-companies", "Manufacturing Companies", "bi-list-nested-nav-menu"),
+            new NavItem("suppliers", Lang.T("nav.suppliers", "Suppliers"), "bi-person-fill-nav-menu"),
+        }),
+        new NavSection("settings", Lang.T("nav.administration", "Settings"), new[]
+        {
+            new NavItem("settings", Lang.T("nav.settings", "Settings"), "bi-list-nested-nav-menu"),
+        }),
+    };
+
+    private bool IsExpanded(string key) => !_collapsed.Contains(key);
+
+    private void ToggleSection(string key)
+    {
+        if (!_collapsed.Add(key)) _collapsed.Remove(key);
+    }
+
     protected override void OnInitialized() => Lang.Changed += OnLanguageChanged;
 
     private void OnLanguageChanged() => InvokeAsync(StateHasChanged);

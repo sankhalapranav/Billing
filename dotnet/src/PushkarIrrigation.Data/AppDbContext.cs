@@ -48,6 +48,7 @@ public class AppDbContext : DbContext
     public DbSet<GovernmentRecordsLink> GovernmentRecordsLinks => Set<GovernmentRecordsLink>();
     public DbSet<User> Users => Set<User>();
     public DbSet<UserSession> UserSessions => Set<UserSession>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

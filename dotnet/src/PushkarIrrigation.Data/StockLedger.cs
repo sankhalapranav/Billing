@@ -60,6 +60,8 @@ public static class StockLedger
                 BalanceAfter = balanceAfter,
                 FinancialYear = purchase.FinancialYear,
                 MovedAt = purchase.BillDate,
+                BatchNo = item.BatchNo,
+                IsBillable = item.IsBillable,
             });
         }
     }
@@ -94,21 +96,26 @@ public static class StockLedger
                 BalanceAfter = balanceAfter,
                 FinancialYear = fy,
                 MovedAt = invoice.Date,
+                BatchNo = item.BatchNo,
+                IsBillable = true,
             });
         }
     }
 
-    public sealed record CurrentStockRow(int ProductId, string Category, string SizeSpec, string Unit, double Balance);
+    public sealed record CurrentStockRow(int ProductId, string Category, string SizeSpec, string Unit, double Balance, string Section, double? MinStockOverride);
 
     /// <summary>Port of stock.py's current_stock: every active Product
     /// with its latest movement balance (0 for a product that's never
     /// moved). A single grouped query rather than Python's per-product
-    /// loop, same result.</summary>
+    /// loop, same result. Section/MinStockOverride are genuinely new
+    /// (see Product.cs/ProductCategory.cs) -- carried through so callers
+    /// can split Drip vs. Equipment stock and apply a per-product
+    /// low-stock threshold without a second query.</summary>
     public static async Task<List<CurrentStockRow>> CurrentStock(AppDbContext db)
     {
         var products = await db.Products
             .Where(p => p.IsActive)
-            .Join(db.ProductCategories, p => p.CategoryId, c => c.Id, (p, c) => new { p.Id, Category = c.Name, p.SizeSpec, p.Unit })
+            .Join(db.ProductCategories, p => p.CategoryId, c => c.Id, (p, c) => new { p.Id, Category = c.Name, p.SizeSpec, p.Unit, c.Section, p.MinStockOverride })
             .ToListAsync();
 
         // Two plain queries (latest movement id per product, then that
@@ -127,14 +134,16 @@ public static class StockLedger
             .ToDictionaryAsync(m => m.ProductId, m => m.BalanceAfter);
 
         return products
-            .Select(p => new CurrentStockRow(p.Id, p.Category, p.SizeSpec, p.Unit, latestByProduct.GetValueOrDefault(p.Id, 0.0)))
+            .Select(p => new CurrentStockRow(p.Id, p.Category, p.SizeSpec, p.Unit, latestByProduct.GetValueOrDefault(p.Id, 0.0), p.Section, p.MinStockOverride))
             .ToList();
     }
 
     /// <summary>Port of stock.py's low_stock: current_stock filtered to
-    /// balance &lt; LowStockThreshold.</summary>
+    /// balance below threshold -- a product's own MinStockOverride when
+    /// it has one, else the global LowStockThreshold, same as before for
+    /// every product that's never set an override.</summary>
     public static async Task<List<CurrentStockRow>> LowStock(AppDbContext db) =>
-        (await CurrentStock(db)).Where(r => r.Balance < LowStockThreshold).ToList();
+        (await CurrentStock(db)).Where(r => r.Balance < (r.MinStockOverride ?? LowStockThreshold)).ToList();
 
     public sealed record StockMovementRow(string MovementType, string ReferenceType, int? ReferenceId, double Quantity, double BalanceAfter, string MovedAt);
 

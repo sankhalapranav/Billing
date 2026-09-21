@@ -65,6 +65,20 @@
         padding-top: 1.25rem;
     }
 
+.nav-section-toggle {
+    cursor: pointer;
+    user-select: none;
+}
+
+    .nav-section-toggle:hover {
+        color: rgba(255, 255, 255, 0.75);
+    }
+
+.nav-section-chevron {
+    display: inline-block;
+    width: 0.9em;
+}
+
 .nav-item {
     font-size: 0.9rem;
     padding-bottom: 0.5rem;

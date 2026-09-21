@@ -21,7 +21,7 @@ public class PurchasesController(AppDbContext db) : ControllerBase
     private static PurchaseOut ToDto(Purchase p) => new(
         p.Id, p.SupplierId, p.ManufacturingCompanyId, p.BillNo, p.BillDate, p.FinancialYear, p.TotalPaise,
         p.ComponentItems.Select(i => new PurchaseComponentItemOut(i.CategoryCode, i.Quantity)).ToList(),
-        p.Items.Select(i => new PurchaseItemOut(i.Id, i.ProductId, i.Quantity, i.RatePaise, i.GstPct, i.AmountPaise, i.BatchNo)).ToList()
+        p.Items.Select(i => new PurchaseItemOut(i.Id, i.ProductId, i.Quantity, i.RatePaise, i.GstPct, i.AmountPaise, i.BatchNo, i.IsBillable, i.PaymentMode)).ToList()
     );
 
     [HttpGet]
@@ -67,6 +67,8 @@ public class PurchasesController(AppDbContext db) : ControllerBase
                 GstPct = item.GstPct,
                 AmountPaise = amountPaise,
                 BatchNo = item.BatchNo,
+                IsBillable = item.IsBillable,
+                PaymentMode = item.PaymentMode,
             });
         }
         purchase.TotalPaise = totalPaise;

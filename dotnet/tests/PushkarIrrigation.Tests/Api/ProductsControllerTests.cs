@@ -25,8 +25,15 @@ public class ProductsControllerTests : IDisposable
     [Fact]
     public async Task SeededCatalogHasEighteenCategoriesMatchingPython()
     {
+        // /api/products/categories now also returns the 4 seeded
+        // Agricultural Equipment categories (Section == "equipment") --
+        // genuinely new, not a Python port (see Product.cs/SeedData.cs's
+        // own doc comments), so the real Python-ported drip catalog is
+        // asserted here excluding them, keeping this test's own
+        // cross-checked-against-Python invariant meaningful.
         var categories = await _client.GetFromJsonAsync<List<ProductCategoryOut>>("/api/products/categories");
-        Assert.Equal(18, categories!.Count);
+        Assert.Equal(18, categories!.Count(c => c.Section != "equipment"));
+        Assert.Equal(4, categories!.Count(c => c.Section == "equipment"));
     }
 
     [Fact]
@@ -141,10 +148,10 @@ public class ProductsControllerTests : IDisposable
         using var secondFactory = new TestApiFactory();
         using var secondClient = secondFactory.CreateClient();
 
-        var firstCount = (await _client.GetFromJsonAsync<List<ProductCategoryOut>>("/api/products/categories"))!.Count;
-        var secondCount = (await secondClient.GetFromJsonAsync<List<ProductCategoryOut>>("/api/products/categories"))!.Count;
+        var first = await _client.GetFromJsonAsync<List<ProductCategoryOut>>("/api/products/categories");
+        var second = await secondClient.GetFromJsonAsync<List<ProductCategoryOut>>("/api/products/categories");
 
-        Assert.Equal(18, firstCount);
-        Assert.Equal(18, secondCount);
+        Assert.Equal(18, first!.Count(c => c.Section != "equipment"));
+        Assert.Equal(18, second!.Count(c => c.Section != "equipment"));
     }
 }

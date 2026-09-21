@@ -36,7 +36,7 @@ else
                     <td>
                         @if (q.Status == "open")
                         {
-                            <button class="btn btn-sm btn-primary" @onclick="() => ConvertToInvoiceAsync(q)">Convert to Invoice</button>
+                            <button class="btn btn-sm btn-primary" @onclick="() => BeginConvertAsync(q)">Convert to Invoice</button>
                         }
                         <button class="btn btn-sm btn-secondary" @onclick="() => SaveQuotationPdfAsync(q)">Save PDF</button>
                     </td>
@@ -51,6 +51,46 @@ else
     @if (!string.IsNullOrEmpty(_lastSavedPath))
     {
         <p class="text-muted">Saved to: @_lastSavedPath</p>
+    }
+
+    @if (_convertingQuotation is not null && _convertLines is not null)
+    {
+        <div class="card card-body mb-3">
+            <h5>Select batch numbers -- @_convertingQuotation.QuotationNumber</h5>
+            <p class="text-muted"><em>A Quotation never required a batch (it doesn't move stock); converting to a Tax Invoice does move stock, so pick which purchased batch each line's stock-out should count against. A line with no available batch (no product link, or nothing purchased with a batch no. yet) posts without one, same as before.</em></p>
+            <table class="table table-sm">
+                <thead><tr><th>Item</th><th>Qty</th><th>Batch</th></tr></thead>
+                <tbody>
+                    @foreach (var line in _convertLines)
+                    {
+                        <tr>
+                            <td>@line.Description</td>
+                            <td>@line.Quantity</td>
+                            <td>
+                                @if (line.Options.Count == 0)
+                                {
+                                    <span class="text-muted">No batch available</span>
+                                }
+                                else
+                                {
+                                    <select class="form-select form-select-sm" @bind="line.SelectedBatch">
+                                        <option value="">-- none --</option>
+                                        @foreach (var opt in line.Options)
+                                        {
+                                            <option value="@opt.BatchNo">@opt.BatchNo (@opt.RemainingQuantity left)</option>
+                                        }
+                                    </select>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <div>
+                <button class="btn btn-primary" @onclick="ConfirmConvertToInvoiceAsync">Confirm &amp; Create Invoice</button>
+                <button class="btn btn-secondary" @onclick="CancelConvert">Cancel</button>
+            </div>
+        </div>
     }
 
     <hr />
@@ -480,13 +520,81 @@ else
         return $"{stub}{count + 1:D4}";
     }
 
-    /// <summary>Same MAUI-direct-database version of
-    /// QuotationsController.ConvertToInvoice, including posting stock-out
-    /// movements via StockLedger.PostInvoiceStockOut.</summary>
-    private async Task ConvertToInvoiceAsync(Quotation q)
+    private sealed class ConvertLine
+    {
+        public int QuotationItemId { get; set; }
+        public int? ProductId { get; set; }
+        public string Description { get; set; } = "";
+        public double Quantity { get; set; }
+        public List<StockLedger.BatchRow> Options { get; set; } = new();
+        public string? SelectedBatch { get; set; }
+    }
+
+    private Quotation? _convertingQuotation;
+    private List<ConvertLine>? _convertLines;
+
+    /// <summary>Loads each line's available batches (remaining
+    /// quantity &gt; 0) via StockLedger.Batches -- if not one single
+    /// line has a real choice to make, skips the picker card entirely
+    /// and converts straight away, same as before this feature existed.
+    /// Never shown for a line with no ProductId (a free-text quotation
+    /// line) or a product that's never had a batch-tracked purchase.</summary>
+    private async Task BeginConvertAsync(Quotation q)
     {
         await using var db = await DbFactory.CreateDbContextAsync();
         var quotation = await db.Quotations.Include(x => x.Items).FirstAsync(x => x.Id == q.Id);
+
+        var lines = new List<ConvertLine>();
+        foreach (var item in quotation.Items)
+        {
+            var options = item.ProductId is int pid
+                ? (await StockLedger.Batches(db, pid)).Where(b => b.RemainingQuantity > 0).ToList()
+                : new List<StockLedger.BatchRow>();
+            lines.Add(new ConvertLine
+            {
+                QuotationItemId = item.Id,
+                ProductId = item.ProductId,
+                Description = item.Description,
+                Quantity = item.Quantity,
+                Options = options,
+                SelectedBatch = options.Count == 1 ? options[0].BatchNo : null,
+            });
+        }
+
+        if (lines.All(l => l.Options.Count == 0))
+        {
+            await DoConvertToInvoiceAsync(quotation.Id, lines);
+            return;
+        }
+
+        _convertingQuotation = quotation;
+        _convertLines = lines;
+    }
+
+    private void CancelConvert()
+    {
+        _convertingQuotation = null;
+        _convertLines = null;
+    }
+
+    private async Task ConfirmConvertToInvoiceAsync()
+    {
+        if (_convertingQuotation is null || _convertLines is null) return;
+        await DoConvertToInvoiceAsync(_convertingQuotation.Id, _convertLines);
+        _convertingQuotation = null;
+        _convertLines = null;
+    }
+
+    /// <summary>Same MAUI-direct-database version of
+    /// QuotationsController.ConvertToInvoice, including posting stock-out
+    /// movements via StockLedger.PostInvoiceStockOut. batchByItemId
+    /// carries the batch chosen (if any) per QuotationItem, per
+    /// BeginConvertAsync above.</summary>
+    private async Task DoConvertToInvoiceAsync(int quotationId, List<ConvertLine> lines)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var quotation = await db.Quotations.Include(x => x.Items).FirstAsync(x => x.Id == quotationId);
+        var batchByItemId = lines.ToDictionary(l => l.QuotationItemId, l => l.SelectedBatch);
 
         var invoice = new Invoice
         {
@@ -513,6 +621,7 @@ else
                 Unit = item.Unit,
                 RatePaise = item.RatePaise,
                 AmountPaise = item.AmountPaise,
+                BatchNo = string.IsNullOrWhiteSpace(batchByItemId.GetValueOrDefault(item.Id)) ? null : batchByItemId[item.Id],
             });
         }
         quotation.Status = "billed";

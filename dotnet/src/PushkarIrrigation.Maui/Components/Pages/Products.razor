@@ -107,8 +107,13 @@ else
     private async Task LoadAsync()
     {
         await using var db = await DbFactory.CreateDbContextAsync();
+        // Agricultural Equipment categories (Section == "equipment") have
+        // their own Equipment screen with the equipment-only fields --
+        // excluded here so a product isn't shown, and editable, in two
+        // different places with two different field sets.
         _categories = await db.ProductCategories
             .Include(c => c.Products)
+            .Where(c => c.Section != "equipment")
             .OrderBy(c => c.SortOrder)
             .ToListAsync();
         _editedRupees.Clear();

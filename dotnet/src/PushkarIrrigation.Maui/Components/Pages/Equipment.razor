@@ -1,0 +1,421 @@
+@page "/equipment"
+@using Microsoft.EntityFrameworkCore
+@using PushkarIrrigation.Data
+@using PushkarIrrigation.Domain.Billing
+@using PushkarIrrigation.Domain.Entities
+@using PushkarIrrigation.Maui.Services
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject UiLanguageService Lang
+@inject CurrentUserService CurrentUser
+@implements IDisposable
+
+@*
+    Agricultural Equipment -- genuinely new module (see Product.cs's own
+    doc comment), reusing Product/ProductCategory/StockLedger rather than
+    a parallel entity+stock engine, so this screen's stock figures are
+    exactly as real as the drip Products screen's own. A
+    ProductCategory with Section == "equipment" (seeded: Power Weeder/
+    Brush Cutter/Chaff Cutter/Water Pump, demo rates -- see SeedData.cs)
+    shows up here instead of on /products.
+*@
+
+<h1>@Lang.T("nav.equipment", "Agricultural Equipment")</h1>
+
+@if (_categories is null)
+{
+    <p><em>Loading...</em></p>
+}
+else
+{
+    @foreach (var category in _categories)
+    {
+        <h3>@category.Name</h3>
+        <table class="table table-sm">
+            <thead>
+                <tr>
+                    <th>Model / Spec</th>
+                    <th>Brand</th>
+                    <th>GST %</th>
+                    <th>Rate (Rs.)</th>
+                    <th>MRP (Rs.)</th>
+                    <th>Stock</th>
+                    <th>Subsidy</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var product in category.Products.OrderBy(p => p.SortOrder))
+                {
+                    <tr>
+                        <td>@product.SizeSpec</td>
+                        <td>@(product.Brand ?? "-")</td>
+                        <td>@product.GstPct</td>
+                        <td style="width:8rem;">
+                            <input type="number" class="form-control form-control-sm" step="0.01"
+                                   value="@RupeesFor(product.Id, product.DefaultRatePaise)"
+                                   @onchange="e => OnRateChanged(product.Id, e.Value)" />
+                        </td>
+                        <td>@(product.MrpPaise is long m ? (m / 100m).ToString("0.00") : "-")</td>
+                        <td>
+                            @(_stockByProduct.GetValueOrDefault(product.Id, 0.0))
+                            @if (IsLow(product))
+                            {
+                                <span class="badge text-bg-danger ms-1">Low</span>
+                            }
+                        </td>
+                        <td>
+                            @if (product.SubsidyEligible)
+                            {
+                                <span class="badge text-bg-success">@(product.SubsidyPct)% -- @(product.SubsidySchemeName ?? "scheme not set")</span>
+                            }
+                            else
+                            {
+                                <span class="text-muted">Not eligible</span>
+                            }
+                        </td>
+                        <td style="white-space:nowrap;">
+                            <button class="btn btn-sm btn-primary" @onclick="() => SaveRateAsync(product.Id)">Save</button>
+                            <button class="btn btn-sm btn-outline-secondary" @onclick="() => ToggleLedgerAsync(product.Id)">
+                                @(_ledgerOpenProductId == product.Id ? "Hide ledger" : "Ledger")
+                            </button>
+                            <button class="btn btn-sm btn-outline-secondary" @onclick="() => BeginEdit(product)">Edit</button>
+                            @if (product.SubsidyEligible)
+                            {
+                                <button class="btn btn-sm btn-outline-success" @onclick="() => OpenSubsidyCalc(product)">Subsidy calc</button>
+                            }
+                        </td>
+                    </tr>
+                    @if (_ledgerOpenProductId == product.Id)
+                    {
+                        <tr>
+                            <td colspan="8">
+                                @if (_ledger is null)
+                                {
+                                    <em>Loading...</em>
+                                }
+                                else if (_ledger.Count == 0)
+                                {
+                                    <em>No stock movements yet for this product.</em>
+                                }
+                                else
+                                {
+                                    <table class="table table-sm mb-0">
+                                        <thead><tr><th>Date</th><th>Type</th><th>Reference</th><th>Qty</th><th>Balance after</th></tr></thead>
+                                        <tbody>
+                                            @foreach (var m in _ledger)
+                                            {
+                                                <tr>
+                                                    <td>@m.MovedAt</td>
+                                                    <td>@m.MovementType</td>
+                                                    <td>@m.ReferenceType @(m.ReferenceId is int id ? $"#{id}" : "")</td>
+                                                    <td>@m.Quantity</td>
+                                                    <td>@m.BalanceAfter</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                }
+                            </td>
+                        </tr>
+                    }
+                    @if (_subsidyCalcProductId == product.Id)
+                    {
+                        <tr>
+                            <td colspan="8">
+                                <div class="card card-body">
+                                    <h6>Subsidy calculation (rates come from this product's own fields, not hardcoded)</h6>
+                                    <div class="row g-2 align-items-end">
+                                        <div class="col-auto">
+                                            <label class="form-label">Sale amount (Rs.)</label>
+                                            <input type="number" class="form-control" step="0.01" @bind="_subsidySaleAmountRupees" />
+                                        </div>
+                                        <div class="col-auto">
+                                            <button class="btn btn-sm btn-primary" @onclick="() => RunSubsidyCalc(product)">Calculate</button>
+                                        </div>
+                                        <div class="col-auto">
+                                            <button class="btn btn-sm btn-secondary" @onclick="CloseSubsidyCalc">Close</button>
+                                        </div>
+                                    </div>
+                                    @if (_subsidyResult is not null)
+                                    {
+                                        <table class="table table-sm mt-2 mb-0">
+                                            <tbody>
+                                                <tr><td>Product Cost</td><td>Rs. @((_subsidyResult.ProductCostPaise / 100m).ToString("0.00"))</td></tr>
+                                                <tr><td>Eligible Subsidy</td><td>Rs. @((_subsidyResult.EligibleSubsidyPaise / 100m).ToString("0.00"))</td></tr>
+                                                <tr><td>Maximum Subsidy</td><td>Rs. @((_subsidyResult.MaxSubsidyPaise / 100m).ToString("0.00"))</td></tr>
+                                                <tr><td><strong>Actual Subsidy</strong></td><td><strong>Rs. @((_subsidyResult.ActualSubsidyPaise / 100m).ToString("0.00"))</strong></td></tr>
+                                                <tr><td><strong>Farmer Contribution</strong></td><td><strong>Rs. @((_subsidyResult.FarmerContributionPaise / 100m).ToString("0.00"))</strong></td></tr>
+                                            </tbody>
+                                        </table>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    }
+    @if (_categories.Count == 0)
+    {
+        <p><em>No equipment categories yet.</em></p>
+    }
+}
+
+<hr />
+
+@if (_editingId is not null && _editModel is not null)
+{
+    <h2>Edit equipment</h2>
+    <EditForm Model="_editModel" OnValidSubmit="SaveEditAsync">
+        <div class="row g-2 mb-2">
+            <div class="col"><label class="form-label">Model / Spec</label><InputText class="form-control" @bind-Value="_editModel.SizeSpec" /></div>
+            <div class="col"><label class="form-label">Brand</label><InputText class="form-control" @bind-Value="_editModel.Brand" /></div>
+            <div class="col"><label class="form-label">Model No.</label><InputText class="form-control" @bind-Value="_editModel.Model" /></div>
+            <div class="col"><label class="form-label">HSN</label><InputText class="form-control" @bind-Value="_editModel.Hsn" /></div>
+        </div>
+        <div class="row g-2 mb-2">
+            <div class="col"><label class="form-label">Unit</label><InputText class="form-control" @bind-Value="_editModel.Unit" /></div>
+            <div class="col"><label class="form-label">GST %</label><InputNumber class="form-control" @bind-Value="_editModel.GstPct" /></div>
+            <div class="col"><label class="form-label">MRP (Rs.)</label><InputNumber class="form-control" @bind-Value="_editMrpRupees" /></div>
+            <div class="col"><label class="form-label">Warranty (months)</label><InputNumber class="form-control" @bind-Value="_editModel.WarrantyMonths" /></div>
+            <div class="col"><label class="form-label">Minimum Stock</label><InputNumber class="form-control" @bind-Value="_editModel.MinStockOverride" /></div>
+        </div>
+        <div class="form-check mb-2">
+            <InputCheckbox class="form-check-input" @bind-Value="_editModel.SerialNumberRequired" id="snreq" />
+            <label class="form-check-label" for="snreq">Serial number required at sale</label>
+        </div>
+        <div class="form-check mb-2">
+            <InputCheckbox class="form-check-input" @bind-Value="_editModel.SubsidyEligible" id="subelig" />
+            <label class="form-check-label" for="subelig">Subsidy eligible</label>
+        </div>
+        @if (_editModel.SubsidyEligible)
+        {
+            <div class="row g-2 mb-2">
+                <div class="col"><label class="form-label">Scheme</label><InputText class="form-control" @bind-Value="_editModel.SubsidySchemeName" /></div>
+                <div class="col"><label class="form-label">Subsidy %</label><InputNumber class="form-control" @bind-Value="_editModel.SubsidyPct" /></div>
+                <div class="col"><label class="form-label">Maximum Subsidy (Rs.)</label><InputNumber class="form-control" @bind-Value="_editMaxSubsidyRupees" /></div>
+            </div>
+        }
+        <button type="submit" class="btn btn-primary">Save</button>
+        <button type="button" class="btn btn-secondary" @onclick="CancelEdit">Cancel</button>
+    </EditForm>
+    <hr />
+}
+
+<h2>Add equipment product</h2>
+<EditForm Model="_newModel" OnValidSubmit="AddAsync">
+    <div class="row g-2 mb-2">
+        <div class="col">
+            <label class="form-label">Category</label>
+            <select class="form-select" @bind="_newCategoryId">
+                @if (_categories is not null)
+                {
+                    @foreach (var c in _categories)
+                    {
+                        <option value="@c.Id">@c.Name</option>
+                    }
+                }
+                <option value="0">-- New category --</option>
+            </select>
+        </div>
+        @if (_newCategoryId == 0)
+        {
+            <div class="col"><label class="form-label">New category name</label><input class="form-control" @bind="_newCategoryName" /></div>
+        }
+        <div class="col"><label class="form-label">Model / Spec</label><InputText class="form-control" @bind-Value="_newModel.SizeSpec" /></div>
+        <div class="col"><label class="form-label">Brand</label><InputText class="form-control" @bind-Value="_newModel.Brand" /></div>
+    </div>
+    <div class="row g-2 mb-2">
+        <div class="col"><label class="form-label">Unit</label><InputText class="form-control" @bind-Value="_newModel.Unit" /></div>
+        <div class="col"><label class="form-label">GST %</label><InputNumber class="form-control" @bind-Value="_newModel.GstPct" /></div>
+        <div class="col"><label class="form-label">Rate (Rs.)</label><InputNumber class="form-control" @bind-Value="_newRateRupees" /></div>
+    </div>
+    <button type="submit" class="btn btn-primary" disabled="@string.IsNullOrWhiteSpace(_newModel.SizeSpec)">Add equipment</button>
+</EditForm>
+
+@code {
+    private List<ProductCategory>? _categories;
+    private readonly Dictionary<int, double> _stockByProduct = new();
+    private readonly Dictionary<int, decimal> _editedRupees = new();
+    private int? _ledgerOpenProductId;
+    private List<StockLedger.StockMovementRow>? _ledger;
+
+    private int? _editingId;
+    private Product? _editModel;
+    private decimal _editMrpRupees;
+    private decimal _editMaxSubsidyRupees;
+
+    private Product _newModel = new() { Unit = "No." };
+    private int _newCategoryId;
+    private string _newCategoryName = "";
+    private decimal _newRateRupees;
+
+    private int? _subsidyCalcProductId;
+    private decimal _subsidySaleAmountRupees;
+    private EquipmentSubsidyCalculator.SubsidyResult? _subsidyResult;
+
+    protected override Task OnInitializedAsync()
+    {
+        Lang.Changed += OnLanguageChanged;
+        return LoadAsync();
+    }
+
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Lang.Changed -= OnLanguageChanged;
+
+    private async Task LoadAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _categories = await db.ProductCategories
+            .Include(c => c.Products)
+            .Where(c => c.Section == "equipment")
+            .OrderBy(c => c.SortOrder)
+            .ToListAsync();
+        _editedRupees.Clear();
+        if (_newCategoryId == 0 && _categories.Count > 0) _newCategoryId = _categories[0].Id;
+
+        _stockByProduct.Clear();
+        foreach (var stock in await StockLedger.CurrentStock(db))
+        {
+            if (_categories.Any(c => c.Products.Any(p => p.Id == stock.ProductId)))
+                _stockByProduct[stock.ProductId] = stock.Balance;
+        }
+    }
+
+    private bool IsLow(Product product)
+    {
+        var balance = _stockByProduct.GetValueOrDefault(product.Id, 0.0);
+        var threshold = product.MinStockOverride ?? StockLedger.LowStockThreshold;
+        return balance < threshold;
+    }
+
+    private decimal RupeesFor(int productId, long defaultPaise)
+    {
+        if (_editedRupees.TryGetValue(productId, out var edited)) return edited;
+        return defaultPaise / 100m;
+    }
+
+    private void OnRateChanged(int productId, object? value)
+    {
+        if (decimal.TryParse(value?.ToString(), out var rupees))
+            _editedRupees[productId] = rupees;
+    }
+
+    private async Task SaveRateAsync(int productId)
+    {
+        if (!_editedRupees.TryGetValue(productId, out var rupees)) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var product = await db.Products.FindAsync(productId);
+        if (product is null) return;
+
+        var newPaise = (long)Math.Round(rupees * 100m);
+        AuditLogger.RecordIfChanged(db, CurrentUser.Current?.Name ?? "unknown", "Product", product.Id, product.SizeSpec,
+            "DefaultRatePaise", product.DefaultRatePaise.ToString(), newPaise.ToString());
+        product.DefaultRatePaise = newPaise;
+        await db.SaveChangesAsync();
+        await LoadAsync();
+    }
+
+    private async Task ToggleLedgerAsync(int productId)
+    {
+        if (_ledgerOpenProductId == productId) { _ledgerOpenProductId = null; _ledger = null; return; }
+        _ledgerOpenProductId = productId;
+        _ledger = null;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _ledger = await StockLedger.StockLedgerFor(db, productId, financialYear: null);
+    }
+
+    private void OpenSubsidyCalc(Product product)
+    {
+        _subsidyCalcProductId = product.Id;
+        _subsidySaleAmountRupees = product.DefaultRatePaise / 100m;
+        _subsidyResult = null;
+    }
+
+    private void CloseSubsidyCalc()
+    {
+        _subsidyCalcProductId = null;
+        _subsidyResult = null;
+    }
+
+    private void RunSubsidyCalc(Product product) =>
+        _subsidyResult = EquipmentSubsidyCalculator.Calculate(product, (long)Math.Round(_subsidySaleAmountRupees * 100m));
+
+    private void BeginEdit(Product product)
+    {
+        _editingId = product.Id;
+        _editModel = new Product
+        {
+            Id = product.Id, CategoryId = product.CategoryId, SizeSpec = product.SizeSpec, Unit = product.Unit,
+            Brand = product.Brand, Model = product.Model, Hsn = product.Hsn, GstPct = product.GstPct,
+            WarrantyMonths = product.WarrantyMonths, MinStockOverride = product.MinStockOverride,
+            SerialNumberRequired = product.SerialNumberRequired, SubsidyEligible = product.SubsidyEligible,
+            SubsidySchemeName = product.SubsidySchemeName, SubsidyPct = product.SubsidyPct,
+            DefaultRatePaise = product.DefaultRatePaise,
+        };
+        _editMrpRupees = (product.MrpPaise ?? 0) / 100m;
+        _editMaxSubsidyRupees = (product.MaxSubsidyAmountPaise ?? 0) / 100m;
+    }
+
+    private void CancelEdit() { _editingId = null; _editModel = null; }
+
+    private async Task SaveEditAsync()
+    {
+        if (_editModel is null) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var product = await db.Products.FindAsync(_editModel.Id);
+        if (product is null) return;
+
+        product.SizeSpec = _editModel.SizeSpec;
+        product.Unit = _editModel.Unit;
+        product.Brand = _editModel.Brand;
+        product.Model = _editModel.Model;
+        product.Hsn = _editModel.Hsn;
+        product.GstPct = _editModel.GstPct;
+        product.MrpPaise = (long)Math.Round(_editMrpRupees * 100m);
+        product.WarrantyMonths = _editModel.WarrantyMonths;
+        product.MinStockOverride = _editModel.MinStockOverride;
+        product.SerialNumberRequired = _editModel.SerialNumberRequired;
+        product.SubsidyEligible = _editModel.SubsidyEligible;
+        product.SubsidySchemeName = _editModel.SubsidyEligible ? _editModel.SubsidySchemeName : null;
+        product.SubsidyPct = _editModel.SubsidyEligible ? _editModel.SubsidyPct : null;
+        product.MaxSubsidyAmountPaise = _editModel.SubsidyEligible ? (long)Math.Round(_editMaxSubsidyRupees * 100m) : null;
+        await db.SaveChangesAsync();
+
+        CancelEdit();
+        await LoadAsync();
+    }
+
+    private async Task AddAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+
+        var categoryId = _newCategoryId;
+        if (categoryId == 0)
+        {
+            if (string.IsNullOrWhiteSpace(_newCategoryName)) return;
+            var maxOrder = await db.ProductCategories.Where(c => c.Section == "equipment").Select(c => (int?)c.SortOrder).MaxAsync() ?? 999;
+            var category = new ProductCategory { Name = _newCategoryName.Trim(), Section = "equipment", SortOrder = maxOrder + 1 };
+            db.ProductCategories.Add(category);
+            await db.SaveChangesAsync();
+            categoryId = category.Id;
+        }
+
+        db.Products.Add(new Product
+        {
+            CategoryId = categoryId,
+            SizeSpec = _newModel.SizeSpec,
+            Unit = string.IsNullOrWhiteSpace(_newModel.Unit) ? "No." : _newModel.Unit,
+            Brand = _newModel.Brand,
+            GstPct = _newModel.GstPct,
+            DefaultRatePaise = (long)Math.Round(_newRateRupees * 100m),
+        });
+        await db.SaveChangesAsync();
+
+        _newModel = new Product { Unit = "No." };
+        _newRateRupees = 0;
+        _newCategoryName = "";
+        await LoadAsync();
+    }
+}

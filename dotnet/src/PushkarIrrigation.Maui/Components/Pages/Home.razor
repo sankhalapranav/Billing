@@ -111,6 +111,31 @@ else
         </div>
     </div>
 
+    <div class="row g-3 mb-4">
+        <div class="col-12">
+            <div class="dashboard-card">
+                <div class="dashboard-card-title">Stock Summary</div>
+                <div class="row g-3 text-center">
+                    <div class="col-4">
+                        <div class="stat-label">Drip</div>
+                        <div class="stat-value">@(_dripStockUnits?.ToString("0.##") ?? "-")</div>
+                        <div class="text-muted small">units on hand</div>
+                    </div>
+                    <div class="col-4">
+                        <div class="stat-label">Agricultural Equipment</div>
+                        <div class="stat-value">@(_equipmentStockUnits?.ToString("0.##") ?? "-")</div>
+                        <div class="text-muted small"><a href="/equipment">units on hand</a></div>
+                    </div>
+                    <div class="col-4">
+                        <div class="stat-label">Non-billable / Cash</div>
+                        <div class="stat-value">@(_nonBillableStockUnits?.ToString("0.##") ?? "-")</div>
+                        <div class="text-muted small">units purchased without a GST bill</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div class="row g-3">
         <div class="col-lg-7">
             <div class="dashboard-card">
@@ -180,6 +205,9 @@ else
     private int? _purchaseCount;
     private int? _invoiceCount;
     private List<StockLedger.CurrentStockRow>? _lowStock;
+    private double? _dripStockUnits;
+    private double? _equipmentStockUnits;
+    private double? _nonBillableStockUnits;
 
     protected override async Task OnInitializedAsync()
     {
@@ -192,6 +220,13 @@ else
         _purchaseCount = await db.Purchases.CountAsync();
         _invoiceCount = await db.Invoices.CountAsync();
         _lowStock = await StockLedger.LowStock(db);
+
+        var currentStock = await StockLedger.CurrentStock(db);
+        _dripStockUnits = currentStock.Where(r => r.Section != "equipment").Sum(r => r.Balance);
+        _equipmentStockUnits = currentStock.Where(r => r.Section == "equipment").Sum(r => r.Balance);
+        _nonBillableStockUnits = await db.StockMovements
+            .Where(m => m.MovementType == "in" && !m.IsBillable)
+            .SumAsync(m => (double?)m.Quantity) ?? 0.0;
     }
 
     private void OnLanguageChanged() => InvokeAsync(StateHasChanged);

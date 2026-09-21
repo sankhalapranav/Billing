@@ -21,4 +21,18 @@ public class StockMovement : EntityBase
     public double BalanceAfter { get; set; }
     public string FinancialYear { get; set; } = "";
     public string MovedAt { get; set; } = "";
+
+    // Carried through from the originating PurchaseItem/InvoiceItem's own
+    // BatchNo, purely for traceability on this movement's own row (e.g. a
+    // per-product stock ledger view) -- does not change the running-balance
+    // math above, which stays per-product only, same as the rest of this
+    // model.
+    public string? BatchNo { get; set; }
+
+    // Carried through from the originating PurchaseItem.IsBillable so a
+    // Stock Book/report view can show non-billable stock movements
+    // separately without re-joining back to PurchaseItem. "out" (invoice)
+    // movements are always true -- an invoiced sale is definitionally
+    // billed to the customer, whatever stock-in mix it drew from.
+    public bool IsBillable { get; set; } = true;
 }
