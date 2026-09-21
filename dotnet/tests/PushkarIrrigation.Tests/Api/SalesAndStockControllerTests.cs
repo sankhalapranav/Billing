@@ -156,4 +156,36 @@ public class SalesAndStockControllerTests : IDisposable
         Assert.Single(book.PurchaseBills);
         Assert.Single(book.SalesBills);
     }
+
+    [Fact]
+    public async Task AnnexureDPdfReturnsARealTwelveMonthPdf()
+    {
+        var farmerId = await CreateFarmerAsync("Sales Register PDF Farmer");
+        var companyId = await CreateCompanyAsync("Sales Register PDF Co");
+        var schemeFileId = await CreatePocraSchemeFileAsync(farmerId, companyId);
+        var productId = await FindPvcPipeProductIdAsync();
+        await CreateInvoiceAsync(farmerId, schemeFileId, productId, 25, 10000);
+
+        var response = await _client.GetAsync($"/api/sales/annexure-d/pdf?companyId={companyId}&financialYear={Fy}");
+        response.EnsureSuccessStatusCode();
+        Assert.Equal("application/pdf", response.Content.Headers.ContentType!.MediaType);
+
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        Assert.True(bytes.Length > 2000, "12 month-pages should produce a substantial PDF");
+        Assert.Equal("%PDF-", System.Text.Encoding.ASCII.GetString(bytes, 0, 5));
+    }
+
+    [Fact]
+    public async Task StockBookPdfReturnsARealPdf()
+    {
+        var companyId = await CreateCompanyAsync("Stock Book PDF Co");
+
+        var response = await _client.GetAsync($"/api/stock/book/pdf?companyId={companyId}&financialYear={Fy}");
+        response.EnsureSuccessStatusCode();
+        Assert.Equal("application/pdf", response.Content.Headers.ContentType!.MediaType);
+
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        Assert.True(bytes.Length > 500);
+        Assert.Equal("%PDF-", System.Text.Encoding.ASCII.GetString(bytes, 0, 5));
+    }
 }

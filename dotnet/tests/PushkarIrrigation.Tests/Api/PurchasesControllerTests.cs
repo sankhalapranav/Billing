@@ -195,4 +195,20 @@ public class PurchasesControllerTests : IDisposable
         Assert.Single(found!);
         Assert.Equal("Findable Supplier Co", found![0].Name);
     }
+
+    [Fact]
+    public async Task Annexure5APdfReturnsARealTwelveMonthPdf()
+    {
+        var supplierId = await CreateSupplierAsync();
+        var companyId = await CreateCompanyAsync("Ledger Test Co PDF");
+        await CreatePurchaseAsync(supplierId, companyId, "PB-PDF-1", "2099-04-10", new() { ["pvc_pipe"] = 50 });
+
+        var response = await _client.GetAsync($"/api/purchases/annexure-5a/pdf?companyId={companyId}&financialYear={Fy}");
+        response.EnsureSuccessStatusCode();
+        Assert.Equal("application/pdf", response.Content.Headers.ContentType!.MediaType);
+
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        Assert.True(bytes.Length > 2000, "12 month-pages should produce a substantial PDF");
+        Assert.Equal("%PDF-", System.Text.Encoding.ASCII.GetString(bytes, 0, 5));
+    }
 }

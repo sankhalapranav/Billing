@@ -1772,14 +1772,53 @@ itself has.
 
 2 new tests (`SalesReportWithFormatCsvReturnsTextCsvWithHeaderRow`,
 `FarmersReportWithFormatCsvReturnsTextCsvWithHeaderRow`) -- 132 total,
-all passing locally. Not yet CI-verified on Windows (pushed alongside
-this entry).
+all passing locally. Not yet CI-verified on Windows at the time Wave 5
+below was written (pushed alongside this entry, together with Wave 5).
 
-Remaining backlog per the gap analysis: print/PDF views for Purchase/
-Sales/Stock registers, presanction letter + 7/12 file upload, the
-interactive map + auto-generated schematic drawing (the largest
-remaining structural gap), and full bilingual UI text (the language
-toggle in `TopBar.razor` persists the preference but doesn't yet
-translate page content). `StockMovement`/`PurchaseItem`-dependent items
-(`/stock`, `/stock/low`, `/stock/ledger`, Purchases `/batches`) remain
-deliberately deferred, same as noted in Wave 2 above.
+## Wave 5: real PDF print views for Purchase/Sales Register and Stock Book
+
+Ports `app/services/register_print.py` -- the Parishisht 5(अ) (Purchase
+Register), Parishisht ड (Sales Register) and Stock Book browser
+Print-to-PDF views -- as real QuestPDF documents instead of Python's
+HTML-for-browser-printing, matching this port's own established
+convention for every other government document (Quotation/Tax
+Invoice/Annexures 5-7), now that Wave 3's font discovery makes real
+Marathi PDF text routine rather than exceptional. Same field layout,
+Devanagari row numbering, and eleven-row-minimum padding as the Python
+original -- landscape A4, one page per financial-year month for
+Purchase/Sales (Stock Book stays single-page, matching Python).
+
+- **`RegisterDocuments.cs`** (new, `PushkarIrrigation.Data` -- not
+  `Domain/Pdf` alongside its siblings, because it renders
+  `PurchaseLedger`/`SalesLedger`'s own result records directly and
+  those live in Data, which Domain can't reference back into):
+  `PurchaseRegister`, `SalesRegister`, `StockBook`, each taking an
+  already-computed ledger result and producing PDF bytes.
+- `PushkarIrrigation.Data.csproj` gained a QuestPDF package reference
+  (previously only Api/Maui/Domain needed it).
+- New endpoints: `GET api/purchases/annexure-5a/pdf`, `GET
+  api/sales/annexure-d/pdf`, `GET api/stock/book/pdf`.
+- `PurchaseRegister.razor`/`SalesRegister.razor`/`StockBook.razor`
+  each gained a "Save PDF" button using the same direct-DB-access +
+  `Launcher.Default.OpenAsync` pattern as `FarmerFiling.razor`'s own
+  Papers buttons.
+
+Verified beyond "it compiles": generated real Purchase/Sales/Stock
+Book PDFs from a small worked example (opening balances, a purchase, an
+invoice), rendered each page to PNG with `pdftoppm`, and visually
+inspected the Devanagari text, table layout, and arithmetic (100 + 250
+purchased - 250 sold = 100; 500 + 1200 - 0 = 1700) before committing --
+same verification standard as Wave 3's font discovery.
+
+5 new tests (`Annexure5APdfReturnsARealTwelveMonthPdf`,
+`AnnexureDPdfReturnsARealTwelveMonthPdf`, `StockBookPdfReturnsARealPdf`
+plus 2 already counted in Wave 4) -- 135 total, all passing locally.
+Not yet CI-verified on Windows (pushed alongside this entry).
+
+Remaining backlog per the gap analysis: presanction letter + 7/12 file
+upload, the interactive map + auto-generated schematic drawing (the
+largest remaining structural gap), and full bilingual UI text (the
+language toggle in `TopBar.razor` persists the preference but doesn't
+yet translate page content). `StockMovement`/`PurchaseItem`-dependent
+items (`/stock`, `/stock/low`, `/stock/ledger`, Purchases `/batches`)
+remain deliberately deferred, same as noted in Wave 2 above.

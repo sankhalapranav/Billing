@@ -37,6 +37,12 @@ else
 
     @if (_register is not null)
     {
+        <button class="btn btn-secondary mb-3" @onclick="SavePdfAsync">Save PDF (Parishisht ड)</button>
+        @if (_lastSavedPdfPath is not null)
+        {
+            <p class="text-muted">Saved to: @_lastSavedPdfPath</p>
+        }
+
         <h3>Monthly summary</h3>
         <table class="table">
             <thead><tr><th>Month</th><th>Invoices</th><th>Nil?</th><th>Sales Amount</th><th>Running Total</th></tr></thead>
@@ -94,6 +100,7 @@ else
     private int _companyId;
     private string _financialYear = FinancialYear.Current();
     private SalesLedger.SalesRegisterResult? _register;
+    private string? _lastSavedPdfPath;
 
     protected override async Task OnInitializedAsync()
     {
@@ -107,5 +114,24 @@ else
     {
         await using var db = await DbFactory.CreateDbContextAsync();
         _register = SalesLedger.SalesRegister(db, _financialYear, _companyId == 0 ? null : _companyId);
+    }
+
+    private async Task SavePdfAsync()
+    {
+        if (_register is null) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var settings = await db.Settings.FirstOrDefaultAsync();
+        var pdfBytes = RegisterDocuments.SalesRegister(_register, settings?.ShopName);
+
+        var fileName = $"annexure-d-{_register.FinancialYear}.pdf";
+        var dir = OperatingSystem.IsWindows()
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PushkarIrrigation", "registers")
+            : Path.Combine(FileSystem.CacheDirectory, "registers");
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, fileName);
+        await File.WriteAllBytesAsync(path, pdfBytes);
+        _lastSavedPdfPath = path;
+
+        await Launcher.Default.OpenAsync(new OpenFileRequest(fileName, new ReadOnlyFile(path)));
     }
 }

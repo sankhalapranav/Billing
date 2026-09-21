@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using PushkarIrrigation.Data;
 using PushkarIrrigation.Domain.Billing;
 
@@ -17,6 +18,16 @@ public class SalesController(AppDbContext db) : ControllerBase
         var fy = financialYear ?? FinancialYear.Current();
         return SalesLedger.SalesRegister(db, fy, companyId);
     }
+
+    [HttpGet("annexure-d/pdf")]
+    public async Task<IActionResult> AnnexureDPdf(int? companyId, string? financialYear)
+    {
+        var fy = financialYear ?? FinancialYear.Current();
+        var reg = SalesLedger.SalesRegister(db, fy, companyId);
+        var settings = await db.Settings.FirstOrDefaultAsync();
+        var pdf = RegisterDocuments.SalesRegister(reg, settings?.ShopName);
+        return File(pdf, "application/pdf", $"annexure-d-{fy}.pdf");
+    }
 }
 
 /// <summary>Port of the `stock_book` slice of app/routers/stock.py --
@@ -32,5 +43,14 @@ public class StockController(AppDbContext db) : ControllerBase
     {
         var fy = financialYear ?? FinancialYear.Current();
         return SalesLedger.StockBook(db, companyId, fy);
+    }
+
+    [HttpGet("book/pdf")]
+    public IActionResult BookPdf(int companyId, string? financialYear)
+    {
+        var fy = financialYear ?? FinancialYear.Current();
+        var reg = SalesLedger.StockBook(db, companyId, fy);
+        var pdf = RegisterDocuments.StockBook(reg);
+        return File(pdf, "application/pdf", $"stock-book-{fy}.pdf");
     }
 }

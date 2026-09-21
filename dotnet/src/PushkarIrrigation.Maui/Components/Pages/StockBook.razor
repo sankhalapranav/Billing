@@ -37,6 +37,12 @@ else
     {
         <h2>@_book.CompanyName -- @_book.FinancialYear</h2>
 
+        <button class="btn btn-secondary mb-3" @onclick="SavePdfAsync">Save PDF</button>
+        @if (_lastSavedPdfPath is not null)
+        {
+            <p class="text-muted">Saved to: @_lastSavedPdfPath</p>
+        }
+
         <h3>Balance (opening + purchases - sales)</h3>
         <table class="table">
             <thead><tr><th>Category</th><th>Opening</th><th>Closing</th></tr></thead>
@@ -87,6 +93,7 @@ else
     private int _companyId;
     private string _financialYear = FinancialYear.Current();
     private SalesLedger.StockBookResult? _book;
+    private string? _lastSavedPdfPath;
 
     protected override async Task OnInitializedAsync()
     {
@@ -100,5 +107,22 @@ else
     {
         await using var db = await DbFactory.CreateDbContextAsync();
         _book = SalesLedger.StockBook(db, _companyId, _financialYear);
+    }
+
+    private async Task SavePdfAsync()
+    {
+        if (_book is null) return;
+        var pdfBytes = RegisterDocuments.StockBook(_book);
+
+        var fileName = $"stock-book-{_book.FinancialYear}.pdf";
+        var dir = OperatingSystem.IsWindows()
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PushkarIrrigation", "registers")
+            : Path.Combine(FileSystem.CacheDirectory, "registers");
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, fileName);
+        await File.WriteAllBytesAsync(path, pdfBytes);
+        _lastSavedPdfPath = path;
+
+        await Launcher.Default.OpenAsync(new OpenFileRequest(fileName, new ReadOnlyFile(path)));
     }
 }

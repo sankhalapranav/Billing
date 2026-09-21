@@ -65,6 +65,16 @@ public class PurchasesController(AppDbContext db) : ControllerBase
         return PurchaseLedger.PurchaseRegister(db, companyId, fy);
     }
 
+    [HttpGet("annexure-5a/pdf")]
+    public async Task<IActionResult> Annexure5APdf(int companyId, string? financialYear)
+    {
+        var fy = financialYear ?? FinancialYear.Current();
+        var reg = PurchaseLedger.PurchaseRegister(db, companyId, fy);
+        var settings = await db.Settings.FirstOrDefaultAsync();
+        var pdf = RegisterDocuments.PurchaseRegister(reg, settings?.ShopName, settings?.Address, settings?.Gstin);
+        return File(pdf, "application/pdf", $"annexure-5a-{fy}.pdf");
+    }
+
     [HttpGet("opening-balance")]
     public ActionResult<OpeningBalancesOut> GetOpeningBalance(int companyId, string? financialYear)
     {

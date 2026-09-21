@@ -39,6 +39,11 @@ else
         <p class="text-muted">
             Opening balance is @(_register.OpeningIsExplicit ? "explicitly entered" : "carried forward from the previous year (or zero, with no history)").
         </p>
+        <button class="btn btn-secondary mb-3" @onclick="SavePdfAsync">Save PDF (Parishisht 5(अ))</button>
+        @if (_lastSavedPdfPath is not null)
+        {
+            <p class="text-muted">Saved to: @_lastSavedPdfPath</p>
+        }
 
         <h3>Opening balance (April 1)</h3>
         <table class="table">
@@ -107,6 +112,7 @@ else
     private Dictionary<string, double> _openingEdits = BisCategories.ZeroByCategory();
     private Dictionary<int, DateTime> _gstr3bEdits = new();
     private Dictionary<int, DateTime> _gstr1Edits = new();
+    private string? _lastSavedPdfPath;
 
     protected override async Task OnInitializedAsync()
     {
@@ -148,5 +154,27 @@ else
             _gstr3bEdits[month].ToString("yyyy-MM-dd"),
             _gstr1Edits[month].ToString("yyyy-MM-dd"));
         await LoadAsync();
+    }
+
+    // Direct DB access + RegisterDocuments.PurchaseRegister -- same
+    // "MAUI page talks to the database directly, no HTTP round-trip"
+    // convention as FarmerFiling.razor's own SavePapersPdfAsync.
+    private async Task SavePdfAsync()
+    {
+        if (_register is null) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var settings = await db.Settings.FirstOrDefaultAsync();
+        var pdfBytes = RegisterDocuments.PurchaseRegister(_register, settings?.ShopName, settings?.Address, settings?.Gstin);
+
+        var fileName = $"annexure-5a-{_register.FinancialYear}.pdf";
+        var dir = OperatingSystem.IsWindows()
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PushkarIrrigation", "registers")
+            : Path.Combine(FileSystem.CacheDirectory, "registers");
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, fileName);
+        await File.WriteAllBytesAsync(path, pdfBytes);
+        _lastSavedPdfPath = path;
+
+        await Launcher.Default.OpenAsync(new OpenFileRequest(fileName, new ReadOnlyFile(path)));
     }
 }
