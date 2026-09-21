@@ -30,14 +30,14 @@
            Adjustment set beyond the existing Stock Book + Batches view)
            is simply not listed, rather than linked to nothing. *@
 
-        @foreach (var section in VisibleSections)
+        @foreach (var navSection in VisibleSections)
         {
-            <div class="nav-section-label nav-section-toggle" @onclick="() => ToggleSection(section.Key)">
-                <span class="nav-section-chevron">@(IsExpanded(section.Key) ? "▾" : "▸")</span> @section.Label
+            <div class="nav-section-label nav-section-toggle" @onclick="() => ToggleSection(navSection.Key)">
+                <span class="nav-section-chevron">@(IsExpanded(navSection.Key) ? "▾" : "▸")</span> @navSection.Label
             </div>
-            @if (IsExpanded(section.Key))
+            @if (IsExpanded(navSection.Key))
             {
-                @foreach (var item in section.Items)
+                @foreach (var item in navSection.Items)
                 {
                     <div class="nav-item px-3">
                         <NavLink class="nav-link" href="@item.Href">
