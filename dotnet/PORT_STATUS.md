@@ -3280,3 +3280,54 @@ Still open, tracked as Waves F through I: POCRA/MahaDBT split
 subsidy-receipt tracking, Portal Upload/Officer Verification tracking,
 PR/Sanction-gated Tax Invoice with auto-generated Annexure 5/6/7, and
 the Case Closed gate.
+
+## Wave 94 (Wave F of the new farmer-case workflow): POCRA/MahaDBT subsidy instalment tracking
+
+Closes "Subsidy: Track subsidy receipt. POCRA: 80% in one payment;
+MahaDBT: 25% + 55%." This port's own `SeedData.cs` already establishes
+that PMKSY runs through MahaDBT's own portal (its doc comment:
+"confirmed against a real filled MahaDBT set") while POCRA has its own
+separate portal (`dbt.mahapocra.gov.in`) -- so the split is keyed off
+`Scheme.Code`, not a new MahaDBT scheme row.
+
+**`Domain/Entities/SubsidyInstallment.cs`** (new) -- one row per
+instalment in a case's disbursement schedule (`SchemeFileId`,
+`InstallmentNumber`, `Label`, `Percentage`, plus `AmountPaise?`/
+`ReceivedDate?`/`Status` filled in only once actually received).
+`Percentage`/`Label` describe the *schedule* (assigned once, from the
+scheme code); the received amount is always what the shop actually
+enters, never computed from a percentage of some total, same "the shop
+enters ground truth, the app doesn't fabricate a figure it can't
+verify" convention `PaymentLedger` already established.
+
+**`Data/SubsidyInstallmentLedger.cs`** (new) -- `GenerateSchedule` is
+idempotent (safe to click again on a file that already has one):
+`Scheme.Code == "POCRA"` gets one 100%-single-payment instalment,
+anything else gets the MahaDBT 25%+55% two-instalment split.
+`RecordReceipt` fills in the actual amount/date/status for one
+instalment and, once *every* instalment for the case is received,
+nudges the case into `CaseStages.SubsidyReceived` -- same non-regression
+guard (`CaseStages.IndexOf`) established for Payment/Delivery
+Challan/Documents.
+
+**API**: `POST /api/scheme-files/{id}/subsidy-installments/generate`,
+`GET .../subsidy-installments`, `POST
+/api/subsidy-installments/{id}/receipt`.
+
+**MAUI**: `SchemeFiles.razor` gained a "Generate Subsidy Schedule"
+button and a "Show/Hide subsidy" toggle listing each instalment --
+pending ones get an inline amount/date "Record receipt" form, received
+ones show what actually came in and when.
+
+15 new tests: 9 `SubsidyInstallmentLedgerTests` (POCRA vs. everything-
+else schedule shape, idempotency, receipt fields, the status nudge once
+every instalment lands, the non-regression guard, zero-amount and
+unknown-id validation) and 6 new
+`SubsidyInstallmentsControllerTests` (POCRA/PMKSY schedules end to end
+through the real seeded schemes, full-receipt status transition,
+zero-amount 400, unknown-file/installment 404s). 299/299 tests passing
+(284 existing + 15 new).
+
+Still open, tracked as Waves G through I: Portal Upload/Officer
+Verification tracking, PR/Sanction-gated Tax Invoice with
+auto-generated Annexure 5/6/7, and the Case Closed gate.

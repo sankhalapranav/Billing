@@ -1821,6 +1821,51 @@ namespace PushkarIrrigation.Data.Migrations
                     b.ToTable("StockMovements");
                 });
 
+            modelBuilder.Entity("PushkarIrrigation.Domain.Entities.SubsidyInstallment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("AmountPaise")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("InstallmentNumber")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("Percentage")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("ReceivedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SchemeFileId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SchemeFileId");
+
+                    b.ToTable("SubsidyInstallments");
+                });
+
             modelBuilder.Entity("PushkarIrrigation.Domain.Entities.Supplier", b =>
                 {
                     b.Property<int>("Id")
@@ -2234,6 +2279,15 @@ namespace PushkarIrrigation.Data.Migrations
                         .WithMany()
                         .HasForeignKey("SchemeId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PushkarIrrigation.Domain.Entities.SubsidyInstallment", b =>
+                {
+                    b.HasOne("PushkarIrrigation.Domain.Entities.SchemeFile", null)
+                        .WithMany()
+                        .HasForeignKey("SchemeFileId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

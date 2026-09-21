@@ -185,6 +185,43 @@ else
                                 </ul>
                             }
                         }
+                        <button class="btn btn-sm btn-success" @onclick="() => GenerateSubsidyScheduleAsync(f.Id)">Generate Subsidy Schedule</button>
+                        <button class="btn btn-sm btn-link" @onclick="() => ToggleSubsidyInstallmentsAsync(f.Id)">
+                            @(_expandedSubsidyInstallments == f.Id ? "Hide subsidy" : "Show subsidy")
+                        </button>
+                        @if (_expandedSubsidyInstallments == f.Id)
+                        {
+                            @if (_subsidyInstallments is null)
+                            {
+                                <p class="text-muted small mb-0"><em>Loading...</em></p>
+                            }
+                            else if (_subsidyInstallments.Count == 0)
+                            {
+                                <p class="text-muted small mb-0"><em>No subsidy schedule generated yet.</em></p>
+                            }
+                            else
+                            {
+                                <ul class="small mb-0 ps-3">
+                                    @foreach (var inst in _subsidyInstallments)
+                                    {
+                                        <li>
+                                            @inst.Label --
+                                            @if (inst.Status == "received")
+                                            {
+                                                <span class="text-success">received @Rupees(inst.AmountPaise!.Value) on @inst.ReceivedDate</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-warning">pending</span>
+                                                <input type="number" step="0.01" class="form-control form-control-sm d-inline-block" style="width:7rem" placeholder="Rs." @bind="_receiptAmountRupees[inst.Id]" />
+                                                <input type="date" class="form-control form-control-sm d-inline-block" style="width:9rem" @bind="_receiptDate[inst.Id]" />
+                                                <button class="btn btn-sm btn-link p-0" @onclick="() => RecordSubsidyReceiptAsync(inst)">Record receipt</button>
+                                            }
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                        }
                         <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteFileAsync(f)">Delete</button>
                     </td>
                 </tr>
@@ -267,6 +304,13 @@ else
     private int? _expandedChallans;
     private List<DeliveryChallan>? _challans;
     private string? _lastSavedChallanPath;
+
+    private int? _expandedSubsidyInstallments;
+    private List<SubsidyInstallment>? _subsidyInstallments;
+    private Dictionary<int, decimal> _receiptAmountRupees = new();
+    private Dictionary<int, DateTime> _receiptDate = new();
+
+    private static string Rupees(long paise) => (paise / 100m).ToString("N2");
 
     private const int PresanctionValidityDays = 30;
     private Dictionary<int, string> _presanctionNumber = new();
@@ -505,6 +549,62 @@ else
         _lastSavedChallanPath = path;
 
         await Launcher.Default.OpenAsync(new OpenFileRequest(fileName, new ReadOnlyFile(path)));
+    }
+
+    /// <summary>MAUI-direct-database call into SubsidyInstallmentLedger
+    /// (PushkarIrrigation.Data) -- assigns the POCRA-single-payment or
+    /// MahaDBT-25%+55% schedule (idempotent, so this is safe to click
+    /// again on a file that already has one).</summary>
+    private async Task GenerateSubsidyScheduleAsync(int schemeFileId)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        try
+        {
+            await SubsidyInstallmentLedger.GenerateSchedule(db, schemeFileId);
+        }
+        catch (SubsidyInstallmentLedger.SubsidyInstallmentValidationError)
+        {
+            return;
+        }
+
+        if (_expandedSubsidyInstallments == schemeFileId) await LoadSubsidyInstallmentsAsync(schemeFileId);
+    }
+
+    private async Task ToggleSubsidyInstallmentsAsync(int schemeFileId)
+    {
+        if (_expandedSubsidyInstallments == schemeFileId) { _expandedSubsidyInstallments = null; _subsidyInstallments = null; return; }
+        _expandedSubsidyInstallments = schemeFileId;
+        await LoadSubsidyInstallmentsAsync(schemeFileId);
+    }
+
+    private async Task LoadSubsidyInstallmentsAsync(int schemeFileId)
+    {
+        _subsidyInstallments = null;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _subsidyInstallments = await SubsidyInstallmentLedger.ListForSchemeFile(db, schemeFileId);
+        foreach (var inst in _subsidyInstallments)
+        {
+            _receiptAmountRupees.TryAdd(inst.Id, 0);
+            _receiptDate.TryAdd(inst.Id, DateTime.Today);
+        }
+    }
+
+    private async Task RecordSubsidyReceiptAsync(SubsidyInstallment inst)
+    {
+        var amountPaise = (long)Math.Round(_receiptAmountRupees.GetValueOrDefault(inst.Id, 0) * 100m);
+        await using var db = await DbFactory.CreateDbContextAsync();
+        try
+        {
+            await SubsidyInstallmentLedger.RecordReceipt(db, inst.Id, amountPaise,
+                _receiptDate.GetValueOrDefault(inst.Id, DateTime.Today).ToString("yyyy-MM-dd"), CurrentUser.Current?.Name ?? "unknown");
+        }
+        catch (SubsidyInstallmentLedger.SubsidyInstallmentValidationError)
+        {
+            return;
+        }
+
+        await LoadFilesAsync();
+        await LoadSubsidyInstallmentsAsync(inst.SchemeFileId);
     }
 
     private async Task DeleteFileAsync(SchemeFile f)
