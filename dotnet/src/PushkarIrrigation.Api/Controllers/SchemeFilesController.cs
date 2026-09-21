@@ -357,4 +357,33 @@ public class SchemeFilesController(AppDbContext db) : ControllerBase
         var history = await CaseStatusLedger.GetTimeline(db, id);
         return history.Select(h => new CaseStatusHistoryOut(h.Id, h.Status, h.Note, h.UserName, h.AtUtc)).ToList();
     }
+
+    /// <summary>The "Documents: Upload Aadhaar, Farmer ID, 7/12, Bank
+    /// Passbook and 2 Cheques" checklist -- see
+    /// DocumentChecklistLedger.cs's own doc comment for the required set
+    /// and the farmer-level-vs-case-scoped matching rule.</summary>
+    [HttpGet("{id:int}/documents-checklist")]
+    public async Task<ActionResult<DocumentChecklistOut>> DocumentsChecklist(int id)
+    {
+        var schemeFile = await db.SchemeFiles.FindAsync(id);
+        if (schemeFile is null) return NotFound("Scheme file not found");
+
+        var missing = await DocumentChecklistLedger.MissingRequiredDocuments(db, schemeFile.FarmerId, id);
+        return new DocumentChecklistOut(missing, missing.Count == 0);
+    }
+
+    [HttpPost("{id:int}/documents-checklist/complete")]
+    public async Task<ActionResult<SchemeFileOut>> CompleteDocumentsChecklist(int id, string? userName = "api")
+    {
+        try
+        {
+            await DocumentChecklistLedger.MarkComplete(db, id, userName ?? "api");
+        }
+        catch (DocumentChecklistLedger.DocumentChecklistValidationError e)
+        {
+            return e.Message == "Scheme file not found" ? NotFound(e.Message) : BadRequest(e.Message);
+        }
+        var schemeFile = await db.SchemeFiles.FindAsync(id);
+        return ToDto(schemeFile!);
+    }
 }

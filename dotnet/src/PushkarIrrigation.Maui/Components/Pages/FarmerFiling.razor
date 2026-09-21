@@ -423,6 +423,47 @@ else
             </ul>
         }
 
+        <h3>@Lang.T("review.documents", "Documents")</h3>
+        <p><em>Aadhaar, Farmer ID, 7/12, Bank Passbook and 2 Cheques -- required before this case can be marked Documents complete.</em></p>
+        <table class="table table-sm">
+            <thead><tr><th>Document</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var (docType, label) in DocumentChecklistLedger.RequiredDocTypeLabels)
+                {
+                    <tr>
+                        <td>@label</td>
+                        <td>
+                            @if (_uploadedDocTypes.Contains(docType))
+                            {
+                                <span class="text-success">Uploaded</span>
+                            }
+                            else
+                            {
+                                <span class="text-warning">Missing</span>
+                            }
+                        </td>
+                        <td>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => AttachDocumentAsync(docType, label)">
+                                @(_uploadedDocTypes.Contains(docType) ? "Replace" : "Upload")
+                            </button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        @if (_documentChecklistError is not null)
+        {
+            <p class="text-danger">@_documentChecklistError</p>
+        }
+        @if (_file!.Status == CaseStages.Documents || CaseStages.IndexOf(_file.Status) > CaseStages.IndexOf(CaseStages.Documents))
+        {
+            <p class="text-success">Documents complete.</p>
+        }
+        else
+        {
+            <button type="button" class="btn btn-primary" @onclick="MarkDocumentsCompleteAsync">Mark Documents Complete</button>
+        }
+
         <h3>@Lang.T("review.papers", "Papers")</h3>
         <p><em>Annexure 5/6/7 print in Marathi only, matching the department's own requirement. The Tax Invoice PDF
         (once this filing is billed) is on the Invoices page.</em></p>
@@ -477,6 +518,8 @@ else
     private byte[]? _sevenTwelveBytes;
     private string? _sevenTwelveFileName;
     private string? _lastAttachedPresanctionLetter;
+    private HashSet<string> _uploadedDocTypes = new();
+    private string? _documentChecklistError;
     private Design _design = new();
     private List<BoqItemRow> _boqItems = new();
     private string _farmerName = "";
@@ -607,6 +650,8 @@ else
         _presanctionDate = ParseDate(_file.PresanctionDate);
         _billDate = ParseDate(_file.BillDate);
         _completionDate = ParseDate(_file.CompletionDate);
+
+        _uploadedDocTypes = await DocumentChecklistLedger.UploadedDocTypes(db2, _file.FarmerId, _file.Id);
 
         _loading = false;
     }
@@ -807,6 +852,55 @@ else
         });
         await db.SaveChangesAsync();
         _lastAttachedPresanctionLetter = result.FileName;
+    }
+
+    /// <summary>Generic version of AttachPresanctionLetterAsync above,
+    /// for the fixed Documents checklist (DocumentChecklistLedger) --
+    /// Aadhaar/Farmer ID/7-12/Bank Passbook/2 Cheques.</summary>
+    private async Task AttachDocumentAsync(string docType, string label)
+    {
+        var result = await FilePicker.Default.PickAsync(new PickOptions { PickerTitle = $"Select {label}" });
+        if (result is null) return;
+
+        await using var stream = await result.OpenReadAsync();
+        using var ms = new MemoryStream();
+        await stream.CopyToAsync(ms);
+
+        var dir = UploadsDir();
+        Directory.CreateDirectory(dir);
+        var dest = Path.Combine(dir, $"scheme_file_{_file!.Id}_{docType}_{result.FileName}");
+        await File.WriteAllBytesAsync(dest, ms.ToArray());
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        db.FarmerDocuments.Add(new FarmerDocument
+        {
+            FarmerId = _file.FarmerId,
+            SchemeFileId = _file.Id,
+            DocType = docType,
+            FilePath = dest,
+            Status = "uploaded",
+        });
+        await db.SaveChangesAsync();
+        _uploadedDocTypes.Add(docType);
+    }
+
+    /// <summary>MAUI-direct-database call into DocumentChecklistLedger
+    /// (PushkarIrrigation.Data) -- nudges the case into
+    /// CaseStages.Documents once every required document is uploaded.</summary>
+    private async Task MarkDocumentsCompleteAsync()
+    {
+        _documentChecklistError = null;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        try
+        {
+            await DocumentChecklistLedger.MarkComplete(db, _file!.Id, CurrentUser.Current?.Name ?? "unknown");
+        }
+        catch (DocumentChecklistLedger.DocumentChecklistValidationError e)
+        {
+            _documentChecklistError = e.Message;
+            return;
+        }
+        _file = await db.SchemeFiles.FindAsync(_file!.Id);
     }
 
     private async Task SaveStep1Async()

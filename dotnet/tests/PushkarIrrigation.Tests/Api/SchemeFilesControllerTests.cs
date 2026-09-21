@@ -327,4 +327,63 @@ public class SchemeFilesControllerTests : IDisposable
         var response = await _client.GetAsync("/api/scheme-files/999999/timeline");
         Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
     }
+
+    private async Task UploadDocumentAsync(int farmerId, int schemeFileId, string docType)
+    {
+        using var content = new MultipartFormDataContent
+        {
+            { new ByteArrayContent([1, 2, 3]), "file", "doc.pdf" },
+        };
+        var response = await _client.PostAsync($"/api/farmers/{farmerId}/documents?docType={docType}&schemeFileId={schemeFileId}", content);
+        response.EnsureSuccessStatusCode();
+    }
+
+    [Fact]
+    public async Task DocumentsChecklistListsAllSixWhenNoneAreUploaded()
+    {
+        var farmerId = await CreateFarmerAsync();
+        var schemeId = await GetPocraSchemeIdAsync();
+        var created = (await (await _client.PostAsJsonAsync("/api/scheme-files", new SchemeFileIn(farmerId, schemeId)))
+            .Content.ReadFromJsonAsync<SchemeFileOut>())!;
+
+        var checklist = await _client.GetFromJsonAsync<DocumentChecklistOut>($"/api/scheme-files/{created.Id}/documents-checklist");
+        Assert.False(checklist!.IsComplete);
+        Assert.Equal(6, checklist.Missing.Count);
+    }
+
+    [Fact]
+    public async Task CompleteDocumentsChecklistTransitionsTheCaseOnceEveryDocumentIsUploaded()
+    {
+        var farmerId = await CreateFarmerAsync();
+        var schemeId = await GetPocraSchemeIdAsync();
+        var created = (await (await _client.PostAsJsonAsync("/api/scheme-files", new SchemeFileIn(farmerId, schemeId)))
+            .Content.ReadFromJsonAsync<SchemeFileOut>())!;
+
+        foreach (var docType in new[] { "aadhaar", "farmer_id", "seven_twelve", "bank_passbook", "cheque_1", "cheque_2" })
+            await UploadDocumentAsync(farmerId, created.Id, docType);
+
+        var response = await _client.PostAsync($"/api/scheme-files/{created.Id}/documents-checklist/complete", null);
+        response.EnsureSuccessStatusCode();
+        var updated = (await response.Content.ReadFromJsonAsync<SchemeFileOut>())!;
+        Assert.Equal("documents", updated.Status);
+    }
+
+    [Fact]
+    public async Task CompleteDocumentsChecklistReturnsBadRequestWhileDocumentsAreMissing()
+    {
+        var farmerId = await CreateFarmerAsync();
+        var schemeId = await GetPocraSchemeIdAsync();
+        var created = (await (await _client.PostAsJsonAsync("/api/scheme-files", new SchemeFileIn(farmerId, schemeId)))
+            .Content.ReadFromJsonAsync<SchemeFileOut>())!;
+
+        var response = await _client.PostAsync($"/api/scheme-files/{created.Id}/documents-checklist/complete", null);
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task DocumentsChecklistForAnUnknownFileReturns404()
+    {
+        var response = await _client.GetAsync("/api/scheme-files/999999/documents-checklist");
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
+    }
 }

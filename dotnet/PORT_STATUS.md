@@ -3236,3 +3236,47 @@ Still open, tracked as Waves E through I: the Documents checklist (Bank
 Passbook/2 Cheques), POCRA/MahaDBT split subsidy-receipt tracking,
 Portal Upload/Officer Verification tracking, PR/Sanction-gated Tax
 Invoice with auto-generated Annexure 5/6/7, and the Case Closed gate.
+
+## Wave 93 (Wave E of the new farmer-case workflow): Documents checklist
+
+Closes "Documents: Upload Aadhaar, Farmer ID, 7/12, Bank Passbook and 2
+Cheques." `FarmerDocument.DocType` was already a free string with no
+fixed vocabulary (task #43's own `presanction_letter` is one example),
+so this needed no schema change -- just fixing the required set and
+checking it.
+
+**`Data/DocumentChecklistLedger.cs`** (new) -- the six required doc
+types (`aadhaar`, `farmer_id`, `seven_twelve`, `bank_passbook`,
+`cheque_1`, `cheque_2`) with English labels. A document counts toward a
+given case if it's tagged with that case's own `SchemeFileId`, **or**
+has no `SchemeFileId` at all -- a farmer-level identity document
+(Aadhaar, Farmer ID) uploaded once legitimately covers every case that
+farmer ever opens, while Bank Passbook/the 2 Cheques are realistically
+per-case but nothing stops a shop uploading them once the same way.
+`MarkComplete` throws while anything is missing; once satisfied, nudges
+the case into `CaseStages.Documents` -- same non-regression guard
+(`CaseStages.IndexOf`) `PaymentLedger`/`DeliveryChallanLedger`
+established.
+
+**API**: `GET /api/scheme-files/{id}/documents-checklist` (missing list
++ `IsComplete`), `POST .../documents-checklist/complete`.
+
+**MAUI**: `FarmerFiling.razor`'s Step 3 (Review & Papers) gained a
+Documents table -- one row per required doc type, Uploaded/Missing
+status, an Upload/Replace button reusing the same file-picker pattern
+`AttachPresanctionLetterAsync` already established -- plus a "Mark
+Documents Complete" button that's replaced with a green confirmation
+once the case has reached (or passed) the Documents stage.
+
+13 new tests: 7 `DocumentChecklistLedgerTests` (missing-list contents,
+the case-scoped-vs-farmer-level matching rule both ways, `MarkComplete`
+throwing while incomplete, transitioning once satisfied, the
+non-regression guard, an unknown scheme file throwing) and 4 new
+`SchemeFilesControllerTests` (checklist listing, completing transitions
+the case, completing while missing returns 400, unknown-file 404).
+284/284 tests passing (273 existing + 11 new).
+
+Still open, tracked as Waves F through I: POCRA/MahaDBT split
+subsidy-receipt tracking, Portal Upload/Officer Verification tracking,
+PR/Sanction-gated Tax Invoice with auto-generated Annexure 5/6/7, and
+the Case Closed gate.

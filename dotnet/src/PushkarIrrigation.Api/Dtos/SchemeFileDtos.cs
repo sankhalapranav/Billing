@@ -59,3 +59,5 @@ public record SchemeFileOut(
 public record CaseStatusIn(string Status, string? Note);
 
 public record CaseStatusHistoryOut(int Id, string Status, string? Note, string UserName, DateTime AtUtc);
+
+public record DocumentChecklistOut(List<string> Missing, bool IsComplete);
