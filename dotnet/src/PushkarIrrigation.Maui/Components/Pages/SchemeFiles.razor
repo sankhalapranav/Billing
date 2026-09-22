@@ -111,6 +111,13 @@ else
                     <td>@FarmerName(f.FarmerId)</td>
                     <td>@SchemeName(f.SchemeId)</td>
                     <td>
+                        <div class="mb-1">
+                            <span class="status-badge @CaseStageBadgeClass(f.Status)">@CaseStages.LabelsEn.GetValueOrDefault(f.Status, f.Status)</span>
+                            @if (f.IsCancelled)
+                            {
+                                <span class="status-badge status-badge-rose">Cancelled</span>
+                            }
+                        </div>
                         <select class="form-select form-select-sm mb-1" @bind="_statusEdits[f.Id]">
                             @foreach (var stage in CaseStages.Ordered)
                             {
@@ -420,6 +427,17 @@ else
     private CaseClosureLedger.CaseSummary? _closureSummary;
 
     private static string Rupees(long paise) => (paise / 100m).ToString("N2");
+
+    private static string CaseStageBadgeClass(string status) => status switch
+    {
+        CaseStages.QuotationPrepared or CaseStages.CustomerFixed => "status-badge-blue",
+        CaseStages.DeliveryChallan or CaseStages.Documents or CaseStages.Application or CaseStages.Payment or CaseStages.StockOut => "status-badge-amber",
+        CaseStages.PrSanction or CaseStages.TaxInvoice or CaseStages.Annexures => "status-badge-indigo",
+        CaseStages.PortalUpload or CaseStages.OfficerVerification => "status-badge-violet",
+        CaseStages.SubsidyReceived or CaseStages.FinalSettlement => "status-badge-emerald",
+        CaseStages.CaseClosed => "status-badge-teal",
+        _ => "status-badge-slate",
+    };
 
     private const int PresanctionValidityDays = 30;
     private Dictionary<int, string> _presanctionNumber = new();

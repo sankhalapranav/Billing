@@ -42,6 +42,7 @@ public class TaxInvoiceDocument(Invoice invoice, Farmer? farmer, Settings? setti
 
             page.Header().Column(col =>
             {
+                PdfLogo.Render(col, settings?.LogoPath);
                 col.Item().AlignCenter().Text(string.IsNullOrEmpty(settings?.ShopName) ? "Tax Invoice" : settings!.ShopName)
                     .FontSize(16).Bold();
                 col.Item().AlignCenter().Text($"TAX INVOICE — {invoice.InvoiceNumber}").FontSize(12);

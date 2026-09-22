@@ -33,7 +33,8 @@
         @foreach (var navSection in VisibleSections)
         {
             <div class="nav-section-label nav-section-toggle" @onclick="() => ToggleSection(navSection.Key)">
-                <span class="nav-section-chevron">@(IsExpanded(navSection.Key) ? "▾" : "▸")</span> @navSection.Label
+                <span class="nav-section-chevron">@(IsExpanded(navSection.Key) ? "▾" : "▸")</span>
+                <span class="nav-section-dot @SectionDotClass(navSection.Key)"></span> @navSection.Label
             </div>
             @if (IsExpanded(navSection.Key))
             {
@@ -117,6 +118,22 @@
         Sections.Where(s => RolePermissions.CanSeeModule(CurrentUser.Current?.Role, s.Module)).ToArray();
 
     private bool IsExpanded(string key) => !_collapsed.Contains(key);
+
+    // Purely cosmetic -- gives each section's own label a small colored
+    // dot so the sidebar reads less as one flat teal block, same reusable
+    // --pk-* palette as the status-badge classes used elsewhere (app.css).
+    private static string SectionDotClass(string key) => key switch
+    {
+        "sales" => "nav-section-dot-blue",
+        "purchase" => "nav-section-dot-amber",
+        "inventory" => "nav-section-dot-emerald",
+        "customers" => "nav-section-dot-violet",
+        "equipment" => "nav-section-dot-rose",
+        "reports" => "nav-section-dot-indigo",
+        "masters" => "nav-section-dot-teal",
+        "settings" => "nav-section-dot-slate",
+        _ => "nav-section-dot-slate",
+    };
 
     private void ToggleSection(string key)
     {

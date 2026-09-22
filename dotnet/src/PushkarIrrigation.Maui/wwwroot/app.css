@@ -19,6 +19,23 @@
     --pk-text: #1e2a33;
     --pk-text-muted: #667585;
     --pk-danger: #dc2626;
+
+    /* Fuller accent palette -- the app previously only really used
+       teal/blue anywhere outside the dashboard's own stat-card icons.
+       These are the same hues those icons already established
+       (amber/violet/rose/emerald), just promoted to real CSS variables
+       so status badges/section accents elsewhere in the app can reuse
+       them instead of everything staying teal-or-plain-text. */
+    --pk-amber: #d97706;
+    --pk-amber-light: #fef3c7;
+    --pk-violet: #7c3aed;
+    --pk-violet-light: #ede9fe;
+    --pk-rose: #e11d48;
+    --pk-rose-light: #ffe4e6;
+    --pk-emerald: #059669;
+    --pk-emerald-light: #d1fae5;
+    --pk-indigo: #4f46e5;
+    --pk-indigo-light: #e0e7ff;
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
@@ -131,6 +148,46 @@ a, .btn-link {
 .stat-card-icon-violet { background: #ede9fe; color: #6d28d9; }
 .stat-card-icon-rose { background: #ffe4e6; color: #be123c; }
 .stat-card-icon-slate { background: var(--pk-slate-light); color: var(--pk-slate); }
+
+/* Reusable "soft pill" status badges -- one consistent way to
+   color-code a status value (Quotation/Order/Invoice/SchemeFile-case
+   status etc.) across every page, instead of each page either leaving
+   Status as plain text or inventing its own one-off badge classes. Each
+   page maps its own status strings to one of these (see .status-badge
+   usage in Quotations.razor/Orders.razor/Invoices.razor/SchemeFiles.razor
+   and Home.razor's own work-pending board). */
+.status-badge {
+    display: inline-block;
+    padding: 0.22rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+}
+
+.status-badge-teal { background: var(--pk-teal-light); color: var(--pk-teal-dark); }
+.status-badge-blue { background: #dbeafe; color: var(--pk-blue-dark); }
+.status-badge-amber { background: var(--pk-amber-light); color: var(--pk-amber); }
+.status-badge-violet { background: var(--pk-violet-light); color: var(--pk-violet); }
+.status-badge-rose { background: var(--pk-rose-light); color: var(--pk-rose); }
+.status-badge-emerald { background: var(--pk-emerald-light); color: var(--pk-emerald); }
+.status-badge-indigo { background: var(--pk-indigo-light); color: var(--pk-indigo); }
+.status-badge-slate { background: var(--pk-slate-light); color: var(--pk-slate); }
+
+/* A colored left-accent bar for a dashboard-card, so different board
+   sections (work-pending stages vs. financial summary vs. low stock)
+   read as visually distinct at a glance instead of three identical
+   white boxes in a row. */
+.dashboard-card-accent-teal { border-left: 4px solid var(--pk-teal); }
+.dashboard-card-accent-blue { border-left: 4px solid var(--pk-blue); }
+.dashboard-card-accent-amber { border-left: 4px solid var(--pk-amber); }
+.dashboard-card-accent-violet { border-left: 4px solid var(--pk-violet); }
+.dashboard-card-accent-rose { border-left: 4px solid var(--pk-rose); }
+
+table.table tbody tr:hover {
+    background-color: rgba(13, 148, 136, 0.045);
+}
 
 .dashboard-card {
     background: var(--pk-card);

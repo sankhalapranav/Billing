@@ -27,6 +27,7 @@ public class DeliveryChallanDocument(DeliveryChallan challan, Farmer? farmer, Sc
 
             page.Header().Column(col =>
             {
+                PdfLogo.Render(col, settings?.LogoPath);
                 col.Item().AlignCenter().Text(string.IsNullOrEmpty(settings?.ShopName) ? "Delivery Challan" : settings!.ShopName)
                     .FontSize(16).Bold();
                 col.Item().AlignCenter().Text($"DELIVERY CHALLAN — {challan.ChallanNumber}").FontSize(12);

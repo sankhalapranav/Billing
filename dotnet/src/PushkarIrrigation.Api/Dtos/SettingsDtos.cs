@@ -26,3 +26,5 @@ public record SettingsIn(
     string? UiLanguage,
     string? State
 );
+
+public record SettingsLogoOut(string LogoPath);

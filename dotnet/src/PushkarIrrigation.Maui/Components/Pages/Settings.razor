@@ -17,6 +17,21 @@
 else
 {
     <h2>Shop</h2>
+    <div class="mb-3">
+        <label class="form-label">Shop Logo</label>
+        <div class="d-flex align-items-center gap-3">
+            @if (_logoDataUrl is not null)
+            {
+                <img src="@_logoDataUrl" alt="Shop logo" style="max-height:80px;max-width:160px;object-fit:contain;border:1px solid var(--pk-border, #e2e8f0);border-radius:6px;padding:4px;" />
+            }
+            <InputFile OnChange="OnLogoSelectedAsync" accept="image/*" class="form-control" style="max-width:320px;" />
+        </div>
+        @if (_logoError is not null)
+        {
+            <div class="form-text text-danger">@_logoError</div>
+        }
+        <div class="form-text">Printed at the top of Quotation, Tax Invoice and Delivery Challan PDFs.</div>
+    </div>
     <EditForm Model="_settings" OnValidSubmit="SaveSettingsAsync">
         <div class="mb-3">
             <label class="form-label">Shop Name</label>
@@ -99,6 +114,8 @@ else
     private QuotationSettingsEntity? _quotationSettings;
     private decimal _defaultFileExpenseRupees;
     private string? _savedMessage;
+    private string? _logoDataUrl;
+    private string? _logoError;
 
     protected override async Task OnInitializedAsync()
     {
@@ -121,6 +138,70 @@ else
             await db.SaveChangesAsync();
         }
         _defaultFileExpenseRupees = _quotationSettings.DefaultFileExpensePaise / 100m;
+        LoadLogoPreview();
+    }
+
+    // BlazorWebView's WebView2/WKWebView host can't load an arbitrary
+    // local filesystem path via <img src>, so the saved LogoPath is
+    // re-read and shown as a base64 data: URI instead.
+    private void LoadLogoPreview()
+    {
+        if (string.IsNullOrWhiteSpace(_settings?.LogoPath) || !File.Exists(_settings.LogoPath))
+        {
+            _logoDataUrl = null;
+            return;
+        }
+
+        var bytes = File.ReadAllBytes(_settings.LogoPath);
+        var ext = Path.GetExtension(_settings.LogoPath).TrimStart('.').ToLowerInvariant();
+        var mime = ext switch
+        {
+            "png" => "image/png",
+            "jpg" or "jpeg" => "image/jpeg",
+            "gif" => "image/gif",
+            "webp" => "image/webp",
+            _ => "image/png",
+        };
+        _logoDataUrl = $"data:{mime};base64,{Convert.ToBase64String(bytes)}";
+    }
+
+    /// <summary>MAUI-direct-database save of the picked logo file --
+    /// same local-uploads-folder convention as
+    /// Invoices.razor::SaveTaxInvoicePdfAsync (Windows gets a plain
+    /// Win32 folder since FileSystem.CacheDirectory crashes on an
+    /// unpackaged Windows app), rather than posting to the API's
+    /// POST /api/settings/logo (which exists for external/testable
+    /// callers, per this port's MAUI-direct-DB convention).</summary>
+    private async Task OnLogoSelectedAsync(InputFileChangeEventArgs e)
+    {
+        _logoError = null;
+        const long maxBytes = 5 * 1024 * 1024;
+        var file = e.File;
+        if (file.Size > maxBytes)
+        {
+            _logoError = "Logo file is too large (max 5 MB).";
+            return;
+        }
+
+        var dir = OperatingSystem.IsWindows()
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PushkarIrrigation", "logo")
+            : Path.Combine(FileSystem.CacheDirectory, "logo");
+        Directory.CreateDirectory(dir);
+
+        var path = Path.Combine(dir, $"shop_logo{Path.GetExtension(file.Name)}");
+        await using (var stream = File.Create(path))
+        {
+            await file.OpenReadStream(maxBytes).CopyToAsync(stream);
+        }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var settings = await db.Settings.FirstAsync(s => s.Id == _settings!.Id);
+        settings.LogoPath = path;
+        await db.SaveChangesAsync();
+        _settings!.LogoPath = path;
+
+        LoadLogoPreview();
+        _savedMessage = "Logo saved.";
     }
 
     private async Task SaveSettingsAsync()

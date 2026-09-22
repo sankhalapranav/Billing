@@ -51,4 +51,24 @@ public class SettingsController(AppDbContext db) : ControllerBase
         await db.SaveChangesAsync();
         return ToDto(settings);
     }
+
+    /// <summary>Shop-logo upload -- same multipart pattern as
+    /// FarmersController.UploadDocument, reusing UploadPaths so the file
+    /// lands next to every other uploaded document rather than a new
+    /// directory. Not part of Update/SettingsIn above since a file isn't
+    /// a JSON field; the saved LogoPath is picked up by SettingsOut and,
+    /// from there, the Quotation/TaxInvoice/DeliveryChallan PDF headers.</summary>
+    [HttpPost("logo")]
+    public async Task<SettingsLogoOut> UploadLogo(IFormFile file)
+    {
+        var settings = await GetOrInitAsync();
+
+        var dest = Path.Combine(UploadPaths.EnsureDirectory(), $"shop_logo_{settings.Id}{Path.GetExtension(file.FileName)}");
+        await using (var stream = System.IO.File.Create(dest))
+            await file.CopyToAsync(stream);
+
+        settings.LogoPath = dest;
+        await db.SaveChangesAsync();
+        return new SettingsLogoOut(dest);
+    }
 }

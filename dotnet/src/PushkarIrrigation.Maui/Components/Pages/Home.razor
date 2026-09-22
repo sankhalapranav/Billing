@@ -1,6 +1,7 @@
 @page "/"
 @using Microsoft.EntityFrameworkCore
 @using PushkarIrrigation.Data
+@using PushkarIrrigation.Domain.Workflow
 @using PushkarIrrigation.Maui.Services
 @inject IDbContextFactory<AppDbContext> DbFactory
 @inject UiLanguageService Lang
@@ -138,7 +139,7 @@ else
 
     <div class="row g-3 mb-4">
         <div class="col-lg-8">
-            <div class="dashboard-card">
+            <div class="dashboard-card dashboard-card-accent-violet">
                 <div class="dashboard-card-title">Work Pending -- by Case Stage</div>
                 @if (_board is null)
                 {
@@ -154,7 +155,7 @@ else
                         <tbody>
                             @foreach (var s in _board.StageCounts.Where(s => s.Count > 0))
                             {
-                                <tr><td>@s.Label</td><td class="text-end"><b>@s.Count</b></td></tr>
+                                <tr><td><span class="status-badge @StageBadgeClass(s.Stage)">@s.Label</span></td><td class="text-end"><b>@s.Count</b></td></tr>
                             }
                         </tbody>
                     </table>
@@ -162,7 +163,7 @@ else
             </div>
         </div>
         <div class="col-lg-4">
-            <div class="dashboard-card">
+            <div class="dashboard-card dashboard-card-accent-amber">
                 <div class="dashboard-card-title">Financial Summary</div>
                 @if (_board is null)
                 {
@@ -173,10 +174,10 @@ else
                     <table class="table table-sm mb-0">
                         <tbody>
                             <tr><td>Invoiced</td><td class="text-end">@Rupees(_board.Financials.TotalInvoicedPaise)</td></tr>
-                            <tr><td>Paid</td><td class="text-end">@Rupees(_board.Financials.TotalPaidPaise)</td></tr>
-                            <tr><td>Outstanding</td><td class="text-end"><b>@Rupees(_board.Financials.TotalOutstandingPaise)</b></td></tr>
-                            <tr><td>Subsidy Pending</td><td class="text-end">@Rupees(_board.Financials.SubsidyPendingPaise)</td></tr>
-                            <tr><td>Subsidy Received</td><td class="text-end">@Rupees(_board.Financials.SubsidyReceivedPaise)</td></tr>
+                            <tr><td>Paid</td><td class="text-end"><span class="text-success fw-bold">@Rupees(_board.Financials.TotalPaidPaise)</span></td></tr>
+                            <tr><td>Outstanding</td><td class="text-end"><span class="text-danger fw-bold">@Rupees(_board.Financials.TotalOutstandingPaise)</span></td></tr>
+                            <tr><td>Subsidy Pending</td><td class="text-end"><span class="text-warning-emphasis fw-bold">@Rupees(_board.Financials.SubsidyPendingPaise)</span></td></tr>
+                            <tr><td>Subsidy Received</td><td class="text-end"><span class="text-success fw-bold">@Rupees(_board.Financials.SubsidyReceivedPaise)</span></td></tr>
                         </tbody>
                     </table>
                 }
@@ -281,6 +282,17 @@ else
     }
 
     private static string Rupees(long paise) => (paise / 100m).ToString("N2");
+
+    private static string StageBadgeClass(string status) => status switch
+    {
+        CaseStages.QuotationPrepared or CaseStages.CustomerFixed => "status-badge-blue",
+        CaseStages.DeliveryChallan or CaseStages.Documents or CaseStages.Application or CaseStages.Payment or CaseStages.StockOut => "status-badge-amber",
+        CaseStages.PrSanction or CaseStages.TaxInvoice or CaseStages.Annexures => "status-badge-indigo",
+        CaseStages.PortalUpload or CaseStages.OfficerVerification => "status-badge-violet",
+        CaseStages.SubsidyReceived or CaseStages.FinalSettlement => "status-badge-emerald",
+        CaseStages.CaseClosed => "status-badge-teal",
+        _ => "status-badge-slate",
+    };
 
     private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
     public void Dispose() => Lang.Changed -= OnLanguageChanged;

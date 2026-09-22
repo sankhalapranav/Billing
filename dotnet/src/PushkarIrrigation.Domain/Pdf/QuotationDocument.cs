@@ -44,6 +44,7 @@ public class QuotationDocument(
 
             page.Header().Column(col =>
             {
+                PdfLogo.Render(col, settings?.LogoPath);
                 col.Item().AlignCenter().Text(string.IsNullOrEmpty(settings?.ShopName) ? "Quotation" : settings!.ShopName)
                     .FontSize(16).Bold();
                 col.Item().AlignCenter().Text($"QUOTATION — {quotation.QuotationNumber}").FontSize(12);

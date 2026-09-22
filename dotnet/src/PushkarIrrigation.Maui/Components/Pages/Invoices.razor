@@ -34,7 +34,7 @@ else
                     <td>@Rupees(invoice.TotalPaise)</td>
                     <td>@Rupees(invoice.PaidPaise)</td>
                     <td>@Rupees(invoice.BalancePaise)</td>
-                    <td>@invoice.Status</td>
+                    <td><span class="status-badge @StatusBadgeClass(invoice.Status)">@invoice.Status</span></td>
                     <td>
                         <button class="btn btn-sm btn-secondary" @onclick="() => SaveTaxInvoicePdfAsync(invoice)">
                             Save Tax Invoice PDF
@@ -165,6 +165,14 @@ else
     private string FarmerName(int farmerId) => _farmers!.FirstOrDefault(f => f.Id == farmerId)?.Name ?? "";
 
     private static string Rupees(long paise) => (paise / 100m).ToString("N2");
+
+    private static string StatusBadgeClass(string status) => status switch
+    {
+        "unpaid" => "status-badge-rose",
+        "partial" => "status-badge-amber",
+        "paid" => "status-badge-emerald",
+        _ => "status-badge-slate",
+    };
 
     private Task TogglePaymentFormAsync(Invoice invoice)
     {

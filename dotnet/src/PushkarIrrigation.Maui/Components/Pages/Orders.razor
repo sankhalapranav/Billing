@@ -32,7 +32,7 @@ else
                     <td>@FarmerName(o.FarmerId)</td>
                     <td>@o.Date</td>
                     <td>@Rupees(o.GrandTotalPaise)</td>
-                    <td>@o.Status</td>
+                    <td><span class="status-badge @StatusBadgeClass(o.Status)">@o.Status</span></td>
                     <td><button class="btn btn-sm btn-outline-primary" @onclick="() => SelectOrderAsync(o)">Open</button></td>
                 </tr>
             }
@@ -170,6 +170,15 @@ else
     private string FarmerName(int farmerId) => _farmerNames!.GetValueOrDefault(farmerId, "");
 
     private static string Rupees(long paise) => (paise / 100m).ToString("N2");
+
+    private static string StatusBadgeClass(string status) => status switch
+    {
+        "open" => "status-badge-blue",
+        "delivered" => "status-badge-amber",
+        "invoiced" => "status-badge-emerald",
+        "cancelled" => "status-badge-rose",
+        _ => "status-badge-slate",
+    };
 
     private class DeliveryLine
     {

@@ -40,7 +40,7 @@ else
                     <td>@(q.SchemeFileId is null ? "" : SchemeFileNumber(q.SchemeFileId.Value))</td>
                     <td>@q.Date</td>
                     <td>@Rupees(q.GrandTotalPaise)</td>
-                    <td>@q.Status</td>
+                    <td><span class="status-badge @StatusBadgeClass(q.Status)">@q.Status</span></td>
                     <td>
                         @if (q.Status == "open" && q.SupersededByQuotationId is null)
                         {
@@ -551,6 +551,14 @@ else
     }
 
     private static string Rupees(long paise) => (paise / 100m).ToString("N2");
+
+    private static string StatusBadgeClass(string status) => status switch
+    {
+        "open" => "status-badge-blue",
+        "ordered" => "status-badge-violet",
+        "billed" => "status-badge-emerald",
+        _ => "status-badge-slate",
+    };
 
     private static long ItemAmountPaise(ItemRow item) =>
         new QuotationEngine.LineItem(item.Quantity, (long)Math.Round(item.RateRupees * 100m), item.DiscountPct).AmountPaise;
