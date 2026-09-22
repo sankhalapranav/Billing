@@ -83,11 +83,11 @@ else
                             </div>
                         </div>
                         <div class="form-check form-check-inline">
-                            <InputCheckbox class="form-check-input" @bind-Value="_editModel.IsDripCompany" id="edit-drip-@company.Id" />
+                            <InputCheckbox class="form-check-input" @bind-Value="_editModel.IsDripCompany" id="@($"edit-drip-{company.Id}")" />
                             <label class="form-check-label" for="edit-drip-@company.Id">Drip company</label>
                         </div>
                         <div class="form-check form-check-inline mb-2">
-                            <InputCheckbox class="form-check-input" @bind-Value="_editModel.IsActive" id="edit-active-@company.Id" />
+                            <InputCheckbox class="form-check-input" @bind-Value="_editModel.IsActive" id="@($"edit-active-{company.Id}")" />
                             <label class="form-check-label" for="edit-active-@company.Id">Active</label>
                         </div>
                         <br />

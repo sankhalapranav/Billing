@@ -107,14 +107,14 @@ else
     }
 
     <h2>Delivery Challans</h2>
-    @if (_results.Deliveries.Count == 0)
+    @if (_results.DeliveryChallans.Count == 0)
     {
         <p><em>No matches.</em></p>
     }
     else
     {
         <ul>
-            @foreach (var c in _results.Deliveries)
+            @foreach (var c in _results.DeliveryChallans)
             {
                 <li>@c.ChallanNumber -- @c.Date</li>
             }
