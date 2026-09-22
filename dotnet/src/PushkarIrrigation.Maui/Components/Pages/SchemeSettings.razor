@@ -8,7 +8,7 @@
 @inject UiLanguageService Lang
 @implements IDisposable
 
-<h1>Scheme Settings@(_scheme is not null ? $" -- {_scheme.NameEn}" : "")</h1>
+<h1 class="page-title page-title-violet">Scheme Settings@(_scheme is not null ? $" -- {_scheme.NameEn}" : "")</h1>
 
 @if (_scheme is null || _settings is null || _links is null || _rates is null)
 {

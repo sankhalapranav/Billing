@@ -14,7 +14,7 @@
 @inject NavigationManager Navigation
 @implements IDisposable
 
-<h1>@Lang.T("nav.quotations", "Quotations")</h1>
+<h1 class="page-title page-title-blue">@Lang.T("nav.quotations", "Quotations")</h1>
 
 @if (_quotations is null || _farmers is null)
 {
@@ -178,13 +178,14 @@ else
         </div>
         <div class="col">
             <label class="form-label">Scheme File (optional)</label>
-            <select class="form-select" @bind="_schemeFileId" disabled="@(_farmerSchemeFiles is null || _farmerSchemeFiles.Count == 0)">
+            <select class="form-select" @bind="_schemeFileId" @bind:after="OnSchemeFileChangedAsync" disabled="@(_farmerSchemeFiles is null || _farmerSchemeFiles.Count == 0)">
                 <option value="0">-- none --</option>
                 @foreach (var sf in _farmerSchemeFiles ?? [])
                 {
                     <option value="@sf.Id">@sf.FileNumber</option>
                 }
             </select>
+            <div class="form-text">Picking one fills Crop/Spacing/Area below from that file, if empty -- no need to type the land area again.</div>
         </div>
         <div class="col">
             <label class="form-label">Project (optional)</label>
@@ -331,6 +332,11 @@ else
         </div>
         <p class="text-muted"><small>Category -&gt; Company -&gt; Item picker (spec section 12) -- only companies/items that actually have a real catalog product show up. Batch is picked later, at delivery/invoice time. You can still add a free-text line below instead.</small></p>
 
+        <datalist id="pipe-size-catalog">
+            <option value="12mm" /><option value="16mm" /><option value="20mm" /><option value="25mm" />
+            <option value="32mm" /><option value="40mm" /><option value="50mm" /><option value="63mm" />
+            <option value="75mm" /><option value="90mm" /><option value="110mm" />
+        </datalist>
         <table class="table">
             <thead>
                 <tr><th>Description</th><th>Size</th><th>Qty</th><th>Unit</th><th>Rate (Rs.)</th><th>Disc %</th><th>Amount</th><th></th></tr>
@@ -340,7 +346,7 @@ else
                 {
                     <tr>
                         <td><input class="form-control" @bind="item.Description" @bind:after="Recompute" /></td>
-                        <td><input class="form-control" @bind="item.SizeSpec" /></td>
+                        <td><input class="form-control" @bind="item.SizeSpec" list="pipe-size-catalog" /></td>
                         <td><input type="number" step="0.01" class="form-control" @bind="item.Quantity" @bind:after="Recompute" /></td>
                         <td><input class="form-control" @bind="item.Unit" /></td>
                         <td><input type="number" step="0.01" class="form-control" @bind="item.RateRupees" @bind:after="Recompute" /></td>
@@ -476,6 +482,25 @@ else
         await using var db = await DbFactory.CreateDbContextAsync();
         _farmerSchemeFiles = await db.SchemeFiles.Where(sf => sf.FarmerId == _farmerId).OrderByDescending(sf => sf.Id).ToListAsync();
         _farmerProjects = await db.Projects.Where(p => p.FarmerId == _farmerId && p.Status == "active").OrderByDescending(p => p.Id).ToListAsync();
+    }
+
+    /// <summary>Carries Crop/Spacing/Area straight over from the linked
+    /// SchemeFile instead of asking the operator to retype the same
+    /// land they already measured/entered in the Farmer Filing wizard
+    /// -- only fills a field that's still blank, so it never clobbers
+    /// something already typed by hand.</summary>
+    private async Task OnSchemeFileChangedAsync()
+    {
+        if (_schemeFileId == 0) return;
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var schemeFile = await db.SchemeFiles.FindAsync(_schemeFileId);
+        if (schemeFile is null) return;
+
+        if (_areaHa is null && schemeFile.IrrigationAreaHa is not null) _areaHa = schemeFile.IrrigationAreaHa;
+        if (_cropId is null && schemeFile.CropId is not null) _cropId = schemeFile.CropId;
+        if (string.IsNullOrWhiteSpace(_spacingLabel) && schemeFile.RowSpacingM is not null && schemeFile.PlantSpacingM is not null)
+            _spacingLabel = $"{schemeFile.RowSpacingM:0.##} x {schemeFile.PlantSpacingM:0.##} m";
     }
 
     /// <summary>"Quick Quotation" in the new farmer-workflow sense (not

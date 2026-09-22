@@ -22,12 +22,12 @@
 
 @if (!RolePermissions.Has(CurrentUser.Current?.Role, RolePermissions.Module.Users, RolePermissions.Action.View))
 {
-    <h1>Users &amp; Roles</h1>
+    <h1 class="page-title page-title-slate">Users &amp; Roles</h1>
     <p class="text-danger">Only an Owner account can manage users.</p>
 }
 else
 {
-    <h1>Users &amp; Roles</h1>
+    <h1 class="page-title page-title-slate">Users &amp; Roles</h1>
 
     @if (_users is null)
     {

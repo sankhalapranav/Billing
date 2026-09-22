@@ -10,7 +10,7 @@
 @inject CurrentUserService CurrentUser
 @implements IDisposable
 
-<h1>Orders</h1>
+<h1 class="page-title page-title-blue">Orders</h1>
 
 <p><em>An Order is created from a Quotation via "Convert to Order" -- its rates are locked at that instant. Record deliveries here (stock moves and Delivered Qty updates as each Delivery Challan is created); once every line is fully delivered the order is marked delivered, and it can then be converted to a Tax Invoice (which never re-posts stock, since it already moved at delivery time).</em></p>
 

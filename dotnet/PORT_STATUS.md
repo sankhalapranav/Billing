@@ -4138,3 +4138,72 @@ now 10 compact header rows by default, not 10 sprawling panels.
 div/button open-close count checks as every other MAUI edit in this
 sandbox (still no MAUI Windows workload available here to actually
 compile it).
+
+## Post-backlog: workflow clarity, pipe-size catalog, colour on every page (2026-09-22)
+
+Direct response to a frustrated round of feedback naming five separate
+things: confusion over how a Delivery Challan/Tax Invoice actually get
+generated; wanting Lateral pipe size picked from a 12mm/16mm catalog
+instead of typed free text; wanting subsidy payments gated behind
+Officer Verification, step by step; land area being asked for 3-4
+times; and "you are not changing the UI colour at all" despite the
+prior badge/tint wave.
+
+**Workflow clarity**: SchemeFiles.razor gets a new `.workflow-guide`
+box right under the page's intro paragraph -- all 15 `CaseStages`, in
+order, as small numbered coloured badges (1. Quotation Prepared -> 2.
+Customer Fixed -> ... -> 15. Case Closed), plus three sentences
+answering the actual question: Delivery Challan is step 3 (right on
+this page), Tax Invoice PDFs come from the Invoices page once a file
+reaches PR/Sanction (step 8, linked), and Subsidy unlocks after
+Officer Verification (step 12) -- which is now enforced, not just
+described: the "Generate Subsidy Schedule" button is disabled with an
+explanatory line until `f.VerificationStatus == "verified"`. Existing
+subsidy installments generated before this gate existed are left
+alone (still viewable/recordable) -- only the entry point for
+*starting* a new schedule is gated, so no in-progress case gets
+stranded by a rule added after the fact.
+
+**Pipe size catalog**: every `BoqItem.SizeSpec`/`QuotationItem.SizeSpec`
+free-text box in the app (2 in FarmerFiling.razor's BOQ tables, 1 in
+Quotations.razor's item table -- there were only ever these three)
+now carries `list="pipe-size-catalog"`, a shared HTML `<datalist>` of
+the standard sizes the shop stocks (12/16/20/25/32/40/50/63/75/90/
+110mm). A native datalist shows a real dropdown of those sizes on
+click/type while still accepting a genuinely non-standard size typed
+by hand -- deliberately not a hard-coded `<select>`, since the same
+Size column is shared by Lateral, Submain, PVC pipe, filters, etc.,
+not just the one row named in the complaint.
+
+**Land area asked repeatedly**: `Quotations.razor`'s Scheme File
+dropdown didn't do anything besides link the quotation to a file --
+Crop/Spacing/Area (ha) still had to be retyped from scratch even
+though they'd already been entered once in the Farmer Filing wizard's
+own Step 1 (`SchemeFile.IrrigationAreaHa`/`CropId`/`RowSpacingM`/
+`PlantSpacingM`). New `OnSchemeFileChangedAsync` carries those three
+fields over automatically when a Scheme File is picked -- only into a
+field that's still blank, so it never overwrites something already
+typed by hand, and manual entry (a walk-in cash sale with no linked
+file) is completely untouched.
+
+**Colour on every page**: audited all 27 MAUI pages -- only 5 (Home,
+Quotations, Orders, Invoices, SchemeFiles) had any colour/badge
+treatment from the prior wave; the other 22 (Farmers, Purchases,
+Sales/Purchase Registers and Returns, Products, Suppliers,
+Manufacturing Companies, Equipment, Reports, Stock Book, Settings,
+Users, Land Parcels, Projects, Farmer Filing, Farmer Profile, Scheme
+Settings) were still plain black-on-white `<h1>`s, which is what "you
+didn't change anything" was actually pointing at. Every one of those
+`<h1>`s now carries a `page-title page-title-{colour}` class -- a
+4px left accent bar in the same colour NavMenu.razor's own sidebar
+dot already uses for that page's module (sales=blue, purchase=amber,
+inventory=emerald, customers=violet, equipment=rose, reports=indigo,
+masters=teal, settings=slate) -- applied via a scripted `sed` pass
+(mechanical, one attribute added to one already-existing tag per
+file, nothing else touched) and verified afterward with the same
+brace/div-balance check as every hand-edited file.
+
+405/405 tests still pass. Still unverified on a real Windows build
+(no MAUI workload in this sandbox) -- worth a careful look once it's
+run there, especially the datalist size pickers and the new
+subsidy-gate wording.

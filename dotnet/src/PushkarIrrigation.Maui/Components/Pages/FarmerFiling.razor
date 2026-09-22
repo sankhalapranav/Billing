@@ -15,7 +15,7 @@
 @inject UiLanguageService Lang
 @implements IDisposable
 
-<h1>Farmer Filing</h1>
+<h1 class="page-title page-title-violet">Farmer Filing</h1>
 
 <p>
     <em>
@@ -316,6 +316,18 @@ else
             </div>
         </div>
 
+        @* Shared pick-list for every Size column below (Lateral, Submain,
+           PVC pipe, etc.) -- a real <datalist> of the standard drip/
+           sprinkler pipe sizes the shop actually stocks, so "type 12mm
+           into a blank box" becomes "pick 12mm from a dropdown", while
+           still allowing a non-standard size to be typed if one's
+           genuinely needed. *@
+        <datalist id="pipe-size-catalog">
+            <option value="12mm" /><option value="16mm" /><option value="20mm" /><option value="25mm" />
+            <option value="32mm" /><option value="40mm" /><option value="50mm" /><option value="63mm" />
+            <option value="75mm" /><option value="90mm" /><option value="110mm" />
+        </datalist>
+
         <h4>@Lang.T("boq.fixedCost", "Fixed Cost")</h4>
         <table class="table">
             <thead><tr><th>Item</th><th>Batch no.</th><th>CML no.</th><th>Size</th><th>Qty</th><th>Unit</th><th>Govt rate</th><th>Rate</th><th>Amount</th><th></th></tr></thead>
@@ -326,7 +338,7 @@ else
                         <td><input class="form-control" @bind="item.Name" /></td>
                         <td><input class="form-control" @bind="item.BatchNo" /></td>
                         <td><input class="form-control" @bind="item.CmlNo" /></td>
-                        <td><input class="form-control" @bind="item.SizeSpec" /></td>
+                        <td><input class="form-control" @bind="item.SizeSpec" list="pipe-size-catalog" /></td>
                         <td><input type="number" step="0.01" class="form-control" @bind="item.Quantity" /></td>
                         <td><input class="form-control" @bind="item.Unit" /></td>
                         <td><input type="number" step="0.01" class="form-control" @bind="item.GovtRateRupees" /></td>
@@ -349,7 +361,7 @@ else
                         <td><input class="form-control" @bind="item.Name" /></td>
                         <td><input class="form-control" @bind="item.BatchNo" /></td>
                         <td><input class="form-control" @bind="item.CmlNo" /></td>
-                        <td><input class="form-control" @bind="item.SizeSpec" /></td>
+                        <td><input class="form-control" @bind="item.SizeSpec" list="pipe-size-catalog" /></td>
                         <td><input type="number" step="0.01" class="form-control" @bind="item.Quantity" /></td>
                         <td><input class="form-control" @bind="item.Unit" /></td>
                         <td><input type="number" step="0.01" class="form-control" @bind="item.GovtRateRupees" /></td>

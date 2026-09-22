@@ -12,9 +12,31 @@
 @inject CurrentUserService CurrentUser
 @implements IDisposable
 
-<h1>Scheme Files</h1>
+<h1 class="page-title page-title-violet">Scheme Files</h1>
 
 <p><em>Manage scheme files, their case-workflow status, and presanction tracking here. Drip design/BOQ and the full Farmer Filing wizard live at /farmer-filing/{id}.</em></p>
+
+<div class="workflow-guide">
+    <div class="workflow-guide-title">How a case moves through the system, step by step</div>
+    <div class="workflow-guide-steps">
+        @for (var i = 0; i < CaseStages.Ordered.Count; i++)
+        {
+            var stage = CaseStages.Ordered[i];
+            <span class="status-badge @CaseStageBadgeClass(stage) workflow-step">@(i + 1). @CaseStages.LabelsEn[stage]</span>
+            @if (i < CaseStages.Ordered.Count - 1)
+            {
+                <span class="workflow-step-arrow">&rarr;</span>
+            }
+        }
+    </div>
+    <p class="text-muted small mb-0 mt-2">
+        Each file's card below has a <b>Delivery Challan</b> section (step 3, once the customer is fixed) and a
+        <b>Status</b> section you update as the file moves through steps 4-8 (Documents/Application/Payment/Stock Out/
+        PR-Sanction). <b>Tax Invoice</b> PDFs are generated from the Invoices page once the file reaches PR/Sanction
+        (step 8) -- see <a href="/invoices">Invoices</a>. <b>Subsidy</b> only unlocks after <b>Officer Verification</b>
+        (step 12) is recorded, in that same order the department itself requires.
+    </p>
+</div>
 
 @if (_files is null || _farmers is null || _schemes is null)
 {
@@ -249,7 +271,11 @@ else
 
                     <div class="scheme-file-section">
                         <div class="scheme-file-section-title">Subsidy</div>
-                        <button class="btn btn-sm btn-success" @onclick="() => GenerateSubsidyScheduleAsync(f.Id)">Generate Subsidy Schedule</button>
+                        @if (f.VerificationStatus != "verified")
+                        {
+                            <p class="text-muted small mb-1"><em>Step by step: complete Officer Verification below first -- the subsidy schedule unlocks once this file shows "verified".</em></p>
+                        }
+                        <button class="btn btn-sm btn-success" disabled="@(f.VerificationStatus != "verified")" title="@(f.VerificationStatus != "verified" ? "Complete Officer Verification first" : null)" @onclick="() => GenerateSubsidyScheduleAsync(f.Id)">Generate Subsidy Schedule</button>
                         <button class="btn btn-sm btn-link" @onclick="() => ToggleSubsidyInstallmentsAsync(f.Id)">
                             @(_expandedSubsidyInstallments == f.Id ? "Hide subsidy" : "Show subsidy")
                         </button>

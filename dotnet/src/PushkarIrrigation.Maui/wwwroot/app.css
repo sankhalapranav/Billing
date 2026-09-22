@@ -120,6 +120,27 @@ a, .btn-link {
         margin-bottom: 0.15rem;
     }
 
+/* Every other page's own <h1> -- previously plain black text on every
+   one of the ~20 pages that don't have a dashboard/badge treatment of
+   their own, which is most of the app and the real reason it still
+   read as "not colourful" after the badge/tint work on Home/Quotations/
+   Orders/Invoices/SchemeFiles. Same colour-per-module mapping
+   NavMenu.razor's own sidebar dots already use, just as a left accent
+   bar on the page's own title instead of a sidebar dot. */
+.page-title {
+    padding-left: 0.85rem;
+    border-left: 4px solid var(--pk-border);
+}
+
+.page-title-teal { border-left-color: #2dd4bf; }
+.page-title-blue { border-left-color: #38bdf8; }
+.page-title-amber { border-left-color: #fbbf24; }
+.page-title-violet { border-left-color: #a78bfa; }
+.page-title-rose { border-left-color: #fb7185; }
+.page-title-emerald { border-left-color: #34d399; }
+.page-title-indigo { border-left-color: #818cf8; }
+.page-title-slate { border-left-color: #94a3b8; }
+
 .stat-card-row {
     display: flex;
     align-items: center;
@@ -448,6 +469,41 @@ table.table tbody tr:hover {
     letter-spacing: 0.06em;
     color: var(--pk-teal-dark);
     margin-bottom: 0.5rem;
+}
+
+/* SchemeFiles.razor's "how a case moves through the system" step
+   guide -- answers "how does a delivery challan/tax invoice actually
+   get made" by showing the whole 15-stage order in one glance, instead
+   of that only being discoverable by clicking around. */
+.workflow-guide {
+    background: var(--pk-card);
+    border: 1px solid var(--pk-border);
+    border-radius: 12px;
+    padding: 1rem 1.25rem;
+    margin-bottom: 1.25rem;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+}
+
+.workflow-guide-title {
+    font-size: 0.95rem;
+    font-weight: 700;
+    margin-bottom: 0.75rem;
+}
+
+.workflow-guide-steps {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.workflow-step {
+    white-space: nowrap;
+}
+
+.workflow-step-arrow {
+    color: var(--pk-text-muted);
+    font-size: 0.85rem;
 }
 
 .login-page {
