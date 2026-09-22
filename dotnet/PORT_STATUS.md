@@ -4114,3 +4114,27 @@ real Windows build machine runs `build_installer.bat`.
 405/405 backend tests still pass (this wave touched no C# behind the
 test project's own reach -- two razor-attribute/property-name fixes,
 CSS/razor UI changes, and the new `.iss`/`.bat` installer files).
+
+## Post-backlog: Scheme Files -- collapse-by-default cards (2026-09-22)
+
+Immediate follow-up to the card redesign above: with several files on
+file, every card rendered all 7 detail sections open at once, so 10
+scheme files meant scrolling through the equivalent of 10 full
+Farmer-Filing-wizard-sized panels stacked vertically -- the previous
+redesign traded "too compact" for "too much scrolling," which isn't a
+net improvement. Each `.scheme-file-card` now starts collapsed: the
+header (file number, farmer/scheme, an inline presanction summary when
+one exists, status badge(s), "Open in wizard") is the only thing
+rendered for a file until its own chevron toggle (or a click anywhere
+on the header) expands it -- the 7 `scheme-file-section` blocks (same
+content, same `@bind`/`@onclick` targets as before, unchanged) are now
+inside `@if (isExpanded)` instead of always rendered. New
+`_expandedFiles` (`HashSet<int>`) tracks which cards are open, plus an
+"Expand all"/"Collapse all" pair above the list for anyone who does
+want to scan every file's full detail at once. A list of 10 files is
+now 10 compact header rows by default, not 10 sprawling panels.
+
+405/405 tests still pass; verified with the same brace-balance +
+div/button open-close count checks as every other MAUI edit in this
+sandbox (still no MAUI Windows workload available here to actually
+compile it).

@@ -123,15 +123,34 @@ else
     }
 
     <hr />
-    <h2>Scheme Files</h2>
+    <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+        <h2 class="mb-0">Scheme Files <span class="text-muted fs-6">(@_files.Count)</span></h2>
+        @if (_files.Count > 0)
+        {
+            <div>
+                <button class="btn btn-sm btn-outline-secondary" @onclick="ExpandAllFiles">Expand all</button>
+                <button class="btn btn-sm btn-outline-secondary" @onclick="CollapseAllFiles">Collapse all</button>
+            </div>
+        }
+    </div>
     <div class="scheme-file-list">
         @foreach (var f in _files)
         {
-            <div class="scheme-file-card">
+            var isExpanded = _expandedFiles.Contains(f.Id);
+            <div class="scheme-file-card @(isExpanded ? "" : "scheme-file-card-collapsed")">
                 <div class="scheme-file-card-header">
-                    <div>
+                    <button class="scheme-file-expand-toggle" @onclick="() => ToggleFileExpanded(f.Id)" title="@(isExpanded ? "Collapse" : "Expand")">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="@(isExpanded ? "rotate-90" : "")"><polyline points="9 18 15 12 9 6" /></svg>
+                    </button>
+                    <div class="scheme-file-header-main" @onclick="() => ToggleFileExpanded(f.Id)" style="cursor:pointer">
                         <div class="scheme-file-number">@f.FileNumber</div>
-                        <div class="scheme-file-meta">@FarmerName(f.FarmerId) &middot; @SchemeName(f.SchemeId)</div>
+                        <div class="scheme-file-meta">
+                            @FarmerName(f.FarmerId) &middot; @SchemeName(f.SchemeId)
+                            @if (f.PresanctionDate is not null)
+                            {
+                                <span class="text-muted"> &middot; Presanction @f.PresanctionNumber (@PresanctionDaysRemaining(f)d left)</span>
+                            }
+                        </div>
                     </div>
                     <div class="scheme-file-header-right">
                         <span class="status-badge @CaseStageBadgeClass(f.Status)">@CaseStages.LabelsEn.GetValueOrDefault(f.Status, f.Status)</span>
@@ -143,222 +162,225 @@ else
                     </div>
                 </div>
 
-                <div class="scheme-file-section">
-                    <div class="scheme-file-section-title">Status</div>
-                    <select class="form-select form-select-sm mb-1" style="max-width:18rem" @bind="_statusEdits[f.Id]">
-                        @foreach (var stage in CaseStages.Ordered)
-                        {
-                            <option value="@stage">@CaseStages.LabelsEn[stage]</option>
-                        }
-                    </select>
-                    <button class="btn btn-sm btn-outline-secondary" @onclick="() => UpdateStatusAsync(f)">Update</button>
-                    <button class="btn btn-sm btn-link" @onclick="() => ToggleTimelineAsync(f.Id)">
-                        @(_expandedTimeline == f.Id ? "Hide timeline" : "Show timeline")
-                    </button>
-                    @if (_expandedTimeline == f.Id)
-                    {
-                        @if (_timeline is null)
-                        {
-                            <p class="text-muted small mb-0"><em>Loading...</em></p>
-                        }
-                        else if (_timeline.Count == 0)
-                        {
-                            <p class="text-muted small mb-0"><em>No status changes recorded yet.</em></p>
-                        }
-                        else
-                        {
-                            <ul class="small mb-0 ps-3">
-                                @foreach (var h in _timeline)
-                                {
-                                    <li>@CaseStages.LabelsEn.GetValueOrDefault(h.Status, h.Status) -- @h.AtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm") (@h.UserName)@(string.IsNullOrEmpty(h.Note) ? "" : $": {h.Note}")</li>
-                                }
-                            </ul>
-                        }
-                    }
-                </div>
-
-                <div class="scheme-file-section">
-                    <div class="scheme-file-section-title">Presanction</div>
-                    @if (f.PresanctionDate is not null)
-                    {
-                        <p class="mb-0">@f.PresanctionNumber <span class="text-muted">(@PresanctionDaysRemaining(f) days left)</span></p>
-                    }
-                    else if (f.Status != CaseStages.PrSanction)
-                    {
-                        <input class="form-control form-control-sm mb-1" placeholder="Presanction No." @bind="_presanctionNumber[f.Id]" />
-                        <input type="date" class="form-control form-control-sm mb-1" @bind="_presanctionDate[f.Id]" />
-                        <button class="btn btn-sm btn-primary" @onclick="() => RecordPresanctionAsync(f)">Record presanction</button>
-                    }
-                    else
-                    {
-                        <p class="text-muted mb-0"><em>Not recorded yet.</em></p>
-                    }
-                </div>
-
-                <div class="scheme-file-section">
-                    <div class="scheme-file-section-title">Delivery Challan</div>
-                    <button class="btn btn-sm btn-success" @onclick="() => GenerateChallanAsync(f)">Generate Delivery Challan</button>
-                    <button class="btn btn-sm btn-link" @onclick="() => ToggleChallansAsync(f.Id)">
-                        @(_expandedChallans == f.Id ? "Hide challans" : "Show challans")
-                    </button>
-                    @if (_expandedChallans == f.Id)
-                    {
-                        @if (_challans is null)
-                        {
-                            <p class="text-muted small mb-0"><em>Loading...</em></p>
-                        }
-                        else if (_challans.Count == 0)
-                        {
-                            <p class="text-muted small mb-0"><em>No delivery challans generated yet.</em></p>
-                        }
-                        else
-                        {
-                            <ul class="small mb-0 ps-3">
-                                @foreach (var c in _challans)
-                                {
-                                    <li>
-                                        @c.ChallanNumber (@c.Date, @c.Items.Count item(s))
-                                        <button class="btn btn-sm btn-link p-0" @onclick="() => SaveChallanPdfAsync(c)">Save PDF</button>
-                                    </li>
-                                }
-                            </ul>
-                        }
-                    }
-                </div>
-
-                <div class="scheme-file-section">
-                    <div class="scheme-file-section-title">Subsidy</div>
-                    <button class="btn btn-sm btn-success" @onclick="() => GenerateSubsidyScheduleAsync(f.Id)">Generate Subsidy Schedule</button>
-                    <button class="btn btn-sm btn-link" @onclick="() => ToggleSubsidyInstallmentsAsync(f.Id)">
-                        @(_expandedSubsidyInstallments == f.Id ? "Hide subsidy" : "Show subsidy")
-                    </button>
-                    @if (_expandedSubsidyInstallments == f.Id)
-                    {
-                        @if (_subsidyInstallments is null)
-                        {
-                            <p class="text-muted small mb-0"><em>Loading...</em></p>
-                        }
-                        else if (_subsidyInstallments.Count == 0)
-                        {
-                            <p class="text-muted small mb-0"><em>No subsidy schedule generated yet.</em></p>
-                        }
-                        else
-                        {
-                            <ul class="small mb-0 ps-3">
-                                @foreach (var inst in _subsidyInstallments)
-                                {
-                                    <li>
-                                        @inst.Label --
-                                        @if (inst.Status == "received")
-                                        {
-                                            <span class="text-success">received @Rupees(inst.AmountPaise!.Value) on @inst.ReceivedDate</span>
-                                        }
-                                        else
-                                        {
-                                            <span class="text-warning">pending</span>
-                                            <input type="number" step="0.01" class="form-control form-control-sm d-inline-block" style="width:7rem" placeholder="Rs." @bind="_receiptAmountRupees[inst.Id]" />
-                                            <input type="date" class="form-control form-control-sm d-inline-block" style="width:9rem" @bind="_receiptDate[inst.Id]" />
-                                            <button class="btn btn-sm btn-link p-0" @onclick="() => RecordSubsidyReceiptAsync(inst)">Record receipt</button>
-                                        }
-                                    </li>
-                                }
-                            </ul>
-                        }
-                    }
-                </div>
-
-                <div class="scheme-file-section">
-                    <div class="scheme-file-section-title">Portal &amp; Verification</div>
-                    <button class="btn btn-sm btn-link p-0" @onclick="() => TogglePortalAsync(f.Id)">
-                        @(_expandedPortal == f.Id ? "Hide portal/verification" : "Show portal/verification")
-                    </button>
-                    @if (_expandedPortal == f.Id)
-                    {
-                        <div class="border rounded p-2 mt-1">
-                            <div>
-                                <strong>Portal Upload</strong>
-                                @if (!string.IsNullOrEmpty(f.PortalApplicationNumber))
-                                {
-                                    <span class="text-success"> -- @f.PortalApplicationNumber (@f.PortalUploadDate)</span>
-                                }
-                                <br />
-                                <input class="form-control form-control-sm d-inline-block" style="width:10rem" placeholder="Application No." @bind="_portalApplicationNumber[f.Id]" />
-                                <input type="date" class="form-control form-control-sm d-inline-block" style="width:9rem" @bind="_portalUploadDate[f.Id]" />
-                                <button class="btn btn-sm btn-link p-0" @onclick="() => RecordPortalUploadAsync(f.Id)">Record</button>
-                            </div>
-                            <div class="mt-1">
-                                <strong>Officer Verification</strong>
-                                @if (!string.IsNullOrEmpty(f.VerificationStatus))
-                                {
-                                    <span class="@(f.VerificationStatus == "verified" ? "text-success" : "text-danger")"> -- @f.VerificationStatus by @f.OfficerName on @f.OfficerVerificationDate@(string.IsNullOrEmpty(f.VerificationRemarks) ? "" : $" ({f.VerificationRemarks})")</span>
-                                }
-                                <br />
-                                <input class="form-control form-control-sm d-inline-block" style="width:9rem" placeholder="Officer name" @bind="_officerName[f.Id]" />
-                                <input type="date" class="form-control form-control-sm d-inline-block" style="width:9rem" @bind="_officerVerificationDate[f.Id]" />
-                                <select class="form-select form-select-sm d-inline-block" style="width:8rem" @bind="_officerVerificationStatus[f.Id]">
-                                    <option value="verified">Verified</option>
-                                    <option value="rejected">Rejected</option>
-                                </select>
-                                <input class="form-control form-control-sm d-inline-block" style="width:10rem" placeholder="Remarks (optional)" @bind="_officerVerificationRemarks[f.Id]" />
-                                <button class="btn btn-sm btn-link p-0" @onclick="() => RecordOfficerVerificationAsync(f.Id)">Record</button>
-                            </div>
-                        </div>
-                    }
-                </div>
-
-                <div class="scheme-file-section">
-                    <div class="scheme-file-section-title">Closure</div>
-                    @if (f.Status == CaseStages.CaseClosed)
-                    {
-                        <span class="badge bg-success">Case Closed</span>
-                    }
-                    else
-                    {
-                        <button class="btn btn-sm btn-link p-0" @onclick="() => ToggleClosureAsync(f.Id)">
-                            @(_expandedClosure == f.Id ? "Hide closure" : "Show closure")
+                @if (isExpanded)
+                {
+                    <div class="scheme-file-section">
+                        <div class="scheme-file-section-title">Status</div>
+                        <select class="form-select form-select-sm mb-1" style="max-width:18rem" @bind="_statusEdits[f.Id]">
+                            @foreach (var stage in CaseStages.Ordered)
+                            {
+                                <option value="@stage">@CaseStages.LabelsEn[stage]</option>
+                            }
+                        </select>
+                        <button class="btn btn-sm btn-outline-secondary" @onclick="() => UpdateStatusAsync(f)">Update</button>
+                        <button class="btn btn-sm btn-link" @onclick="() => ToggleTimelineAsync(f.Id)">
+                            @(_expandedTimeline == f.Id ? "Hide timeline" : "Show timeline")
                         </button>
-                        @if (_expandedClosure == f.Id)
+                        @if (_expandedTimeline == f.Id)
+                        {
+                            @if (_timeline is null)
+                            {
+                                <p class="text-muted small mb-0"><em>Loading...</em></p>
+                            }
+                            else if (_timeline.Count == 0)
+                            {
+                                <p class="text-muted small mb-0"><em>No status changes recorded yet.</em></p>
+                            }
+                            else
+                            {
+                                <ul class="small mb-0 ps-3">
+                                    @foreach (var h in _timeline)
+                                    {
+                                        <li>@CaseStages.LabelsEn.GetValueOrDefault(h.Status, h.Status) -- @h.AtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm") (@h.UserName)@(string.IsNullOrEmpty(h.Note) ? "" : $": {h.Note}")</li>
+                                    }
+                                </ul>
+                            }
+                        }
+                    </div>
+
+                    <div class="scheme-file-section">
+                        <div class="scheme-file-section-title">Presanction</div>
+                        @if (f.PresanctionDate is not null)
+                        {
+                            <p class="mb-0">@f.PresanctionNumber <span class="text-muted">(@PresanctionDaysRemaining(f) days left)</span></p>
+                        }
+                        else if (f.Status != CaseStages.PrSanction)
+                        {
+                            <input class="form-control form-control-sm mb-1" placeholder="Presanction No." @bind="_presanctionNumber[f.Id]" />
+                            <input type="date" class="form-control form-control-sm mb-1" @bind="_presanctionDate[f.Id]" />
+                            <button class="btn btn-sm btn-primary" @onclick="() => RecordPresanctionAsync(f)">Record presanction</button>
+                        }
+                        else
+                        {
+                            <p class="text-muted mb-0"><em>Not recorded yet.</em></p>
+                        }
+                    </div>
+
+                    <div class="scheme-file-section">
+                        <div class="scheme-file-section-title">Delivery Challan</div>
+                        <button class="btn btn-sm btn-success" @onclick="() => GenerateChallanAsync(f)">Generate Delivery Challan</button>
+                        <button class="btn btn-sm btn-link" @onclick="() => ToggleChallansAsync(f.Id)">
+                            @(_expandedChallans == f.Id ? "Hide challans" : "Show challans")
+                        </button>
+                        @if (_expandedChallans == f.Id)
+                        {
+                            @if (_challans is null)
+                            {
+                                <p class="text-muted small mb-0"><em>Loading...</em></p>
+                            }
+                            else if (_challans.Count == 0)
+                            {
+                                <p class="text-muted small mb-0"><em>No delivery challans generated yet.</em></p>
+                            }
+                            else
+                            {
+                                <ul class="small mb-0 ps-3">
+                                    @foreach (var c in _challans)
+                                    {
+                                        <li>
+                                            @c.ChallanNumber (@c.Date, @c.Items.Count item(s))
+                                            <button class="btn btn-sm btn-link p-0" @onclick="() => SaveChallanPdfAsync(c)">Save PDF</button>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                        }
+                    </div>
+
+                    <div class="scheme-file-section">
+                        <div class="scheme-file-section-title">Subsidy</div>
+                        <button class="btn btn-sm btn-success" @onclick="() => GenerateSubsidyScheduleAsync(f.Id)">Generate Subsidy Schedule</button>
+                        <button class="btn btn-sm btn-link" @onclick="() => ToggleSubsidyInstallmentsAsync(f.Id)">
+                            @(_expandedSubsidyInstallments == f.Id ? "Hide subsidy" : "Show subsidy")
+                        </button>
+                        @if (_expandedSubsidyInstallments == f.Id)
+                        {
+                            @if (_subsidyInstallments is null)
+                            {
+                                <p class="text-muted small mb-0"><em>Loading...</em></p>
+                            }
+                            else if (_subsidyInstallments.Count == 0)
+                            {
+                                <p class="text-muted small mb-0"><em>No subsidy schedule generated yet.</em></p>
+                            }
+                            else
+                            {
+                                <ul class="small mb-0 ps-3">
+                                    @foreach (var inst in _subsidyInstallments)
+                                    {
+                                        <li>
+                                            @inst.Label --
+                                            @if (inst.Status == "received")
+                                            {
+                                                <span class="text-success">received @Rupees(inst.AmountPaise!.Value) on @inst.ReceivedDate</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-warning">pending</span>
+                                                <input type="number" step="0.01" class="form-control form-control-sm d-inline-block" style="width:7rem" placeholder="Rs." @bind="_receiptAmountRupees[inst.Id]" />
+                                                <input type="date" class="form-control form-control-sm d-inline-block" style="width:9rem" @bind="_receiptDate[inst.Id]" />
+                                                <button class="btn btn-sm btn-link p-0" @onclick="() => RecordSubsidyReceiptAsync(inst)">Record receipt</button>
+                                            }
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                        }
+                    </div>
+
+                    <div class="scheme-file-section">
+                        <div class="scheme-file-section-title">Portal &amp; Verification</div>
+                        <button class="btn btn-sm btn-link p-0" @onclick="() => TogglePortalAsync(f.Id)">
+                            @(_expandedPortal == f.Id ? "Hide portal/verification" : "Show portal/verification")
+                        </button>
+                        @if (_expandedPortal == f.Id)
                         {
                             <div class="border rounded p-2 mt-1">
-                                @if (_closureSummary is null)
-                                {
-                                    <p class="text-muted small mb-0"><em>Loading...</em></p>
-                                }
-                                else if (_closureSummary.Blockers.Count == 0)
-                                {
-                                    <p class="text-success small mb-1">Ready to close -- @Rupees(_closureSummary.TotalPaidPaise) paid, @Rupees(_closureSummary.TotalSubsidyReceivedPaise) subsidy received.</p>
-                                    <button class="btn btn-sm btn-primary" @onclick="() => CloseCaseAsync(f.Id)">Close Case</button>
-                                }
-                                else
-                                {
-                                    <ul class="small mb-0 ps-3">
-                                        @foreach (var blocker in _closureSummary.Blockers)
-                                        {
-                                            <li class="text-warning">@blocker</li>
-                                        }
-                                    </ul>
-                                }
+                                <div>
+                                    <strong>Portal Upload</strong>
+                                    @if (!string.IsNullOrEmpty(f.PortalApplicationNumber))
+                                    {
+                                        <span class="text-success"> -- @f.PortalApplicationNumber (@f.PortalUploadDate)</span>
+                                    }
+                                    <br />
+                                    <input class="form-control form-control-sm d-inline-block" style="width:10rem" placeholder="Application No." @bind="_portalApplicationNumber[f.Id]" />
+                                    <input type="date" class="form-control form-control-sm d-inline-block" style="width:9rem" @bind="_portalUploadDate[f.Id]" />
+                                    <button class="btn btn-sm btn-link p-0" @onclick="() => RecordPortalUploadAsync(f.Id)">Record</button>
+                                </div>
+                                <div class="mt-1">
+                                    <strong>Officer Verification</strong>
+                                    @if (!string.IsNullOrEmpty(f.VerificationStatus))
+                                    {
+                                        <span class="@(f.VerificationStatus == "verified" ? "text-success" : "text-danger")"> -- @f.VerificationStatus by @f.OfficerName on @f.OfficerVerificationDate@(string.IsNullOrEmpty(f.VerificationRemarks) ? "" : $" ({f.VerificationRemarks})")</span>
+                                    }
+                                    <br />
+                                    <input class="form-control form-control-sm d-inline-block" style="width:9rem" placeholder="Officer name" @bind="_officerName[f.Id]" />
+                                    <input type="date" class="form-control form-control-sm d-inline-block" style="width:9rem" @bind="_officerVerificationDate[f.Id]" />
+                                    <select class="form-select form-select-sm d-inline-block" style="width:8rem" @bind="_officerVerificationStatus[f.Id]">
+                                        <option value="verified">Verified</option>
+                                        <option value="rejected">Rejected</option>
+                                    </select>
+                                    <input class="form-control form-control-sm d-inline-block" style="width:10rem" placeholder="Remarks (optional)" @bind="_officerVerificationRemarks[f.Id]" />
+                                    <button class="btn btn-sm btn-link p-0" @onclick="() => RecordOfficerVerificationAsync(f.Id)">Record</button>
+                                </div>
                             </div>
                         }
-                    }
-                </div>
+                    </div>
 
-                <div class="scheme-file-section">
-                    <div class="scheme-file-section-title">Cancel / Reopen</div>
-                    @if (f.IsCancelled)
-                    {
-                        <span class="badge bg-danger" title="@f.CancelledReason">Cancelled</span>
-                        <div class="d-inline-block">
-                            <input class="form-control form-control-sm d-inline-block" style="width:12rem" placeholder="Reason to reopen" @bind="_cancelReasons[f.Id]" />
-                            <button class="btn btn-sm btn-link p-0" @onclick="() => ReverseCancellationAsync(f.Id)">Reopen</button>
-                        </div>
-                    }
-                    else
-                    {
-                        <input class="form-control form-control-sm d-inline-block" style="width:12rem" placeholder="Reason to cancel" @bind="_cancelReasons[f.Id]" />
-                        <button class="btn btn-sm btn-outline-danger" @onclick="() => CancelCaseAsync(f.Id)">Cancel</button>
-                    }
-                </div>
+                    <div class="scheme-file-section">
+                        <div class="scheme-file-section-title">Closure</div>
+                        @if (f.Status == CaseStages.CaseClosed)
+                        {
+                            <span class="badge bg-success">Case Closed</span>
+                        }
+                        else
+                        {
+                            <button class="btn btn-sm btn-link p-0" @onclick="() => ToggleClosureAsync(f.Id)">
+                                @(_expandedClosure == f.Id ? "Hide closure" : "Show closure")
+                            </button>
+                            @if (_expandedClosure == f.Id)
+                            {
+                                <div class="border rounded p-2 mt-1">
+                                    @if (_closureSummary is null)
+                                    {
+                                        <p class="text-muted small mb-0"><em>Loading...</em></p>
+                                    }
+                                    else if (_closureSummary.Blockers.Count == 0)
+                                    {
+                                        <p class="text-success small mb-1">Ready to close -- @Rupees(_closureSummary.TotalPaidPaise) paid, @Rupees(_closureSummary.TotalSubsidyReceivedPaise) subsidy received.</p>
+                                        <button class="btn btn-sm btn-primary" @onclick="() => CloseCaseAsync(f.Id)">Close Case</button>
+                                    }
+                                    else
+                                    {
+                                        <ul class="small mb-0 ps-3">
+                                            @foreach (var blocker in _closureSummary.Blockers)
+                                            {
+                                                <li class="text-warning">@blocker</li>
+                                            }
+                                        </ul>
+                                    }
+                                </div>
+                            }
+                        }
+                    </div>
+
+                    <div class="scheme-file-section">
+                        <div class="scheme-file-section-title">Cancel / Reopen</div>
+                        @if (f.IsCancelled)
+                        {
+                            <span class="badge bg-danger" title="@f.CancelledReason">Cancelled</span>
+                            <div class="d-inline-block">
+                                <input class="form-control form-control-sm d-inline-block" style="width:12rem" placeholder="Reason to reopen" @bind="_cancelReasons[f.Id]" />
+                                <button class="btn btn-sm btn-link p-0" @onclick="() => ReverseCancellationAsync(f.Id)">Reopen</button>
+                            </div>
+                        }
+                        else
+                        {
+                            <input class="form-control form-control-sm d-inline-block" style="width:12rem" placeholder="Reason to cancel" @bind="_cancelReasons[f.Id]" />
+                            <button class="btn btn-sm btn-outline-danger" @onclick="() => CancelCaseAsync(f.Id)">Cancel</button>
+                        }
+                    </div>
+                }
             </div>
         }
     </div>
@@ -446,6 +468,24 @@ else
     private List<LandParcel>? _farmerLandParcels;
     private int _newProjectId;
     private List<Project>? _farmerProjects;
+
+    // Which file cards show their full detail sections -- collapsed by
+    // default so a list of 10+ files reads as a scannable list of
+    // headers instead of one giant scroll of every action for every
+    // file rendered open at once (the actual complaint this fixes).
+    private readonly HashSet<int> _expandedFiles = new();
+
+    private void ToggleFileExpanded(int schemeFileId)
+    {
+        if (!_expandedFiles.Add(schemeFileId)) _expandedFiles.Remove(schemeFileId);
+    }
+
+    private void ExpandAllFiles()
+    {
+        foreach (var f in _files ?? []) _expandedFiles.Add(f.Id);
+    }
+
+    private void CollapseAllFiles() => _expandedFiles.Clear();
 
     private Dictionary<int, string> _statusEdits = new();
     private int? _expandedTimeline;

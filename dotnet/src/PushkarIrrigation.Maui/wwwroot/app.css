@@ -354,13 +354,59 @@ table.table tbody tr:hover {
 
 .scheme-file-card-header {
     display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
+    align-items: center;
     flex-wrap: wrap;
     gap: 0.75rem;
     padding-bottom: 0.85rem;
     margin-bottom: 0.85rem;
     border-bottom: 1px solid var(--pk-border);
+}
+
+/* Collapsed by default (SchemeFiles.razor) -- no divider/margin needed
+   under the header when there are no detail sections below it, so a
+   list of many files reads as a tight, scannable stack of headers. */
+.scheme-file-card-collapsed {
+    padding-bottom: 1.1rem;
+}
+
+    .scheme-file-card-collapsed .scheme-file-card-header {
+        border-bottom: none;
+        margin-bottom: 0;
+        padding-bottom: 0;
+    }
+
+.scheme-file-expand-toggle {
+    flex-shrink: 0;
+    width: 1.75rem;
+    height: 1.75rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--pk-slate-light);
+    border: none;
+    border-radius: 6px;
+    color: var(--pk-text-muted);
+    padding: 0;
+}
+
+    .scheme-file-expand-toggle:hover {
+        background: var(--pk-teal-light);
+        color: var(--pk-teal-dark);
+    }
+
+    .scheme-file-expand-toggle svg {
+        width: 1rem;
+        height: 1rem;
+        transition: transform 0.15s ease;
+    }
+
+    .scheme-file-expand-toggle svg.rotate-90 {
+        transform: rotate(90deg);
+    }
+
+.scheme-file-header-main {
+    flex: 1 1 14rem;
+    min-width: 0;
 }
 
 .scheme-file-number {
@@ -373,6 +419,9 @@ table.table tbody tr:hover {
     font-size: 0.85rem;
     color: var(--pk-text-muted);
     margin-top: 0.1rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .scheme-file-header-right {
