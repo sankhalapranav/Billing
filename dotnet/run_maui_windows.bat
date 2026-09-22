@@ -6,6 +6,13 @@ echo ============================================
 echo   PUSHKAR IRRIGATION - MAUI app (Windows)
 echo ============================================
 echo.
+echo This builds and runs a DEBUG build for development -- it shows
+echo this console window the whole time it's running. To hand the app
+echo to an end user instead, run build_installer.bat once to produce
+echo installer\PushkarIrrigationSetup.exe -- a normal double-click
+echo Windows installer with a Start Menu/Desktop shortcut and no
+echo command prompt involved at all.
+echo.
 
 where dotnet >nul 2>nul
 if errorlevel 1 (

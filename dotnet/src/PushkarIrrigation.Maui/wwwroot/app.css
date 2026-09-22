@@ -148,6 +148,29 @@ a, .btn-link {
 .stat-card-icon-violet { background: #ede9fe; color: #6d28d9; }
 .stat-card-icon-rose { background: #ffe4e6; color: #be123c; }
 .stat-card-icon-slate { background: var(--pk-slate-light); color: var(--pk-slate); }
+.stat-card-icon-indigo { background: var(--pk-indigo-light); color: var(--pk-indigo); }
+.stat-card-icon-emerald { background: var(--pk-emerald-light); color: var(--pk-emerald); }
+
+/* Hover lift on every .stat-card in the app (Scheme Dashboard included,
+   not just Home.razor), plus opt-in tinted-gradient backgrounds for the
+   6 headline dashboard cards -- previously flat white, which read as
+   "not attractive" against the colored icon badges sitting right next
+   to them. */
+.stat-card {
+    transition: box-shadow 0.15s ease, transform 0.1s ease;
+}
+
+    .stat-card:hover {
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.1);
+        transform: translateY(-1px);
+    }
+
+.stat-card-tint-teal { background: linear-gradient(160deg, var(--pk-teal-light) 0%, var(--pk-card) 60%); border-color: #99e6da; }
+.stat-card-tint-blue { background: linear-gradient(160deg, #dbeafe 0%, var(--pk-card) 60%); border-color: #a8d4f7; }
+.stat-card-tint-amber { background: linear-gradient(160deg, var(--pk-amber-light) 0%, var(--pk-card) 60%); border-color: #fbd8a0; }
+.stat-card-tint-violet { background: linear-gradient(160deg, var(--pk-violet-light) 0%, var(--pk-card) 60%); border-color: #d3c2f7; }
+.stat-card-tint-emerald { background: linear-gradient(160deg, var(--pk-emerald-light) 0%, var(--pk-card) 60%); border-color: #9fdec2; }
+.stat-card-tint-slate { background: linear-gradient(160deg, var(--pk-slate-light) 0%, var(--pk-card) 60%); border-color: #d6dee7; }
 
 /* Reusable "soft pill" status badges -- one consistent way to
    color-code a status value (Quotation/Order/Invoice/SchemeFile-case
@@ -236,9 +259,147 @@ table.table tbody tr:hover {
     .quick-action-btn svg {
         width: 1.2rem;
         height: 1.2rem;
-        color: var(--pk-teal-dark);
         flex-shrink: 0;
     }
+
+/* Financial Summary mini-tiles (Home.razor) -- replaces a plain
+   label/value <table> with colour-coded tiles matching each figure's
+   meaning (paid=emerald, outstanding=rose, etc.), same palette as the
+   status-badge system. */
+.finance-tile-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.6rem;
+}
+
+.finance-tile {
+    border-radius: 10px;
+    padding: 0.6rem 0.75rem;
+    background: var(--pk-slate-light);
+}
+
+    .finance-tile.finance-tile-wide {
+        grid-column: 1 / -1;
+    }
+
+.finance-tile-label {
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--pk-text-muted);
+    font-weight: 700;
+}
+
+.finance-tile-value {
+    font-size: 1.15rem;
+    font-weight: 800;
+    margin-top: 0.1rem;
+    color: var(--pk-text);
+}
+
+.finance-tile-paid { background: var(--pk-emerald-light); }
+    .finance-tile-paid .finance-tile-value { color: var(--pk-emerald); }
+.finance-tile-outstanding { background: var(--pk-rose-light); }
+    .finance-tile-outstanding .finance-tile-value { color: var(--pk-rose); }
+.finance-tile-subsidy-pending { background: var(--pk-amber-light); }
+    .finance-tile-subsidy-pending .finance-tile-value { color: var(--pk-amber); }
+.finance-tile-subsidy-received { background: var(--pk-teal-light); }
+    .finance-tile-subsidy-received .finance-tile-value { color: var(--pk-teal-dark); }
+
+.wp-row td {
+    padding: 0.6rem 0.35rem;
+    vertical-align: middle;
+}
+
+    .wp-row td:last-child {
+        font-size: 1.05rem;
+    }
+
+.quick-action-icon {
+    width: 2.25rem;
+    height: 2.25rem;
+    min-width: 2.25rem;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+    .quick-action-icon svg {
+        width: 1.1rem;
+        height: 1.1rem;
+    }
+
+/* Scheme Files -- one card per file (SchemeFiles.razor), replacing the
+   old dense single-<table> layout where every action for a file was
+   crammed into two overstuffed <td>s with no visual grouping at all. */
+.scheme-file-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.scheme-file-card {
+    background: var(--pk-card);
+    border: 1px solid var(--pk-border);
+    border-radius: 12px;
+    padding: 1.1rem 1.3rem;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+    transition: box-shadow 0.15s ease;
+}
+
+    .scheme-file-card:hover {
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+    }
+
+.scheme-file-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    padding-bottom: 0.85rem;
+    margin-bottom: 0.85rem;
+    border-bottom: 1px solid var(--pk-border);
+}
+
+.scheme-file-number {
+    font-size: 1.15rem;
+    font-weight: 800;
+    color: var(--pk-text);
+}
+
+.scheme-file-meta {
+    font-size: 0.85rem;
+    color: var(--pk-text-muted);
+    margin-top: 0.1rem;
+}
+
+.scheme-file-header-right {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.scheme-file-section {
+    padding: 0.65rem 0;
+    border-bottom: 1px dashed var(--pk-border);
+}
+
+    .scheme-file-section:last-child {
+        border-bottom: none;
+        padding-bottom: 0;
+    }
+
+.scheme-file-section-title {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--pk-teal-dark);
+    margin-bottom: 0.5rem;
+}
 
 .login-page {
     display: flex;

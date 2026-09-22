@@ -27,3 +27,8 @@ dotnet/**/bin/
 dotnet/**/obj/
 dotnet/**/*.db
 dotnet/**/TestResults/
+
+# build_installer.bat output -- a built Setup.exe is a release
+# artifact (regenerate it from installer/PushkarIrrigation.iss + the
+# publish output above), not source.
+dotnet/installer/*.exe

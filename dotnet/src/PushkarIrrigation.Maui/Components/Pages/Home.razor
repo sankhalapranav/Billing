@@ -33,7 +33,7 @@ else
 {
     <div class="row g-3 mb-4">
         <div class="col-6 col-lg-4 col-xl-2">
-            <div class="stat-card">
+            <div class="stat-card stat-card-tint-teal">
                 <div class="stat-card-row">
                     <div class="stat-card-icon stat-card-icon-teal">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>
@@ -46,7 +46,7 @@ else
             </div>
         </div>
         <div class="col-6 col-lg-4 col-xl-2">
-            <div class="stat-card">
+            <div class="stat-card stat-card-tint-blue">
                 <div class="stat-card-row">
                     <div class="stat-card-icon stat-card-icon-blue">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="16" y1="13" x2="8" y2="13" /><line x1="16" y1="17" x2="8" y2="17" /></svg>
@@ -59,7 +59,7 @@ else
             </div>
         </div>
         <div class="col-6 col-lg-4 col-xl-2">
-            <div class="stat-card">
+            <div class="stat-card stat-card-tint-amber">
                 <div class="stat-card-row">
                     <div class="stat-card-icon stat-card-icon-amber">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" /><line x1="3" y1="6" x2="21" y2="6" /><path d="M16 10a4 4 0 0 1-8 0" /></svg>
@@ -72,7 +72,7 @@ else
             </div>
         </div>
         <div class="col-6 col-lg-4 col-xl-2">
-            <div class="stat-card">
+            <div class="stat-card stat-card-tint-violet">
                 <div class="stat-card-row">
                     <div class="stat-card-icon stat-card-icon-violet">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="4" width="22" height="16" rx="2" ry="2" /><line x1="1" y1="10" x2="23" y2="10" /></svg>
@@ -85,7 +85,7 @@ else
             </div>
         </div>
         <div class="col-6 col-lg-4 col-xl-2">
-            <div class="stat-card">
+            <div class="stat-card stat-card-tint-slate">
                 <div class="stat-card-row">
                     <div class="stat-card-icon stat-card-icon-slate">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2" ry="2" /><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" /></svg>
@@ -98,9 +98,9 @@ else
             </div>
         </div>
         <div class="col-6 col-lg-4 col-xl-2">
-            <div class="stat-card">
+            <div class="stat-card stat-card-tint-emerald">
                 <div class="stat-card-row">
-                    <div class="stat-card-icon stat-card-icon-slate">
+                    <div class="stat-card-icon stat-card-icon-emerald">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13" /><polygon points="16 8 20 8 23 11 23 16 16 16 16 8" /><circle cx="5.5" cy="18.5" r="2.5" /><circle cx="18.5" cy="18.5" r="2.5" /></svg>
                     </div>
                     <div>
@@ -155,7 +155,7 @@ else
                         <tbody>
                             @foreach (var s in _board.StageCounts.Where(s => s.Count > 0))
                             {
-                                <tr><td><span class="status-badge @StageBadgeClass(s.Stage)">@s.Label</span></td><td class="text-end"><b>@s.Count</b></td></tr>
+                                <tr class="wp-row"><td><span class="status-badge @StageBadgeClass(s.Stage)">@s.Label</span></td><td class="text-end"><b>@s.Count</b></td></tr>
                             }
                         </tbody>
                     </table>
@@ -171,15 +171,28 @@ else
                 }
                 else
                 {
-                    <table class="table table-sm mb-0">
-                        <tbody>
-                            <tr><td>Invoiced</td><td class="text-end">@Rupees(_board.Financials.TotalInvoicedPaise)</td></tr>
-                            <tr><td>Paid</td><td class="text-end"><span class="text-success fw-bold">@Rupees(_board.Financials.TotalPaidPaise)</span></td></tr>
-                            <tr><td>Outstanding</td><td class="text-end"><span class="text-danger fw-bold">@Rupees(_board.Financials.TotalOutstandingPaise)</span></td></tr>
-                            <tr><td>Subsidy Pending</td><td class="text-end"><span class="text-warning-emphasis fw-bold">@Rupees(_board.Financials.SubsidyPendingPaise)</span></td></tr>
-                            <tr><td>Subsidy Received</td><td class="text-end"><span class="text-success fw-bold">@Rupees(_board.Financials.SubsidyReceivedPaise)</span></td></tr>
-                        </tbody>
-                    </table>
+                    <div class="finance-tile-grid">
+                        <div class="finance-tile finance-tile-wide">
+                            <div class="finance-tile-label">Invoiced</div>
+                            <div class="finance-tile-value">@Rupees(_board.Financials.TotalInvoicedPaise)</div>
+                        </div>
+                        <div class="finance-tile finance-tile-paid">
+                            <div class="finance-tile-label">Paid</div>
+                            <div class="finance-tile-value">@Rupees(_board.Financials.TotalPaidPaise)</div>
+                        </div>
+                        <div class="finance-tile finance-tile-outstanding">
+                            <div class="finance-tile-label">Outstanding</div>
+                            <div class="finance-tile-value">@Rupees(_board.Financials.TotalOutstandingPaise)</div>
+                        </div>
+                        <div class="finance-tile finance-tile-subsidy-pending">
+                            <div class="finance-tile-label">Subsidy Pending</div>
+                            <div class="finance-tile-value">@Rupees(_board.Financials.SubsidyPendingPaise)</div>
+                        </div>
+                        <div class="finance-tile finance-tile-subsidy-received">
+                            <div class="finance-tile-label">Subsidy Received</div>
+                            <div class="finance-tile-value">@Rupees(_board.Financials.SubsidyReceivedPaise)</div>
+                        </div>
+                    </div>
                 }
             </div>
         </div>
@@ -192,25 +205,33 @@ else
                 <div class="row g-2">
                     <div class="col-6 col-md-3">
                         <a class="quick-action-btn w-100" href="/farmer-filing">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="16" /><line x1="8" y1="12" x2="16" y2="12" /></svg>
+                            <div class="quick-action-icon stat-card-icon-teal">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="16" /><line x1="8" y1="12" x2="16" y2="12" /></svg>
+                            </div>
                             @Lang.T("dashboard.newFarmer", "New Farmer")
                         </a>
                     </div>
                     <div class="col-6 col-md-3">
                         <a class="quick-action-btn w-100" href="/quotations">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="12" y1="18" x2="12" y2="12" /><line x1="9" y1="15" x2="15" y2="15" /></svg>
+                            <div class="quick-action-icon stat-card-icon-blue">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="12" y1="18" x2="12" y2="12" /><line x1="9" y1="15" x2="15" y2="15" /></svg>
+                            </div>
                             @Lang.T("dashboard.newQuotation", "New Quotation")
                         </a>
                     </div>
                     <div class="col-6 col-md-3">
                         <a class="quick-action-btn w-100" href="/purchases">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" /><line x1="3" y1="6" x2="21" y2="6" /><path d="M16 10a4 4 0 0 1-8 0" /></svg>
+                            <div class="quick-action-icon stat-card-icon-amber">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" /><line x1="3" y1="6" x2="21" y2="6" /><path d="M16 10a4 4 0 0 1-8 0" /></svg>
+                            </div>
                             @Lang.T("nav.purchase", "Purchase Register")
                         </a>
                     </div>
                     <div class="col-6 col-md-3">
                         <a class="quick-action-btn w-100" href="/reports">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10" /><line x1="12" y1="20" x2="12" y2="4" /><line x1="6" y1="20" x2="6" y2="14" /></svg>
+                            <div class="quick-action-icon stat-card-icon-violet">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10" /><line x1="12" y1="20" x2="12" y2="4" /><line x1="6" y1="20" x2="6" y2="14" /></svg>
+                            </div>
                             @Lang.T("nav.reports", "Reports")
                         </a>
                     </div>

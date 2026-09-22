@@ -4030,3 +4030,87 @@ the customer's original 15-stage case-workflow spec and the
 subsequent 49-section full-architecture spec. A standing item remains:
 the full CI re-verification pass owed once GitHub Actions capacity is
 confirmed recovered (see this file's own "CI note" section above).
+
+## Post-backlog: dashboard/Scheme Files redesign + Windows installer (2026-09-22)
+
+Two follow-up requests after the 17-wave backlog closed, neither of
+them a new feature: the existing dashboard and Scheme Files screens
+read as "not attractive"/"too compact," and the app needed a real
+Windows installer instead of a `.bat` file the end user has to run
+(and watch a command prompt scroll by) every time.
+
+**UI**: `Home.razor`'s six headline stat-cards each get a soft
+colour-tinted background (`stat-card-tint-*`, matching their existing
+icon colour) plus a hover lift, instead of flat white boxes sitting
+next to a coloured icon; the Financial Summary panel's plain
+label/value `<table>` is now five colour-coded tiles
+(`finance-tile-*` — paid=emerald, outstanding=rose, etc., same
+`--pk-*` palette the status badges already use) rather than unstyled
+text rows; Quick Actions got a coloured icon circle per button. On
+`SchemeFiles.razor`, the Scheme Dashboard's per-stage count cards now
+carry an icon, a colour, and the real `CaseStages.LabelsEn` label
+(previously a bare `status` string) and are filtered to
+`Where(sc => sc.Value > 0)` so an all-15-stages row doesn't render
+mostly-zero cards. The bigger change: the "Scheme Files" section was a
+single dense `<table>` with every action (status/timeline, presanction,
+delivery challan, subsidy schedule, portal/officer verification,
+closure, cancel/reopen) crammed into two `<td>`s per row -- genuinely
+the "more compact" complaint. Rebuilt as one `.scheme-file-card` per
+file: a header (file number, farmer, scheme, status badge(s), an
+"Open in wizard" button) over seven clearly labelled
+`.scheme-file-section` blocks, one per action group. Every `@bind`,
+`@onclick`, and conditional block is unchanged from the old table --
+only the surrounding HTML and CSS changed, verified with the same
+brace-balance + div-open/close-count check used throughout this port
+(MAUI still can't be compiled in this sandbox; see below). One small
+behavioural improvement, not a regression: the old table left the
+Presanction column and the "record presanction" form both blank
+when a file's `Status == CaseStages.PrSanction` and
+`PresanctionDate is null` (a real but silent gap); the new Presanction
+section shows "Not recorded yet." in that case instead of nothing.
+
+**Windows build fix, found via the customer's own real Windows run**
+(the first time this MAUI app was actually compiled with the Windows
+target -- this sandbox has no `maui-android`/Windows workload, so
+every prior `.razor` edit here had only ever been brace-balance
+checked): `ManufacturingCompanies.razor` had
+`id="edit-drip-@company.Id"` on two `InputCheckbox` *components* --
+Razor allows mixing a text literal and a C# expression in one
+attribute value on a plain HTML element (concatenated at runtime) but
+rejects it on a component attribute (`RZ9986`), since a component's
+`id` is captured via attribute splatting, not string concatenation.
+Fixed with a single interpolated-string expression,
+`id="@($"edit-drip-{company.Id}")"`, for both checkboxes.
+`Search.razor` also referenced `_results.Deliveries`, which doesn't
+exist -- `GlobalSearchLedger.Results` actually names that field
+`DeliveryChallans` (`GlobalSearchLedger.cs`); fixed both read sites.
+
+**Windows installer**: `run_maui_windows.bat` builds and launches a
+*Debug* binary and shows its own console window throughout -- fine for
+a developer's inner loop, not something to hand an end user as "the
+app." New `dotnet/installer/PushkarIrrigation.iss` (Inno Setup 6) wraps
+a self-contained win-x64 Release `dotnet publish` output into a normal
+Windows `Setup.exe`: Start Menu shortcut, optional Desktop icon, and a
+real uninstaller registered in Add/Remove Programs. New
+`build_installer.bat` is the one-time/per-release *build-machine* step
+that runs that publish and then invokes Inno Setup's `ISCC.exe`
+compiler to produce `installer\PushkarIrrigationSetup.exe`. Neither the
+installer nor the installed app ever opens a command prompt: the app is
+a WinExe (MAUI/WinUI3 `OutputType=Exe`, not a console app), and Inno
+Setup's own wizard is a GUI from start to finish. `WindowsAppSDKSelfContained`
+(already `true` in `PushkarIrrigation.Maui.csproj`, from the earlier
+unpackaged-Windows-App-SDK crash fix -- see the "Confirmed on a real
+Windows run" comment on that property) means the published output
+already bundles its own Windows App SDK runtime, so the installer has
+no separate runtime prerequisite to chain. Inno Setup 6 itself
+(free, https://jrsoftware.org/isdl.php) is a prerequisite on the build
+machine only, not on the machine the installer later runs on. This
+could not be built or run in this sandbox (no Windows, no Inno Setup,
+and MAUI's own Windows target needs the `maui-android`/`-windows`
+workloads this environment doesn't have) -- the `.iss` script and
+`.bat` were written and reviewed carefully but are unverified until a
+real Windows build machine runs `build_installer.bat`.
+
+405/405 backend tests still pass (this wave touched no C# behind the
+test project's own reach -- two razor-attribute/property-name fixes,
+CSS/razor UI changes, and the new `.iss`/`.bat` installer files).
