@@ -1,0 +1,90 @@
+name: Build Windows installer (.NET MAUI app)
+
+# Produces the actual downloadable PushkarIrrigationSetup.exe for the
+# .NET MAUI port (dotnet/), the same way build-windows.yml already does
+# for the older Python/React app: this Linux dev sandbox has no Windows
+# and no Inno Setup, so a real windows-latest GitHub Actions runner is
+# the only place that file can actually be built. Mirrors
+# dotnet/build_installer.bat's own two steps (self-contained Release
+# publish, then Inno Setup) exactly, just running in CI instead of on a
+# developer's machine.
+#
+# Two ways to get the file:
+# - Actions tab -> this workflow -> "Run workflow" on any branch, any
+#   time -- the build is attached to that run as a downloadable
+#   artifact ("PushkarIrrigationSetup"), no tag needed.
+# - Push a tag like "dotnet-v1.0.0" -> also publishes a GitHub Release
+#   with PushkarIrrigationSetup.exe attached, so anyone can grab it
+#   straight from the repo's Releases page. Namespaced "dotnet-v*"
+#   (not "v*") so it can't collide with build-windows.yml's own tag
+#   scheme for the older Python app in the same repo.
+
+on:
+  workflow_dispatch: {}
+  push:
+    tags:
+      - "dotnet-v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Install MAUI workload
+        run: dotnet workload install maui --skip-sign-check
+
+      - name: Publish self-contained win-x64 Release build
+        working-directory: dotnet/src/PushkarIrrigation.Maui
+        run: dotnet publish PushkarIrrigation.Maui.csproj -f net10.0-windows10.0.19041.0 -c Release -r win-x64 --self-contained true -p:WindowsPackageType=None
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $iscc "dotnet\installer\PushkarIrrigation.iss"
+
+      - name: Smoke-test the installer actually installs and launches
+        shell: pwsh
+        run: |
+          Start-Process -FilePath "dotnet\installer\PushkarIrrigationSetup.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait
+          $exePath = "$env:ProgramFiles\Pushkar Irrigation\PushkarIrrigation.Maui.exe"
+          if (-not (Test-Path $exePath)) { throw "Install did not produce $exePath" }
+          $proc = Start-Process -FilePath $exePath -PassThru
+          Start-Sleep -Seconds 8
+          if ($proc.HasExited) { throw "App exited immediately (exit code $($proc.ExitCode))" }
+          Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+          Write-Host "Install + launch OK"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PushkarIrrigationSetup
+          path: dotnet/installer/PushkarIrrigationSetup.exe
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/dotnet-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dotnet/installer/PushkarIrrigationSetup.exe
+          body: |
+            Download **PushkarIrrigationSetup.exe** below and run it.
+
+            It installs Pushkar Irrigation (Start Menu entry, optional
+            Desktop shortcut, and an uninstaller under Settings ->
+            Apps), then opens the app automatically. Windows may show a
+            SmartScreen warning since this isn't a paid-for
+            code-signing certificate -- click "More info" -> "Run
+            anyway".
+          generate_release_notes: true

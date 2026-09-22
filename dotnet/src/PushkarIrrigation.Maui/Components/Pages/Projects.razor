@@ -61,7 +61,7 @@ else
                     <option value="0">-- select farmer --</option>
                     @foreach (var f in _farmers)
                     {
-                        <option value="@f.Id">@f.Name</option>
+                        <option value="@f.Id">@f.Name@(string.IsNullOrEmpty(f.Mobile) ? "" : $" ({f.Mobile})")</option>
                     }
                 </select>
             </div>
