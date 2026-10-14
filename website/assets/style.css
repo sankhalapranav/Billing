@@ -545,3 +545,153 @@
     @media (max-width: 420px) {
       .cat-grid { grid-template-columns: 1fr; }
     }
+
+    /* ================= Catalogue ================= */
+    .cat-filters {
+      display: grid; grid-template-columns: 2fr repeat(4, 1fr) auto; gap: 12px; align-items: end;
+      background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; box-shadow: var(--shadow);
+    }
+    .cat-filters label { font-size: 13.5px; }
+    .cat-filters input, .cat-filters select { min-height: 46px; padding: 10px 12px; }
+    .result-count { margin: 18px 0 14px; color: var(--muted); font-weight: 600; font-size: 15px; }
+    .empty-state { text-align: center; background: #fff; border: 1px dashed var(--green); border-radius: var(--radius); padding: 30px 20px; }
+    .empty-state p { color: var(--muted); margin-bottom: 16px; max-width: 560px; margin-left: auto; margin-right: auto; }
+    .catalogue-notice { margin-top: 28px; }
+    .media-btn, .title-btn, .link-btn { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+    .media-btn { display: block; width: 100%; }
+    .title-btn:hover { color: var(--green); }
+    .link-btn { color: var(--green); font-weight: 600; text-decoration: underline; }
+    button.link-more { background: none; border: 0; cursor: pointer; font-family: inherit; }
+    .brand-line { font-size: 13.5px; font-weight: 700; color: var(--green); letter-spacing: .2px; }
+    .price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 10px 12px; border-radius: 12px; background: var(--lime-soft); }
+    .price small { flex-basis: 100%; color: var(--muted); font-size: 13px; }
+    .price-our { font-size: 20px; font-weight: 800; color: var(--forest); }
+    .price-mrp { font-weight: 700; color: var(--muted); }
+    .price-sep { color: var(--muted); }
+    .price-badge { font-size: 12.5px; font-weight: 700; color: var(--forest); background: #fff; border-radius: 999px; padding: 2px 8px; }
+    .price-request { background: var(--cream); border: 1px solid var(--line); }
+    .price-req { font-weight: 800; color: var(--forest); font-size: 16px; }
+    .price-mrp-only { flex-basis: 100%; font-size: 13.5px; color: var(--muted); font-weight: 600; }
+    .stock { display: inline-block; margin-top: 12px; font-size: 14px; font-weight: 700; padding: 4px 10px; border-radius: 8px; }
+    .stock.in { background: var(--green-soft); color: var(--forest); }
+    .stock.out { background: #FDECEC; color: #8A1F1F; }
+
+    .product-dialog {
+      width: min(980px, calc(100vw - 24px)); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); padding: 0; border: 0; border-radius: 24px;
+      background: var(--cream); color: var(--ink); box-shadow: 0 30px 80px rgba(15,56,32,0.35); overflow: auto;
+    }
+    .product-dialog::backdrop { background: rgba(15, 35, 22, 0.55); }
+    .dialog-close {
+      position: sticky; top: 12px; float: right; margin: 12px 12px 0 0; z-index: 3; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line);
+      background: #fff; color: var(--forest); display: grid; place-items: center; cursor: pointer;
+    }
+    .dialog-close svg { width: 22px; height: 22px; }
+    .dlg-grid { display: grid; grid-template-columns: 1fr 1.1fr; gap: 28px; padding: 28px; }
+    .dlg-grid .detail-media { aspect-ratio: 4 / 3; }
+    .dlg-grid .price { margin-top: 18px; }
+    .model-line { margin-top: 8px; color: var(--muted); }
+    .spec-head { font-size: 17px; color: var(--forest); margin: 24px 0 10px; }
+    .spec-table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); font-size: 15px; }
+    .spec-table th, .spec-table td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    .spec-table th { width: 40%; color: var(--muted); font-weight: 600; }
+    .spec-table tr:last-child th, .spec-table tr:last-child td { border-bottom: 0; }
+    .source-line { margin-top: 16px; font-size: 14px; color: var(--muted); }
+    .source-line a { color: var(--green); font-weight: 600; }
+
+    /* Brand sections */
+    .brand-section { padding: 56px 0; border-bottom: 1px solid var(--line); }
+    .brand-section:nth-of-type(even) { background: #fff; }
+    .brand-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 18px; flex-wrap: wrap; margin-bottom: 24px; }
+    .brand-head h2 { font-size: clamp(26px, 3.2vw, 36px); color: var(--forest); font-weight: 800; }
+    .brand-head p { color: var(--muted); margin-top: 6px; }
+    .brand-links { display: flex; flex-wrap: wrap; gap: 10px; }
+    .btn-ghost-dark { border-color: var(--line); color: var(--forest); background: #fff; }
+    .btn-ghost-dark:hover { border-color: var(--green); }
+    .brand-pending { background: var(--cream); border: 1px dashed rgba(22,75,45,0.35); border-radius: var(--radius); padding: 22px; display: flex; gap: 18px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+    .brand-section:nth-of-type(odd) .brand-pending { background: #fff; }
+    .brand-pending p { color: var(--muted); max-width: 720px; }
+    .brand-pending strong { color: var(--forest); }
+    .brand-jump { margin: 0; }
+    a.chip { text-decoration: none; display: inline-flex; align-items: center; }
+
+    /* ================= Dealer tools ================= */
+    body.dealer { background: var(--cream); }
+    .dealer-top { background: #fff; border-bottom: 1px solid var(--line); }
+    .dealer-top-inner { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 72px; }
+    .dealer-main { padding-top: 28px; padding-bottom: 60px; }
+    .dealer-main h1 { font-size: clamp(26px, 3vw, 34px); color: var(--forest); margin-bottom: 16px; }
+    .dealer-main code { background: var(--green-soft); padding: 1px 6px; border-radius: 6px; font-size: .92em; }
+    .dealer-card { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; margin-top: 22px; box-shadow: var(--shadow); }
+    .dealer-card h2 { font-size: 21px; color: var(--forest); }
+    .dealer-card h3 { font-size: 17px; color: var(--forest); margin-top: 24px; }
+    .dealer-card .muted-note { margin-top: 8px; }
+    .calc-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 22px; margin-top: 16px; }
+    .calc-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    label.check { display: flex; align-items: center; gap: 10px; font-weight: 600; min-height: 48px; }
+    label.check input { width: 22px; height: 22px; min-height: 0; flex: none; accent-color: var(--forest); }
+    .calc-out { background: var(--forest); color: #fff; border-radius: 16px; padding: 20px; }
+    .calc-wait { color: #D3E4D6; }
+    .calc-dl { display: grid; grid-template-columns: 1fr auto; gap: 8px 14px; margin: 0; }
+    .calc-dl dt { color: #B9CFBE; font-size: 14.5px; }
+    .calc-dl dd { margin: 0; text-align: right; font-weight: 600; }
+    .calc-dl strong { color: var(--lime); font-size: 18px; }
+    .calc-note { margin-top: 14px; font-size: 13.5px; color: #B9CFBE; }
+    .def-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 14px; }
+    .def-row { display: grid; grid-template-columns: 1.3fr 1fr 90px; gap: 8px; align-items: center; background: var(--cream); border-radius: 12px; padding: 8px 10px; }
+    .def-row span { font-weight: 600; font-size: 15px; }
+    .def-row select, .def-row input { min-height: 42px; padding: 8px 10px; background: #fff; }
+    .dealer-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .toolbar-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .file-btn { position: relative; overflow: hidden; }
+    .file-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+    .table-filters { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; margin-top: 16px; max-width: 640px; }
+    .table-wrap { position: relative; overflow-x: auto; margin-top: 12px; border: 1px solid var(--line); border-radius: 14px; }
+    .dealer-table { width: 100%; border-collapse: collapse; font-size: 15px; min-width: 640px; }
+    .dealer-table th, .dealer-table td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    .dealer-table thead th { background: var(--cream); font-size: 13.5px; color: var(--muted); }
+    .dealer-table td small { display: block; color: var(--muted); font-size: 13px; }
+    .dealer-table tr.is-hidden td { opacity: .55; }
+    .dealer-table td a { color: var(--green); word-break: break-all; }
+    .st { display: inline-block; font-size: 13px; font-weight: 700; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+    .st-confirmed { background: var(--green-soft); color: var(--forest); }
+    .st-needs_input { background: #FFF3D6; color: #6B4E00; }
+    .st-enquiry { background: #E8EEF6; color: #23405F; }
+    .tag-warn { color: #8A6100; font-weight: 700; }
+    .confirm-list { margin: 10px 0 0; padding-left: 20px; display: grid; gap: 6px; color: var(--ink); font-size: 15px; }
+    .edit-dialog { width: min(920px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); border: 0; border-radius: 20px; padding: 0; background: #fff; box-shadow: 0 30px 80px rgba(15,56,32,0.35); }
+    .edit-dialog::backdrop { background: rgba(15,35,22,0.55); }
+    .edit-dialog form { padding: 24px; }
+    .edit-dialog h2 { color: var(--forest); font-size: 22px; margin-bottom: 12px; }
+    .edit-dialog fieldset { border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin: 0 0 16px; }
+    .edit-dialog legend { font-weight: 700; color: var(--forest); padding: 0 6px; }
+    .inline-field { display: flex; gap: 8px; }
+    .calc-live { margin-top: 14px; background: var(--lime-soft); border-radius: 12px; padding: 12px 14px; font-size: 15px; }
+    .edit-actions { display: flex; flex-wrap: wrap; gap: 10px; position: sticky; bottom: 0; background: #fff; padding-top: 10px; }
+    .btn-danger { border-color: #E3B4B4; color: #8A1F1F; background: #fff; margin-left: auto; }
+    .btn-danger:hover { background: #FDECEC; }
+    .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 90; background: var(--forest-deep); color: #fff; padding: 12px 18px; border-radius: 12px; box-shadow: var(--shadow-lg); max-width: calc(100vw - 32px); }
+
+    @media (max-width: 1024px) {
+      .cat-filters { grid-template-columns: repeat(3, 1fr); }
+      .cat-filters .f-search { grid-column: 1 / -1; }
+    }
+    @media (max-width: 920px) {
+      .dlg-grid { grid-template-columns: 1fr; padding: 20px; gap: 18px; }
+      .calc-grid { grid-template-columns: 1fr; }
+      .def-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 640px) {
+      .cat-filters { grid-template-columns: 1fr 1fr; padding: 14px; gap: 10px; }
+      .cat-filters #fReset { grid-column: 1 / -1; }
+      .calc-inputs { grid-template-columns: 1fr; }
+      .table-filters { grid-template-columns: 1fr; }
+      .dealer-card { padding: 18px; }
+      .edit-dialog form { padding: 16px; }
+      .brand-pending .btn { width: 100%; }
+      .brand-links .btn { flex: 1 1 100%; }
+      .def-row { grid-template-columns: 1fr 1fr; }
+      .def-row span { grid-column: 1 / -1; }
+      .product-dialog { border-radius: 18px; }
+      .btn-danger { margin-left: 0; }
+      .btn { white-space: normal; text-align: center; }
+    }

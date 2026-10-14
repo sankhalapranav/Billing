@@ -8,17 +8,21 @@ Fonts (DM Sans + Noto Sans Devanagari) and the Google Map on the Contact page.
 ```
 website/
 ├── index.html                  Home
-├── products.html               All 13 products, with category filters
+├── products.html               Shop product range (13 products)
 ├── product-*.html              One page per product (13 pages)
+├── catalogue.html              Searchable catalogue: name/model search, brand, category, price and spec filters
+├── brands.html                 Sections for Paragon Irrigation, Rainmaker, Bonhoeffer Machines, George Maijo, Neptune
 ├── drip-bundle.html            Drip bundle request form
-├── brands.html                 Brands
-├── subsidy.html                Subsidy assistance and documents
-├── about.html                  About us
-├── contact.html                Address, call, WhatsApp, enquiry form, map
-├── assets/style.css            Shared design for every page
-├── assets/main.js              Menu, WhatsApp messages, filters, forms
-├── assets/favicon.svg          Browser tab icon
-└── images/                     Put your product photos here (see below)
+├── subsidy.html, about.html, contact.html
+├── dealer.html                 Dealer tool: products, prices, CSV export/import (not for customers)
+├── assets/style.css            Shared design
+├── assets/main.js              Menu, WhatsApp messages, forms
+├── assets/catalogue.js         Catalogue search, filters, product details, price display
+├── assets/catalogue-data.js    THE PUBLIC PRODUCT DATA (no costs). Edit via dealer.html
+├── assets/dealer.js            Dealer pricing logic
+├── data/product-data.csv       Spreadsheet of all products with every pricing column
+├── data/official-sources.csv   Manufacturer sources and import status
+└── images/                     Product photos (see below)
 ```
 
 Layout: on desktop (wider than 1240px) the full menu shows in the header.
@@ -29,6 +33,61 @@ On tablets and phones it collapses to a ☰ menu button. Product grids show
 
 Keep the folder together and double-click `index.html` to open it in Chrome,
 Edge or Firefox. All pages link to each other and work without a server.
+
+## Catalogue and prices
+
+**How prices appear to customers**
+- A product shows a price only when its status is **Confirmed** in the dealer tool:
+  "₹X Confirmed Selling Price", or "MRP ₹X | Our Price ₹Y" when the MRP is
+  marked verified for that exact model and is higher than your price.
+- Every other product shows **Price on Request**, a **Get Latest Price**
+  WhatsApp button and a **Request a Quotation** button. Each WhatsApp message
+  names the product and model.
+- No discounts, offers or MRPs appear unless you enter and verify them.
+
+**Using the dealer tool (`dealer.html`)**
+1. Open `dealer.html` in Chrome or Edge on the shop computer.
+2. Click **Edit** on a product. Enter the purchase cost, whether it includes
+   GST, the GST rate, any additional costs (freight and so on, ex-GST), and the
+   method (markup % or gross margin %) with its percentage. Alternatively, set
+   a default per category at the top.
+   - Markup: price = cost × (1 + markup%). ₹1,000 at 45% → ₹1,450 (+ GST).
+   - Gross margin: price = cost ÷ (1 − margin%). ₹1,000 at 45% → ₹1,818 (+ GST).
+   - If the cost includes GST, GST is removed first, so it is never counted twice.
+3. Choose **Price status → Confirmed** only when you are sure. Choose "Enquiry
+   for Price" to keep it hidden on purpose.
+4. Tick **Hide from website** for discontinued products. The record is kept.
+5. Click **Publish catalogue-data.js**. Copy the downloaded file into
+   `assets/` (replacing the old one) and upload the website again.
+6. Click **Export CSV (Excel)** as your backup. **Import CSV** restores it on
+   another computer.
+
+**Important limits (static website):**
+- There is no login and no database. Dealer data lives in that one browser
+  and in your CSV exports.
+- Clearing browser data erases it, so export CSVs regularly.
+- CSV exports contain purchase costs. Never upload them to the website.
+- The published `catalogue-data.js` contains no costs or margins.
+- `dealer.html` holds no costs itself and is marked "noindex". It is safest
+  to leave it out when uploading the website.
+
+For pricing that is shared by several people or devices, with a login, use a
+backend instead. A simple option is a Google Sheet as the product list, with
+the catalogue reading a published CSV. A sturdier option is a small hosted
+database (for example Supabase or Firebase) with a staff login.
+
+**Adding manufacturer catalogues (Paragon Irrigation, Rainmaker, Bonhoeffer
+Machines, George Maijo, Neptune)**
+These official websites could not be reached when this catalogue was built,
+so no manufacturer products, photos, specifications or MRPs are included yet.
+To add products:
+- Use **+ Add product** in the dealer tool. Copy the exact name, model and
+  specifications from the official product page.
+- Paste the page link into "Official source URL" and set "Source last checked".
+- Use only photos you are allowed to use, such as manufacturer-provided media
+  or your own photos.
+- Each brand's section on `brands.html` fills in automatically when products
+  with that brand name exist.
 
 ## Editing text
 
@@ -108,7 +167,10 @@ large button on your Google Site that links to it.
 
 Pasting code into **Insert → Embed → Embed code** does not work for this
 version, because the pages share files in `assets/` and link to each other.
-Embed the published link instead.
+Embed the published link instead. Your existing Google Site
+(https://sites.google.com/view/pushkarirrigation/home) can keep its pages and
+add a button or embed pointing to the hosted website, for example its
+`catalogue.html`.
 
 ## What needs an external service
 
