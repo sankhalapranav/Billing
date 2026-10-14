@@ -1,626 +1,1135 @@
-<!doctype html>
-<html lang="en">
+<!DOCTYPE html>
+<html lang="mr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Pushkar Irrigation — Jamner</title>
-  <meta name="description" content="Pushkar Irrigation, Jamner (Jalgaon): drip and sprinkler irrigation systems, field design, government subsidy paperwork, installation and service for farmers.">
-  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <title>Pushkar Irrigation, Jamner | पुष्कर इरिगेशन — Drip, Sprinkler &amp; Farm Equipment</title>
+  <meta name="description" content="Pushkar Irrigation (पुष्कर इरिगेशन), Jamner, Jalgaon: drip irrigation, drip bundles, sprinkler systems, PVC pipes, pumps and motors, power weeders, seeders, chaff cutters, brush cutters, spray pumps, mulching film and subsidy document assistance. Call 7058437413.">
+  <meta name="theme-color" content="#164B2D">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Pushkar Irrigation">
+  <meta property="og:title" content="Pushkar Irrigation, Jamner | पुष्कर इरिगेशन">
+  <meta property="og:description" content="Smart Irrigation. Better Farming. Drip &amp; sprinkler systems, pipes, pumps and farm equipment in Jamner, Jalgaon. Call or WhatsApp 7058437413.">
+  <meta property="og:locale" content="mr_IN">
+  <meta property="og:locale:alternate" content="en_IN">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23164B2D'/%3E%3Cpath d='M32 11c7 9.5 13.5 17.5 13.5 25a13.5 13.5 0 0 1-27 0C18.5 28.5 25 20.5 32 11Z' fill='%23D8F27A'/%3E%3Cpath d='M32 49V33m0 6c-4-1-6-3.5-6.5-7m6.5 4c3.5-.8 5.5-3 6-6' stroke='%23164B2D' stroke-width='2.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&family=Noto+Sans+Devanagari:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Store",
+    "name": "Pushkar Irrigation",
+    "alternateName": "पुष्कर इरिगेशन",
+    "telephone": "+91-7058437413",
+    "address": {
+      "@type": "PostalAddress",
+      "streetAddress": "Ground, 453/1/1, 3270/17, Manikant, 10th Lane, Anand Nagar",
+      "addressLocality": "Jamner",
+      "addressRegion": "Maharashtra",
+      "postalCode": "424206",
+      "addressCountry": "IN"
+    }
+  }
+  </script>
   <style>
     :root {
-      --teal: #0d9488;
-      --teal-dark: #0f766e;
-      --teal-light: #ccfbf1;
-      --blue: #0ea5e9;
-      --green: #16a34a;
-      --amber: #d97706;
-      --amber-light: #fef3c7;
-      --deep: #0b2b2c;
-      --deep-2: #0b2440;
-      --bg: #f6faf9;
-      --card: #ffffff;
-      --border: #e2e8ee;
-      --text: #1e2a33;
-      --muted: #5b6b7a;
-      --radius: 16px;
-      --shadow: 0 10px 30px rgba(15, 42, 47, 0.08);
-      --max: 1140px;
+      --forest: #164B2D;
+      --forest-deep: #0F3820;
+      --green: #287844;
+      --green-soft: #E6F1E3;
+      --lime: #D8F27A;
+      --lime-soft: #F1FAD0;
+      --cream: #F7F8EF;
+      --card: #FFFFFF;
+      --ink: #15231A;
+      --muted: #4E5D53;
+      --line: #E1E6D8;
+      --wa: #1FAF5A;
+      --wa-dark: #178A47;
+      --radius: 20px;
+      --radius-sm: 12px;
+      --shadow: 0 1px 2px rgba(22, 75, 45, 0.06), 0 8px 24px rgba(22, 75, 45, 0.07);
+      --shadow-lg: 0 2px 4px rgba(22, 75, 45, 0.06), 0 18px 44px rgba(22, 75, 45, 0.13);
+      --max: 1200px;
+      --header-h: 76px;
     }
-    * { box-sizing: border-box; }
-    html { scroll-behavior: smooth; }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; scroll-padding-top: calc(var(--header-h) + 12px); -webkit-text-size-adjust: 100%; }
     body {
       margin: 0;
-      font-family: "Noto Sans", "Noto Sans Devanagari", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-      color: var(--text);
-      background: var(--bg);
-      line-height: 1.6;
+      overflow-x: clip;
+      font-family: "DM Sans", "Noto Sans Devanagari", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      font-size: 17px;
+      line-height: 1.65;
+      color: var(--ink);
+      background: var(--cream);
     }
-    img, svg { display: block; }
+    :lang(mr), .mr { font-family: "Noto Sans Devanagari", "DM Sans", system-ui, sans-serif; }
+    img { max-width: 100%; display: block; }
+    svg { display: block; }
     a { color: inherit; }
-    .wrap { max-width: var(--max); margin: 0 auto; padding: 0 20px; }
-
-    /* ---------- Header ---------- */
-    header {
-      position: sticky; top: 0; z-index: 50;
-      background: rgba(255, 255, 255, 0.92);
-      backdrop-filter: blur(10px);
-      border-bottom: 1px solid var(--border);
-    }
-    .nav { display: flex; align-items: center; justify-content: space-between; height: 68px; gap: 16px; }
-    .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; }
-    .brand-name { font-weight: 800; letter-spacing: 0.5px; font-size: 1.05rem; line-height: 1.1; }
-    .brand-name small { display: block; font-weight: 600; color: var(--teal-dark); font-size: 0.8rem; letter-spacing: 0; }
-    .nav-links { display: flex; align-items: center; gap: 22px; }
-    .nav-links a { text-decoration: none; font-weight: 500; color: var(--muted); font-size: 0.95rem; }
-    .nav-links a:hover { color: var(--teal-dark); }
-    .lang-btn {
-      border: 1px solid var(--teal); background: transparent; color: var(--teal-dark);
-      border-radius: 999px; padding: 6px 14px; font: inherit; font-weight: 600; font-size: 0.85rem; cursor: pointer;
-    }
-    .lang-btn:hover { background: var(--teal-light); }
-    .menu-btn { display: none; background: none; border: 0; padding: 8px; cursor: pointer; color: var(--text); }
+    h1, h2, h3, h4 { line-height: 1.25; margin: 0; color: var(--ink); }
+    p { margin: 0; }
+    .wrap { width: 100%; max-width: var(--max); margin: 0 auto; padding: 0 24px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+    :focus-visible { outline: 3px solid var(--green); outline-offset: 3px; border-radius: 6px; }
+    .skip { position: absolute; left: 12px; top: -60px; background: var(--forest); color: #fff; padding: 10px 16px; border-radius: 8px; z-index: 100; text-decoration: none; }
+    .skip:focus { top: 12px; }
 
     /* ---------- Buttons ---------- */
     .btn {
-      display: inline-flex; align-items: center; gap: 8px;
-      padding: 13px 22px; border-radius: 999px; font-weight: 700; text-decoration: none;
-      transition: transform 0.15s ease, box-shadow 0.15s ease; border: 0; cursor: pointer; font: inherit; font-weight: 700;
+      display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+      min-height: 48px; padding: 12px 22px; border-radius: 999px; border: 2px solid transparent;
+      font: inherit; font-size: 16px; font-weight: 700; text-decoration: none; cursor: pointer; white-space: nowrap;
+      transition: background-color .18s ease, color .18s ease, border-color .18s ease, transform .18s ease, box-shadow .18s ease;
     }
     .btn:hover { transform: translateY(-1px); }
-    .btn-primary { background: #fff; color: var(--teal-dark); box-shadow: 0 8px 20px rgba(0,0,0,0.15); }
-    .btn-whatsapp { background: #25d366; color: #fff; }
-    .btn-outline { border: 2px solid rgba(255,255,255,0.7); color: #fff; }
-    .btn-teal { background: var(--teal); color: #fff; }
+    .btn:active { transform: none; }
+    .btn svg { width: 20px; height: 20px; flex: none; }
+    .btn-lime { background: var(--lime); color: var(--forest-deep); box-shadow: 0 6px 18px rgba(216, 242, 122, 0.35); }
+    .btn-lime:hover { background: #E4F795; }
+    .btn-green { background: var(--forest); color: #fff; }
+    .btn-green:hover { background: var(--green); }
+    .btn-wa { background: var(--wa); color: #fff; }
+    .btn-wa:hover { background: var(--wa-dark); }
+    .btn-ghost-light { border-color: rgba(255,255,255,0.55); color: #fff; background: rgba(255,255,255,0.06); }
+    .btn-ghost-light:hover { background: rgba(255,255,255,0.14); border-color: #fff; }
+    .btn-outline { border-color: var(--forest); color: var(--forest); background: transparent; }
+    .btn-outline:hover { background: var(--forest); color: #fff; }
+    .btn-sm { min-height: 42px; padding: 9px 16px; font-size: 15px; }
+    .btn-block { width: 100%; }
+
+    /* ---------- Header ---------- */
+    .site-header {
+      position: sticky; top: 0; z-index: 50; height: var(--header-h);
+      background: rgba(247, 248, 239, 0.92); backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px);
+      border-bottom: 1px solid transparent; transition: border-color .2s ease, box-shadow .2s ease;
+    }
+    .site-header.scrolled { border-bottom-color: var(--line); box-shadow: 0 4px 18px rgba(22,75,45,0.06); }
+    .header-inner { height: 100%; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+    .logo { display: flex; align-items: center; gap: 12px; text-decoration: none; flex: none; }
+    .logo-mark { width: 46px; height: 46px; flex: none; }
+    .logo-text { display: flex; flex-direction: column; line-height: 1.15; }
+    .logo-text .mr { font-size: 19px; font-weight: 800; color: var(--forest); }
+    .logo-text .en { font-size: 12.5px; font-weight: 700; letter-spacing: 1.6px; text-transform: uppercase; color: var(--green); }
+    .main-nav { display: flex; align-items: center; gap: 4px; }
+    .main-nav a {
+      text-decoration: none; font-weight: 600; font-size: 15.5px; color: var(--muted);
+      padding: 8px 12px; border-radius: 999px; transition: color .15s ease, background-color .15s ease;
+    }
+    .main-nav a:hover, .main-nav a.active { color: var(--forest); background: var(--green-soft); }
+    .header-cta { display: flex; align-items: center; gap: 10px; }
+    .menu-toggle {
+      display: none; width: 46px; height: 46px; border-radius: 12px; border: 1px solid var(--line);
+      background: #fff; cursor: pointer; align-items: center; justify-content: center; color: var(--forest);
+    }
+    .menu-toggle svg { width: 24px; height: 24px; }
+    .menu-toggle .icon-close { display: none; }
+    .menu-open .menu-toggle .icon-open { display: none; }
+    .menu-open .menu-toggle .icon-close { display: block; }
 
     /* ---------- Hero ---------- */
-    .hero {
-      position: relative; overflow: hidden; color: #fff;
-      background:
-        radial-gradient(1200px 500px at 85% -10%, rgba(45, 212, 191, 0.35), transparent 60%),
-        linear-gradient(135deg, var(--deep) 0%, #0f4c4a 50%, var(--deep-2) 100%);
+    .hero { padding: 36px 0 70px; }
+    .hero-grid { display: grid; grid-template-columns: 1.02fr 1fr; gap: 48px; align-items: center; }
+    .eyebrow {
+      display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; letter-spacing: .4px;
+      color: var(--green); background: var(--green-soft); padding: 6px 14px; border-radius: 999px;
     }
-    .hero-grid { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 40px; align-items: center; padding: 80px 0 110px; }
-    .om { display: inline-block; font-size: 0.9rem; color: #99f6e4; letter-spacing: 2px; margin-bottom: 10px; }
-    .hero h1 { font-size: clamp(2.1rem, 5vw, 3.4rem); line-height: 1.15; margin: 0 0 18px; font-weight: 800; }
-    .hero h1 span { color: #5eead4; }
-    .hero p.lead { font-size: 1.12rem; color: #d5ecea; max-width: 560px; margin: 0 0 28px; }
-    .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; }
-    .hero-badges { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 30px; }
-    .pill { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.18); padding: 6px 14px; border-radius: 999px; font-size: 0.88rem; }
-    .hero-art { width: 100%; height: auto; filter: drop-shadow(0 20px 40px rgba(0,0,0,0.3)); }
-    .wave { position: absolute; bottom: -1px; left: 0; width: 100%; height: 70px; }
+    .eyebrow::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+    .hero h1 { font-family: "Noto Sans Devanagari", sans-serif; font-size: clamp(34px, 5.2vw, 60px); font-weight: 800; color: var(--forest); margin: 18px 0 10px; letter-spacing: -0.3px; line-height: 1.22; }
+    .hero h1 .hl { position: relative; white-space: nowrap; }
+    .hero h1 .hl::after { content: ""; position: absolute; left: -2px; right: -2px; bottom: 6%; height: 30%; background: var(--lime); z-index: -1; border-radius: 6px; }
+    .hero h1 .hl { z-index: 0; }
+    .hero .subtitle { font-size: clamp(20px, 2.2vw, 26px); font-weight: 700; color: var(--green); margin-bottom: 18px; }
+    .hero .desc { font-size: 18px; color: var(--muted); max-width: 560px; margin-bottom: 28px; }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 30px; }
+    .highlights { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; max-width: 560px; }
+    .highlight { display: flex; align-items: center; gap: 10px; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; }
+    .highlight .hi-icon { width: 38px; height: 38px; border-radius: 10px; background: var(--lime-soft); color: var(--forest); display: grid; place-items: center; flex: none; }
+    .highlight .hi-icon svg { width: 22px; height: 22px; }
+    .highlight span { font-size: 14px; font-weight: 600; line-height: 1.3; }
+    .highlight small { display: block; font-weight: 500; color: var(--muted); font-size: 12.5px; }
+
+    .hero-visual { position: relative; }
+    .hero-photo {
+      position: relative; aspect-ratio: 5 / 5.2; border-radius: 28px; overflow: hidden;
+      background: linear-gradient(180deg, #CFE8C4 0%, #A9D39A 52%, #6E5236 52.2%, #5A4129 100%);
+      box-shadow: var(--shadow-lg);
+    }
+    .hero-photo .illus { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .hero-photo img.photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .hero-badge {
+      position: absolute; left: -18px; bottom: 34px; background: #fff; border-radius: 16px; padding: 14px 18px;
+      box-shadow: var(--shadow-lg); display: flex; align-items: center; gap: 12px; max-width: 280px;
+    }
+    .hero-badge .dot { width: 44px; height: 44px; border-radius: 12px; background: var(--forest); color: var(--lime); display: grid; place-items: center; flex: none; }
+    .hero-badge .dot svg { width: 24px; height: 24px; }
+    .hero-badge strong { display: block; font-size: 15px; color: var(--forest); }
+    .hero-badge span { font-size: 13.5px; color: var(--muted); }
+    .hero-tag {
+      position: absolute; right: 18px; top: 18px; background: var(--lime); color: var(--forest-deep);
+      font-weight: 700; font-size: 13.5px; padding: 8px 14px; border-radius: 999px; box-shadow: var(--shadow);
+    }
 
     /* ---------- Sections ---------- */
-    section { padding: 80px 0; }
-    .eyebrow { color: var(--teal); font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px; font-size: 0.8rem; }
-    h2 { font-size: clamp(1.6rem, 3.2vw, 2.3rem); margin: 6px 0 12px; line-height: 1.25; }
-    .section-head { max-width: 680px; margin-bottom: 44px; }
-    .section-head p { color: var(--muted); margin: 0; }
-    .center { text-align: center; margin-left: auto; margin-right: auto; }
+    section { padding: 84px 0; }
+    .section-head { max-width: 740px; margin-bottom: 42px; }
+    .section-head.center { margin-left: auto; margin-right: auto; text-align: center; }
+    .kicker { display: inline-block; font-size: 14px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; color: var(--green); margin-bottom: 10px; }
+    .section-head h2 { font-size: clamp(28px, 3.6vw, 42px); font-weight: 800; color: var(--forest); letter-spacing: -0.3px; }
+    .section-head h2 .en-sub { display: block; font-family: "DM Sans", sans-serif; font-size: .5em; font-weight: 700; color: var(--green); letter-spacing: 0; margin-top: 6px; }
+    .section-head p { color: var(--muted); font-size: 17.5px; margin-top: 14px; }
 
-    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
-    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
-    .card {
-      background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
-      padding: 26px; box-shadow: 0 1px 2px rgba(15,42,47,0.04);
-      transition: box-shadow 0.2s ease, transform 0.2s ease;
+    /* ---------- Products ---------- */
+    .products { background: #fff; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .filter-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: -12px 0 30px; }
+    .chip {
+      border: 1px solid var(--line); background: var(--cream); color: var(--ink); border-radius: 999px;
+      padding: 8px 16px; min-height: 42px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
+      transition: background-color .15s ease, color .15s ease, border-color .15s ease;
     }
-    .card:hover { box-shadow: var(--shadow); transform: translateY(-3px); }
-    .card h3 { margin: 14px 0 8px; font-size: 1.15rem; }
-    .card p { margin: 0; color: var(--muted); font-size: 0.97rem; }
-    .icon {
-      width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center;
-      background: var(--teal-light); color: var(--teal-dark);
+    .chip:hover { border-color: var(--green); }
+    .chip[aria-pressed="true"] { background: var(--forest); border-color: var(--forest); color: #fff; }
+    .product-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+    .product-card {
+      background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden;
+      display: flex; flex-direction: column; box-shadow: var(--shadow); transition: transform .22s ease, box-shadow .22s ease;
     }
-    .icon.amber { background: var(--amber-light); color: var(--amber); }
-    .icon.blue { background: #e0f2fe; color: #0284c7; }
-    .icon.green { background: #dcfce7; color: var(--green); }
-    .card ul { margin: 12px 0 0; padding-left: 18px; color: var(--muted); font-size: 0.93rem; }
-
-    /* About strip */
-    .about { background: #fff; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
-    .about-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 50px; align-items: center; }
-    .checks { list-style: none; padding: 0; margin: 20px 0 0; display: grid; gap: 12px; }
-    .checks li { display: flex; gap: 12px; align-items: flex-start; }
-    .checks svg { flex: none; margin-top: 3px; color: var(--teal); }
-    .about-panel {
-      background: linear-gradient(160deg, var(--teal-light), #e0f2fe); border-radius: 22px; padding: 32px;
+    .product-card:hover { transform: translateY(-4px); box-shadow: var(--shadow-lg); }
+    .product-card[hidden] { display: none; }
+    .media {
+      position: relative; aspect-ratio: 4 / 3; background: var(--green-soft); overflow: hidden;
+      display: grid; place-items: center;
     }
-    .why-item { display: flex; gap: 14px; padding: 14px 0; border-bottom: 1px dashed rgba(15,118,110,0.25); }
-    .why-item:last-child { border-bottom: 0; }
-    .why-item strong { display: block; }
-    .why-item span { color: var(--muted); font-size: 0.93rem; }
-
-    /* Steps */
-    .steps { counter-reset: step; display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; }
-    .step { position: relative; background: #fff; border: 1px solid var(--border); border-radius: var(--radius); padding: 22px 18px; }
-    .step::before {
-      counter-increment: step; content: counter(step);
-      display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%;
-      background: var(--teal); color: #fff; font-weight: 800; margin-bottom: 12px;
+    .media .ph { width: 46%; max-width: 160px; color: var(--forest); opacity: .9; }
+    .media .ph-label {
+      position: absolute; left: 12px; bottom: 12px; font-size: 12.5px; font-weight: 600; color: var(--forest);
+      background: rgba(255,255,255,0.88); border: 1px dashed rgba(22,75,45,0.35); padding: 4px 10px; border-radius: 999px;
     }
-    .step h4 { margin: 0 0 6px; font-size: 1rem; }
-    .step p { margin: 0; color: var(--muted); font-size: 0.9rem; }
-
-    /* Crops */
-    .crop { text-align: center; padding: 22px 12px; }
-    .crop .emoji { font-size: 2.2rem; line-height: 1; }
-    .crop strong { display: block; margin-top: 10px; }
-    .crop span { color: var(--muted); font-size: 0.85rem; }
-
-    /* Subsidy band */
-    .subsidy {
-      background: linear-gradient(120deg, var(--teal-dark), #0369a1); color: #fff; border-radius: 24px;
-      padding: 44px; display: grid; grid-template-columns: 1.4fr 1fr; gap: 30px; align-items: center;
+    .media::before {
+      content: ""; position: absolute; inset: 0;
+      background:
+        radial-gradient(circle at 18% 22%, rgba(216,242,122,0.55), transparent 42%),
+        radial-gradient(circle at 85% 90%, rgba(40,120,68,0.14), transparent 46%);
     }
-    .subsidy h2 { margin-top: 0; }
-    .subsidy p { color: #d6f1ee; margin: 0; }
-    .subsidy .note { font-size: 0.85rem; color: #b5e3de; margin-top: 12px; }
-    .subsidy-actions { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
-
-    /* Brands */
-    .brands { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; }
-    .brand-chip {
-      background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 18px 28px;
-      font-weight: 700; color: var(--teal-dark); font-size: 1.05rem;
+    .media .ph, .media .ph-label { position: relative; }
+    .media .ph-label { position: absolute; }
+    .media img.photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 2; }
+    .media .tag {
+      position: absolute; right: 12px; top: 12px; z-index: 3; background: var(--forest); color: var(--lime);
+      font-size: 12.5px; font-weight: 700; padding: 5px 11px; border-radius: 999px;
     }
+    .product-body { padding: 22px 22px 24px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+    .product-body h3 { font-size: 20px; font-weight: 800; color: var(--forest); }
+    .product-body h3 .mr-name { display: block; font-family: "Noto Sans Devanagari", sans-serif; font-size: 16px; font-weight: 600; color: var(--green); margin-top: 3px; }
+    .product-body p { color: var(--muted); font-size: 15.5px; }
+    .variants { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+    .variants span { font-size: 13.5px; font-weight: 600; background: var(--lime-soft); color: var(--forest); padding: 4px 10px; border-radius: 8px; }
+    .product-body .btn { margin-top: auto; align-self: flex-start; }
+    .product-note { margin-top: 28px; text-align: center; color: var(--muted); font-size: 15px; }
 
-    /* Contact */
-    .contact-grid { display: grid; grid-template-columns: 1fr 1.1fr; gap: 28px; align-items: start; }
-    .info-row { display: flex; gap: 14px; align-items: flex-start; padding: 14px 0; border-bottom: 1px solid var(--border); }
-    .info-row:last-child { border-bottom: 0; }
-    .info-row .icon { width: 44px; height: 44px; border-radius: 12px; flex: none; }
-    .info-row strong { display: block; font-size: 0.85rem; color: var(--muted); font-weight: 600; }
-    .info-row a, .info-row div > span { font-weight: 600; text-decoration: none; }
-    form { display: grid; gap: 14px; }
-    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-    label { display: grid; gap: 6px; font-size: 0.88rem; font-weight: 600; color: var(--muted); }
+    /* ---------- Drip bundle ---------- */
+    .bundle { background: var(--forest); color: #fff; position: relative; overflow: hidden; }
+    .bundle::after {
+      content: ""; position: absolute; right: -160px; top: -160px; width: 460px; height: 460px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(216,242,122,0.18), transparent 65%); pointer-events: none;
+    }
+    .bundle-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 54px; align-items: center; position: relative; z-index: 1; }
+    .bundle .kicker { color: var(--lime); }
+    .bundle h2 { color: #fff; font-size: clamp(28px, 3.6vw, 42px); font-weight: 800; font-family: "Noto Sans Devanagari", sans-serif; }
+    .bundle h2 .en-sub { display: block; font-family: "DM Sans", sans-serif; font-size: .5em; color: var(--lime); margin-top: 6px; }
+    .bundle p.lead { color: #D3E4D6; font-size: 17.5px; margin: 16px 0 22px; }
+    .bundle-list { list-style: none; padding: 0; margin: 0 0 26px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; }
+    .bundle-list li { display: flex; gap: 10px; align-items: center; font-weight: 600; }
+    .bundle-list svg { width: 22px; height: 22px; color: var(--lime); flex: none; }
+    .bundle-gallery { display: grid; grid-template-columns: 1.25fr 1fr; grid-template-rows: 1fr 1fr; gap: 14px; aspect-ratio: 1 / 0.9; }
+    .bundle-gallery .media { aspect-ratio: auto; border-radius: 18px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); }
+    .bundle-gallery .media::before { background: radial-gradient(circle at 20% 20%, rgba(216,242,122,0.18), transparent 50%); }
+    .bundle-gallery .media .ph { color: var(--lime); }
+    .bundle-gallery .media .ph-label { background: rgba(15,56,32,0.85); color: var(--lime); border-color: rgba(216,242,122,0.4); }
+    .bundle-gallery .media:first-child { grid-row: span 2; }
+    .bundle-form {
+      background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.16); border-radius: var(--radius);
+      padding: 20px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 14px;
+    }
+    .bundle-form label { color: #E6EFE7; }
+    .bundle-form input, .bundle-form select { background: #fff; }
+    .bundle-hint { font-size: 14px; color: #B9CFBE; margin-top: 10px; }
+
+    /* ---------- Brands ---------- */
+    .brand-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+    .brand-tile {
+      background: #fff; border: 1px solid var(--line); border-radius: 18px; min-height: 112px; padding: 18px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 4px;
+      box-shadow: var(--shadow); transition: transform .2s ease, border-color .2s ease;
+    }
+    .brand-tile:hover { transform: translateY(-3px); border-color: var(--green); }
+    .brand-tile strong { font-size: 22px; font-weight: 800; letter-spacing: -0.2px; color: var(--forest); }
+    .brand-tile span { font-size: 13.5px; color: var(--muted); font-weight: 500; }
+    .brand-tile.cta { background: var(--lime-soft); border-style: dashed; border-color: var(--green); text-decoration: none; }
+    .brand-tile.cta strong { font-size: 17px; }
+
+    /* ---------- Subsidy ---------- */
+    .subsidy { background: #fff; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .subsidy-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: start; }
+    .help-list { display: grid; gap: 14px; margin: 24px 0 26px; }
+    .help-item { display: flex; gap: 14px; align-items: flex-start; }
+    .help-item .num { width: 36px; height: 36px; border-radius: 50%; background: var(--forest); color: var(--lime); font-weight: 800; display: grid; place-items: center; flex: none; }
+    .help-item strong { display: block; color: var(--forest); }
+    .help-item span { color: var(--muted); font-size: 15.5px; }
+    .docs-card { background: var(--cream); border: 1px solid var(--line); border-radius: var(--radius); padding: 28px; }
+    .docs-card h3 { font-size: 21px; color: var(--forest); margin-bottom: 4px; }
+    .docs-card > p { color: var(--muted); font-size: 15px; }
+    .doc-list { list-style: none; padding: 0; margin: 18px 0 0; display: grid; gap: 10px; }
+    .doc-list li { display: flex; align-items: center; gap: 14px; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+    .doc-list .di { width: 40px; height: 40px; border-radius: 10px; background: var(--lime-soft); color: var(--forest); display: grid; place-items: center; flex: none; }
+    .doc-list .di svg { width: 22px; height: 22px; }
+    .doc-list strong { display: block; font-size: 16px; }
+    .doc-list span { font-size: 14.5px; color: var(--muted); font-family: "Noto Sans Devanagari", sans-serif; }
+    .notice {
+      display: flex; gap: 12px; margin-top: 18px; padding: 14px 16px; border-radius: 14px;
+      background: #FFF8E1; border: 1px solid #F1D98A; color: #5E4A0B; font-size: 15px;
+    }
+    .notice svg { width: 22px; height: 22px; flex: none; margin-top: 2px; }
+
+    /* ---------- About ---------- */
+    .about-grid { display: grid; grid-template-columns: 0.95fr 1.05fr; gap: 54px; align-items: center; }
+    .about-text p { color: var(--muted); font-size: 17.5px; margin-top: 14px; }
+    .value-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .value-card { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 22px; box-shadow: var(--shadow); }
+    .value-card .vi { width: 48px; height: 48px; border-radius: 14px; background: var(--forest); color: var(--lime); display: grid; place-items: center; margin-bottom: 14px; }
+    .value-card .vi svg { width: 26px; height: 26px; }
+    .value-card h3 { font-size: 18px; color: var(--forest); }
+    .value-card h3 .mr { display: block; font-size: 15px; color: var(--green); font-weight: 600; margin-top: 2px; }
+    .value-card p { color: var(--muted); font-size: 15px; margin-top: 8px; }
+
+    /* ---------- Contact ---------- */
+    .contact { background: var(--green-soft); }
+    .contact-grid { display: grid; grid-template-columns: 1fr 1.1fr; gap: 26px; align-items: stretch; }
+    .contact-card { background: var(--forest); color: #fff; border-radius: var(--radius); padding: 32px; display: flex; flex-direction: column; gap: 22px; }
+    .contact-card h3 { color: #fff; font-size: 26px; }
+    .contact-card h3 .mr { display: block; color: var(--lime); font-size: 19px; margin-top: 4px; }
+    .c-row { display: flex; gap: 14px; align-items: flex-start; }
+    .c-row .ci { width: 44px; height: 44px; border-radius: 12px; background: rgba(216,242,122,0.14); color: var(--lime); display: grid; place-items: center; flex: none; }
+    .c-row .ci svg { width: 22px; height: 22px; }
+    .c-row small { display: block; color: #B9CFBE; font-size: 13.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .8px; }
+    .c-row address { font-style: normal; font-size: 16.5px; line-height: 1.55; }
+    .c-row a.big { font-size: 24px; font-weight: 800; text-decoration: none; color: #fff; letter-spacing: .5px; }
+    .contact-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: auto; }
+    .form-card { background: #fff; border-radius: var(--radius); padding: 30px; box-shadow: var(--shadow); border: 1px solid var(--line); }
+    .form-card h3 { font-size: 22px; color: var(--forest); }
+    .form-card > p { color: var(--muted); font-size: 15px; margin: 6px 0 20px; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .form-grid .full { grid-column: 1 / -1; }
+    label { display: grid; gap: 6px; font-size: 14.5px; font-weight: 600; color: var(--ink); }
     input, select, textarea {
-      font: inherit; color: var(--text); padding: 11px 14px; border-radius: 10px;
-      border: 1px solid var(--border); background: #fbfdfd; width: 100%;
+      width: 100%; font: inherit; font-size: 16px; color: var(--ink); background: var(--cream);
+      border: 1px solid #CCD5C3; border-radius: var(--radius-sm); padding: 12px 14px; min-height: 48px;
     }
-    input:focus, select:focus, textarea:focus { outline: 2px solid var(--teal); border-color: transparent; }
-    textarea { resize: vertical; min-height: 90px; }
-    .form-hint { font-size: 0.82rem; color: var(--muted); margin: 0; }
+    textarea { min-height: 104px; resize: vertical; }
+    input:focus, select:focus, textarea:focus { outline: 3px solid rgba(40,120,68,0.35); border-color: var(--green); }
+    .form-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 18px; }
+    .form-foot small { color: var(--muted); font-size: 13.5px; flex: 1; min-width: 200px; }
 
-    /* Footer */
-    footer { background: var(--deep); color: #b8d6d3; padding: 40px 0 28px; }
-    .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 20px; align-items: center; }
-    footer a { color: #e3f5f3; text-decoration: none; }
-    .copy { border-top: 1px solid rgba(255,255,255,0.1); margin-top: 26px; padding-top: 18px; font-size: 0.85rem; text-align: center; }
+    /* ---------- Footer ---------- */
+    .site-footer { background: var(--forest-deep); color: #C9D8CC; padding: 64px 0 28px; }
+    .footer-grid { display: grid; grid-template-columns: 1.3fr 0.8fr 1.1fr 1.2fr; gap: 34px; }
+    .site-footer h4 { color: #fff; font-size: 16px; margin-bottom: 14px; letter-spacing: .3px; }
+    .site-footer ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+    .site-footer a { color: #C9D8CC; text-decoration: none; font-size: 15px; }
+    .site-footer a:hover { color: var(--lime); }
+    .footer-brand .logo-text .mr { color: #fff; }
+    .footer-brand .logo-text .en { color: var(--lime); }
+    .footer-brand p { font-size: 15px; margin-top: 14px; max-width: 320px; }
+    .site-footer address { font-style: normal; font-size: 15px; line-height: 1.6; }
+    .footer-bottom { border-top: 1px solid rgba(255,255,255,0.1); margin-top: 44px; padding-top: 22px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; font-size: 14px; }
 
-    /* Floating WhatsApp */
-    .fab {
-      position: fixed; right: 18px; bottom: 18px; z-index: 60; width: 58px; height: 58px; border-radius: 50%;
-      background: #25d366; color: #fff; display: grid; place-items: center; box-shadow: 0 10px 25px rgba(0,0,0,0.25);
+    /* ---------- Floating WhatsApp ---------- */
+    .wa-float {
+      position: fixed; right: 20px; bottom: 20px; z-index: 60; display: inline-flex; align-items: center; gap: 10px;
+      background: var(--wa); color: #fff; text-decoration: none; font-weight: 700; font-size: 15.5px;
+      height: 58px; padding: 0 22px 0 16px; border-radius: 999px; box-shadow: 0 10px 28px rgba(15, 56, 32, 0.32);
+      transition: transform .2s ease, background-color .2s ease;
     }
+    .wa-float:hover { background: var(--wa-dark); transform: translateY(-2px); }
+    .wa-float svg { width: 28px; height: 28px; }
 
-    /* Reveal animation */
-    .reveal { opacity: 0; transform: translateY(18px); transition: opacity 0.6s ease, transform 0.6s ease; }
+    /* ---------- Reveal ---------- */
+    .reveal { opacity: 0; transform: translateY(16px); transition: opacity .55s ease, transform .55s ease; }
     .reveal.in { opacity: 1; transform: none; }
+    .no-js .reveal { opacity: 1; transform: none; }
     @media (prefers-reduced-motion: reduce) {
-      .reveal { opacity: 1; transform: none; transition: none; }
       html { scroll-behavior: auto; }
-      .drop { animation: none !important; }
+      .reveal { opacity: 1; transform: none; transition: none; }
+      .drip-drop { animation: none !important; }
+      * { transition-duration: 0s !important; }
     }
-
-    /* Drip animation in hero art */
-    .drop { animation: drip 2.4s ease-in infinite; }
-    .drop:nth-of-type(2) { animation-delay: 0.6s; }
-    .drop:nth-of-type(3) { animation-delay: 1.2s; }
-    .drop:nth-of-type(4) { animation-delay: 1.8s; }
-    @keyframes drip {
+    .drip-drop { animation: dripfall 2.6s ease-in infinite; }
+    .drip-drop.d2 { animation-delay: .65s; }
+    .drip-drop.d3 { animation-delay: 1.3s; }
+    .drip-drop.d4 { animation-delay: 1.95s; }
+    @keyframes dripfall {
       0% { transform: translateY(0); opacity: 0; }
       15% { opacity: 1; }
-      80% { opacity: 1; }
-      100% { transform: translateY(34px); opacity: 0; }
+      85% { opacity: 1; }
+      100% { transform: translateY(26px); opacity: 0; }
     }
 
     /* ---------- Responsive ---------- */
-    @media (max-width: 980px) {
-      .grid-4 { grid-template-columns: repeat(2, 1fr); }
-      .steps { grid-template-columns: repeat(2, 1fr); }
-      .subsidy { grid-template-columns: 1fr; padding: 32px; }
+    @media (max-width: 1120px) {
+      .main-nav a { padding: 8px 9px; font-size: 15px; }
+      .header-cta .btn-label-long { display: none; }
     }
-    @media (max-width: 860px) {
-      .hero-grid, .about-grid, .contact-grid { grid-template-columns: 1fr; }
-      .hero-grid { padding: 50px 0 90px; }
-      .hero-art { max-width: 420px; margin: 0 auto; }
-      .grid-3 { grid-template-columns: 1fr; }
-      .menu-btn { display: block; }
-      .nav-links {
-        display: none; position: absolute; top: 68px; left: 0; right: 0; background: #fff;
-        flex-direction: column; align-items: stretch; gap: 0; padding: 8px 16px 16px; border-bottom: 1px solid var(--border);
+    @media (max-width: 1024px) {
+      .product-grid { grid-template-columns: repeat(2, 1fr); }
+      .brand-grid { grid-template-columns: repeat(3, 1fr); }
+      .footer-grid { grid-template-columns: 1fr 1fr; }
+      .hero-grid, .bundle-grid, .about-grid { gap: 36px; }
+    }
+    @media (max-width: 920px) {
+      :root { --header-h: 68px; }
+      .menu-toggle { display: inline-flex; }
+      .main-nav {
+        position: fixed; left: 0; right: 0; top: var(--header-h); height: calc(100vh - var(--header-h)); height: calc(100dvh - var(--header-h)); background: var(--cream);
+        flex-direction: column; align-items: stretch; gap: 2px; padding: 16px 20px 120px; overflow-y: auto;
+        opacity: 0; transform: translateY(-10px); visibility: hidden; transition: opacity .2s ease, transform .2s ease, visibility .2s;
+        border-top: 1px solid var(--line);
       }
-      .nav-links.open { display: flex; }
-      .nav-links a { padding: 12px 4px; border-bottom: 1px solid var(--border); }
-      .lang-btn { margin-top: 12px; align-self: flex-start; }
-      section { padding: 60px 0; }
+      .menu-open .main-nav { opacity: 1; transform: none; visibility: visible; }
+      .main-nav a { font-size: 19px; padding: 14px 12px; border-radius: 12px; border-bottom: 1px solid var(--line); }
+      .menu-open { overflow: hidden; }
+      .hero-grid, .bundle-grid, .about-grid, .subsidy-grid, .contact-grid { grid-template-columns: 1fr; }
+      .hero { padding-top: 24px; }
+      .hero-visual { max-width: 560px; width: 100%; margin: 0 auto; }
+      .hero-badge { left: 12px; }
+      section { padding: 64px 0; }
     }
-    @media (max-width: 520px) {
+    @media (max-width: 640px) {
+      body { font-size: 16.5px; }
       .wrap { padding: 0 16px; }
-      .grid-4, .steps, .form-row { grid-template-columns: 1fr; }
-      .crops.grid-4 { grid-template-columns: repeat(2, 1fr); }
+      .logo-mark { width: 40px; height: 40px; }
+      .logo-text .mr { font-size: 17px; }
+      .logo-text .en { font-size: 12px; letter-spacing: 1px; }
+      .header-cta .btn-wa { padding: 0; width: 46px; min-height: 46px; height: 46px; }
+      .header-cta .btn-wa .btn-label { display: none; }
+      .product-grid { grid-template-columns: 1fr; gap: 18px; }
+      .brand-grid { grid-template-columns: repeat(2, 1fr); gap: 12px; }
+      .brand-tile strong { font-size: 19px; }
+      .highlights { grid-template-columns: 1fr; }
+      .hero-actions .btn { flex: 1 1 100%; }
+      .bundle-form { grid-template-columns: 1fr; }
+      .bundle-list { grid-template-columns: 1fr; }
+      .bundle-gallery { aspect-ratio: 1 / 1; }
+      .value-grid { grid-template-columns: 1fr; }
+      .form-grid { grid-template-columns: 1fr; }
+      .contact-card, .form-card, .docs-card { padding: 22px; }
+      .footer-grid { grid-template-columns: 1fr; }
+      .wa-float { padding: 0; width: 58px; justify-content: center; right: 16px; bottom: 16px; }
+      .wa-float .wa-text { display: none; }
+      .hero-badge { position: relative; left: auto; bottom: auto; margin: -36px 16px 0; max-width: none; }
+      .filter-bar { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 6px; margin-right: -16px; padding-right: 16px; scrollbar-width: none; }
+      .filter-bar::-webkit-scrollbar { display: none; }
+    }
+    @media (max-width: 370px) {
+      .logo { gap: 8px; }
+      .logo-mark { width: 36px; height: 36px; }
+      .logo-text .mr { font-size: 15.5px; }
+      .logo-text .en { font-size: 12px; letter-spacing: .4px; }
+      .header-cta { gap: 6px; }
+      .header-cta .btn-wa, .menu-toggle { width: 42px; height: 42px; min-height: 42px; }
+      .chip { flex: none; }
     }
   </style>
 </head>
-<body>
+<body class="no-js">
+  <a class="skip" href="#main">Skip to content</a>
 
-  <!-- ===== Header ===== -->
-  <header>
-    <div class="wrap nav">
-      <a href="#home" class="brand" aria-label="Pushkar Irrigation home">
-        <svg width="40" height="40" viewBox="0 0 64 64" aria-hidden="true">
-          <defs><linearGradient id="lg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#2dd4bf"/><stop offset="1" stop-color="#0ea5e9"/></linearGradient></defs>
-          <circle cx="32" cy="32" r="32" fill="url(#lg)"/>
-          <path d="M32 12c6.8 9.2 13 17.4 13 24.7A13 13 0 1 1 19 36.7C19 29.4 25.2 21.2 32 12Z" fill="#fff"/>
+  <!-- Reusable icons -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="i-wa" viewBox="0 0 24 24"><path fill="currentColor" d="M12.04 2a9.9 9.9 0 0 0-8.5 14.98L2 22l5.17-1.5A9.93 9.93 0 1 0 12.04 2Zm0 18.13a8.2 8.2 0 0 1-4.19-1.15l-.3-.18-3.07.89.9-2.99-.2-.31a8.22 8.22 0 1 1 6.86 3.74Zm4.5-6.15c-.25-.12-1.46-.72-1.69-.8-.23-.08-.39-.12-.55.12-.16.25-.63.8-.78.97-.14.16-.29.18-.53.06a6.74 6.74 0 0 1-3.35-2.93c-.25-.44.25-.4.72-1.34.08-.16.04-.3-.02-.42-.06-.12-.55-1.33-.76-1.82-.2-.48-.4-.41-.55-.42h-.47c-.16 0-.43.06-.65.3-.23.25-.86.84-.86 2.05 0 1.2.88 2.37 1 2.54.12.16 1.73 2.64 4.2 3.7 1.56.67 2.17.73 2.95.61.47-.07 1.46-.6 1.66-1.18.2-.58.2-1.07.15-1.18-.06-.1-.22-.16-.47-.28Z"/></symbol>
+      <symbol id="i-phone" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.9.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92Z"/></symbol>
+      <symbol id="i-pin" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s7.5-6.4 7.5-12.5a7.5 7.5 0 0 0-15 0C4.5 15.6 12 22 12 22Z"/><circle cx="12" cy="9.5" r="2.6"/></g></symbol>
+      <symbol id="i-route" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 18-8-8 18-2-8-8-2Z"/></g></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="m8 12.3 2.7 2.7L16.2 9.5"/></g></symbol>
+      <symbol id="i-drop" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M12 2.8c3.2 4.3 6.4 8 6.4 11.4a6.4 6.4 0 0 1-12.8 0c0-3.4 3.2-7.1 6.4-11.4Z"/></symbol>
+      <symbol id="i-gauge" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17a8 8 0 1 1 16 0"/><path d="m12 17 4-5"/><path d="M4 21h16"/></g></symbol>
+      <symbol id="i-sprout" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21v-9"/><path d="M12 12c0-4 2.5-6.5 7-7 0 4.5-2.5 7-7 7Z"/><path d="M12 14c0-3.2-2-5.3-6-5.6 0 3.6 2 5.6 6 5.6Z"/><path d="M6 21h12"/></g></symbol>
+      <symbol id="i-id" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="9" cy="11" r="2.2"/><path d="M5.8 16c.6-1.5 1.8-2.2 3.2-2.2s2.6.7 3.2 2.2M15 10h3M15 13.5h3"/></g></symbol>
+      <symbol id="i-doc" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></g></symbol>
+      <symbol id="i-bank" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10 12 4l9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18"/></g></symbol>
+      <symbol id="i-user" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.3-3.8 4.3-5.6 8-5.6s6.7 1.8 8 5.6"/></g></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.2"/></g></symbol>
+      <symbol id="i-tools" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3.5 17.3a1.8 1.8 0 0 0 2.5 2.5l5.8-5.8a4 4 0 0 0 5.2-5.4l-2.4 2.4-2.3-.4-.4-2.3 2.8-2Z"/></g></symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-5A8 8 0 1 1 21 12Z"/><path d="M8.5 11h7M8.5 14h4.5"/></g></symbol>
+
+      <!-- Product drawings (shown until a real photo is added to /images) -->
+      <symbol id="p-drip" viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M30 62V40m0 8c-6-1-10-5-11-11 6 0 10 4 11 11Zm0 3c5-1 9-5 10-11-6 0-9 4-10 11Z"/><path d="M60 62V34m0 9c-7-1-11-6-12-13 7 0 11 5 12 13Zm0 5c6-1 10-6 11-13-7 0-10 5-11 13Z"/><path d="M90 62V40m0 8c-6-1-10-5-11-11 6 0 10 4 11 11Zm0 3c5-1 9-5 10-11-6 0-9 4-10 11Z"/><rect x="10" y="66" width="100" height="9" rx="4.5"/><path d="M30 75v4M60 75v4M90 75v4"/><path d="M30 86c2 3 3.4 4.8 3.4 6.4a3.4 3.4 0 0 1-6.8 0c0-1.6 1.4-3.4 3.4-6.4ZM60 86c2 3 3.4 4.8 3.4 6.4a3.4 3.4 0 0 1-6.8 0c0-1.6 1.4-3.4 3.4-6.4ZM90 86c2 3 3.4 4.8 3.4 6.4a3.4 3.4 0 0 1-6.8 0c0-1.6 1.4-3.4 3.4-6.4Z"/><path d="M14 106h92" opacity=".5"/></g></symbol>
+      <symbol id="p-bundle" viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="46" cy="58" r="30"/><circle cx="46" cy="58" r="21"/><circle cx="46" cy="58" r="12"/><path d="M76 58h22a6 6 0 0 1 6 6v0a6 6 0 0 1-6 6H86"/><rect x="74" y="80" width="34" height="26" rx="4"/><path d="M80 88h22M80 96h14"/><path d="M16 100h48" opacity=".5"/></g></symbol>
+      <symbol id="p-sprinkler" viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M60 108V58"/><rect x="52" y="48" width="16" height="12" rx="3"/><path d="M68 54h14l6-4"/><path d="M52 54H38l-6-4"/><path d="M94 40c6 6 9 14 9 22M88 30c10 9 15 20 16 32" opacity=".8"/><path d="M26 40c-6 6-9 14-9 22M32 30c-10 9-15 20-16 32" opacity=".8"/><path d="M60 40V26m-8 4 8-8 8 8"/><path d="M40 108h40"/></g></symbol>
+      <symbol id="p-pvc" viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 40h50a14 14 0 0 1 14 14v56"/><path d="M10 60h40a4 4 0 0 1 4 4v46"/><path d="M10 36v28M54 98v12h20V98" /><path d="M48 32h16v36H48z" opacity="0"/><rect x="44" y="34" width="22" height="32" rx="4"/><path d="M90 20h20v20H90zM96 40v14h8V40" /><circle cx="100" cy="30" r="4"/></g></symbol>
+      <symbol id="p-pump" viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><rect x="16" y="42" width="54" height="40" rx="8"/><path d="M24 42v40M32 42v40M40 42v40M48 42v40" opacity=".55"/><path d="M70 52h8v20h-8"/><circle cx="92" cy="62" r="16"/><circle cx="92" cy="62" r="6"/><path d="M92 46V28h18M108 62h4"/><path d="M14 92h92M24 82v10M62 82v10"/></g></symbol>
+      <symbol id="p-weeder" viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="38" cy="84" r="20"/><path d="M38 64v-6M38 104v6M18 84h-6M58 84h6M24 70l-4-4M52 98l4 4M24 98l-4 4M52 70l4-4"/><rect x="40" y="44" width="30" height="22" rx="5"/><path d="M48 44v-6h14v6"/><path d="M70 50l30-30m-6-4 12 12"/><path d="M38 84l14-18"/></g></symbol>
+      <symbol id="p-seeder" viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M78 12h16M86 12v56"/><rect x="62" y="64" width="48" height="22" rx="11"/><path d="M68 86l-3 8M76 86l-3 8M84 86l-3 8M92 86l-3 8M100 86l-3 8"/><path d="M10 104h100" opacity=".5"/><circle cx="22" cy="98" r="2.5"/><circle cx="36" cy="98" r="2.5"/><circle cx="50" cy="98" r="2.5"/></g></symbol>
+      <symbol id="p-chaff" viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="76" cy="56" r="28"/><path d="M76 28v56M48 56h56"/><circle cx="76" cy="56" r="5"/><path d="M10 50h30l8 12H18Z"/><path d="M14 46l6-8M24 46l6-8M34 46l6-8"/><path d="M58 84l-6 22M94 84l6 22M48 106h60"/></g></symbol>
+      <symbol id="p-brush" viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><rect x="74" y="12" width="32" height="24" rx="6"/><path d="M80 36 26 92"/><path d="M48 58h18M44 70l-8-8M58 52l8 8"/><circle cx="22" cy="96" r="12"/><path d="M22 84l3-5M34 96l5 3M22 108l-3 5M10 96l-5-3"/></g></symbol>
+      <symbol id="p-spray" viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><rect x="20" y="24" width="40" height="70" rx="12"/><path d="M30 24v-8h20v8"/><path d="M28 44h24" opacity=".6"/><path d="M60 80c10 0 14 4 18 10l20-34"/><path d="M98 56l6-6"/><path d="M106 40v-6M112 46h6M110 36l4-4" opacity=".8"/><path d="M24 94v10M56 94v10"/></g></symbol>
+      <symbol id="p-mulch" viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="24" cy="54" rx="10" ry="22"/><path d="M24 32h66l20 22-20 22H24"/><ellipse cx="24" cy="54" rx="3" ry="7"/><circle cx="60" cy="54" r="5"/><circle cx="84" cy="54" r="5"/><path d="M60 49v-12m0 4c-4 0-6-3-6-6 4 0 6 2 6 6Zm24 8v-12m0 4c4 0 6-3 6-6-4 0-6 2-6 6Z"/><path d="M14 100h92" opacity=".5"/><path d="M30 88h20M70 88h20" opacity=".5"/></g></symbol>
+      <symbol id="p-rain" viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 84h104"/><path d="M8 92h104"/><path d="M24 84c-3-12-2-26 4-38M24 84c3-12 10-22 18-28M60 84c-3-14-1-28 6-40M60 84c4-12 12-22 22-26M96 84c-3-12-1-24 4-34"/><path d="M30 40l1.5 3M46 52l2 2M70 40l1 3M86 54l2 2M102 46l1 3" opacity=".8"/></g></symbol>
+      <symbol id="p-access" viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 34h24v14H10zM34 41h8"/><rect x="42" y="30" width="18" height="22" rx="4"/><path d="M51 30v-8m-7 0h14"/><path d="M60 41h10"/><rect x="72" y="18" width="20" height="46" rx="10"/><path d="M76 28h12M76 36h12M76 44h12M76 52h12" opacity=".6"/><path d="M20 78v24M20 90h24M44 78v24"/><path d="M66 90h20m-6-8 8 8-8 8"/><circle cx="100" cy="90" r="8"/></g></symbol>
+    </defs>
+  </svg>
+
+  <!-- ================= HEADER ================= -->
+  <header class="site-header" id="siteHeader">
+    <div class="wrap header-inner">
+      <a href="#home" class="logo" aria-label="Pushkar Irrigation — home">
+        <svg class="logo-mark" viewBox="0 0 64 64" aria-hidden="true">
+          <rect width="64" height="64" rx="16" fill="#164B2D"/>
+          <path d="M32 11c7 9.5 13.5 17.5 13.5 25a13.5 13.5 0 0 1-27 0C18.5 28.5 25 20.5 32 11Z" fill="#D8F27A"/>
+          <path d="M32 49V33m0 6c-4-1-6-3.5-6.5-7m6.5 4c3.5-.8 5.5-3 6-6" stroke="#164B2D" stroke-width="2.6" fill="none" stroke-linecap="round"/>
         </svg>
-        <span class="brand-name">PUSHKAR IRRIGATION<small>पुष्कर इरिगेशन</small></span>
+        <span class="logo-text">
+          <span class="mr" lang="mr">पुष्कर इरिगेशन</span>
+          <span class="en">Pushkar Irrigation</span>
+        </span>
       </a>
-      <button class="menu-btn" id="menuBtn" aria-label="Open menu" aria-expanded="false">
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
-      </button>
-      <nav class="nav-links" id="navLinks">
-        <a href="#products" data-en="Products" data-mr="उत्पादने">Products</a>
-        <a href="#services" data-en="Services" data-mr="सेवा">Services</a>
-        <a href="#process" data-en="How it works" data-mr="प्रक्रिया">How it works</a>
-        <a href="#subsidy" data-en="Subsidy" data-mr="अनुदान">Subsidy</a>
-        <a href="#contact" data-en="Contact" data-mr="संपर्क">Contact</a>
-        <button class="lang-btn" id="langBtn" type="button">मराठी</button>
+
+      <nav class="main-nav" id="mainNav" aria-label="Main">
+        <a href="#home">Home</a>
+        <a href="#products">Products</a>
+        <a href="#brands">Brands</a>
+        <a href="#subsidy">Subsidy Assistance</a>
+        <a href="#about">About Us</a>
+        <a href="#contact">Contact</a>
       </nav>
+
+      <div class="header-cta">
+        <a class="btn btn-wa btn-sm" data-wa="नमस्कार पुष्कर इरिगेशन, मला माहिती हवी आहे. (Hello Pushkar Irrigation, I have an enquiry.)" href="https://wa.me/917058437413" target="_blank" rel="noopener" aria-label="WhatsApp enquiry">
+          <svg aria-hidden="true"><use href="#i-wa"/></svg><span class="btn-label">WhatsApp <span class="btn-label-long">Enquiry</span></span>
+        </a>
+        <button class="menu-toggle" id="menuToggle" type="button" aria-expanded="false" aria-controls="mainNav" aria-label="Open menu">
+          <svg class="icon-open" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+          <svg class="icon-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
     </div>
   </header>
 
-  <!-- ===== Hero ===== -->
-  <section class="hero" id="home" style="padding:0">
-    <div class="wrap hero-grid">
-      <div>
-        <span class="om">॥ अर्हम् ॥</span>
-        <h1 data-en="Every drop to the root.&lt;br&gt;&lt;span&gt;Better yield&lt;/span&gt; from every acre." data-mr="प्रत्येक थेंब मुळापर्यंत.&lt;br&gt;प्रत्येक एकरात &lt;span&gt;जास्त उत्पादन&lt;/span&gt;." data-html>
-          Every drop to the root.<br><span>Better yield</span> from every acre.
-        </h1>
-        <p class="lead" data-en="Pushkar Irrigation, Jamner supplies drip and sprinkler systems. We design the layout for your field, handle the government subsidy paperwork, install the set, and keep servicing it after the season starts." data-mr="पुष्कर इरिगेशन, जामनेर — ठिबक व तुषार सिंचन संच. आम्ही तुमच्या शेताचे डिझाइन करतो, शासकीय अनुदानाची कागदपत्रे पूर्ण करतो, संच बसवतो आणि हंगामभर सेवा देतो.">
-          Pushkar Irrigation, Jamner supplies drip and sprinkler systems. We design the layout for your field, handle the government subsidy paperwork, install the set, and keep servicing it after the season starts.
-        </p>
-        <div class="hero-actions">
-          <a class="btn btn-primary" href="tel:+917058437413">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>
-            <span data-en="Call 70584 37413" data-mr="कॉल करा 70584 37413">Call 70584 37413</span>
+  <main id="main">
+    <!-- ================= HERO ================= -->
+    <section class="hero" id="home">
+      <div class="wrap hero-grid">
+        <div class="reveal">
+          <span class="eyebrow">Jamner · Jalgaon · Maharashtra</span>
+          <h1 lang="mr">पाण्याचा योग्य वापर. <span class="hl">शेतीची भरभराट.</span></h1>
+          <p class="subtitle">Smart Irrigation. Better Farming.</p>
+          <p class="desc" lang="mr">ठिबक सिंचन, ठिबक संच, स्प्रिंकलर, PVC पाईप व फिटिंग्ज, पाणी पंप व मोटर, तसेच पॉवर वीडर, सीडर, कडबा कुट्टी, ब्रश कटर, फवारणी पंप आणि मल्चिंग पेपर — शेतीसाठी लागणारे साहित्य एकाच ठिकाणी, योग्य मार्गदर्शनासह.</p>
+          <div class="hero-actions">
+            <a class="btn btn-green" href="#products">Explore Products <svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+            <a class="btn btn-wa" data-wa="नमस्कार पुष्कर इरिगेशन, मला सिंचन साहित्याबद्दल माहिती हवी आहे. (Hello, I would like information about irrigation products.)" href="https://wa.me/917058437413" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#i-wa"/></svg>Contact on WhatsApp</a>
+          </div>
+          <div class="highlights">
+            <div class="highlight"><span class="hi-icon"><svg aria-hidden="true"><use href="#i-drop"/></svg></span><span>Irrigation<small lang="mr">सिंचन</small></span></div>
+            <div class="highlight"><span class="hi-icon"><svg aria-hidden="true"><use href="#i-gauge"/></svg></span><span>Water management<small lang="mr">पाणी व्यवस्थापन</small></span></div>
+            <div class="highlight"><span class="hi-icon"><svg aria-hidden="true"><use href="#i-sprout"/></svg></span><span>Modern farming<small lang="mr">आधुनिक शेती</small></span></div>
+          </div>
+        </div>
+
+        <div class="hero-visual reveal">
+          <div class="hero-photo">
+            <!-- Drawn farm scene; replaced automatically when images/hero-farm.jpg exists -->
+            <svg class="illus" viewBox="0 0 500 520" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+              <defs>
+                <linearGradient id="hsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E4F3D6"/><stop offset="1" stop-color="#C3E3AE"/></linearGradient>
+                <linearGradient id="hsoil" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7A5A3A"/><stop offset="1" stop-color="#4E3823"/></linearGradient>
+              </defs>
+              <rect width="500" height="520" fill="url(#hsky)"/>
+              <circle cx="400" cy="92" r="42" fill="#D8F27A"/>
+              <path d="M0 210 C 90 180 170 196 250 186 S 420 170 500 190 V280 H0Z" fill="#8CC57A"/>
+              <path d="M0 236 C 120 214 260 232 500 218 V290 H0Z" fill="#5FA463"/>
+              <path d="M0 270 H500 V520 H0Z" fill="url(#hsoil)"/>
+              <g stroke="#3B2A19" stroke-width="2" opacity=".35"><path d="M0 330 L500 316"/><path d="M0 410 L500 392"/><path d="M0 495 L500 474"/></g>
+              <g id="plantRow">
+                <g transform="translate(60 300)"><path d="M0 28V0" stroke="#287844" stroke-width="4"/><ellipse cx="-11" cy="6" rx="13" ry="6" fill="#3E9A57" transform="rotate(-28 -11 6)"/><ellipse cx="11" cy="-2" rx="13" ry="6" fill="#4FB066" transform="rotate(28 11 -2)"/><ellipse cx="0" cy="-10" rx="6" ry="10" fill="#3E9A57"/></g>
+                <g transform="translate(160 297)"><path d="M0 28V0" stroke="#287844" stroke-width="4"/><ellipse cx="-11" cy="6" rx="13" ry="6" fill="#3E9A57" transform="rotate(-28 -11 6)"/><ellipse cx="11" cy="-2" rx="13" ry="6" fill="#4FB066" transform="rotate(28 11 -2)"/><ellipse cx="0" cy="-10" rx="6" ry="10" fill="#3E9A57"/></g>
+                <g transform="translate(260 294)"><path d="M0 28V0" stroke="#287844" stroke-width="4"/><ellipse cx="-11" cy="6" rx="13" ry="6" fill="#3E9A57" transform="rotate(-28 -11 6)"/><ellipse cx="11" cy="-2" rx="13" ry="6" fill="#4FB066" transform="rotate(28 11 -2)"/><ellipse cx="0" cy="-10" rx="6" ry="10" fill="#3E9A57"/></g>
+                <g transform="translate(360 291)"><path d="M0 28V0" stroke="#287844" stroke-width="4"/><ellipse cx="-11" cy="6" rx="13" ry="6" fill="#3E9A57" transform="rotate(-28 -11 6)"/><ellipse cx="11" cy="-2" rx="13" ry="6" fill="#4FB066" transform="rotate(28 11 -2)"/><ellipse cx="0" cy="-10" rx="6" ry="10" fill="#3E9A57"/></g>
+                <g transform="translate(460 288)"><path d="M0 28V0" stroke="#287844" stroke-width="4"/><ellipse cx="-11" cy="6" rx="13" ry="6" fill="#3E9A57" transform="rotate(-28 -11 6)"/><ellipse cx="11" cy="-2" rx="13" ry="6" fill="#4FB066" transform="rotate(28 11 -2)"/><ellipse cx="0" cy="-10" rx="6" ry="10" fill="#3E9A57"/></g>
+              </g>
+              <use href="#plantRow" transform="translate(-30 84) scale(1.12)"/>
+              <use href="#plantRow" transform="translate(-60 176) scale(1.24)"/>
+              <path d="M0 336 L500 322" stroke="#1A1A1A" stroke-width="7" stroke-linecap="round"/>
+              <path d="M0 430 L500 412" stroke="#1A1A1A" stroke-width="8" stroke-linecap="round"/>
+              <g fill="#4FC3F7">
+                <path class="drip-drop" d="M60 342c2.5 3.4 4 5.6 4 7.6a4 4 0 0 1-8 0c0-2 1.5-4.2 4-7.6Z"/>
+                <path class="drip-drop d2" d="M160 339c2.5 3.4 4 5.6 4 7.6a4 4 0 0 1-8 0c0-2 1.5-4.2 4-7.6Z"/>
+                <path class="drip-drop d3" d="M260 336c2.5 3.4 4 5.6 4 7.6a4 4 0 0 1-8 0c0-2 1.5-4.2 4-7.6Z"/>
+                <path class="drip-drop d4" d="M360 333c2.5 3.4 4 5.6 4 7.6a4 4 0 0 1-8 0c0-2 1.5-4.2 4-7.6Z"/>
+                <path class="drip-drop d2" d="M38 437c2.5 3.4 4 5.6 4 7.6a4 4 0 0 1-8 0c0-2 1.5-4.2 4-7.6Z"/>
+                <path class="drip-drop d4" d="M150 433c2.5 3.4 4 5.6 4 7.6a4 4 0 0 1-8 0c0-2 1.5-4.2 4-7.6Z"/>
+                <path class="drip-drop" d="M262 429c2.5 3.4 4 5.6 4 7.6a4 4 0 0 1-8 0c0-2 1.5-4.2 4-7.6Z"/>
+                <path class="drip-drop d3" d="M374 425c2.5 3.4 4 5.6 4 7.6a4 4 0 0 1-8 0c0-2 1.5-4.2 4-7.6Z"/>
+              </g>
+              <g fill="#4FC3F7" opacity=".22"><ellipse cx="60" cy="372" rx="30" ry="9"/><ellipse cx="160" cy="369" rx="30" ry="9"/><ellipse cx="260" cy="366" rx="30" ry="9"/><ellipse cx="360" cy="363" rx="30" ry="9"/><ellipse cx="460" cy="360" rx="30" ry="9"/></g>
+            </svg>
+            <img class="photo" data-photo="images/hero-farm.jpg" alt="Green crop rows on an Indian farm watered by drip irrigation laterals" width="1000" height="1040" fetchpriority="high" hidden>
+            <span class="hero-tag" lang="mr">ठिबक · स्प्रिंकलर · कृषी अवजारे</span>
+          </div>
+          <div class="hero-badge">
+            <span class="dot"><svg aria-hidden="true"><use href="#i-pin"/></svg></span>
+            <div><strong>Local shop in Jamner</strong><span lang="mr">आनंद नगर, जामनेर</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= PRODUCTS ================= -->
+    <section class="products" id="products">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <span class="kicker">Product catalogue</span>
+          <h2 lang="mr">आमची उत्पादने<span class="en-sub">Irrigation systems &amp; farm equipment</span></h2>
+          <p>Tap <strong>Enquire on WhatsApp</strong> on any product to send us a ready-written message. We will reply with availability, suitable options and the current price.</p>
+        </div>
+
+        <div class="filter-bar" role="group" aria-label="Filter products">
+          <button class="chip" type="button" data-filter="all" aria-pressed="true">All products</button>
+          <button class="chip" type="button" data-filter="irrigation" aria-pressed="false">Irrigation</button>
+          <button class="chip" type="button" data-filter="pumps" aria-pressed="false">Pumps &amp; pipes</button>
+          <button class="chip" type="button" data-filter="machines" aria-pressed="false">Farm machines</button>
+          <button class="chip" type="button" data-filter="crop" aria-pressed="false">Crop care</button>
+        </div>
+
+        <div class="product-grid" id="productGrid">
+          <article class="product-card reveal" data-cat="irrigation">
+            <div class="media">
+              <svg class="ph" aria-hidden="true"><use href="#p-drip"/></svg>
+              <span class="ph-label">Photo coming soon</span>
+              <img class="photo" data-photo="images/drip-irrigation.jpg" alt="Drip irrigation lateral pipe with emitters laid along a crop row" loading="lazy" decoding="async" width="800" height="600" hidden>
+            </div>
+            <div class="product-body">
+              <h3>Drip Irrigation Systems<span class="mr-name" lang="mr">ठिबक सिंचन प्रणाली</span></h3>
+              <p>Drip laterals, emitters and connectors that deliver water close to the plant roots, row by row.</p>
+              <a class="btn btn-wa btn-sm" data-wa="नमस्कार पुष्कर इरिगेशन, मला ठिबक सिंचन प्रणाली (Drip Irrigation System) बद्दल माहिती हवी आहे." href="https://wa.me/917058437413" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#i-wa"/></svg>Enquire on WhatsApp</a>
+            </div>
+          </article>
+
+          <article class="product-card reveal" data-cat="irrigation">
+            <div class="media">
+              <span class="tag">Complete set</span>
+              <svg class="ph" aria-hidden="true"><use href="#p-bundle"/></svg>
+              <span class="ph-label">Photo coming soon</span>
+              <img class="photo" data-photo="images/drip-bundle.jpg" alt="Rolls of drip lateral pipe with filter and fittings forming a complete drip set" loading="lazy" decoding="async" width="800" height="600" hidden>
+            </div>
+            <div class="product-body">
+              <h3>Drip Bundles<span class="mr-name" lang="mr">ठिबक संच</span></h3>
+              <p>A complete drip set for your field: laterals, filter, main and sub-main pipes, fittings and accessories.</p>
+              <a class="btn btn-wa btn-sm" data-wa="नमस्कार पुष्कर इरिगेशन, मला ठिबक संच (Drip Bundle) हवा आहे. माझे क्षेत्र: ___ एकर, पीक: ___, ठिबक अंतर: ___" href="https://wa.me/917058437413" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#i-wa"/></svg>Enquire on WhatsApp</a>
+            </div>
+          </article>
+
+          <article class="product-card reveal" data-cat="irrigation">
+            <div class="media">
+              <svg class="ph" aria-hidden="true"><use href="#p-sprinkler"/></svg>
+              <span class="ph-label">Photo coming soon</span>
+              <img class="photo" data-photo="images/sprinkler.jpg" alt="Agricultural sprinkler on a riser pipe spraying water over a field" loading="lazy" decoding="async" width="800" height="600" hidden>
+            </div>
+            <div class="product-body">
+              <h3>Sprinkler Systems<span class="mr-name" lang="mr">तुषार सिंचन (स्प्रिंकलर)</span></h3>
+              <p>Sprinkler sets for close-spaced crops, with pipes, risers and sprinkler heads.</p>
+              <a class="btn btn-wa btn-sm" data-wa="नमस्कार पुष्कर इरिगेशन, मला स्प्रिंकलर / तुषार सिंचन संच (Sprinkler System) बद्दल माहिती हवी आहे." href="https://wa.me/917058437413" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#i-wa"/></svg>Enquire on WhatsApp</a>
+            </div>
+          </article>
+
+          <article class="product-card reveal" data-cat="pumps">
+            <div class="media">
+              <svg class="ph" aria-hidden="true"><use href="#p-pvc"/></svg>
+              <span class="ph-label">Photo coming soon</span>
+              <img class="photo" data-photo="images/pvc-pipes.jpg" alt="Stack of PVC pipes with elbows, tees and other pipe fittings" loading="lazy" decoding="async" width="800" height="600" hidden>
+            </div>
+            <div class="product-body">
+              <h3>PVC Pipes and Fittings<span class="mr-name" lang="mr">PVC पाईप व फिटिंग्ज</span></h3>
+              <p>PVC pipes with elbows, tees, couplers, valves and other fittings for main and sub-main lines.</p>
+              <a class="btn btn-wa btn-sm" data-wa="नमस्कार पुष्कर इरिगेशन, मला PVC पाईप व फिटिंग्ज (PVC Pipes and Fittings) बद्दल माहिती हवी आहे." href="https://wa.me/917058437413" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#i-wa"/></svg>Enquire on WhatsApp</a>
+            </div>
+          </article>
+
+          <article class="product-card reveal" data-cat="pumps">
+            <div class="media">
+              <svg class="ph" aria-hidden="true"><use href="#p-pump"/></svg>
+              <span class="ph-label">Photo coming soon</span>
+              <img class="photo" data-photo="images/water-pump-motor.jpg" alt="Agricultural electric motor coupled to a water pump" loading="lazy" decoding="async" width="800" height="600" hidden>
+            </div>
+            <div class="product-body">
+              <h3>Water Pumps &amp; Electric Motors<span class="mr-name" lang="mr">पाणी पंप व इलेक्ट्रिक मोटर</span></h3>
+              <p>Agricultural water pumps and electric motors for wells and irrigation. Tell us your water source and requirement.</p>
+              <a class="btn btn-wa btn-sm" data-wa="नमस्कार पुष्कर इरिगेशन, मला शेतीसाठी पाणी पंप / इलेक्ट्रिक मोटर (Water Pump / Electric Motor) बद्दल माहिती हवी आहे." href="https://wa.me/917058437413" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#i-wa"/></svg>Enquire on WhatsApp</a>
+            </div>
+          </article>
+
+          <article class="product-card reveal" data-cat="machines">
+            <div class="media">
+              <svg class="ph" aria-hidden="true"><use href="#p-weeder"/></svg>
+              <span class="ph-label">Photo coming soon</span>
+              <img class="photo" data-photo="images/power-weeder.jpg" alt="Power weeder with rotating tines and handlebars for inter-row weeding" loading="lazy" decoding="async" width="800" height="600" hidden>
+            </div>
+            <div class="product-body">
+              <h3>Power Weeders<span class="mr-name" lang="mr">पॉवर वीडर</span></h3>
+              <p>Engine-powered weeders for weeding and loosening soil between crop rows.</p>
+              <a class="btn btn-wa btn-sm" data-wa="नमस्कार पुष्कर इरिगेशन, मला पॉवर वीडर (Power Weeder) बद्दल माहिती हवी आहे." href="https://wa.me/917058437413" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#i-wa"/></svg>Enquire on WhatsApp</a>
+            </div>
+          </article>
+
+          <article class="product-card reveal" data-cat="machines">
+            <div class="media">
+              <span class="tag">Neptune</span>
+              <svg class="ph" aria-hidden="true"><use href="#p-seeder"/></svg>
+              <span class="ph-label">Photo coming soon</span>
+              <img class="photo" data-photo="images/handle-seeder.jpg" alt="Neptune hand-pushed handle seeder with seed drum" loading="lazy" decoding="async" width="800" height="600" hidden>
+            </div>
+            <div class="product-body">
+              <h3>Handle Seeders<span class="mr-name" lang="mr">हँडल सीडर</span></h3>
+              <p>Neptune handle seeders for sowing seed by hand-pushing along the row.</p>
+              <div class="variants" aria-label="Available variants"><span>12-tooth</span><span>16-tooth</span></div>
+              <a class="btn btn-wa btn-sm" data-wa="नमस्कार पुष्कर इरिगेशन, मला Neptune हँडल सीडर (Handle Seeder) बद्दल माहिती हवी आहे. 12 दात / 16 दात: ___" href="https://wa.me/917058437413" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#i-wa"/></svg>Enquire on WhatsApp</a>
+            </div>
+          </article>
+
+          <article class="product-card reveal" data-cat="machines">
+            <div class="media">
+              <svg class="ph" aria-hidden="true"><use href="#p-chaff"/></svg>
+              <span class="ph-label">Photo coming soon</span>
+              <img class="photo" data-photo="images/chaff-cutter.jpg" alt="Chaff cutter machine with flywheel blade for cutting fodder" loading="lazy" decoding="async" width="800" height="600" hidden>
+            </div>
+            <div class="product-body">
+              <h3>Chaff Cutters<span class="mr-name" lang="mr">कडबा कुट्टी मशीन</span></h3>
+              <p>Chaff cutters for cutting fodder and kadba into small pieces for livestock.</p>
+              <a class="btn btn-wa btn-sm" data-wa="नमस्कार पुष्कर इरिगेशन, मला कडबा कुट्टी मशीन (Chaff Cutter) बद्दल माहिती हवी आहे." href="https://wa.me/917058437413" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#i-wa"/></svg>Enquire on WhatsApp</a>
+            </div>
+          </article>
+
+          <article class="product-card reveal" data-cat="machines">
+            <div class="media">
+              <svg class="ph" aria-hidden="true"><use href="#p-brush"/></svg>
+              <span class="ph-label">Photo coming soon</span>
+              <img class="photo" data-photo="images/brush-cutter.jpg" alt="Brush cutter with engine, long shaft and cutting blade" loading="lazy" decoding="async" width="800" height="600" hidden>
+            </div>
+            <div class="product-body">
+              <h3>Brush Cutters<span class="mr-name" lang="mr">ब्रश कटर</span></h3>
+              <p>Brush cutters for clearing grass, weeds and bushes along bunds and field edges.</p>
+              <a class="btn btn-wa btn-sm" data-wa="नमस्कार पुष्कर इरिगेशन, मला ब्रश कटर (Brush Cutter) बद्दल माहिती हवी आहे." href="https://wa.me/917058437413" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#i-wa"/></svg>Enquire on WhatsApp</a>
+            </div>
+          </article>
+
+          <article class="product-card reveal" data-cat="crop">
+            <div class="media">
+              <svg class="ph" aria-hidden="true"><use href="#p-spray"/></svg>
+              <span class="ph-label">Photo coming soon</span>
+              <img class="photo" data-photo="images/spray-pump.jpg" alt="Knapsack agricultural spray pump with spray lance" loading="lazy" decoding="async" width="800" height="600" hidden>
+            </div>
+            <div class="product-body">
+              <h3>Agricultural Spray Pumps<span class="mr-name" lang="mr">फवारणी पंप</span></h3>
+              <p>Spray pumps for applying crop protection and nutrient sprays in the field.</p>
+              <a class="btn btn-wa btn-sm" data-wa="नमस्कार पुष्कर इरिगेशन, मला फवारणी पंप (Agricultural Spray Pump) बद्दल माहिती हवी आहे." href="https://wa.me/917058437413" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#i-wa"/></svg>Enquire on WhatsApp</a>
+            </div>
+          </article>
+
+          <article class="product-card reveal" data-cat="crop">
+            <div class="media">
+              <svg class="ph" aria-hidden="true"><use href="#p-mulch"/></svg>
+              <span class="ph-label">Photo coming soon</span>
+              <img class="photo" data-photo="images/mulching-film.jpg" alt="Roll of plastic mulching film laid over raised crop beds" loading="lazy" decoding="async" width="800" height="600" hidden>
+            </div>
+            <div class="product-body">
+              <h3>Mulching Film<span class="mr-name" lang="mr">मल्चिंग पेपर</span></h3>
+              <p>Plastic mulching film for covering crop beds. Available in three widths:</p>
+              <div class="variants" aria-label="Available widths"><span>4 ft</span><span>3.25 ft</span><span>2.5 ft</span></div>
+              <a class="btn btn-wa btn-sm" data-wa="नमस्कार पुष्कर इरिगेशन, मला मल्चिंग पेपर (Mulching Film) बद्दल माहिती हवी आहे. रुंदी: 4 ft / 3.25 ft / 2.5 ft: ___" href="https://wa.me/917058437413" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#i-wa"/></svg>Enquire on WhatsApp</a>
+            </div>
+          </article>
+
+          <article class="product-card reveal" data-cat="irrigation">
+            <div class="media">
+              <svg class="ph" aria-hidden="true"><use href="#p-rain"/></svg>
+              <span class="ph-label">Photo coming soon</span>
+              <img class="photo" data-photo="images/rain-pipe.jpg" alt="Rain pipe laid in a field spraying fine jets of water" loading="lazy" decoding="async" width="800" height="600" hidden>
+            </div>
+            <div class="product-body">
+              <h3>Rain Pipes<span class="mr-name" lang="mr">रेन पाईप</span></h3>
+              <p>Flexible rain pipes that spray water along their length, laid directly in the field.</p>
+              <a class="btn btn-wa btn-sm" data-wa="नमस्कार पुष्कर इरिगेशन, मला रेन पाईप (Rain Pipe) बद्दल माहिती हवी आहे." href="https://wa.me/917058437413" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#i-wa"/></svg>Enquire on WhatsApp</a>
+            </div>
+          </article>
+
+          <article class="product-card reveal" data-cat="irrigation">
+            <div class="media">
+              <svg class="ph" aria-hidden="true"><use href="#p-access"/></svg>
+              <span class="ph-label">Photo coming soon</span>
+              <img class="photo" data-photo="images/irrigation-accessories.jpg" alt="Irrigation accessories including filters, valves, connectors and end caps" loading="lazy" decoding="async" width="800" height="600" hidden>
+            </div>
+            <div class="product-body">
+              <h3>Irrigation Accessories<span class="mr-name" lang="mr">सिंचन साहित्य</span></h3>
+              <p>Filters, valves, connectors, take-offs, end caps and other spares for drip and sprinkler sets.</p>
+              <a class="btn btn-wa btn-sm" data-wa="नमस्कार पुष्कर इरिगेशन, मला सिंचन साहित्य / स्पेअर्स (Irrigation Accessories) बद्दल माहिती हवी आहे." href="https://wa.me/917058437413" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#i-wa"/></svg>Enquire on WhatsApp</a>
+            </div>
+          </article>
+        </div>
+        <p class="product-note" lang="mr">किंमत व उपलब्धतेसाठी कृपया फोन किंवा WhatsApp करा. · Please call or WhatsApp for current price and availability.</p>
+      </div>
+    </section>
+
+    <!-- ================= DRIP BUNDLE ================= -->
+    <section class="bundle" id="drip-bundle">
+      <div class="wrap bundle-grid">
+        <div class="reveal">
+          <span class="kicker">Drip bundle</span>
+          <h2>संपूर्ण ठिबक संच<span class="en-sub">A complete drip set for your field</span></h2>
+          <p class="lead">Tell us your farm area, crop and preferred drip spacing. We will suggest a complete set for your field and share the details on WhatsApp.</p>
+          <ul class="bundle-list">
+            <li><svg aria-hidden="true"><use href="#i-check"/></svg>Drip laterals</li>
+            <li><svg aria-hidden="true"><use href="#i-check"/></svg>Filters</li>
+            <li><svg aria-hidden="true"><use href="#i-check"/></svg>Main &amp; sub-main pipes</li>
+            <li><svg aria-hidden="true"><use href="#i-check"/></svg>Fittings &amp; valves</li>
+            <li><svg aria-hidden="true"><use href="#i-check"/></svg>Connectors &amp; end caps</li>
+            <li><svg aria-hidden="true"><use href="#i-check"/></svg>Other accessories</li>
+          </ul>
+          <form class="bundle-form" id="bundleForm" novalidate>
+            <label>Farm area (acres)<input name="area" type="number" min="0" step="0.1" inputmode="decimal" placeholder="उदा. 2"></label>
+            <label>Crop<input name="crop" type="text" placeholder="उदा. कापूस, केळी"></label>
+            <label>Drip spacing<input name="spacing" type="text" placeholder="उदा. 4 ft / not sure"></label>
+          </form>
+          <button class="btn btn-lime" type="submit" form="bundleForm"><svg aria-hidden="true"><use href="#i-wa"/></svg>Request a Drip Bundle</button>
+          <p class="bundle-hint">Fields are optional. Anything left blank is marked "___" in the message for you to fill in on WhatsApp.</p>
+        </div>
+        <div class="bundle-gallery reveal" aria-label="Drip bundle photos">
+          <div class="media">
+            <svg class="ph" aria-hidden="true"><use href="#p-bundle"/></svg>
+            <span class="ph-label">Photo coming soon</span>
+            <img class="photo" data-photo="images/bundle-1.jpg" alt="Complete drip irrigation set with lateral rolls, filter and pipes" loading="lazy" decoding="async" width="700" height="900" hidden>
+          </div>
+          <div class="media">
+            <svg class="ph" aria-hidden="true"><use href="#p-access"/></svg>
+            <img class="photo" data-photo="images/bundle-2.jpg" alt="Drip irrigation filter and valve assembly" loading="lazy" decoding="async" width="600" height="450" hidden>
+          </div>
+          <div class="media">
+            <svg class="ph" aria-hidden="true"><use href="#p-drip"/></svg>
+            <img class="photo" data-photo="images/bundle-3.jpg" alt="Installed drip laterals running along crop rows" loading="lazy" decoding="async" width="600" height="450" hidden>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= BRANDS ================= -->
+    <section id="brands">
+      <div class="wrap">
+        <div class="section-head center reveal">
+          <span class="kicker">Brands</span>
+          <h2 lang="mr">आमच्याकडील ब्रँड्स<span class="en-sub">Brands available at our shop</span></h2>
+          <p>Ask us which brand and model suits your requirement.</p>
+        </div>
+        <div class="brand-grid">
+          <div class="brand-tile reveal"><strong>Paragon</strong></div>
+          <div class="brand-tile reveal"><strong>Rainmaker</strong></div>
+          <div class="brand-tile reveal"><strong>Bonhoeffer</strong></div>
+          <div class="brand-tile reveal"><strong>George Maijo</strong></div>
+          <div class="brand-tile reveal"><strong>Supreme</strong></div>
+          <div class="brand-tile reveal"><strong>Neptune</strong></div>
+          <div class="brand-tile reveal"><strong>KrushiMitra</strong></div>
+          <a class="brand-tile cta reveal" data-wa="नमस्कार पुष्कर इरिगेशन, मला ब्रँड व मॉडेलबद्दल माहिती हवी आहे. उत्पादन: ___" href="https://wa.me/917058437413" target="_blank" rel="noopener"><strong>Ask about a brand</strong><span>WhatsApp us →</span></a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= SUBSIDY ================= -->
+    <section class="subsidy" id="subsidy">
+      <div class="wrap subsidy-grid">
+        <div class="reveal">
+          <span class="kicker">Subsidy assistance</span>
+          <div class="section-head" style="margin-bottom:0">
+            <h2 lang="mr">शासकीय अनुदान मार्गदर्शन<span class="en-sub">Help with irrigation subsidy enquiries</span></h2>
+            <p>We can help you understand irrigation subsidy schemes and prepare the documents for your application.</p>
+          </div>
+          <div class="help-list">
+            <div class="help-item"><span class="num">1</span><div><strong>Subsidy enquiry</strong><span>We explain which current scheme may apply to your drip or sprinkler set.</span></div></div>
+            <div class="help-item"><span class="num">2</span><div><strong>Document preparation</strong><span>We help you collect and arrange the documents the scheme asks for.</span></div></div>
+            <div class="help-item"><span class="num">3</span><div><strong>Quotation &amp; invoice</strong><span>We provide the quotation and bill for the irrigation set you purchase.</span></div></div>
+          </div>
+          <a class="btn btn-wa" data-wa="नमस्कार पुष्कर इरिगेशन, मला ठिबक / स्प्रिंकलर अनुदानाबद्दल (Subsidy) माहिती हवी आहे. गाव: ___, क्षेत्र: ___ एकर" href="https://wa.me/917058437413" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#i-wa"/></svg>Ask about subsidy</a>
+        </div>
+        <div class="docs-card reveal">
+          <h3>Commonly required documents</h3>
+          <p lang="mr">सामान्यतः लागणारी कागदपत्रे</p>
+          <ul class="doc-list">
+            <li><span class="di"><svg aria-hidden="true"><use href="#i-id"/></svg></span><div><strong>Aadhaar card</strong><span>आधार कार्ड</span></div></li>
+            <li><span class="di"><svg aria-hidden="true"><use href="#i-doc"/></svg></span><div><strong>7/12 extract</strong><span>७/१२ उतारा</span></div></li>
+            <li><span class="di"><svg aria-hidden="true"><use href="#i-doc"/></svg></span><div><strong>8-A account extract</strong><span>८-अ उतारा</span></div></li>
+            <li><span class="di"><svg aria-hidden="true"><use href="#i-bank"/></svg></span><div><strong>Bank passbook</strong><span>बँक पासबुक</span></div></li>
+            <li><span class="di"><svg aria-hidden="true"><use href="#i-user"/></svg></span><div><strong>Farmer ID</strong><span>शेतकरी ओळखपत्र (Farmer ID)</span></div></li>
+          </ul>
+          <div class="notice" role="note">
+            <svg aria-hidden="true"><use href="#i-info"/></svg>
+            <p>Eligibility, subsidy percentage and the required documents depend on the current government scheme and may change. Subsidy approval is decided by the government department; we cannot guarantee approval.<br><span lang="mr">पात्रता, अनुदानाची टक्केवारी व कागदपत्रे सध्याच्या शासकीय योजनेनुसार ठरतात. अनुदान मंजुरीची हमी आम्ही देऊ शकत नाही.</span></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= ABOUT ================= -->
+    <section id="about">
+      <div class="wrap about-grid">
+        <div class="about-text reveal">
+          <span class="kicker">About us</span>
+          <div class="section-head" style="margin-bottom:0">
+            <h2 lang="mr">पुष्कर इरिगेशनबद्दल<span class="en-sub">About Pushkar Irrigation</span></h2>
+          </div>
+          <p>Pushkar Irrigation is an irrigation and farm equipment shop in Anand Nagar, Jamner. We supply drip and sprinkler systems, pipes and fittings, pumps and motors, and farm machines for farmers in the Jamner area.</p>
+          <p lang="mr">योग्य उत्पादन निवडण्यासाठी प्रत्यक्ष मार्गदर्शन आणि स्थानिक सेवा — हेच आमचे काम. तुमचे पीक, क्षेत्र आणि पाण्याचा स्रोत सांगा; आम्ही योग्य पर्याय सुचवू.</p>
+        </div>
+        <div class="value-grid">
+          <div class="value-card reveal"><span class="vi"><svg aria-hidden="true"><use href="#i-drop"/></svg></span><h3>Irrigation systems<span class="mr" lang="mr">सिंचन प्रणाली</span></h3><p>Drip, drip bundles, sprinklers, rain pipes and accessories.</p></div>
+          <div class="value-card reveal"><span class="vi"><svg aria-hidden="true"><use href="#i-tools"/></svg></span><h3>Farm equipment<span class="mr" lang="mr">कृषी अवजारे</span></h3><p>Pumps, motors, weeders, seeders, cutters and spray pumps.</p></div>
+          <div class="value-card reveal"><span class="vi"><svg aria-hidden="true"><use href="#i-chat"/></svg></span><h3>Practical guidance<span class="mr" lang="mr">योग्य मार्गदर्शन</span></h3><p>Help choosing the right product for your crop and field.</p></div>
+          <div class="value-card reveal"><span class="vi"><svg aria-hidden="true"><use href="#i-pin"/></svg></span><h3>Local service<span class="mr" lang="mr">स्थानिक सेवा</span></h3><p>A shop in Jamner you can visit, call or WhatsApp.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= CONTACT ================= -->
+    <section class="contact" id="contact">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <span class="kicker">Contact</span>
+          <h2 lang="mr">संपर्क करा<span class="en-sub">Visit, call or WhatsApp us</span></h2>
+        </div>
+        <div class="contact-grid">
+          <div class="contact-card reveal">
+            <h3>Pushkar Irrigation<span class="mr" lang="mr">पुष्कर इरिगेशन</span></h3>
+            <div class="c-row">
+              <span class="ci"><svg aria-hidden="true"><use href="#i-pin"/></svg></span>
+              <div><small>Address</small><address>Ground, 453/1/1, 3270/17, Manikant, 10th Lane, Anand Nagar, Jamner, Maharashtra 424206.</address></div>
+            </div>
+            <div class="c-row">
+              <span class="ci"><svg aria-hidden="true"><use href="#i-phone"/></svg></span>
+              <div><small>Official phone</small><a class="big" href="tel:+917058437413">7058437413</a></div>
+            </div>
+            <div class="contact-actions">
+              <a class="btn btn-lime" href="tel:+917058437413"><svg aria-hidden="true"><use href="#i-phone"/></svg>Call now</a>
+              <a class="btn btn-wa" data-wa="नमस्कार पुष्कर इरिगेशन, मला माहिती हवी आहे. (Hello Pushkar Irrigation, I have an enquiry.)" href="https://wa.me/917058437413" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#i-wa"/></svg>WhatsApp</a>
+              <a class="btn btn-ghost-light" href="https://www.google.com/maps/dir/?api=1&amp;destination=Ground%2C%20453%2F1%2F1%2C%203270%2F17%2C%20Manikant%2C%2010th%20Lane%2C%20Anand%20Nagar%2C%20Jamner%2C%20Maharashtra%20424206" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#i-route"/></svg>Get directions</a>
+            </div>
+          </div>
+
+          <form class="form-card reveal" id="enquiryForm">
+            <h3>Send an enquiry</h3>
+            <p>This form opens WhatsApp with your message ready to send to 7058437413. Nothing is stored on this website.</p>
+            <div class="form-grid">
+              <label>Name / नाव<input name="name" type="text" autocomplete="name" required></label>
+              <label>Village / गाव<input name="village" type="text" autocomplete="address-level2"></label>
+              <label class="full">Product interest / उत्पादन
+                <select name="product">
+                  <option>Drip Irrigation Systems / ठिबक सिंचन</option>
+                  <option>Drip Bundle / ठिबक संच</option>
+                  <option>Sprinkler Systems / स्प्रिंकलर</option>
+                  <option>PVC Pipes and Fittings / PVC पाईप</option>
+                  <option>Water Pumps &amp; Electric Motors / पंप व मोटर</option>
+                  <option>Power Weeder / पॉवर वीडर</option>
+                  <option>Handle Seeder / हँडल सीडर</option>
+                  <option>Chaff Cutter / कडबा कुट्टी</option>
+                  <option>Brush Cutter / ब्रश कटर</option>
+                  <option>Spray Pump / फवारणी पंप</option>
+                  <option>Mulching Film / मल्चिंग पेपर</option>
+                  <option>Rain Pipe / रेन पाईप</option>
+                  <option>Irrigation Accessories / सिंचन साहित्य</option>
+                  <option>Subsidy Assistance / अनुदान मार्गदर्शन</option>
+                  <option>Other / इतर</option>
+                </select>
+              </label>
+              <label class="full">Message / संदेश<textarea name="message" placeholder="उदा. क्षेत्र, पीक, आवश्यक साहित्य"></textarea></label>
+            </div>
+            <div class="form-foot">
+              <button class="btn btn-wa" type="submit"><svg aria-hidden="true"><use href="#i-wa"/></svg>Send via WhatsApp</button>
+              <small>Opens the WhatsApp app or WhatsApp Web.</small>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================= FOOTER ================= -->
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a href="#home" class="logo" aria-label="Pushkar Irrigation — back to top">
+            <svg class="logo-mark" viewBox="0 0 64 64" aria-hidden="true">
+              <rect width="64" height="64" rx="16" fill="#D8F27A"/>
+              <path d="M32 11c7 9.5 13.5 17.5 13.5 25a13.5 13.5 0 0 1-27 0C18.5 28.5 25 20.5 32 11Z" fill="#164B2D"/>
+              <path d="M32 49V33m0 6c-4-1-6-3.5-6.5-7m6.5 4c3.5-.8 5.5-3 6-6" stroke="#D8F27A" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+            </svg>
+            <span class="logo-text"><span class="mr" lang="mr">पुष्कर इरिगेशन</span><span class="en">Pushkar Irrigation</span></span>
           </a>
-          <a class="btn btn-outline" href="#contact" data-en="Get a free field visit" data-mr="मोफत शेत भेट मागवा">Get a free field visit</a>
+          <p>Smart Irrigation. Better Farming. Irrigation systems and farm equipment in Jamner, Jalgaon.</p>
         </div>
-        <div class="hero-badges">
-          <span class="pill" data-en="💧 Drip irrigation" data-mr="💧 ठिबक सिंचन">💧 Drip irrigation</span>
-          <span class="pill" data-en="🌧️ Sprinkler sets" data-mr="🌧️ तुषार संच">🌧️ Sprinkler sets</span>
-          <span class="pill" data-en="📄 Subsidy filing" data-mr="📄 अनुदान फाइल">📄 Subsidy filing</span>
-        </div>
-      </div>
-
-      <!-- Illustration: field rows with lateral line and emitters -->
-      <svg class="hero-art" viewBox="0 0 440 360" role="img" aria-label="Illustration of a drip line watering crop rows">
-        <defs>
-          <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#134e4a"/><stop offset="1" stop-color="#115e59"/></linearGradient>
-          <linearGradient id="soil" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7c5a3a"/><stop offset="1" stop-color="#5b3f27"/></linearGradient>
-          <linearGradient id="sun" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fde68a"/><stop offset="1" stop-color="#f59e0b"/></linearGradient>
-        </defs>
-        <rect x="10" y="10" width="420" height="340" rx="28" fill="url(#sky)" stroke="rgba(255,255,255,0.15)"/>
-        <circle cx="350" cy="80" r="34" fill="url(#sun)" opacity="0.95"/>
-        <path d="M10 210 Q120 180 220 200 T430 190 V322 a28 28 0 0 1-28 28 H38 a28 28 0 0 1-28-28Z" fill="url(#soil)"/>
-        <!-- plants -->
-        <g fill="#4ade80">
-          <g transform="translate(70 175)"><path d="M0 40 V8" stroke="#22c55e" stroke-width="4"/><ellipse cx="-12" cy="14" rx="14" ry="7" transform="rotate(-30 -12 14)"/><ellipse cx="12" cy="6" rx="14" ry="7" transform="rotate(30 12 6)"/><ellipse cx="-8" cy="-2" rx="10" ry="6" transform="rotate(-50 -8 -2)"/></g>
-          <g transform="translate(170 175)"><path d="M0 40 V4" stroke="#22c55e" stroke-width="4"/><ellipse cx="-13" cy="12" rx="15" ry="7" transform="rotate(-30 -13 12)"/><ellipse cx="13" cy="4" rx="15" ry="7" transform="rotate(30 13 4)"/><ellipse cx="0" cy="-6" rx="8" ry="11"/></g>
-          <g transform="translate(270 175)"><path d="M0 40 V8" stroke="#22c55e" stroke-width="4"/><ellipse cx="-12" cy="14" rx="14" ry="7" transform="rotate(-30 -12 14)"/><ellipse cx="12" cy="6" rx="14" ry="7" transform="rotate(30 12 6)"/><ellipse cx="8" cy="-4" rx="10" ry="6" transform="rotate(50 8 -4)"/></g>
-          <g transform="translate(370 175)"><path d="M0 40 V4" stroke="#22c55e" stroke-width="4"/><ellipse cx="-13" cy="12" rx="15" ry="7" transform="rotate(-30 -13 12)"/><ellipse cx="13" cy="4" rx="15" ry="7" transform="rotate(30 13 4)"/><ellipse cx="0" cy="-6" rx="8" ry="11"/></g>
-        </g>
-        <!-- lateral pipe -->
-        <rect x="30" y="226" width="380" height="10" rx="5" fill="#111827"/>
-        <g fill="#0f172a"><rect x="64" y="234" width="12" height="8" rx="2"/><rect x="164" y="234" width="12" height="8" rx="2"/><rect x="264" y="234" width="12" height="8" rx="2"/><rect x="364" y="234" width="12" height="8" rx="2"/></g>
-        <!-- drops -->
-        <g fill="#38bdf8">
-          <path class="drop" d="M70 246c3 4 5 7 5 9.5a5 5 0 0 1-10 0c0-2.5 2-5.5 5-9.5Z"/>
-          <path class="drop" d="M170 246c3 4 5 7 5 9.5a5 5 0 0 1-10 0c0-2.5 2-5.5 5-9.5Z"/>
-          <path class="drop" d="M270 246c3 4 5 7 5 9.5a5 5 0 0 1-10 0c0-2.5 2-5.5 5-9.5Z"/>
-          <path class="drop" d="M370 246c3 4 5 7 5 9.5a5 5 0 0 1-10 0c0-2.5 2-5.5 5-9.5Z"/>
-        </g>
-        <!-- wet zones -->
-        <g fill="#38bdf8" opacity="0.25"><ellipse cx="70" cy="296" rx="34" ry="12"/><ellipse cx="170" cy="296" rx="34" ry="12"/><ellipse cx="270" cy="296" rx="34" ry="12"/><ellipse cx="370" cy="296" rx="34" ry="12"/></g>
-      </svg>
-    </div>
-    <svg class="wave" viewBox="0 0 1440 70" preserveAspectRatio="none" aria-hidden="true"><path d="M0 40 C 240 80 480 0 720 30 S 1200 70 1440 30 V70 H0Z" fill="#f6faf9"/></svg>
-  </section>
-
-  <!-- ===== Products ===== -->
-  <section id="products">
-    <div class="wrap">
-      <div class="section-head reveal">
-        <div class="eyebrow" data-en="What we supply" data-mr="आमची उत्पादने">What we supply</div>
-        <h2 data-en="Complete irrigation sets, matched to your field" data-mr="तुमच्या शेताला साजेसे संपूर्ण सिंचन संच">Complete irrigation sets, matched to your field</h2>
-        <p data-en="Every part of the set from the pump outlet to the last emitter: genuine branded material, sized to your crop spacing and water source." data-mr="पंपापासून शेवटच्या ड्रिपरपर्यंत संपूर्ण संच — पिकाच्या अंतरानुसार व पाण्याच्या स्रोतानुसार योग्य मापाचे, नामांकित कंपनीचे साहित्य.">Every part of the set from the pump outlet to the last emitter: genuine branded material, sized to your crop spacing and water source.</p>
-      </div>
-      <div class="grid-3">
-        <article class="card reveal">
-          <div class="icon"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.7c3 4 6 7.6 6 10.8a6 6 0 0 1-12 0c0-3.2 3-6.8 6-10.8Z"/></svg></div>
-          <h3 data-en="Drip irrigation" data-mr="ठिबक सिंचन">Drip irrigation</h3>
-          <p data-en="Inline and online drip laterals that deliver water and fertiliser straight to the root zone." data-mr="इनलाइन व ऑनलाइन लॅटरल — पाणी व खत थेट मुळांपर्यंत.">Inline and online drip laterals that deliver water and fertiliser straight to the root zone.</p>
-          <ul>
-            <li data-en="Inline laterals (16 mm / 20 mm)" data-mr="इनलाइन लॅटरल (16 / 20 मिमी)">Inline laterals (16 mm / 20 mm)</li>
-            <li data-en="Online drippers for orchards" data-mr="फळबागांसाठी ऑनलाइन ड्रिपर">Online drippers for orchards</li>
-            <li data-en="Connectors, end caps, take-offs" data-mr="कनेक्टर, एंड कॅप, टेक-ऑफ">Connectors, end caps, take-offs</li>
-          </ul>
-        </article>
-        <article class="card reveal">
-          <div class="icon blue"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21v-8M8 13h8M12 9a4 4 0 0 0-4-4M12 9a4 4 0 0 1 4-4M5 9a7 7 0 0 1 2-4M19 9a7 7 0 0 0-2-4M12 5V3"/></svg></div>
-          <h3 data-en="Sprinkler sets" data-mr="तुषार (स्प्रिंकलर) संच">Sprinkler sets</h3>
-          <p data-en="Portable sprinkler sets for close-spaced crops like onion, soybean, gram and wheat." data-mr="कांदा, सोयाबीन, हरभरा, गहू यांसारख्या दाट पिकांसाठी फिरते तुषार संच.">Portable sprinkler sets for close-spaced crops like onion, soybean, gram and wheat.</p>
-          <ul>
-            <li data-en="Quick-coupled HDPE pipes" data-mr="क्विक-कपलर HDPE पाईप">Quick-coupled HDPE pipes</li>
-            <li data-en="Sprinkler heads and risers" data-mr="स्प्रिंकलर नोझल व रायझर">Sprinkler heads and risers</li>
-            <li data-en="Rain-gun options for large plots" data-mr="मोठ्या क्षेत्रासाठी रेन-गन">Rain-gun options for large plots</li>
-          </ul>
-        </article>
-        <article class="card reveal">
-          <div class="icon amber"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="3"/><path d="M7 8h10M7 16h10M12 21v-5"/></svg></div>
-          <h3 data-en="Filters, mains &amp; fittings" data-mr="फिल्टर, मुख्य पाईप व फिटिंग्ज">Filters, mains &amp; fittings</h3>
-          <p data-en="The head unit and pipelines that keep the whole set running clean and at the right pressure." data-mr="संपूर्ण संच स्वच्छ व योग्य दाबाने चालण्यासाठी हेड युनिट व पाईपलाईन.">The head unit and pipelines that keep the whole set running clean and at the right pressure.</p>
-          <ul>
-            <li data-en="Screen, disc and sand filters" data-mr="स्क्रीन, डिस्क व सँड फिल्टर">Screen, disc and sand filters</li>
-            <li data-en="PVC main and sub-main pipes" data-mr="PVC मेन व सब-मेन पाईप">PVC main and sub-main pipes</li>
-            <li data-en="Venturi / fertiliser tank, valves" data-mr="व्हेंचुरी / खत टाकी, व्हॉल्व">Venturi / fertiliser tank, valves</li>
-          </ul>
-        </article>
-      </div>
-
-      <div class="brands reveal" style="margin-top:36px">
-        <div class="brand-chip">Jain Irrigation</div>
-        <div class="brand-chip">Finolex Plasson</div>
-      </div>
-      <p class="center reveal" style="color:var(--muted);font-size:.9rem;margin-top:12px;text-align:center" data-en="Brands we deal in. Ask us about availability for other makes." data-mr="आम्ही विक्री करत असलेल्या कंपन्या. इतर कंपन्यांच्या उपलब्धतेबद्दल विचारा.">Brands we deal in. Ask us about availability for other makes.</p>
-    </div>
-  </section>
-
-  <!-- ===== Services / About ===== -->
-  <section class="about" id="services">
-    <div class="wrap about-grid">
-      <div class="reveal">
-        <div class="eyebrow" data-en="More than a shop" data-mr="फक्त दुकान नव्हे">More than a shop</div>
-        <h2 data-en="We stay with the farmer from survey to harvest" data-mr="मोजणीपासून काढणीपर्यंत आम्ही शेतकऱ्यासोबत">We stay with the farmer from survey to harvest</h2>
-        <p style="color:var(--muted)" data-en="We measure the plot, draw the design, prepare the material list and quotation, file the subsidy, install the set, and stay on call for servicing." data-mr="आम्ही शेताची मोजणी करतो, आराखडा तयार करतो, साहित्याची यादी व कोटेशन देतो, अनुदानाची फाइल करतो, संच बसवतो आणि दुरुस्तीसाठी नेहमी उपलब्ध असतो.">We measure the plot, draw the design, prepare the material list and quotation, file the subsidy, install the set, and stay on call for servicing.</p>
-        <ul class="checks">
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span data-en="Field survey and drip design for your exact plot" data-mr="तुमच्या नेमक्या शेतासाठी मोजणी व ठिबक आराखडा">Field survey and drip design for your exact plot</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span data-en="Clear material list (BOQ) and itemised quotation" data-mr="स्पष्ट साहित्य यादी (BOQ) व सविस्तर कोटेशन">Clear material list (BOQ) and itemised quotation</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span data-en="Proper GST tax invoice for every sale" data-mr="प्रत्येक विक्रीसाठी GST कर बीजक">Proper GST tax invoice for every sale</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span data-en="Installation by our own team, plus after-sales service" data-mr="आमच्या टीमकडून जोडणी व विक्रीनंतर सेवा">Installation by our own team, plus after-sales service</span></li>
-        </ul>
-      </div>
-      <div class="about-panel reveal">
-        <div class="why-item">
-          <div class="icon green"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.7c3 4 6 7.6 6 10.8a6 6 0 0 1-12 0c0-3.2 3-6.8 6-10.8Z"/></svg></div>
-          <div><strong data-en="Save water" data-mr="पाण्याची बचत">Save water</strong><span data-en="Water goes only where the roots are. Less runoff and evaporation than flood irrigation." data-mr="पाणी फक्त मुळांजवळ — पाटपाण्यापेक्षा कमी वाया जाते.">Water goes only where the roots are. Less runoff and evaporation than flood irrigation.</span></div>
-        </div>
-        <div class="why-item">
-          <div class="icon amber"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg></div>
-          <div><strong data-en="Better yield" data-mr="जास्त उत्पादन">Better yield</strong><span data-en="Even watering and fertigation help plants grow uniformly." data-mr="समान पाणी व खत दिल्याने पिकाची वाढ एकसारखी होते.">Even watering and fertigation help plants grow uniformly.</span></div>
-        </div>
-        <div class="why-item">
-          <div class="icon blue"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
-          <div><strong data-en="Less labour, less weeding" data-mr="कमी मजूर, कमी तण">Less labour, less weeding</strong><span data-en="Open a valve instead of turning channels. Dry spaces between rows mean fewer weeds." data-mr="पाट फिरवण्याऐवजी फक्त व्हॉल्व उघडा. ओळींमधील कोरड्या जागेत तण कमी.">Open a valve instead of turning channels. Dry spaces between rows mean fewer weeds.</span></div>
-        </div>
-        <div class="why-item">
-          <div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg></div>
-          <div><strong data-en="Local and reachable" data-mr="जवळचे व सहज संपर्क">Local and reachable</strong><span data-en="Our shop is on Pachora Road, Jamner, so help is never far away." data-mr="आमचे दुकान पाचोरा रोड, जामनेर येथे — मदत नेहमी जवळ.">Our shop is on Pachora Road, Jamner, so help is never far away.</span></div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ===== Process ===== -->
-  <section id="process">
-    <div class="wrap">
-      <div class="section-head center reveal" style="text-align:center">
-        <div class="eyebrow" data-en="How it works" data-mr="प्रक्रिया">How it works</div>
-        <h2 data-en="From first call to a running set" data-mr="पहिल्या फोनपासून चालू संचापर्यंत">From first call to a running set</h2>
-      </div>
-      <div class="steps">
-        <div class="step reveal"><h4 data-en="Call or visit" data-mr="फोन करा / भेट द्या">Call or visit</h4><p data-en="Tell us your crop, area and water source." data-mr="पीक, क्षेत्र व पाण्याचा स्रोत सांगा.">Tell us your crop, area and water source.</p></div>
-        <div class="step reveal"><h4 data-en="Field survey" data-mr="शेत मोजणी">Field survey</h4><p data-en="We measure the plot and mark rows and the main line." data-mr="शेताची मोजणी करून ओळी व मुख्य लाईन ठरवतो.">We measure the plot and mark rows and the main line.</p></div>
-        <div class="step reveal"><h4 data-en="Design &amp; quotation" data-mr="आराखडा व कोटेशन">Design &amp; quotation</h4><p data-en="You get the layout, material list and an itemised quote." data-mr="आराखडा, साहित्य यादी व सविस्तर कोटेशन मिळते.">You get the layout, material list and an itemised quote.</p></div>
-        <div class="step reveal"><h4 data-en="Subsidy file" data-mr="अनुदान फाइल">Subsidy file</h4><p data-en="We prepare the documents and track your application." data-mr="कागदपत्रे तयार करून अर्जाचा पाठपुरावा करतो.">We prepare the documents and track your application.</p></div>
-        <div class="step reveal"><h4 data-en="Install &amp; service" data-mr="जोडणी व सेवा">Install &amp; service</h4><p data-en="Our team installs, tests and trains you on the set." data-mr="आमची टीम संच बसवून, चाचणी घेऊन प्रशिक्षण देते.">Our team installs, tests and trains you on the set.</p></div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ===== Crops ===== -->
-  <section style="padding-top:0">
-    <div class="wrap">
-      <div class="section-head center reveal" style="text-align:center">
-        <div class="eyebrow" data-en="Crops we design for" data-mr="पिके">Crops we design for</div>
-        <h2 data-en="Spacing set to your crop" data-mr="पिकानुसार योग्य अंतर">Spacing set to your crop</h2>
-      </div>
-      <div class="grid-4 crops">
-        <div class="card crop reveal"><div class="emoji">🌿</div><strong data-en="Cotton" data-mr="कापूस">Cotton</strong><span data-en="Drip" data-mr="ठिबक">Drip</span></div>
-        <div class="card crop reveal"><div class="emoji">🎋</div><strong data-en="Sugarcane" data-mr="ऊस">Sugarcane</strong><span data-en="Drip" data-mr="ठिबक">Drip</span></div>
-        <div class="card crop reveal"><div class="emoji">🍌</div><strong data-en="Banana" data-mr="केळी">Banana</strong><span data-en="Drip" data-mr="ठिबक">Drip</span></div>
-        <div class="card crop reveal"><div class="emoji">🍎</div><strong data-en="Pomegranate" data-mr="डाळिंब">Pomegranate</strong><span data-en="Drip (online)" data-mr="ठिबक (ऑनलाइन)">Drip (online)</span></div>
-        <div class="card crop reveal"><div class="emoji">🧅</div><strong data-en="Onion" data-mr="कांदा">Onion</strong><span data-en="Drip / Sprinkler" data-mr="ठिबक / तुषार">Drip / Sprinkler</span></div>
-        <div class="card crop reveal"><div class="emoji">🌱</div><strong data-en="Soybean" data-mr="सोयाबीन">Soybean</strong><span data-en="Sprinkler" data-mr="तुषार">Sprinkler</span></div>
-        <div class="card crop reveal"><div class="emoji">🌶️</div><strong data-en="Vegetables" data-mr="भाजीपाला">Vegetables</strong><span data-en="Drip" data-mr="ठिबक">Drip</span></div>
-        <div class="card crop reveal"><div class="emoji">🌾</div><strong data-en="Wheat &amp; gram" data-mr="गहू व हरभरा">Wheat &amp; gram</strong><span data-en="Sprinkler" data-mr="तुषार">Sprinkler</span></div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ===== Subsidy ===== -->
-  <section id="subsidy" style="padding-top:0">
-    <div class="wrap">
-      <div class="subsidy reveal">
         <div>
-          <div class="eyebrow" style="color:#99f6e4" data-en="Government subsidy" data-mr="शासकीय अनुदान">Government subsidy</div>
-          <h2 data-en="Micro-irrigation subsidy? We handle the paperwork." data-mr="सूक्ष्म सिंचन अनुदान? कागदपत्रे आम्ही पाहतो.">Micro-irrigation subsidy? We handle the paperwork.</h2>
-          <p data-en="Drip and sprinkler sets qualify for subsidy under government micro-irrigation schemes such as PMKSY, applied through MahaDBT. We help you with the 7/12 extract, quotation, invoice and the documents the department asks for." data-mr="ठिबक व तुषार संचांना PMKSY सारख्या शासकीय सूक्ष्म सिंचन योजनांतर्गत MahaDBT द्वारे अनुदान मिळते. ७/१२ उतारा, कोटेशन, बिल व विभागाला लागणारी सर्व कागदपत्रे तयार करण्यात आम्ही मदत करतो.">Drip and sprinkler sets qualify for subsidy under government micro-irrigation schemes such as PMKSY, applied through MahaDBT. We help you with the 7/12 extract, quotation, invoice and the documents the department asks for.</p>
-          <p class="note" data-en="Subsidy percentage and eligibility are set by the government and depend on landholding and category. Ask us for the current rates." data-mr="अनुदानाची टक्केवारी व पात्रता शासन ठरवते व ती जमीनधारणा आणि प्रवर्गानुसार बदलते. सध्याच्या दरांसाठी आम्हाला विचारा.">Subsidy percentage and eligibility are set by the government and depend on landholding and category. Ask us for the current rates.</p>
+          <h4>Quick links</h4>
+          <ul>
+            <li><a href="#home">Home</a></li>
+            <li><a href="#products">Products</a></li>
+            <li><a href="#brands">Brands</a></li>
+            <li><a href="#subsidy">Subsidy Assistance</a></li>
+            <li><a href="#about">About Us</a></li>
+            <li><a href="#contact">Contact</a></li>
+          </ul>
         </div>
-        <div class="subsidy-actions">
-          <a class="btn btn-primary" href="#contact" data-en="Check my eligibility" data-mr="माझी पात्रता तपासा">Check my eligibility</a>
-          <a class="btn btn-outline" href="https://mahadbt.maharashtra.gov.in/" target="_blank" rel="noopener" data-en="MahaDBT portal ↗" data-mr="MahaDBT पोर्टल ↗">MahaDBT portal ↗</a>
-          <a class="btn btn-outline" href="https://bhulekh.mahabhumi.gov.in/" target="_blank" rel="noopener" data-en="View 7/12 online ↗" data-mr="७/१२ ऑनलाईन पहा ↗">View 7/12 online ↗</a>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ===== Contact ===== -->
-  <section id="contact" style="padding-top:0">
-    <div class="wrap">
-      <div class="section-head reveal">
-        <div class="eyebrow" data-en="Contact" data-mr="संपर्क">Contact</div>
-        <h2 data-en="Visit the shop or send us a message" data-mr="दुकानाला भेट द्या किंवा संदेश पाठवा">Visit the shop or send us a message</h2>
-      </div>
-      <div class="contact-grid">
-        <div class="card reveal">
-          <div class="info-row">
-            <div class="icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12Z"/><circle cx="12" cy="10" r="2.5"/></svg></div>
-            <div><strong data-en="Address" data-mr="पत्ता">Address</strong><span>पाचोरा रोड, इंडियन पेट्रोल पंप समोर, जामनेर, जि. जळगाव – 424206</span><br>
-              <a href="https://www.google.com/maps/search/?api=1&amp;query=Pushkar+Irrigation+Pachora+Road+Jamner+Jalgaon" target="_blank" rel="noopener" style="color:var(--teal-dark);font-size:.9rem" data-en="Open in Google Maps ↗" data-mr="Google Maps मध्ये उघडा ↗">Open in Google Maps ↗</a></div>
-          </div>
-          <div class="info-row">
-            <div class="icon blue"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg></div>
-            <div><strong data-en="Phone" data-mr="फोन">Phone</strong><a href="tel:+917058437413">+91 70584 37413</a></div>
-          </div>
-          <div class="info-row">
-            <div class="icon green"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.4.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.4.1-.6.3-.2.2-.8.8-.8 2s.8 2.3.9 2.5c.1.2 1.6 2.5 4 3.5 1.5.6 2 .7 2.8.6.4-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3Z"/></svg></div>
-            <div><strong>WhatsApp</strong><a href="https://wa.me/917058437413" target="_blank" rel="noopener">+91 70584 37413</a></div>
-          </div>
-          <div class="info-row">
-            <div class="icon amber"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
-            <div><strong data-en="Shop hours" data-mr="वेळ">Shop hours</strong><span data-en="Please call ahead to confirm timings" data-mr="वेळेसाठी कृपया आधी फोन करा">Please call ahead to confirm timings</span></div>
-          </div>
-        </div>
-
-        <form class="card reveal" id="enquiryForm">
-          <h3 style="margin:0" data-en="Send an enquiry on WhatsApp" data-mr="WhatsApp वर चौकशी पाठवा">Send an enquiry on WhatsApp</h3>
-          <div class="form-row">
-            <label><span data-en="Your name" data-mr="तुमचे नाव">Your name</span><input name="name" required autocomplete="name"></label>
-            <label><span data-en="Mobile" data-mr="मोबाईल">Mobile</span><input name="mobile" type="tel" inputmode="numeric" pattern="[0-9+ ]{10,14}" required autocomplete="tel"></label>
-          </div>
-          <div class="form-row">
-            <label><span data-en="Village" data-mr="गाव">Village</span><input name="village"></label>
-            <label><span data-en="Area (acres)" data-mr="क्षेत्र (एकर)">Area (acres)</span><input name="area" type="number" min="0" step="0.1"></label>
-          </div>
-          <div class="form-row">
-            <label><span data-en="Crop" data-mr="पीक">Crop</span><input name="crop"></label>
-            <label><span data-en="Interested in" data-mr="आवश्यकता">Interested in</span>
-              <select name="need">
-                <option value="Drip irrigation" data-en="Drip irrigation" data-mr="ठिबक सिंचन">Drip irrigation</option>
-                <option value="Sprinkler set" data-en="Sprinkler set" data-mr="तुषार संच">Sprinkler set</option>
-                <option value="Subsidy help" data-en="Subsidy help" data-mr="अनुदान मदत">Subsidy help</option>
-                <option value="Repair / service" data-en="Repair / service" data-mr="दुरुस्ती / सेवा">Repair / service</option>
-              </select>
-            </label>
-          </div>
-          <label><span data-en="Message (optional)" data-mr="संदेश (ऐच्छिक)">Message (optional)</span><textarea name="message"></textarea></label>
-          <button class="btn btn-whatsapp" type="submit" style="justify-self:start">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Z"/></svg>
-            <span data-en="Send on WhatsApp" data-mr="WhatsApp वर पाठवा">Send on WhatsApp</span>
-          </button>
-          <p class="form-hint" data-en="This opens WhatsApp with your details filled in. Nothing is stored on this website." data-mr="यामुळे तुमची माहिती भरलेले WhatsApp उघडेल. या वेबसाइटवर काहीही साठवले जात नाही.">This opens WhatsApp with your details filled in. Nothing is stored on this website.</p>
-        </form>
-      </div>
-    </div>
-  </section>
-
-  <!-- ===== Footer ===== -->
-  <footer>
-    <div class="wrap">
-      <div class="foot">
         <div>
-          <div style="font-weight:800;color:#fff;letter-spacing:.5px">PUSHKAR IRRIGATION · पुष्कर इरिगेशन</div>
-          <div style="font-size:.9rem" data-en="Drip &amp; sprinkler irrigation · Jamner, Jalgaon" data-mr="ठिबक व तुषार सिंचन · जामनेर, जळगाव">Drip &amp; sprinkler irrigation · Jamner, Jalgaon</div>
+          <h4>Product categories</h4>
+          <ul>
+            <li><a href="#products" data-jump="irrigation">Drip, sprinkler &amp; rain pipes</a></li>
+            <li><a href="#drip-bundle">Drip bundles</a></li>
+            <li><a href="#products" data-jump="pumps">Pipes, pumps &amp; motors</a></li>
+            <li><a href="#products" data-jump="machines">Weeders, seeders &amp; cutters</a></li>
+            <li><a href="#products" data-jump="crop">Spray pumps &amp; mulching film</a></li>
+          </ul>
         </div>
-        <div style="display:flex;gap:18px;flex-wrap:wrap">
-          <a href="tel:+917058437413">📞 70584 37413</a>
-          <a href="https://wa.me/917058437413" target="_blank" rel="noopener">💬 WhatsApp</a>
+        <div>
+          <h4>Contact</h4>
+          <address>Ground, 453/1/1, 3270/17, Manikant, 10th Lane, Anand Nagar, Jamner, Maharashtra 424206.</address>
+          <ul style="margin-top:12px">
+            <li><a href="tel:+917058437413">Phone: 7058437413</a></li>
+            <li><a data-wa="नमस्कार पुष्कर इरिगेशन, मला माहिती हवी आहे." href="https://wa.me/917058437413" target="_blank" rel="noopener">WhatsApp: +91 7058437413</a></li>
+          </ul>
         </div>
       </div>
-      <div class="copy">© <span id="year">2026</span> Pushkar Irrigation, Jamner. <span data-en="All rights reserved." data-mr="सर्व हक्क राखीव.">All rights reserved.</span></div>
+      <div class="footer-bottom">
+        <span>© <span id="year">2026</span> Pushkar Irrigation, Jamner. All rights reserved.</span>
+        <span lang="mr">पुष्कर इरिगेशन, जामनेर</span>
+      </div>
     </div>
   </footer>
 
-  <a class="fab" href="https://wa.me/917058437413" target="_blank" rel="noopener" aria-label="Chat on WhatsApp">
-    <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.4.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.4.1-.6.3-.2.2-.8.8-.8 2s.8 2.3.9 2.5c.1.2 1.6 2.5 4 3.5 1.5.6 2 .7 2.8.6.4-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3Z"/></svg>
+  <a class="wa-float" data-wa="नमस्कार पुष्कर इरिगेशन, मला माहिती हवी आहे. (Hello Pushkar Irrigation, I have an enquiry.)" href="https://wa.me/917058437413" target="_blank" rel="noopener" aria-label="Chat with Pushkar Irrigation on WhatsApp">
+    <svg aria-hidden="true"><use href="#i-wa"/></svg><span class="wa-text">WhatsApp</span>
   </a>
 
   <script>
     (function () {
-      var PHONE = "917058437413";
+      "use strict";
+      var WA_NUMBER = "917058437413";
+      var body = document.body;
+      body.classList.remove("no-js");
 
-      // Mobile menu
-      var menuBtn = document.getElementById("menuBtn");
-      var navLinks = document.getElementById("navLinks");
-      menuBtn.addEventListener("click", function () {
-        var open = navLinks.classList.toggle("open");
-        menuBtn.setAttribute("aria-expanded", open ? "true" : "false");
-      });
-      navLinks.querySelectorAll("a").forEach(function (a) {
-        a.addEventListener("click", function () { navLinks.classList.remove("open"); });
-      });
-
-      // English / Marathi toggle
-      var lang = "en";
-      try { lang = localStorage.getItem("pushkar-lang") || "en"; } catch (e) {}
-      var langBtn = document.getElementById("langBtn");
-      function applyLang(l) {
-        document.documentElement.lang = l === "mr" ? "mr" : "en";
-        document.querySelectorAll("[data-en]").forEach(function (el) {
-          var text = el.getAttribute("data-" + l);
-          if (text == null) return;
-          if (el.hasAttribute("data-html")) el.innerHTML = text;
-          else el.textContent = text;
-        });
-        langBtn.textContent = l === "mr" ? "English" : "मराठी";
-        try { localStorage.setItem("pushkar-lang", l); } catch (e) {}
+      function waUrl(text) {
+        return "https://wa.me/" + WA_NUMBER + (text ? "?text=" + encodeURIComponent(text) : "");
       }
-      langBtn.addEventListener("click", function () {
-        lang = lang === "en" ? "mr" : "en";
-        applyLang(lang);
-      });
-      if (lang === "mr") applyLang("mr");
 
-      // Enquiry form -> WhatsApp
+      // Product-specific prefilled WhatsApp messages
+      document.querySelectorAll("[data-wa]").forEach(function (a) {
+        a.href = waUrl(a.getAttribute("data-wa"));
+      });
+
+      // Photo slots: show the real photo only if the file exists, otherwise keep the drawing
+      document.querySelectorAll("img[data-photo]").forEach(function (img) {
+        var holder = img.parentElement;
+        img.addEventListener("load", function () {
+          img.hidden = false;
+          holder.querySelectorAll(".ph, .ph-label, .illus").forEach(function (el) { el.style.display = "none"; });
+        });
+        img.addEventListener("error", function () { img.remove(); });
+        img.src = img.getAttribute("data-photo");
+      });
+
+      // Mobile navigation
+      var toggle = document.getElementById("menuToggle");
+      var nav = document.getElementById("mainNav");
+      function setMenu(open) {
+        body.classList.toggle("menu-open", open);
+        toggle.setAttribute("aria-expanded", open ? "true" : "false");
+        toggle.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+      }
+      toggle.addEventListener("click", function () { setMenu(!body.classList.contains("menu-open")); });
+      nav.querySelectorAll("a").forEach(function (a) { a.addEventListener("click", function () { setMenu(false); }); });
+      document.addEventListener("keydown", function (e) { if (e.key === "Escape") setMenu(false); });
+      window.addEventListener("resize", function () { if (window.innerWidth > 920) setMenu(false); });
+
+      // Header shadow and active nav link
+      var header = document.getElementById("siteHeader");
+      var links = Array.prototype.slice.call(nav.querySelectorAll("a"));
+      var sections = links.map(function (a) { return document.querySelector(a.getAttribute("href")); });
+      function onScroll() {
+        header.classList.toggle("scrolled", window.scrollY > 8);
+        var pos = window.scrollY + window.innerHeight * 0.3;
+        var current = 0;
+        sections.forEach(function (s, i) { if (s && s.offsetTop <= pos) current = i; });
+        links.forEach(function (a, i) { a.classList.toggle("active", i === current); });
+      }
+      window.addEventListener("scroll", onScroll, { passive: true });
+      onScroll();
+
+      // Product filters
+      var chips = document.querySelectorAll(".chip");
+      var cards = document.querySelectorAll(".product-card");
+      function applyFilter(cat) {
+        chips.forEach(function (c) { c.setAttribute("aria-pressed", c.getAttribute("data-filter") === cat ? "true" : "false"); });
+        cards.forEach(function (card) {
+          var show = cat === "all" || card.getAttribute("data-cat") === cat;
+          card.hidden = !show;
+          if (show) card.classList.add("in");
+        });
+      }
+      chips.forEach(function (c) { c.addEventListener("click", function () { applyFilter(c.getAttribute("data-filter")); }); });
+      document.querySelectorAll("[data-jump]").forEach(function (a) {
+        a.addEventListener("click", function () { applyFilter(a.getAttribute("data-jump")); });
+      });
+
+      // Drip bundle request -> WhatsApp
+      document.getElementById("bundleForm").addEventListener("submit", function (e) {
+        e.preventDefault();
+        var f = e.target;
+        var v = function (x) { return x.value.trim() || "___"; };
+        var msg = [
+          "नमस्कार पुष्कर इरिगेशन, मला ठिबक संच (Drip Bundle) हवा आहे.",
+          "शेती क्षेत्र / Farm area: " + (f.area.value.trim() ? f.area.value.trim() + " एकर / acres" : "___"),
+          "पीक / Crop: " + v(f.crop),
+          "ठिबक अंतर / Drip spacing: " + v(f.spacing)
+        ].join("\n");
+        window.open(waUrl(msg), "_blank", "noopener");
+      });
+
+      // Contact enquiry -> WhatsApp
       document.getElementById("enquiryForm").addEventListener("submit", function (e) {
         e.preventDefault();
         var f = e.target;
+        if (!f.name.value.trim()) { f.name.focus(); f.reportValidity(); return; }
         var lines = [
-          "Enquiry from website - Pushkar Irrigation",
-          "Name: " + f.name.value.trim(),
-          "Mobile: " + f.mobile.value.trim()
+          "नमस्कार पुष्कर इरिगेशन, (website enquiry)",
+          "नाव / Name: " + f.name.value.trim()
         ];
-        if (f.village.value.trim()) lines.push("Village: " + f.village.value.trim());
-        if (f.area.value) lines.push("Area: " + f.area.value + " acres");
-        if (f.crop.value.trim()) lines.push("Crop: " + f.crop.value.trim());
-        lines.push("Need: " + f.need.value);
-        if (f.message.value.trim()) lines.push("Message: " + f.message.value.trim());
-        window.open("https://wa.me/" + PHONE + "?text=" + encodeURIComponent(lines.join("\n")), "_blank", "noopener");
+        if (f.village.value.trim()) lines.push("गाव / Village: " + f.village.value.trim());
+        lines.push("उत्पादन / Product: " + f.product.value);
+        if (f.message.value.trim()) lines.push("संदेश / Message: " + f.message.value.trim());
+        window.open(waUrl(lines.join("\n")), "_blank", "noopener");
       });
 
-      // Scroll reveal
+      // Reveal on scroll
       var items = document.querySelectorAll(".reveal");
       if ("IntersectionObserver" in window) {
         var io = new IntersectionObserver(function (entries) {
           entries.forEach(function (en) {
             if (en.isIntersecting) { en.target.classList.add("in"); io.unobserve(en.target); }
           });
-        }, { threshold: 0.12 });
+        }, { threshold: 0.1, rootMargin: "0px 0px -40px 0px" });
         items.forEach(function (el) { io.observe(el); });
       } else {
         items.forEach(function (el) { el.classList.add("in"); });
       }
 
-      document.getElementById("year").textContent = new Date().getFullYear();
+      document.getElementById("year").textContent = String(new Date().getFullYear());
     })();
   </script>
 </body>
