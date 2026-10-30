@@ -180,7 +180,8 @@ public class SchemeFilesController(AppDbContext db) : ControllerBase
             f.BillNumber, f.BillDate, f.CompletionDate,
             f.PortalApplicationNumber, f.PortalUploadDate, f.OfficerName, f.OfficerVerificationDate,
             f.VerificationStatus, f.VerificationRemarks,
-            f.IsCancelled, f.CancelledReason, f.CancelledAt, f.CancelledBy
+            f.IsCancelled, f.CancelledReason, f.CancelledAt, f.CancelledBy,
+            f.PlotLengthM, f.PlotWidthM
         );
     }
 
@@ -251,6 +252,8 @@ public class SchemeFilesController(AppDbContext db) : ControllerBase
             PumpCapacityHp = payload.PumpCapacityHp,
             ManufacturingCompanyId = payload.ManufacturingCompanyId,
             ApplicationDate = payload.ApplicationDate,
+            PlotLengthM = payload.PlotLengthM,
+            PlotWidthM = payload.PlotWidthM,
             FileNumber = fileNumber,
             FinancialYear = FinancialYear.Current(),
             SubsidyRateId = activeRate?.Id,
@@ -281,6 +284,8 @@ public class SchemeFilesController(AppDbContext db) : ControllerBase
         file.SoilType = payload.SoilType;
         file.PumpCapacityHp = payload.PumpCapacityHp;
         file.ManufacturingCompanyId = payload.ManufacturingCompanyId;
+        file.PlotLengthM = payload.PlotLengthM;
+        file.PlotWidthM = payload.PlotWidthM;
         file.ApplicationDate = payload.ApplicationDate;
         file.LastSavedAt = DateTime.UtcNow.ToString("O");
         await db.SaveChangesAsync();

@@ -1870,6 +1870,12 @@ namespace PushkarIrrigation.Data.Migrations
                     b.Property<double?>("PlantSpacingM")
                         .HasColumnType("REAL");
 
+                    b.Property<double?>("PlotLengthM")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("PlotWidthM")
+                        .HasColumnType("REAL");
+
                     b.Property<string>("PortalApplicationNumber")
                         .HasColumnType("TEXT");
 

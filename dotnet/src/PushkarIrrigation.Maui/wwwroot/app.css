@@ -256,6 +256,7 @@ a, .btn-link {
 .stat-card-tint-violet { background: linear-gradient(160deg, var(--pk-violet-light) 0%, var(--pk-card) 60%); border-color: #d3c2f7; }
 .stat-card-tint-emerald { background: linear-gradient(160deg, var(--pk-emerald-light) 0%, var(--pk-card) 60%); border-color: #9fdec2; }
 .stat-card-tint-slate { background: linear-gradient(160deg, var(--pk-slate-light) 0%, var(--pk-card) 60%); border-color: #d6dee7; }
+.stat-card-tint-rose { background: linear-gradient(160deg, var(--pk-rose-light) 0%, var(--pk-card) 60%); border-color: #f9b4c0; }
 
 /* Reusable "soft pill" status badges -- one consistent way to
    color-code a status value (Quotation/Order/Invoice/SchemeFile-case
@@ -643,6 +644,85 @@ table.table tbody tr:hover {
     font-weight: 700;
     font-size: 0.85rem;
 }
+
+/* StockBook.razor's company picker -- was a bare <select>; now a row
+   list matching the reference AgriFlow app's own "My Stock" screen
+   (company -> category -> item drill-down), one row per manufacturing
+   company with a single-colour avatar (unlike the per-category
+   rainbow .stock-row-avatar-N above -- the reference uses one colour
+   consistently at this level), an "N items - N negative" subtitle, and
+   an amber row tint + full-width red underline when that company has
+   any product whose current balance has gone negative (oversold stock,
+   not merely "below threshold" -- StockLedger.LowStockThreshold still
+   drives the category-level low-stock styling below). */
+.stock-company-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.85rem 1.1rem;
+    border-radius: 10px;
+    border: 1px solid var(--pk-border);
+    background: var(--pk-card);
+    cursor: pointer;
+    margin-bottom: 0.6rem;
+    position: relative;
+}
+
+    .stock-company-row:hover {
+        border-color: var(--pk-teal);
+    }
+
+    .stock-company-row.stock-company-row-active {
+        border-color: var(--pk-teal);
+        box-shadow: 0 0 0 2px var(--pk-teal-light);
+    }
+
+.stock-company-row-negative {
+    background: var(--pk-amber-light);
+    border-color: #f0c674;
+}
+
+    .stock-company-row-negative::after {
+        content: "";
+        position: absolute;
+        left: 1.1rem;
+        right: 1.1rem;
+        bottom: 0;
+        height: 3px;
+        background: var(--pk-rose);
+        border-radius: 0 0 3px 3px;
+    }
+
+.stock-company-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 50%;
+    font-size: 0.95rem;
+    font-weight: 800;
+    color: #fff;
+    background: var(--pk-teal);
+    flex-shrink: 0;
+    margin-right: 0.75rem;
+}
+
+.stock-company-name {
+    display: flex;
+    align-items: center;
+}
+
+.stock-company-sub {
+    font-size: 0.82rem;
+    color: var(--pk-text-muted);
+}
+
+    .stock-company-sub .stock-company-sub-negative {
+        color: var(--pk-rose);
+        font-weight: 700;
+    }
 
 /* FarmerFiling.razor's Print Docs tab -- a tile grid (every document
    this case has, in one place) instead of a plain table, matching the

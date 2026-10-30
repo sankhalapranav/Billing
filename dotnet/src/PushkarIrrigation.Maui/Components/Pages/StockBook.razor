@@ -10,31 +10,46 @@
 
 <h1 class="page-title page-title-emerald">@Lang.T("stock.bookTitle", "Stock Book")</h1>
 
-@if (_companies is null)
+@if (_companies is null || _companyStats is null)
 {
     <p><em>Loading...</em></p>
 }
 else
 {
-    <div class="row mb-3">
-        <div class="col">
-            <label class="form-label">@Lang.T("common.authorisedCompany", "Manufacturing Company")</label>
-            <select class="form-select" @bind="_companyId">
-                <option value="0">-- select company --</option>
-                @foreach (var c in _companies)
-                {
-                    <option value="@c.Id">@c.Name</option>
-                }
-            </select>
-        </div>
-        <div class="col">
+    <div class="row mb-3 align-items-end">
+        <div class="col-auto">
             <label class="form-label">@Lang.T("common.financialYear", "Financial Year")</label>
-            <input class="form-control" @bind="_financialYear" />
+            <input class="form-control" style="width:9rem" @bind="_financialYear" />
         </div>
-        <div class="col d-flex align-items-end">
-            <button class="btn btn-primary" disabled="@(_companyId == 0)" @onclick="LoadAsync">Load stock book</button>
+        <div class="col-auto">
+            <div class="form-check">
+                <input type="checkbox" class="form-check-input" id="onlyNegative" @bind="_onlyNegative" />
+                <label class="form-check-label" for="onlyNegative">@Lang.T("stock.onlyNegative", "Only negative stock")</label>
+            </div>
         </div>
     </div>
+
+    <p class="text-muted"><em>@Lang.T("stock.companyPickHint", "Pick a company below, or Load to open its full stock book for the year.")</em></p>
+
+    @foreach (var stat in _companyStats.Where(s => !_onlyNegative || s.NegativeCount > 0))
+    {
+        <div class="stock-company-row @(stat.NegativeCount > 0 ? "stock-company-row-negative" : "") @(_companyId == stat.CompanyId ? "stock-company-row-active" : "")" @onclick="() => _companyId = stat.CompanyId">
+            <div class="stock-company-name">
+                <span class="stock-company-avatar">@stat.CompanyName.Substring(0, 1).ToUpper()</span>
+                <div>
+                    <div><b>@stat.CompanyName</b></div>
+                    <div class="stock-company-sub">
+                        @stat.ItemCount @Lang.T("stock.items", "items")
+                        @if (stat.NegativeCount > 0)
+                        {
+                            <text> &middot; <span class="stock-company-sub-negative">@stat.NegativeCount @Lang.T("stock.negative", "negative")</span></text>
+                        }
+                    </div>
+                </div>
+            </div>
+            <button class="btn btn-sm btn-primary" @onclick="LoadAsync" @onclick:stopPropagation="true">@Lang.T("stock.loadStockBook", "Load stock book")</button>
+        </div>
+    }
 
     @if (_book is not null)
     {
@@ -108,7 +123,11 @@ else
 }
 
 @code {
+    private sealed record CompanyStat(int CompanyId, string CompanyName, int ItemCount, int NegativeCount);
+
     private List<ManufacturingCompany>? _companies;
+    private List<CompanyStat>? _companyStats;
+    private bool _onlyNegative;
     private int _companyId;
     private string _financialYear = FinancialYear.Current();
     private SalesLedger.StockBookResult? _book;
@@ -119,6 +138,22 @@ else
         Lang.Changed += OnLanguageChanged;
         await using var db = await DbFactory.CreateDbContextAsync();
         _companies = await db.ManufacturingCompanies.OrderBy(c => c.Name).ToListAsync();
+
+        var currentStock = await StockLedger.CurrentStock(db);
+        var productCompanies = await db.Products.Where(p => p.IsActive)
+            .ToDictionaryAsync(p => p.Id, p => p.ManufacturingCompanyId);
+
+        _companyStats = _companies
+            .Select(c =>
+            {
+                var companyProductIds = productCompanies.Where(kv => kv.Value == c.Id).Select(kv => kv.Key).ToHashSet();
+                var companyStock = currentStock.Where(r => companyProductIds.Contains(r.ProductId)).ToList();
+                return new CompanyStat(c.Id, c.Name, companyStock.Count, companyStock.Count(r => r.Balance < 0));
+            })
+            .Where(s => s.ItemCount > 0)
+            .OrderByDescending(s => s.NegativeCount)
+            .ThenBy(s => s.CompanyName)
+            .ToList();
     }
 
     private void OnLanguageChanged() => InvokeAsync(StateHasChanged);

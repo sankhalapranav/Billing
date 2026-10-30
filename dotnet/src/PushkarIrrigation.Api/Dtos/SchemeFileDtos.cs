@@ -23,7 +23,9 @@ public record SchemeFileIn(
     string? SoilType = null,
     double? PumpCapacityHp = null,
     int? ManufacturingCompanyId = null,
-    string? ApplicationDate = null
+    string? ApplicationDate = null,
+    double? PlotLengthM = null,
+    double? PlotWidthM = null
 );
 
 public record SchemeFileOut(
@@ -65,7 +67,9 @@ public record SchemeFileOut(
     bool IsCancelled,
     string? CancelledReason,
     string? CancelledAt,
-    string? CancelledBy
+    string? CancelledBy,
+    double? PlotLengthM,
+    double? PlotWidthM
 );
 
 public record CancelReasonIn(string Reason);

@@ -169,6 +169,22 @@ public class SchemeFile : EntityBase
     public double? IrrigationAreaHa { get; set; }
     public double? RowSpacingM { get; set; }
     public double? PlantSpacingM { get; set; }
+
+    // Genuinely new -- the plot's own rectangle dimensions (north-south
+    // length, east-west width), needed to draw a real-to-scale layout
+    // sketch (FieldLayoutDocument.cs's "संकल्प आराखडा") the way the
+    // reference AgriFlow app auto-generates one from row/plant spacing.
+    // Nullable/optional like every other design field on this entity --
+    // a SchemeFile that never sets these just can't produce that one
+    // document yet, nothing else is affected. Deliberately NOT a full
+    // field-boundary polygon (LandParcel.Corners already carries real
+    // GPS corners for the land itself, a separate and older concept) --
+    // this is only the simple rectangle the printed sketch needs, same
+    // "rectangle, not a geometry engine" scope DesignEngine.cs's own doc
+    // comment already explains for the area/spacing arithmetic this
+    // reuses.
+    public double? PlotLengthM { get; set; }
+    public double? PlotWidthM { get; set; }
     public string? IrrigationSetType { get; set; }
     public string? IrrigationSource { get; set; }
     public string? PowerSource { get; set; }

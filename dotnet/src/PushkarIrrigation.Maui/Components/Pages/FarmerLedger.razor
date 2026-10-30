@@ -1,0 +1,251 @@
+@page "/farmer-ledger"
+@using Microsoft.EntityFrameworkCore
+@using PushkarIrrigation.Data
+@using PushkarIrrigation.Domain.Billing
+@using PushkarIrrigation.Domain.Entities
+@using PushkarIrrigation.Maui.Services
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject UiLanguageService Lang
+@implements IDisposable
+
+@*
+    Farmer-level aging ledger -- new page, matching the reference
+    AgriFlow app's own "शेतकरी खाते / Farmer Account" screen (a 6-tile
+    stat row of Total billed / Received / Balance / 0-30 / 31-60 / 61+
+    days, then one row per farmer with the balance slotted into
+    whichever single aging bucket its last activity date falls in).
+    We had no equivalent page at all before this -- Invoice.PaidPaise/
+    BalancePaise and the Payment table (PaymentLedger.cs) already carry
+    everything needed; this just aggregates them per farmer for the
+    first time.
+*@
+
+<h1 class="page-title page-title-violet">@Lang.T("nav.farmerLedger", "Farmer Account")</h1>
+
+<div class="row mb-3 g-2 align-items-end">
+    <div class="col-auto">
+        <label class="form-label">@Lang.T("common.financialYear", "Financial Year")</label>
+        <input class="form-control" style="width:9rem" @bind="_financialYear" />
+    </div>
+    <div class="col-auto flex-grow-1">
+        <label class="form-label">@Lang.T("ledger.search", "Search")</label>
+        <input class="form-control" placeholder="@Lang.T("ledger.searchPlaceholder", "Name / Village / Mobile")" @bind="_search" @bind:event="oninput" />
+    </div>
+    <div class="col-auto">
+        <button class="btn btn-primary" @onclick="LoadAsync">@Lang.T("common.load", "Load")</button>
+    </div>
+    <div class="col-auto">
+        <button class="btn btn-secondary" @onclick="SaveCsvAsync" disabled="@(_rows is null)">@Lang.T("common.exportCsv", "CSV Export")</button>
+    </div>
+</div>
+
+@if (_rows is null)
+{
+    <p><em>Loading...</em></p>
+}
+else
+{
+    var filtered = Filtered;
+
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-lg-4 col-xl-2">
+            <div class="stat-card stat-card-tint-teal">
+                <div class="stat-card-row">
+                    <div><div class="stat-label">@Lang.T("ledger.totalBilled", "Total Billed")</div><div class="stat-value">₹@Rupees(filtered.Sum(r => r.TotalBilledPaise))</div></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-4 col-xl-2">
+            <div class="stat-card stat-card-tint-emerald">
+                <div class="stat-card-row">
+                    <div><div class="stat-label">@Lang.T("ledger.received", "Received")</div><div class="stat-value">₹@Rupees(filtered.Sum(r => r.ReceivedPaise))</div></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-4 col-xl-2">
+            <div class="stat-card stat-card-tint-rose">
+                <div class="stat-card-row">
+                    <div><div class="stat-label">@Lang.T("ledger.balance", "Balance")</div><div class="stat-value">₹@Rupees(filtered.Sum(r => r.BalancePaise))</div></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-4 col-xl-2">
+            <div class="stat-card stat-card-tint-slate">
+                <div class="stat-card-row">
+                    <div><div class="stat-label">@Lang.T("ledger.days030", "0 - 30 days")</div><div class="stat-value">₹@Rupees(filtered.Sum(r => r.Bucket0To30Paise))</div></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-4 col-xl-2">
+            <div class="stat-card stat-card-tint-amber">
+                <div class="stat-card-row">
+                    <div><div class="stat-label">@Lang.T("ledger.days3160", "31 - 60 days")</div><div class="stat-value">₹@Rupees(filtered.Sum(r => r.Bucket31To60Paise))</div></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-4 col-xl-2">
+            <div class="stat-card stat-card-tint-rose">
+                <div class="stat-card-row">
+                    <div><div class="stat-label">@Lang.T("ledger.days61plus", "61+ days")</div><div class="stat-value">₹@Rupees(filtered.Sum(r => r.Bucket61PlusPaise))</div></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <p class="text-muted"><em>@Lang.T("ledger.explain", "Final Bills and over-the-counter sales carry a balance; Quotations don't. A farmer's balance ages off their most recent invoice/payment date -- click CSV Export for a full statement.")</em></p>
+
+    <table class="table table-sm">
+        <thead>
+            <tr>
+                <th>@Lang.T("ledger.farmer", "Farmer")</th>
+                <th>@Lang.T("common.village", "Village")</th>
+                <th>@Lang.T("common.mobile", "Mobile")</th>
+                <th class="text-end">@Lang.T("ledger.bills", "Bills")</th>
+                <th class="text-end">@Lang.T("ledger.totalBilled", "Total Billed")</th>
+                <th class="text-end">@Lang.T("ledger.received", "Received")</th>
+                <th class="text-end">@Lang.T("ledger.balance", "Balance")</th>
+                <th>@Lang.T("ledger.lastActivity", "Last Activity")</th>
+                <th class="text-end">@Lang.T("ledger.days030", "0-30")</th>
+                <th class="text-end">@Lang.T("ledger.days3160", "31-60")</th>
+                <th class="text-end">@Lang.T("ledger.days61plus", "61+")</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in filtered)
+            {
+                <tr>
+                    <td><b>@row.FarmerName</b></td>
+                    <td>@row.Village</td>
+                    <td>@row.Mobile</td>
+                    <td class="text-end">@row.BillCount</td>
+                    <td class="text-end">@Rupees(row.TotalBilledPaise)</td>
+                    <td class="text-end">@Rupees(row.ReceivedPaise)</td>
+                    <td class="text-end @(row.BalancePaise > 0 ? "text-danger fw-bold" : "")">@Rupees(row.BalancePaise)</td>
+                    <td>@row.LastActivityDate</td>
+                    <td class="text-end @(row.Bucket0To30Paise > 0 ? "text-danger fw-bold" : "")">@(row.Bucket0To30Paise > 0 ? Rupees(row.Bucket0To30Paise) : "")</td>
+                    <td class="text-end @(row.Bucket31To60Paise > 0 ? "text-danger fw-bold" : "")">@(row.Bucket31To60Paise > 0 ? Rupees(row.Bucket31To60Paise) : "")</td>
+                    <td class="text-end @(row.Bucket61PlusPaise > 0 ? "text-danger fw-bold" : "")">@(row.Bucket61PlusPaise > 0 ? Rupees(row.Bucket61PlusPaise) : "")</td>
+                </tr>
+            }
+            <tr class="table-light fw-bold">
+                <td colspan="3">@Lang.T("ledger.total", "Total")(@filtered.Count)</td>
+                <td class="text-end">@filtered.Sum(r => r.BillCount)</td>
+                <td class="text-end">@Rupees(filtered.Sum(r => r.TotalBilledPaise))</td>
+                <td class="text-end">@Rupees(filtered.Sum(r => r.ReceivedPaise))</td>
+                <td class="text-end">@Rupees(filtered.Sum(r => r.BalancePaise))</td>
+                <td></td>
+                <td class="text-end">@Rupees(filtered.Sum(r => r.Bucket0To30Paise))</td>
+                <td class="text-end">@Rupees(filtered.Sum(r => r.Bucket31To60Paise))</td>
+                <td class="text-end">@Rupees(filtered.Sum(r => r.Bucket61PlusPaise))</td>
+            </tr>
+        </tbody>
+    </table>
+
+    @if (_lastSavedCsvPath is not null)
+    {
+        <p class="text-muted">Saved to: @_lastSavedCsvPath</p>
+    }
+}
+
+@code {
+    private sealed record LedgerRow(
+        int FarmerId, string FarmerName, string? Mobile, string Village, int BillCount,
+        long TotalBilledPaise, long ReceivedPaise, long BalancePaise, string LastActivityDate,
+        long Bucket0To30Paise, long Bucket31To60Paise, long Bucket61PlusPaise);
+
+    private string _financialYear = FinancialYear.Current();
+    private string _search = "";
+    private List<LedgerRow>? _rows;
+    private string? _lastSavedCsvPath;
+
+    private List<LedgerRow> Filtered => (_rows ?? new())
+        .Where(r => string.IsNullOrWhiteSpace(_search)
+            || r.FarmerName.Contains(_search, StringComparison.OrdinalIgnoreCase)
+            || r.Village.Contains(_search, StringComparison.OrdinalIgnoreCase)
+            || (r.Mobile ?? "").Contains(_search, StringComparison.OrdinalIgnoreCase))
+        .OrderByDescending(r => r.BalancePaise)
+        .ToList();
+
+    protected override Task OnInitializedAsync()
+    {
+        Lang.Changed += OnLanguageChanged;
+        return LoadAsync();
+    }
+
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Lang.Changed -= OnLanguageChanged;
+
+    private static string Rupees(long paise) => (paise / 100m).ToString("N2");
+
+    private async Task LoadAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var (fyStart, fyEnd) = FinancialYear.DateBounds(_financialYear);
+        var today = DateOnly.FromDateTime(DateTime.Today);
+
+        var invoices = await db.Invoices
+            .Where(i => string.Compare(i.Date, fyStart) >= 0 && string.Compare(i.Date, fyEnd) <= 0)
+            .ToListAsync();
+
+        var farmerIds = invoices.Select(i => i.FarmerId).Distinct().ToList();
+        var farmers = await db.Farmers.Where(f => farmerIds.Contains(f.Id)).ToListAsync();
+        var villageIds = farmers.Where(f => f.VillageId is not null).Select(f => f.VillageId!.Value).Distinct().ToList();
+        var villageNames = await db.Villages.Where(v => villageIds.Contains(v.Id)).ToDictionaryAsync(v => v.Id, v => v.NameEn);
+
+        var invoiceIds = invoices.Select(i => i.Id).ToList();
+        var payments = await db.Payments.Where(p => invoiceIds.Contains(p.InvoiceId)).ToListAsync();
+        var paymentsByInvoice = payments.ToLookup(p => p.InvoiceId);
+
+        var rows = new List<LedgerRow>();
+        foreach (var farmer in farmers)
+        {
+            var farmerInvoices = invoices.Where(i => i.FarmerId == farmer.Id).ToList();
+            if (farmerInvoices.Count == 0) continue;
+
+            var totalBilled = farmerInvoices.Sum(i => i.TotalPaise);
+            var received = farmerInvoices.Sum(i => i.PaidPaise);
+            var balance = farmerInvoices.Sum(i => i.BalancePaise);
+
+            // "Last activity" = the most recent of every invoice date and
+            // every payment date against those invoices -- a farmer who
+            // paid something recently ages off that payment, not the
+            // original (possibly much older) bill date.
+            var lastActivity = farmerInvoices.Max(i => i.Date);
+            foreach (var invoiceId in farmerInvoices.Select(i => i.Id))
+                foreach (var payment in paymentsByInvoice[invoiceId])
+                    if (string.Compare(payment.Date, lastActivity) > 0) lastActivity = payment.Date;
+
+            var days = DateOnly.TryParse(lastActivity, out var lastDate) ? today.DayNumber - lastDate.DayNumber : 0;
+
+            rows.Add(new LedgerRow(
+                farmer.Id, farmer.Name, farmer.Mobile,
+                farmer.VillageId is null ? "" : villageNames.GetValueOrDefault(farmer.VillageId.Value, ""),
+                farmerInvoices.Count, totalBilled, received, balance, lastActivity,
+                balance > 0 && days <= 30 ? balance : 0,
+                balance > 0 && days > 30 && days <= 60 ? balance : 0,
+                balance > 0 && days > 60 ? balance : 0));
+        }
+
+        _rows = rows;
+    }
+
+    private async Task SaveCsvAsync()
+    {
+        if (_rows is null) return;
+        var csv = new System.Text.StringBuilder();
+        csv.AppendLine("Farmer,Village,Mobile,Bills,Total Billed,Received,Balance,Last Activity,0-30,31-60,61+");
+        foreach (var r in Filtered)
+            csv.AppendLine($"\"{r.FarmerName}\",\"{r.Village}\",\"{r.Mobile}\",{r.BillCount},{Rupees(r.TotalBilledPaise)},{Rupees(r.ReceivedPaise)},{Rupees(r.BalancePaise)},{r.LastActivityDate},{Rupees(r.Bucket0To30Paise)},{Rupees(r.Bucket31To60Paise)},{Rupees(r.Bucket61PlusPaise)}");
+
+        var fileName = $"farmer_ledger_{_financialYear}.csv";
+        var dir = OperatingSystem.IsWindows()
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PushkarIrrigation", "registers")
+            : Path.Combine(FileSystem.CacheDirectory, "registers");
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, fileName);
+        await File.WriteAllTextAsync(path, csv.ToString(), System.Text.Encoding.UTF8);
+        _lastSavedCsvPath = path;
+
+        await Launcher.Default.OpenAsync(new OpenFileRequest(fileName, new ReadOnlyFile(path)));
+    }
+}
