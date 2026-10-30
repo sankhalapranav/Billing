@@ -14,6 +14,7 @@
 @inject IDbContextFactory<AppDbContext> DbFactory
 @inject NavigationManager Nav
 @inject UiLanguageService Lang
+@inject IJSRuntime JS
 @implements IDisposable
 
 <h1 class="page-title page-title-violet">Farmer Filing</h1>
@@ -85,6 +86,7 @@ else
         <li class="nav-item"><a class="nav-link @(_step == 1 ? "active" : "")" style="cursor:pointer" @onclick="() => _step = 1">1. @Lang.T("workflow.farmerField", "Farmer & field")</a></li>
         <li class="nav-item"><a class="nav-link @(_step == 2 ? "active" : "")" style="cursor:pointer" @onclick="() => _step = 2">2. @Lang.T("workflow.materialLayout", "Material & layout")</a></li>
         <li class="nav-item"><a class="nav-link @(_step == 3 ? "active" : "")" style="cursor:pointer" @onclick="() => _step = 3">3. @Lang.T("workflow.reviewPapers", "Review & papers")</a></li>
+        <li class="nav-item"><a class="nav-link @(_step == 4 ? "active" : "")" style="cursor:pointer" @onclick="SelectGraphStepAsync">4. @Lang.T("workflow.graphLayout", "Graph layout")</a></li>
     </ul>
 
     @if (_step == 1)
@@ -122,7 +124,7 @@ else
                 <input type="number" step="0.01" class="form-control" @bind="_file.PlotWidthM" />
             </div>
         </div>
-        <p class="text-muted"><em>@Lang.T("farmer.plotDimensionsHint", "Plot length/width draw the to-scale sketch on the Print Docs tab (संकल्प आराखडा) -- optional, leave blank to skip that one document.")</em></p>
+        <p class="text-muted"><em>@Lang.T("farmer.plotDimensionsHint", "Plot length/width seed Plot 1 on the Graph layout step (optional -- leave blank to set them there instead) and drive the to-scale sketch on the Print Docs tab.")</em></p>
         <div class="row mb-3">
             <div class="col">
                 <label class="form-label">@Lang.T("farmer.irrigationSource", "Irrigation source")</label>
@@ -438,7 +440,7 @@ else
             <button class="btn btn-primary" @onclick="() => _step = 3">@Lang.T("common.continue", "Continue")</button>
         </div>
     }
-    else
+    else if (_step == 3)
     {
         <h3>@Lang.T("review.companyDealer", "Company and Dealer")</h3>
         <div class="row mb-3">
@@ -568,10 +570,10 @@ else
                 <div class="print-doc-tile-sub">@(_latestInvoice is null ? "Not billed yet -- convert a quotation on the Quotations page" : _latestInvoice.InvoiceNumber)</div>
                 <button class="btn btn-sm btn-secondary" disabled="@(_latestInvoice is null)" @onclick="SaveInvoicePdfAsync">Save PDF</button>
             </div>
-            <div class="print-doc-tile @((_file!.PlotLengthM is null or <= 0 || _file.PlotWidthM is null or <= 0) ? "print-doc-tile-disabled" : "")">
+            <div class="print-doc-tile @((_plot1LengthM is null or <= 0 || _plot1WidthM is null or <= 0) ? "print-doc-tile-disabled" : "")">
                 <div class="print-doc-tile-title">@Lang.T("review.fieldLayout", "Layout Sketch")</div>
-                <div class="print-doc-tile-sub">@((_file.PlotLengthM is null or <= 0 || _file.PlotWidthM is null or <= 0) ? Lang.T("review.fieldLayoutHint", "Set plot length/width on Step 1 to enable") : $"{_file.PlotLengthM} x {_file.PlotWidthM} m")</div>
-                <button class="btn btn-sm btn-secondary" disabled="@(_file.PlotLengthM is null or <= 0 || _file.PlotWidthM is null or <= 0)" @onclick="SaveFieldLayoutPdfAsync">Save PDF</button>
+                <div class="print-doc-tile-sub">@((_plot1LengthM is null or <= 0 || _plot1WidthM is null or <= 0) ? Lang.T("review.fieldLayoutHint", "Set Plot 1's length/width on the Graph layout step to enable") : $"{_plot1LengthM} x {_plot1WidthM} m")</div>
+                <button class="btn btn-sm btn-secondary" disabled="@(_plot1LengthM is null or <= 0 || _plot1WidthM is null or <= 0)" @onclick="SaveFieldLayoutPdfAsync">Save PDF</button>
             </div>
             @if (_challans is { Count: > 0 })
             {
@@ -615,6 +617,116 @@ else
 
         <button class="btn btn-primary" @onclick="SaveStep3Async">@Lang.T("common.save", "Save")</button>
     }
+    else if (_step == 4)
+    {
+        <h3>@Lang.T("workflow.graphLayout", "Graph layout")</h3>
+        <p><em>@Lang.T("graph.hint", "Click a component button, then click the plot to place it. For a pipe run (mainline/sub-main/lateral), click a start point then an end point. Faint blue lines are the auto-spaced laterals from the row spacing below -- not yet saved as elements.")</em></p>
+
+        <div class="btn-group mb-2" role="group">
+            @for (var p = 1; p <= 6; p++)
+            {
+                var plotNumber = p;
+                <button type="button" class="btn @(_plotNumber == plotNumber ? "btn-primary" : "btn-outline-secondary") @(_savedPlotNumbers.Contains(plotNumber) ? "fw-bold" : "")" @onclick="() => SelectPlotAsync(plotNumber)">Plot @plotNumber</button>
+            }
+        </div>
+
+        @if (_plot is not null)
+        {
+            <div class="row">
+                <div class="col-lg-8">
+                    <div class="mb-2">
+                        <div class="btn-group flex-wrap mb-1" role="group">
+                            @foreach (var t in FieldPlotElementTypes.PointTypes)
+                            {
+                                var code = t.Code;
+                                <button type="button" class="btn btn-sm @(_selectedTool == code ? "btn-success" : "btn-outline-success")" disabled="@_plot.IsLocked" @onclick="() => SelectTool(code)">@t.LabelMr</button>
+                            }
+                        </div>
+                        <div class="btn-group flex-wrap mb-1" role="group">
+                            @foreach (var t in FieldPlotElementTypes.LineTypes)
+                            {
+                                var code = t.Code;
+                                <button type="button" class="btn btn-sm @(_selectedTool == code ? "btn-primary" : "btn-outline-primary")" disabled="@_plot.IsLocked" @onclick="() => SelectTool(code)">@t.LabelMr</button>
+                            }
+                        </div>
+                    </div>
+
+                    <canvas id="field-plot-canvas" style="border:1px solid #ccc; max-width:100%; background:#fff;"></canvas>
+
+                    <div class="mt-2">
+                        <button type="button" class="btn btn-sm btn-secondary" disabled="@(_plot.IsLocked || _elements.Count == 0)" @onclick="UndoLastElementAsync">@Lang.T("graph.undo", "Undo last")</button>
+                        <button type="button" class="btn btn-sm btn-secondary" disabled="@(_plot.IsLocked || _elements.Count == 0)" @onclick="ClearElementsAsync">@Lang.T("graph.clear", "Clear all (कोरी पाटी)")</button>
+                        <button type="button" class="btn btn-sm btn-secondary" disabled="@_plot.IsLocked" @onclick="RotatePlotAsync">@Lang.T("graph.rotate", "Rotate (दिशा बदल)")</button>
+                        <button type="button" class="btn btn-sm @(_plot.IsLocked ? "btn-warning" : "btn-outline-warning")" @onclick="ToggleLockAsync">@(_plot.IsLocked ? Lang.T("graph.unlock", "Unlock") : Lang.T("graph.lock", "Lock (प्लॉट फिक्स करा)"))</button>
+                        <button type="button" class="btn btn-sm btn-primary" @onclick="SavePlotAsync">@Lang.T("common.save", "Save")</button>
+                    </div>
+                    @if (_plotSavedMessage is not null)
+                    {
+                        <p class="text-success">@_plotSavedMessage</p>
+                    }
+                </div>
+
+                <div class="col-lg-4">
+                    <div class="mb-2">
+                        <label class="form-label">@Lang.T("graph.groupNo", "Group No. (गट नं.)")</label>
+                        <input class="form-control" disabled="@_plot.IsLocked" @bind="_plot.GroupNo" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">@Lang.T("farmer.crop", "Crop")</label>
+                        <select class="form-select" disabled="@_plot.IsLocked" @bind="_plot.CropId">
+                            <option value="">-- select crop --</option>
+                            @foreach (var c in _crops ?? [])
+                            {
+                                <option value="@c.Id">@c.NameEn</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">@Lang.T("graph.irrigationType", "Type (प्रकार)")</label>
+                        <select class="form-select" disabled="@_plot.IsLocked" @bind="_plot.IrrigationType">
+                            <option value="online">@Lang.T("graph.online", "Online")</option>
+                            <option value="offline">@Lang.T("graph.offline", "Offline")</option>
+                        </select>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">@Lang.T("graph.drippersPerPlant", "Drippers per plant")</label>
+                        <input type="number" class="form-control" disabled="@_plot.IsLocked" @bind="_plot.DrippersPerPlant" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">@Lang.T("graph.lateralDirection", "Lateral direction")</label>
+                        <select class="form-select" disabled="@_plot.IsLocked" @bind="_plot.LateralDirection">
+                            <option value="vertical">@Lang.T("graph.verticalRows", "Vertical rows (उभ्या ओळी)")</option>
+                            <option value="horizontal">@Lang.T("graph.horizontalRows", "Horizontal rows (आडव्या ओळी)")</option>
+                        </select>
+                    </div>
+                    <div class="row">
+                        <div class="col">
+                            <label class="form-label">@Lang.T("farmer.rowSpacing", "Row spacing (m)")</label>
+                            <input type="number" step="0.01" class="form-control" disabled="@_plot.IsLocked" @bind="_plot.RowSpacingM" @bind:after="RedrawAsync" />
+                        </div>
+                        <div class="col">
+                            <label class="form-label">@Lang.T("farmer.plantSpacing", "Plant spacing (m)")</label>
+                            <input type="number" step="0.01" class="form-control" disabled="@_plot.IsLocked" @bind="_plot.PlantSpacingM" />
+                        </div>
+                    </div>
+                    <div class="row mt-2">
+                        <div class="col">
+                            <label class="form-label">@Lang.T("farmer.plotLength", "Length N-S (m)")</label>
+                            <input type="number" step="0.01" class="form-control" disabled="@_plot.IsLocked" @bind="_plot.LengthM" @bind:after="RedrawAsync" />
+                        </div>
+                        <div class="col">
+                            <label class="form-label">@Lang.T("farmer.plotWidth", "Width E-W (m)")</label>
+                            <input type="number" step="0.01" class="form-control" disabled="@_plot.IsLocked" @bind="_plot.WidthM" @bind:after="RedrawAsync" />
+                        </div>
+                    </div>
+                    <div class="mb-2 mt-2">
+                        <label class="form-label">@Lang.T("graph.scale", "Scale: 1 cm =")</label>
+                        <input type="number" step="0.1" class="form-control" disabled="@_plot.IsLocked" @bind="_plot.ScaleCmPerM" />
+                    </div>
+                </div>
+            </div>
+        }
+    }
 }
 
 @code {
@@ -652,7 +764,12 @@ else
 
     protected override void OnInitialized() => Lang.Changed += OnLanguageChanged;
     private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
-    public void Dispose() => Lang.Changed -= OnLanguageChanged;
+
+    public void Dispose()
+    {
+        Lang.Changed -= OnLanguageChanged;
+        _canvasRef?.Dispose();
+    }
 
     private bool _loading;
     private int _step = 1;
@@ -693,6 +810,8 @@ else
     private Quotation? _latestQuotation;
     private Invoice? _latestInvoice;
     private List<DeliveryChallan>? _challans;
+    private double? _plot1LengthM;
+    private double? _plot1WidthM;
     private string? _lastSavedDocPath;
 
     private List<District>? _districts;
@@ -801,6 +920,17 @@ else
         _latestInvoice = await db2.Invoices.Include(i => i.Items).Where(i => i.SchemeFileId == _file.Id)
             .OrderByDescending(i => i.Id).FirstOrDefaultAsync();
         _challans = await DeliveryChallanLedger.ListForSchemeFile(db2, _file.Id);
+
+        // The Layout Sketch tile's own enablement check -- Plot 1's
+        // effective dimensions, whether they came from a saved FieldPlot
+        // row (the Step 4 canvas) or, absent one, the legacy
+        // SchemeFile.PlotLengthM/PlotWidthM fields FieldPlotLedger falls
+        // back to (see its own doc comment). Loaded here, independently
+        // of Step 4's own lazily-loaded _plot, so the tile on Step 3
+        // reflects reality without requiring a visit to Step 4 first.
+        var plot1 = await FieldPlotLedger.GetOrInitAsync(db2, _file.Id, 1);
+        _plot1LengthM = plot1.LengthM;
+        _plot1WidthM = plot1.WidthM;
 
         if (_file.LandParcelId is int parcelId)
         {
@@ -1467,22 +1597,25 @@ else
         await SaveAndOpenDocAsync(pdfBytes, $"delivery-challan-{full.ChallanNumber.Replace('/', '-')}.pdf", "delivery-challans");
     }
 
-    /// <summary>Print Docs tile for the auto-generated field layout
-    /// sketch -- see FieldLayoutDocument.cs's own doc comment for what
-    /// this is (and isn't) a port of. Needs this case's own
-    /// PlotLengthM/PlotWidthM (entered on Step 1's "Crop & irrigation"
-    /// section) in addition to RowSpacingM/PlantSpacingM; the tile stays
-    /// disabled until both are set (see the print-doc-tile below).</summary>
+    /// <summary>Print Docs tile for the field layout sketch -- prints
+    /// Plot 1 specifically (FieldPlotLedger.GetOrInitAsync falls back to
+    /// SchemeFile's own legacy PlotLengthM/PlotWidthM/RowSpacingM/
+    /// PlantSpacingM if Plot 1 was never opened on the Graph layout
+    /// step), including whatever components/pipe runs were placed and
+    /// saved there. See FieldLayoutDocument.cs's own doc comment for
+    /// what this is (and isn't) a port of. The tile stays disabled until
+    /// Plot 1 has a length and width (see the print-doc-tile below).</summary>
     private async Task SaveFieldLayoutPdfAsync()
     {
         await using var db = await DbFactory.CreateDbContextAsync();
         var full = await db.SchemeFiles.FindAsync(_file!.Id);
         if (full is null) return;
+        var plot = await FieldPlotLedger.GetOrInitAsync(db, full.Id, 1);
         var farmer = await db.Farmers.FindAsync(full.FarmerId);
-        var crop = full.CropId is int cropId ? await db.Crops.FindAsync(cropId) : null;
+        var crop = plot.CropId is int cropId ? await db.Crops.FindAsync(cropId) : null;
         var village = _parcel?.VillageId is int villageId ? (await db.Villages.FindAsync(villageId))?.NameEn : null;
 
-        var pdfBytes = new FieldLayoutDocument(full, farmer, crop, village).GeneratePdf();
+        var pdfBytes = new FieldLayoutDocument(plot, farmer, crop, village, full.ApplicationDate).GeneratePdf();
         await SaveAndOpenDocAsync(pdfBytes, $"field-layout-{full.Id}.pdf", "field-layouts");
     }
 
@@ -1523,5 +1656,207 @@ else
 
         if (shouldRecordPresanction)
             await CaseStatusLedger.TransitionTo(db, file.Id, CaseStages.PrSanction, CurrentUser.Current?.Name ?? "unknown", "Presanction recorded");
+    }
+
+    // Step 4: interactive graph layout -- see FieldPlot.cs's own doc
+    // comment for the data model and fieldPlotCanvas.js for the drawing
+    // side. The canvas <canvas> element is only in the DOM while
+    // _step == 4 and _plot is not null, so it gets torn down and
+    // recreated by Blazor every time the user navigates away from this
+    // step and back -- _canvasNeedsInit tracks that and re-runs JS
+    // init() in OnAfterRenderAsync rather than assuming the element
+    // (and its JS-side event listener) still exists.
+    private int _plotNumber = 1;
+    private FieldPlot? _plot;
+    private List<FieldPlotElement> _elements = new();
+    private string? _selectedTool;
+    private (double X, double Y)? _pendingStart;
+    private HashSet<int> _savedPlotNumbers = new();
+    private DotNetObjectReference<FarmerFiling>? _canvasRef;
+    private bool _canvasNeedsInit;
+    private string? _plotSavedMessage;
+
+    private async Task SelectGraphStepAsync()
+    {
+        _step = 4;
+        if (_plot is null)
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            _savedPlotNumbers = await FieldPlotLedger.SavedPlotNumbersAsync(db, _file!.Id);
+            await LoadPlotAsync(1, db);
+        }
+        _canvasNeedsInit = true;
+    }
+
+    private async Task SelectPlotAsync(int plotNumber)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        await LoadPlotAsync(plotNumber, db);
+        _canvasNeedsInit = true;
+    }
+
+    private async Task LoadPlotAsync(int plotNumber, AppDbContext db)
+    {
+        _plotNumber = plotNumber;
+        _plot = await FieldPlotLedger.GetOrInitAsync(db, _file!.Id, plotNumber);
+        _elements = _plot.Elements.ToList();
+        _selectedTool = null;
+        _pendingStart = null;
+        _plotSavedMessage = null;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_step != 4 || !_canvasNeedsInit || _plot is null) return;
+
+        _canvasNeedsInit = false;
+        _canvasRef?.Dispose();
+        _canvasRef = DotNetObjectReference.Create(this);
+        try
+        {
+            await JS.InvokeVoidAsync("pkFieldPlotCanvas.init", "field-plot-canvas", _canvasRef, BuildCanvasData());
+        }
+        catch (JSException)
+        {
+            // Canvas element not actually in the DOM yet (a render
+            // raced ahead of this) -- next OnAfterRenderAsync pass
+            // retries since _canvasNeedsInit is still consulted above.
+        }
+    }
+
+    private double CanvasScalePxPerM
+    {
+        get
+        {
+            var lengthM = _plot?.LengthM is > 0 ? _plot.LengthM.Value : 50;
+            var widthM = _plot?.WidthM is > 0 ? _plot.WidthM.Value : 50;
+            return Math.Max(4.0, 420.0 / Math.Max(lengthM, widthM));
+        }
+    }
+
+    private object BuildCanvasData() => new
+    {
+        lengthM = _plot?.LengthM is > 0 ? _plot.LengthM.Value : 50,
+        widthM = _plot?.WidthM is > 0 ? _plot.WidthM.Value : 50,
+        rowSpacingM = _plot?.RowSpacingM ?? 0,
+        scalePxPerM = CanvasScalePxPerM,
+        elements = _elements.Select(e => new { type = e.ElementType, x = e.X, y = e.Y, x2 = e.X2, y2 = e.Y2 }),
+        pendingStart = _pendingStart is { } p ? new { x = p.X, y = p.Y } : null,
+        locked = _plot?.IsLocked ?? false,
+    };
+
+    private async Task RedrawAsync()
+    {
+        if (_plot is null) return;
+        try
+        {
+            await JS.InvokeVoidAsync("pkFieldPlotCanvas.update", "field-plot-canvas", BuildCanvasData());
+        }
+        catch (JSException)
+        {
+            // Not yet initialized (e.g. a bound field's @bind:after fired
+            // before the first OnAfterRenderAsync pass) -- harmless, the
+            // next init() call below will draw the current state anyway.
+        }
+    }
+
+    private void SelectTool(string code)
+    {
+        _selectedTool = _selectedTool == code ? null : code;
+        _pendingStart = null;
+    }
+
+    [JSInvokable]
+    public async Task OnCanvasClick(double x, double y)
+    {
+        if (_plot is null || _plot.IsLocked || _selectedTool is null) return;
+
+        if (FieldPlotElementTypes.IsLine(_selectedTool))
+        {
+            if (_pendingStart is null)
+            {
+                _pendingStart = (x, y);
+            }
+            else
+            {
+                _elements.Add(new FieldPlotElement
+                {
+                    ElementType = _selectedTool,
+                    X = _pendingStart.Value.X,
+                    Y = _pendingStart.Value.Y,
+                    X2 = x,
+                    Y2 = y,
+                });
+                _pendingStart = null;
+            }
+        }
+        else
+        {
+            _elements.Add(new FieldPlotElement { ElementType = _selectedTool, X = x, Y = y });
+        }
+
+        await InvokeAsync(StateHasChanged);
+        await RedrawAsync();
+    }
+
+    private async Task UndoLastElementAsync()
+    {
+        if (_elements.Count == 0) return;
+        _elements.RemoveAt(_elements.Count - 1);
+        await RedrawAsync();
+    }
+
+    private async Task ClearElementsAsync()
+    {
+        _elements.Clear();
+        _pendingStart = null;
+        await RedrawAsync();
+    }
+
+    /// <summary>Rotates every placed element 90 degrees clockwise around
+    /// the plot's own centre and swaps Length/Width -- a 100x55 plot
+    /// becomes 55x100, matching the reference's own "दिशा बदल" turning
+    /// the whole sketch, not just relabeling the same rectangle.</summary>
+    private async Task RotatePlotAsync()
+    {
+        if (_plot is null) return;
+        var lengthM = _plot.LengthM ?? 0;
+        var widthM = _plot.WidthM ?? 0;
+        if (lengthM <= 0 || widthM <= 0) return;
+
+        var cx = widthM / 2;
+        var cy = lengthM / 2;
+        foreach (var el in _elements)
+        {
+            (el.X, el.Y) = Rotate90(el.X, el.Y, cx, cy);
+            if (el.X2 is double x2 && el.Y2 is double y2)
+                (el.X2, el.Y2) = Rotate90(x2, y2, cx, cy);
+        }
+
+        _plot.LengthM = widthM;
+        _plot.WidthM = lengthM;
+        _plot.RotationDeg = (_plot.RotationDeg + 90) % 360;
+
+        await RedrawAsync();
+    }
+
+    private static (double X, double Y) Rotate90(double x, double y, double cx, double cy) =>
+        (cx + (y - cy), cy - (x - cx));
+
+    private async Task ToggleLockAsync()
+    {
+        if (_plot is null) return;
+        _plot.IsLocked = !_plot.IsLocked;
+        await RedrawAsync();
+    }
+
+    private async Task SavePlotAsync()
+    {
+        if (_plot is null || _file is null) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _plot = await FieldPlotLedger.SaveAsync(db, _plot, _elements);
+        _elements = _plot.Elements;
+        _savedPlotNumbers.Add(_plotNumber);
+        _plotSavedMessage = $"Saved Plot {_plotNumber}.";
     }
 }

@@ -4460,3 +4460,96 @@ missing `PdfFonts.RegisterMarathiFont()` call producing a hard
 aspect-ratio page overflow from an unconstrained drawing size) that
 compiling alone would never have surfaced. 405/405 tests still pass.
 MAUI `.razor` changes remain brace/div-balance-checked only.
+
+## First real Windows build, and two Razor compile errors brace-balance can't catch (2026-10-30)
+
+The user ran `dotnet build` for the MAUI/Windows target for the first
+time this whole session (this sandbox has never been able to get past
+`NETSDK1147` for the Android/Windows workloads -- see above). It caught
+two genuine Razor compile errors neither brace-balance checking nor
+this sandbox's Domain/Data/Api build could ever have surfaced:
+
+- `@expr1 @expr2` written back-to-back in markup, with only whitespace
+  between them (e.g. `@Lang.T("x", "y")(@filtered.Count)`,
+  `@FullSchemeChecklist.Count @Lang.T(...)`) gets mis-parsed by the
+  Razor compiler as `expr1` invoking `expr2` as an argument, not two
+  separate expressions -- surfaces as a confusing `CS0149`/`CS1503`
+  ("method name expected" / "cannot convert from 'method group'"), not
+  anything that looks like a markup problem. Hit in
+  `FarmerLedger.razor` and `FarmerFiling.razor`'s new checklist count;
+  a proactive repo-wide grep for the same pattern found two more
+  un-build-tested instances in `StockBook.razor`'s new company row.
+  Fixed everywhere by wrapping as a single `@($"...")` interpolated
+  expression instead of two adjacent `@`-expressions.
+- `FullSchemeChecklist.Count` -- `FullSchemeChecklist` is a `string[]`,
+  which has no `.Count` property; the compiler resolved it to
+  `Enumerable.Count()` as an unbound method group (no `using
+  System.Linq` call-site parens), which is what actually tripped the
+  error above. Fixed by using `.Length` instead.
+
+No equivalent of this failure mode is catchable by this sandbox's
+standing verification (brace/div-balance only, since the MAUI workload
+can't actually compile here) -- it is a real, standing gap in this
+project's own verification, not a one-off mistake. Flagged here rather
+than silently patched: future `.razor` edits in this sandbox should
+specifically avoid writing two `@`-prefixed expressions separated only
+by whitespace, and any array's `.Count` vs `.Length` should be checked
+by hand.
+
+## Interactive graph layout canvas, v1 (2026-10-30)
+
+Follow-up to the auto-generated layout-sketch v1 above: a real,
+clickable canvas for placing components and drawing pipe runs, per the
+user's request after walking through the reference video's own
+"ग्राफ आराखडा" screen in detail (component toolbar, GPS/manual/
+automatic modes, Plot 1-6 tabs, rotate/lock/clear, "रेडीमेड ग्राफ"
+quick exports). Scoped down from that full feature, same judgment call
+as the sketch-only v1: no GPS/satellite import, no manual free-draw
+mode, no "ready-made graph" quick templates -- what's built is the
+automatic mode's canvas (place a component, draw a pipe run between two
+clicks) across up to 6 plots per filing, which is the load-bearing
+core of the feature.
+
+New data model: `FieldPlot` (crop/spacing/dimensions/scale/lateral
+direction/rotation/lock, one row per Plot 1-6 per `SchemeFile`) and
+`FieldPlotElement` (a placed component or a mainline/submain/lateral
+pipe run, in plot-local metre coordinates). `FieldPlotLedger.cs`
+(`PushkarIrrigation.Data`) synthesizes a Plot 1 row from the first
+pass's `SchemeFile.PlotLengthM`/`PlotWidthM`/`RowSpacingM`/
+`PlantSpacingM` the first time a filing with no `FieldPlot` rows yet is
+opened -- those SchemeFile fields are kept, not removed, so nothing
+built in the first pass broke.
+
+The canvas itself is a plain HTML5 `<canvas>` (new
+`wwwroot/js/fieldPlotCanvas.js`) driven from a new "4. Graph layout"
+step in `FarmerFiling.razor` via `IJSRuntime`/`DotNetObjectReference`
+-- click a component button then click the plot to place it; click a
+pipe-run button then click a start point and an end point. Rotate
+(दिशा बदल) actually rotates every placed element's coordinates 90°
+around the plot's own centre and swaps length/width, not just a visual
+flag. Lock (प्लॉट फिक्स करा) disables further edits. Save does a
+full-replace persist (delete this plot's old elements, insert the
+current list) -- the canvas always holds the complete current state
+client-side, so there's nothing to diff.
+
+`FieldLayoutDocument.cs` (the first pass's PDF renderer) now takes a
+`FieldPlot` instead of a bare `SchemeFile`, and draws every placed
+component (as a labelled dot, with a legend) and pipe run (as a
+coloured line) on top of the existing auto-spaced lateral guide lines.
+The FarmerFiling Print Docs tile's enablement check now looks at Plot
+1's actual effective dimensions (via `FieldPlotLedger.GetOrInitAsync`,
+loaded once in `OnParametersSetAsync`) rather than only the legacy
+SchemeFile fields, so a plot set up entirely through the new canvas
+still enables the tile correctly.
+
+Given the previous section's finding, every new/changed `.razor` file
+this round was specifically re-checked by hand for the
+adjacent-`@expression` pattern (none found) in addition to the
+standing brace/div-balance check -- this sandbox still cannot compile
+MAUI itself. `FieldLayoutDocument`'s new element-drawing path was
+render-verified the same way as the rest of this port's PDFs
+(`GeneratePdf()` with sample placed elements, converted to PNG with
+`pdftoppm`, visually reviewed -- confirmed the mainline/submain lines
+and well/pump/filter/cock markers render correctly with their legend).
+405/405 tests pass (Domain/Data/Api/Tests, the only projects this
+sandbox can actually build and run).

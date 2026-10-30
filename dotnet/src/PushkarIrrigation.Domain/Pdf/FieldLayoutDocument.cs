@@ -8,21 +8,11 @@ using QuestPDF.Infrastructure;
 namespace PushkarIrrigation.Domain.Pdf;
 
 /// <summary>
-/// First slice of the "Plot/Graph field-layout designer" gap flagged
-/// against the reference AgriFlow app's own "ग्राफ आराखडा" (auto-
-/// generated field graph) and "संकल्प आराखडा" (layout sketch) screens
-/// -- a full interactive canvas (draggable valves/laterals, satellite
-/// GPS plot import, zoom/pan) is a genuinely separate, much larger
-/// feature and is NOT what this class does; see PORT_STATUS.md for
-/// that scope split.
-///
-/// What this class DOES do, for real: auto-draws a to-scale rectangle
-/// sketch of the plot from data this port already collects on
-/// SchemeFile (RowSpacingM/PlantSpacingM/PlotLengthM/PlotWidthM, the
-/// same fields FarmerFiling's own Step 1 "Material &amp; layout" section
-/// already edits), with lateral lines spaced at RowSpacingM, a spacing
-/// table, and a blank irrigation-schedule table for the dealer to fill
-/// by hand -- matching the reference's own printed "संकल्प आराखडा"
+/// Prints a FieldPlot -- see FieldPlot.cs's own doc comment for the
+/// data model (crop/spacing/dimensions, plus any components/pipe runs
+/// placed on FieldPlotCanvas.razor's interactive canvas) and
+/// fieldPlotCanvas.js for the on-screen drawing side this mirrors.
+/// Matches the reference AgriFlow app's own printed "संकल्प आराखडा"
 /// page (a plain sheet, no green header band -- that band is this
 /// app's own print-document chrome on EVERY other paper here, but the
 /// reference's own equivalent sheet doesn't carry one, so this one
@@ -31,11 +21,10 @@ namespace PushkarIrrigation.Domain.Pdf;
 /// The rectangle is drawn as inline SVG (QuestPDF's own
 /// IContainer.Svg(string) -- see SvgExtensions in the QuestPDF package)
 /// rather than freeform Skia canvas calls, which this QuestPDF version
-/// no longer exposes as a public SkiaSharp-based API (see this class's
-/// own git history/PORT_STATUS.md entry for why -- checked, not
+/// no longer exposes as a public SkiaSharp-based API (checked, not
 /// assumed).
 /// </summary>
-public class FieldLayoutDocument(SchemeFile file, Farmer? farmer, Crop? crop, string? village) : IDocument
+public class FieldLayoutDocument(FieldPlot plot, Farmer? farmer, Crop? crop, string? village, string? applicationDate) : IDocument
 {
     public DocumentMetadata GetMetadata() => DocumentMetadata.Default;
 
@@ -51,11 +40,15 @@ public class FieldLayoutDocument(SchemeFile file, Farmer? farmer, Crop? crop, st
             {
                 col.Spacing(10);
 
-                col.Item().AlignCenter().Text("संकल्प आराखडा / Layout Sketch").FontSize(16).Bold();
+                col.Item().AlignCenter().Text($"संकल्प आराखडा / Layout Sketch -- Plot {plot.PlotNumber}").FontSize(16).Bold();
                 col.Item().AlignCenter().Text(farmer?.Name ?? "").FontSize(11);
                 col.Item().AlignCenter().Text(CropLine).FontSize(10);
 
                 col.Item().PaddingVertical(8).Element(DrawSketch);
+                if (plot.Elements.Count > 0)
+                {
+                    col.Item().Element(Legend);
+                }
 
                 col.Item().Row(row =>
                 {
@@ -64,7 +57,7 @@ public class FieldLayoutDocument(SchemeFile file, Farmer? farmer, Crop? crop, st
                     row.RelativeItem().Element(ScheduleTable);
                 });
 
-                col.Item().PaddingTop(14).Text($"दिनांक : {file.ApplicationDate ?? ""}    ठिकाण: {village ?? ""}");
+                col.Item().PaddingTop(14).Text($"दिनांक : {applicationDate ?? ""}    ठिकाण: {village ?? ""}");
                 col.Item().PaddingTop(20).Text("सही :");
             });
         });
@@ -74,24 +67,27 @@ public class FieldLayoutDocument(SchemeFile file, Farmer? farmer, Crop? crop, st
 
     private void DrawSketch(IContainer container)
     {
-        var lengthM = file.PlotLengthM ?? 0;
-        var widthM = file.PlotWidthM ?? 0;
+        var lengthM = plot.LengthM ?? 0;
+        var widthM = plot.WidthM ?? 0;
 
         if (lengthM <= 0 || widthM <= 0)
         {
             container.Background("#f7f7f7").Padding(20).AlignCenter().Text(
-                "Plot length/width not set for this filing yet -- enter them on the Material & layout step to draw a to-scale sketch.")
+                "Plot length/width not set yet -- enter them on the Graph layout step to draw a to-scale sketch.")
                 .Italic().FontColor(Colors.Grey.Darken1);
             return;
         }
 
-        container.MaxHeight(380).Svg(BuildSvg(lengthM, widthM, file.RowSpacingM ?? 0));
+        container.MaxHeight(380).Svg(BuildSvg(lengthM, widthM, plot.RowSpacingM ?? 0, plot.Elements));
     }
 
     /// <summary>Pure function, no QuestPDF/IO dependency -- easy to unit
-    /// test the geometry (corner coordinates, lateral-line count/spacing)
-    /// independently of PDF rendering.</summary>
-    public static string BuildSvg(double lengthM, double widthM, double rowSpacingM)
+    /// test the geometry (corner coordinates, lateral-line count/
+    /// spacing, placed-element positions) independently of PDF
+    /// rendering. Coordinate convention matches fieldPlotCanvas.js:
+    /// plot-local metres, origin at the south-west corner, x east,
+    /// y north.</summary>
+    public static string BuildSvg(double lengthM, double widthM, double rowSpacingM, IReadOnlyList<FieldPlotElement>? elements = null)
     {
         const double maxSizePx = 320;
         var scale = maxSizePx / Math.Max(lengthM, widthM);
@@ -102,6 +98,9 @@ public class FieldLayoutDocument(SchemeFile file, Farmer? farmer, Crop? crop, st
         var viewW = rectW + marginX * 2;
         var viewH = rectH + marginY * 2;
 
+        // SVG y grows downward; plot y (north) should grow upward.
+        (double X, double Y) ToPx(double xM, double yM) => (marginX + xM * scale, marginY + (lengthM - yM) * scale);
+
         var inv = CultureInfo.InvariantCulture;
         var sb = new StringBuilder();
         sb.Append(CultureInfo.InvariantCulture, $"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {viewW.ToString(inv)} {viewH.ToString(inv)}' font-family='sans-serif'>");
@@ -110,16 +109,36 @@ public class FieldLayoutDocument(SchemeFile file, Farmer? farmer, Crop? crop, st
         sb.Append(CultureInfo.InvariantCulture,
             $"<rect x='{marginX.ToString(inv)}' y='{marginY.ToString(inv)}' width='{rectW.ToString(inv)}' height='{rectH.ToString(inv)}' fill='#eaf6ef' stroke='#1f3d2e' stroke-width='1.5' />");
 
-        // Lateral lines, evenly spaced across the length (north-south)
-        // at rowSpacingM intervals, each spanning the full width --
-        // matches the reference sketch's own horizontal blue lines.
+        // Auto-spaced lateral guide lines at rowSpacingM intervals --
+        // drawn faint, under whatever was actually placed on the canvas.
         if (rowSpacingM > 0)
         {
             var step = rowSpacingM * scale;
             for (var y = marginY + step; y < marginY + rectH; y += step)
             {
                 sb.Append(CultureInfo.InvariantCulture,
-                    $"<line x1='{marginX.ToString(inv)}' y1='{y.ToString(inv)}' x2='{(marginX + rectW).ToString(inv)}' y2='{y.ToString(inv)}' stroke='#2563eb' stroke-width='1' />");
+                    $"<line x1='{marginX.ToString(inv)}' y1='{y.ToString(inv)}' x2='{(marginX + rectW).ToString(inv)}' y2='{y.ToString(inv)}' stroke='#bfdbfe' stroke-width='1' />");
+            }
+        }
+
+        // Placed components and pipe runs, from the interactive canvas.
+        foreach (var el in elements ?? Array.Empty<FieldPlotElement>())
+        {
+            if (el.X2 is double x2 && el.Y2 is double y2)
+            {
+                var (ax, ay) = ToPx(el.X, el.Y);
+                var (bx, by) = ToPx(x2, y2);
+                var color = el.ElementType switch { "mainline" => "#1f3d2e", "submain" => "#b45309", _ => "#2563eb" };
+                var width = el.ElementType switch { "mainline" => 3, "submain" => 2.5, _ => 2 };
+                sb.Append(CultureInfo.InvariantCulture,
+                    $"<line x1='{ax.ToString(inv)}' y1='{ay.ToString(inv)}' x2='{bx.ToString(inv)}' y2='{by.ToString(inv)}' stroke='{color}' stroke-width='{width.ToString(inv)}' />");
+            }
+            else
+            {
+                var (px, py) = ToPx(el.X, el.Y);
+                sb.Append(CultureInfo.InvariantCulture,
+                    $"<circle cx='{px.ToString(inv)}' cy='{py.ToString(inv)}' r='8' fill='#0e9f6e' stroke='#0a2e26' stroke-width='1' />");
+                sb.Append(PointLabel(px, py, PointShortLabel(el.ElementType)));
             }
         }
 
@@ -136,6 +155,44 @@ public class FieldLayoutDocument(SchemeFile file, Farmer? farmer, Crop? crop, st
 
         static string Label(double x, double y, string text, string anchor) =>
             $"<text x='{x.ToString(CultureInfo.InvariantCulture)}' y='{y.ToString(CultureInfo.InvariantCulture)}' font-family='{PdfFonts.MarathiFontFamily}' font-size='11' text-anchor='{anchor}' fill='#1f3d2e'>{System.Security.SecurityElement.Escape(text)}</text>";
+
+        static string PointLabel(double x, double y, string text) =>
+            $"<text x='{x.ToString(CultureInfo.InvariantCulture)}' y='{y.ToString(CultureInfo.InvariantCulture)}' font-size='8' font-weight='bold' text-anchor='middle' dominant-baseline='middle' fill='#ffffff'>{System.Security.SecurityElement.Escape(text)}</text>";
+    }
+
+    /// <summary>Same short point-marker codes fieldPlotCanvas.js draws
+    /// on screen (well/borewell/pond/pump/...) -- kept in sync by hand
+    /// since one is JS and the other C#; see FieldPlotElementTypes.cs
+    /// for the canonical list these codes come from.</summary>
+    private static string PointShortLabel(string elementType) => elementType switch
+    {
+        "well" => "W",
+        "borewell" => "B",
+        "pond" => "P",
+        "pump" => "PM",
+        "bypass" => "BY",
+        "venturi" => "V",
+        "fert_tank" => "FT",
+        "cock" => "C",
+        "flush" => "F",
+        "screen_filter" => "SF",
+        "sand_filter" => "SA",
+        "disc_filter" => "D",
+        "end_connector" => "EC",
+        "hydrant" => "H",
+        _ => "?",
+    };
+
+    private void Legend(IContainer container)
+    {
+        container.PaddingTop(2).Row(row =>
+        {
+            foreach (var t in FieldPlotElementTypes.PointTypes)
+            {
+                if (!plot.Elements.Any(e => e.ElementType == t.Code)) continue;
+                row.AutoItem().PaddingRight(10).Text($"{PointShortLabel(t.Code)} = {t.LabelMr}").FontSize(7);
+            }
+        });
     }
 
     private void SpacingTable(IContainer container)
@@ -143,10 +200,10 @@ public class FieldLayoutDocument(SchemeFile file, Farmer? farmer, Crop? crop, st
         container.Table(table =>
         {
             table.ColumnsDefinition(c => { c.RelativeColumn(2); c.RelativeColumn(1); });
-            Row("दोन ओळींतील अंतर (मी.)", file.RowSpacingM);
-            Row("दोन झाडांतील अंतर (मी.)", file.PlantSpacingM);
-            Row("दोन लॅटरलमधील अंतर (मी.)", file.RowSpacingM);
-            Row("दोन ड्रीपर/नोझेलमध्ये अंतर (मी.)", file.PlantSpacingM);
+            Row("दोन ओळींतील अंतर (मी.)", plot.RowSpacingM);
+            Row("दोन झाडांतील अंतर (मी.)", plot.PlantSpacingM);
+            Row("दोन लॅटरलमधील अंतर (मी.)", plot.RowSpacingM);
+            Row("दोन ड्रीपर/नोझेलमध्ये अंतर (मी.)", plot.PlantSpacingM);
             Row("ड्रीपर डिस्चार्ज (लि./तास)", null);
 
             void Row(string label, double? value)

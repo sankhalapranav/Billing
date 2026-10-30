@@ -49,6 +49,8 @@ public class AppDbContext : DbContext
     public DbSet<LandParcelCorner> LandParcelCorners => Set<LandParcelCorner>();
     public DbSet<Project> Projects => Set<Project>();
     public DbSet<SchemeFile> SchemeFiles => Set<SchemeFile>();
+    public DbSet<FieldPlot> FieldPlots => Set<FieldPlot>();
+    public DbSet<FieldPlotElement> FieldPlotElements => Set<FieldPlotElement>();
     public DbSet<JointHolder> JointHolders => Set<JointHolder>();
     public DbSet<CaseStatusHistory> CaseStatusHistories => Set<CaseStatusHistory>();
     public DbSet<Design> Designs => Set<Design>();
@@ -376,6 +378,18 @@ public class AppDbContext : DbContext
             .WithMany()
             .HasForeignKey(f => f.LandParcelId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<FieldPlot>()
+            .HasOne<SchemeFile>()
+            .WithMany()
+            .HasForeignKey(p => p.SchemeFileId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<FieldPlot>()
+            .HasMany(p => p.Elements)
+            .WithOne()
+            .HasForeignKey(e => e.FieldPlotId)
+            .OnDelete(DeleteBehavior.Cascade);
 
         modelBuilder.Entity<SchemeFile>()
             .HasOne<Crop>()
