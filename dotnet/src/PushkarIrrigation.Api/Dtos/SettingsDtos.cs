@@ -12,7 +12,11 @@ public record SettingsOut(
     int FyStartMonth,
     string InvoicePrefix,
     string UiLanguage,
-    string? State
+    string? State,
+    bool UiDarkMode,
+    string? BankName,
+    string? BankAccountNo,
+    string? BankIfscCode
 );
 
 public record SettingsIn(
@@ -24,7 +28,11 @@ public record SettingsIn(
     double? DefaultSgstPct,
     string? InvoicePrefix,
     string? UiLanguage,
-    string? State
+    string? State,
+    bool? UiDarkMode,
+    string? BankName,
+    string? BankAccountNo,
+    string? BankIfscCode
 );
 
 public record SettingsLogoOut(string LogoPath);

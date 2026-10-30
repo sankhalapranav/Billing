@@ -1,7 +1,10 @@
 @inherits LayoutComponentBase
 @using PushkarIrrigation.Maui.Services
 @inject CurrentUserService CurrentUser
+@inject ThemeService Theme
+@inject IJSRuntime JS
 @inject NavigationManager Nav
+@implements IDisposable
 
 @if (!CurrentUser.IsLoggedIn)
 {
@@ -28,4 +31,27 @@ else
             </article>
         </main>
     </div>
+}
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        Theme.Changed += OnThemeChanged;
+        await Theme.InitializeAsync();
+    }
+
+    private void OnThemeChanged() => InvokeAsync(ApplyThemeAsync);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await ApplyThemeAsync();
+    }
+
+    private async Task ApplyThemeAsync()
+    {
+        try { await JS.InvokeVoidAsync("pkTheme.set", Theme.IsDark); }
+        catch (JSDisconnectedException) { /* webview torn down mid-navigation */ }
+    }
+
+    public void Dispose() => Theme.Changed -= OnThemeChanged;
 }

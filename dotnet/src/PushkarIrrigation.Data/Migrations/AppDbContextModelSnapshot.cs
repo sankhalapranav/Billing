@@ -2043,6 +2043,15 @@ namespace PushkarIrrigation.Data.Migrations
                     b.Property<string>("Address")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("BankAccountNo")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("BankIfscCode")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("BankName")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
@@ -2074,6 +2083,9 @@ namespace PushkarIrrigation.Data.Migrations
 
                     b.Property<string>("State")
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("UiDarkMode")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("UiLanguage")
                         .IsRequired()

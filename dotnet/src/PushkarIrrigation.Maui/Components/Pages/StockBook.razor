@@ -48,17 +48,31 @@ else
             <p class="text-muted">Saved to: @_lastSavedPdfPath</p>
         }
 
-        <h3>@Lang.T("stock.balance", "Balance") (opening + purchases - sales)</h3>
+        <h3>@Lang.T("stock.balance", "Balance") (opening + purchases - sales)
+            @{ var lowCount = BisCategories.StockBookCategories.Count(c => IsLow(c.Code)); }
+            @if (lowCount > 0)
+            {
+                <span class="stock-low-chip">&#9888; @lowCount low</span>
+            }
+        </h3>
         <table class="table">
             <thead><tr><th>Category</th><th>Opening</th><th>Closing</th></tr></thead>
             <tbody>
+                @{ var i = 0; }
                 @foreach (var category in BisCategories.StockBookCategories)
                 {
-                    <tr>
-                        <td>@category.Label</td>
+                    var low = IsLow(category.Code);
+                    <tr class="@(low ? "stock-row-low" : "")">
+                        <td>
+                            <span class="stock-row-name">
+                                <span class="stock-row-avatar stock-row-avatar-@(i % 8)">@category.Label.Substring(0, 1).ToUpper()</span>
+                                @category.Label
+                            </span>
+                        </td>
                         <td>@_book.OpeningBalances.GetValueOrDefault(category.Code, 0.0)</td>
-                        <td>@_book.ClosingBalances.GetValueOrDefault(category.Code, 0.0)</td>
+                        <td class="@(low ? "stock-balance-low" : "")">@_book.ClosingBalances.GetValueOrDefault(category.Code, 0.0)</td>
                     </tr>
+                    i++;
                 }
             </tbody>
         </table>
@@ -111,6 +125,9 @@ else
     public void Dispose() => Lang.Changed -= OnLanguageChanged;
 
     private static string Rupees(long paise) => (paise / 100m).ToString("N2");
+
+    private bool IsLow(string categoryCode) =>
+        _book is not null && _book.ClosingBalances.GetValueOrDefault(categoryCode, 0.0) < StockLedger.LowStockThreshold;
 
     private async Task LoadAsync()
     {

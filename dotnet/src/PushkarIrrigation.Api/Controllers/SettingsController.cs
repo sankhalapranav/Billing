@@ -29,7 +29,8 @@ public class SettingsController(AppDbContext db) : ControllerBase
 
     private static SettingsOut ToDto(Settings s) => new(
         s.Id, s.ShopName, s.Mobile, s.Address, s.Gstin, s.LogoPath,
-        s.DefaultCgstPct, s.DefaultSgstPct, s.FyStartMonth, s.InvoicePrefix, s.UiLanguage, s.State
+        s.DefaultCgstPct, s.DefaultSgstPct, s.FyStartMonth, s.InvoicePrefix, s.UiLanguage, s.State, s.UiDarkMode,
+        s.BankName, s.BankAccountNo, s.BankIfscCode
     );
 
     [HttpGet]
@@ -48,6 +49,10 @@ public class SettingsController(AppDbContext db) : ControllerBase
         if (payload.InvoicePrefix is not null) settings.InvoicePrefix = payload.InvoicePrefix;
         if (payload.UiLanguage is not null) settings.UiLanguage = payload.UiLanguage;
         if (payload.State is not null) settings.State = payload.State;
+        if (payload.UiDarkMode is not null) settings.UiDarkMode = payload.UiDarkMode.Value;
+        if (payload.BankName is not null) settings.BankName = payload.BankName;
+        if (payload.BankAccountNo is not null) settings.BankAccountNo = payload.BankAccountNo;
+        if (payload.BankIfscCode is not null) settings.BankIfscCode = payload.BankIfscCode;
         await db.SaveChangesAsync();
         return ToDto(settings);
     }

@@ -41,6 +41,70 @@ html, body {
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
+/* Dark mode -- toggled from TopBar.razor (ThemeService), which sets
+   data-theme on <html> via wwwroot/js/theme.js. Every --pk-* variable
+   is redefined here, which is enough to recolor almost the entire app
+   (cards/badges/borders/text all already read these vars, not literal
+   hex) without a second copy of every component's own CSS block; a
+   small number of rules below that use a literal hex instead of a var
+   (body's own gradient, the login page) get their own explicit
+   override since redefining a variable can't reach those. Light-mode
+   (`.stat-card-tint-*`, `.finance-tile-*`, etc.) keeps its existing
+   light background washes deliberately -- those are small accent tints
+   on an otherwise-dark card, not full-bleed backgrounds, so they read
+   fine unchanged. */
+:root[data-theme="dark"] {
+    --pk-teal: #22c08a;
+    --pk-teal-dark: #1a9c6e;
+    --pk-teal-light: #0f3d2e;
+    --pk-blue: #38bdf8;
+    --pk-blue-dark: #0ea5e9;
+    --pk-slate: #94a3b8;
+    --pk-slate-light: #243041;
+    --pk-bg: #141c24;
+    --pk-card: #1c2730;
+    --pk-border: #324051;
+    --pk-text: #e7edf3;
+    --pk-text-muted: #94a3b8;
+    --pk-danger: #f87171;
+
+    --pk-amber: #fbbf24;
+    --pk-amber-light: #3d2e0f;
+    --pk-violet: #a78bfa;
+    --pk-violet-light: #2d2650;
+    --pk-rose: #fb7185;
+    --pk-rose-light: #3d1f26;
+    --pk-emerald: #34d399;
+    --pk-emerald-light: #0f3d2e;
+    --pk-indigo: #818cf8;
+    --pk-indigo-light: #272a52;
+}
+
+:root[data-theme="dark"] body {
+    background: linear-gradient(180deg, #141c24 0%, #10161d 100%);
+}
+
+:root[data-theme="dark"] .login-page {
+    background: linear-gradient(135deg, #0d3b30 0%, #0a2e26 100%);
+}
+
+:root[data-theme="dark"] table.table tbody tr:hover {
+    background-color: rgba(34, 192, 138, 0.09);
+}
+
+:root[data-theme="dark"] .form-control,
+:root[data-theme="dark"] .form-select {
+    background-color: #141c24;
+    border-color: var(--pk-border);
+    color: var(--pk-text);
+}
+
+    :root[data-theme="dark"] .form-control:focus,
+    :root[data-theme="dark"] .form-select:focus {
+        background-color: #141c24;
+        color: var(--pk-text);
+    }
+
 body {
     background: linear-gradient(180deg, #eef4f6 0%, #e9f1f4 100%);
     color: var(--pk-text);
@@ -514,6 +578,108 @@ table.table tbody tr:hover {
     background: linear-gradient(135deg, var(--pk-teal) 0%, var(--pk-blue) 100%);
 }
 
+/* StockBook.razor -- a coloured initial avatar per category (matching
+   the reference "AgriFlow" app's own per-company avatar circles on its
+   stock page) plus a low-stock row treatment: a thin red underline bar
+   under the category name and a bold red closing-balance figure, reusing
+   the same StockLedger.LowStockThreshold the dashboard's own Low Stock
+   card already warns from, not a new number invented for this page. */
+.stock-row-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 50%;
+    font-size: 0.78rem;
+    font-weight: 800;
+    color: #fff;
+    margin-right: 0.6rem;
+    flex-shrink: 0;
+}
+
+.stock-row-avatar-0 { background: var(--pk-teal); }
+.stock-row-avatar-1 { background: var(--pk-blue); }
+.stock-row-avatar-2 { background: var(--pk-amber); }
+.stock-row-avatar-3 { background: var(--pk-violet); }
+.stock-row-avatar-4 { background: var(--pk-rose); }
+.stock-row-avatar-5 { background: var(--pk-emerald); }
+.stock-row-avatar-6 { background: var(--pk-indigo); }
+.stock-row-avatar-7 { background: var(--pk-slate); }
+
+.stock-row-name {
+    display: inline-flex;
+    align-items: center;
+}
+
+.stock-row-low {
+    position: relative;
+}
+
+    .stock-row-low::after {
+        content: "";
+        position: absolute;
+        left: 2.35rem;
+        right: 1rem;
+        bottom: 0.4rem;
+        height: 2px;
+        background: var(--pk-rose);
+        border-radius: 2px;
+    }
+
+.stock-balance-low {
+    color: var(--pk-rose);
+    font-weight: 800;
+}
+
+.stock-low-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    background: var(--pk-rose-light);
+    color: var(--pk-rose);
+    border-radius: 999px;
+    padding: 0.3rem 0.85rem;
+    font-weight: 700;
+    font-size: 0.85rem;
+}
+
+/* FarmerFiling.razor's Print Docs tab -- a tile grid (every document
+   this case has, in one place) instead of a plain table, matching the
+   reference "AgriFlow" app's own Print Docs screen. */
+.print-docs-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.print-doc-tile {
+    background: var(--pk-card);
+    border: 1px solid var(--pk-border);
+    border-radius: 10px;
+    padding: 0.85rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    align-items: flex-start;
+}
+
+.print-doc-tile-disabled {
+    opacity: 0.6;
+}
+
+.print-doc-tile-title {
+    font-weight: 700;
+    font-size: 0.9rem;
+}
+
+.print-doc-tile-sub {
+    color: var(--pk-text-muted);
+    font-size: 0.78rem;
+    margin-bottom: 0.25rem;
+}
+
 .login-card {
     background: var(--pk-card);
     border-radius: 14px;
@@ -567,6 +733,30 @@ table.table tbody tr:hover {
         background: var(--pk-teal);
         color: white;
         font-weight: 700;
+    }
+
+.pk-theme-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border: 1px solid var(--pk-border);
+    border-radius: 8px;
+    background: var(--pk-card);
+    color: var(--pk-text-muted);
+    cursor: pointer;
+    margin-left: 0.75rem;
+}
+
+    .pk-theme-toggle:hover {
+        color: var(--pk-teal);
+        border-color: var(--pk-teal);
+    }
+
+    .pk-theme-toggle svg {
+        width: 1.15rem;
+        height: 1.15rem;
     }
 
 .pk-user-info {

@@ -57,6 +57,7 @@ public static class MauiProgram
 		builder.Services.AddDbContextFactory<AppDbContext>(options => options.UseSqlite($"Data Source={dbPath}"));
 		builder.Services.AddSingleton<CurrentUserService>();
 		builder.Services.AddSingleton<UiLanguageService>();
+		builder.Services.AddSingleton<ThemeService>();
 		// Plain outbound HttpClient -- currently only FieldMap.razor's
 		// own Nominatim place search needs one (the map/tiles
 		// themselves are loaded by the WebView's own browser engine,

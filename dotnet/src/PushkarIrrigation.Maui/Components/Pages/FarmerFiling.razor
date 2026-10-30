@@ -9,6 +9,7 @@
 @using PushkarIrrigation.Domain.Pdf
 @using PushkarIrrigation.Domain.Workflow
 @using PushkarIrrigation.Maui.Services
+@using QuestPDF.Fluent
 @inject CurrentUserService CurrentUser
 @inject IDbContextFactory<AppDbContext> DbFactory
 @inject NavigationManager Nav
@@ -328,6 +329,55 @@ else
             <option value="75mm" /><option value="90mm" /><option value="110mm" />
         </datalist>
 
+        @* Category -> Company -> Item cascade, same picker Quotations.razor
+           already has for its own item table -- adds a real
+           catalog-linked BoqItemRow (ProductId set, size/unit/rate pulled
+           straight from the Product) instead of only the blank free-text
+           rows "Add item" below creates. *@
+        <div class="row mb-2 align-items-end">
+            <div class="col">
+                <label class="form-label">Category</label>
+                <select class="form-select" @bind="_pickCategoryId" @bind:after="OnPickCategoryChangedAsync">
+                    <option value="0">-- select category --</option>
+                    @foreach (var c in _pickCategories ?? [])
+                    {
+                        <option value="@c.Id">@c.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col">
+                <label class="form-label">Company</label>
+                <select class="form-select" @bind="_pickCompanyId" @bind:after="OnPickCompanyChangedAsync" disabled="@(_pickCategoryId == 0)">
+                    <option value="0">-- any / none --</option>
+                    @foreach (var c in _pickCompanies ?? [])
+                    {
+                        <option value="@c.Id">@c.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col">
+                <label class="form-label">Item</label>
+                <select class="form-select" @bind="_pickProductId" disabled="@(_pickCategoryId == 0)">
+                    <option value="0">-- select item --</option>
+                    @foreach (var p in _pickProducts ?? [])
+                    {
+                        <option value="@p.Id">@p.SizeSpec</option>
+                    }
+                </select>
+            </div>
+            <div class="col-auto">
+                <label class="form-label">Add to</label>
+                <select class="form-select" @bind="_pickSection">
+                    <option value="fixed_cost">@Lang.T("boq.fixedCost", "Fixed Cost")</option>
+                    <option value="pvc_fittings">@Lang.T("boq.pvcFittings", "PVC Fittings and Accessories")</option>
+                </select>
+            </div>
+            <div class="col-auto">
+                <button class="btn btn-secondary" disabled="@(_pickProductId == 0)" @onclick="AddBoqItemFromCatalog">Add from catalog</button>
+            </div>
+        </div>
+        <p class="text-muted"><small>Only companies/items that actually have a real catalog product show up. You can still add a free-text line below each table instead.</small></p>
+
         <h4>@Lang.T("boq.fixedCost", "Fixed Cost")</h4>
         <table class="table">
             <thead><tr><th>Item</th><th>Batch no.</th><th>CML no.</th><th>Size</th><th>Qty</th><th>Unit</th><th>Govt rate</th><th>Rate</th><th>Amount</th><th></th></tr></thead>
@@ -477,31 +527,64 @@ else
         }
 
         <h3>@Lang.T("review.papers", "Papers")</h3>
-        <p><em>Annexure 5/6/7 print in Marathi only, matching the department's own requirement. The Tax Invoice PDF
-        (once this filing is billed) is on the Invoices page.</em></p>
-        <table class="table table-sm">
-            <tbody>
-                <tr>
-                    <td>All papers -- one document</td>
-                    <td><button class="btn btn-sm btn-secondary" @onclick='() => SavePapersPdfAsync(null)'>Save PDF</button></td>
-                </tr>
-                <tr>
-                    <td>Annexure 6 -- Layout design and certificate</td>
-                    <td><button class="btn btn-sm btn-secondary" @onclick='() => SavePapersPdfAsync("annexure-6")'>Save PDF</button></td>
-                </tr>
-                <tr>
-                    <td>Annexure 5 -- Work completion certificate</td>
-                    <td><button class="btn btn-sm btn-secondary" @onclick='() => SavePapersPdfAsync("annexure-5")'>Save PDF</button></td>
-                </tr>
-                <tr>
-                    <td>Annexure 7 -- Undertaking</td>
-                    <td><button class="btn btn-sm btn-secondary" @onclick='() => SavePapersPdfAsync("annexure-7")'>Save PDF</button></td>
-                </tr>
-            </tbody>
-        </table>
+        <p><em>Print Docs -- every document this case has, in one place. Annexure 5/6/7 print in Marathi only, matching the department's own requirement.</em></p>
+        <div class="print-docs-grid">
+            <div class="print-doc-tile">
+                <div class="print-doc-tile-title">All papers</div>
+                <div class="print-doc-tile-sub">Annexure 5 + 6 + 7, combined</div>
+                <button class="btn btn-sm btn-secondary" @onclick='() => SavePapersPdfAsync(null)'>Save PDF</button>
+            </div>
+            <div class="print-doc-tile">
+                <div class="print-doc-tile-title">Annexure 6</div>
+                <div class="print-doc-tile-sub">Layout design and certificate</div>
+                <button class="btn btn-sm btn-secondary" @onclick='() => SavePapersPdfAsync("annexure-6")'>Save PDF</button>
+            </div>
+            <div class="print-doc-tile">
+                <div class="print-doc-tile-title">Annexure 5</div>
+                <div class="print-doc-tile-sub">Work completion certificate</div>
+                <button class="btn btn-sm btn-secondary" @onclick='() => SavePapersPdfAsync("annexure-5")'>Save PDF</button>
+            </div>
+            <div class="print-doc-tile">
+                <div class="print-doc-tile-title">Annexure 7</div>
+                <div class="print-doc-tile-sub">Undertaking</div>
+                <button class="btn btn-sm btn-secondary" @onclick='() => SavePapersPdfAsync("annexure-7")'>Save PDF</button>
+            </div>
+            <div class="print-doc-tile @(_latestQuotation is null ? "print-doc-tile-disabled" : "")">
+                <div class="print-doc-tile-title">Quotation</div>
+                <div class="print-doc-tile-sub">@(_latestQuotation is null ? "Not created yet -- see Quotations page" : _latestQuotation.QuotationNumber)</div>
+                <button class="btn btn-sm btn-secondary" disabled="@(_latestQuotation is null)" @onclick="SaveQuotationPdfAsync">Save PDF</button>
+            </div>
+            <div class="print-doc-tile @(_latestInvoice is null ? "print-doc-tile-disabled" : "")">
+                <div class="print-doc-tile-title">Tax Invoice</div>
+                <div class="print-doc-tile-sub">@(_latestInvoice is null ? "Not billed yet -- convert a quotation on the Quotations page" : _latestInvoice.InvoiceNumber)</div>
+                <button class="btn btn-sm btn-secondary" disabled="@(_latestInvoice is null)" @onclick="SaveInvoicePdfAsync">Save PDF</button>
+            </div>
+            @if (_challans is { Count: > 0 })
+            {
+                @foreach (var c in _challans)
+                {
+                    <div class="print-doc-tile">
+                        <div class="print-doc-tile-title">Delivery Challan</div>
+                        <div class="print-doc-tile-sub">@c.ChallanNumber (@c.Date)</div>
+                        <button class="btn btn-sm btn-secondary" @onclick="() => SaveChallanPdfAsync(c)">Save PDF</button>
+                    </div>
+                }
+            }
+            else
+            {
+                <div class="print-doc-tile print-doc-tile-disabled">
+                    <div class="print-doc-tile-title">Delivery Challan</div>
+                    <div class="print-doc-tile-sub">None generated yet -- see Scheme Files page</div>
+                </div>
+            }
+        </div>
         @if (_lastSavedPapersPath is not null)
         {
             <p class="text-muted">Saved to: @_lastSavedPapersPath</p>
+        }
+        @if (_lastSavedDocPath is not null)
+        {
+            <p class="text-muted">Saved to: @_lastSavedDocPath</p>
         }
 
         <button class="btn btn-primary" @onclick="SaveStep3Async">@Lang.T("common.save", "Save")</button>
@@ -537,6 +620,24 @@ else
     private string _farmerName = "";
     private List<Crop>? _crops;
     private List<ManufacturingCompany>? _companies;
+
+    // Category -> Company -> Item catalog picker for the BOQ tables
+    // below -- same cascade/field shape as Quotations.razor's own
+    // picker, just with an extra Section choice since this page has two
+    // tables (Fixed Cost / PVC Fittings) a catalog item could land in.
+    private List<ProductCategory>? _pickCategories;
+    private List<ManufacturingCompany>? _pickCompanies;
+    private List<Product>? _pickProducts;
+    private int _pickCategoryId;
+    private int _pickCompanyId;
+    private int _pickProductId;
+    private string _pickSection = "fixed_cost";
+
+    // Print Docs (Step 3) -- see OnParametersSetAsync's own loading comment.
+    private Quotation? _latestQuotation;
+    private Invoice? _latestInvoice;
+    private List<DeliveryChallan>? _challans;
+    private string? _lastSavedDocPath;
 
     private List<District>? _districts;
     private List<Taluka>? _talukas;
@@ -632,7 +733,18 @@ else
         _farmerName = farmer?.Name ?? "";
         _crops = await db2.Crops.OrderBy(c => c.NameEn).ToListAsync();
         _companies = await db2.ManufacturingCompanies.OrderBy(c => c.Name).ToListAsync();
+        _pickCategories = await db2.ProductCategories.Where(c => c.Section != "equipment").OrderBy(c => c.SortOrder).ToListAsync();
         _districts = await db2.Districts.OrderBy(d => d.NameEn).ToListAsync();
+
+        // Print Docs tab (Step 3) -- the latest quotation/invoice linked
+        // to this case plus every delivery challan generated for it, so
+        // "every document this case has" is one list instead of
+        // scattered across the Quotations/Invoices/Scheme Files pages.
+        _latestQuotation = await db2.Quotations.Where(q => q.SchemeFileId == _file.Id && q.SupersededByQuotationId == null)
+            .OrderByDescending(q => q.Id).FirstOrDefaultAsync();
+        _latestInvoice = await db2.Invoices.Include(i => i.Items).Where(i => i.SchemeFileId == _file.Id)
+            .OrderByDescending(i => i.Id).FirstOrDefaultAsync();
+        _challans = await DeliveryChallanLedger.ListForSchemeFile(db2, _file.Id);
 
         if (_file.LandParcelId is int parcelId)
         {
@@ -1089,6 +1201,64 @@ else
     private void AddFixedCostItem() => _boqItems.Add(new BoqItemRow { Section = "fixed_cost", Unit = "No." });
     private void AddPvcFittingItem() => _boqItems.Add(new BoqItemRow { Section = "pvc_fittings", Unit = "No." });
 
+    /// <summary>Same Category -> Company -> Item cascade as
+    /// Quotations.razor's own picker (spec section 12) -- companies are
+    /// filtered to only the ones that actually have a product in the
+    /// chosen category.</summary>
+    private async Task OnPickCategoryChangedAsync()
+    {
+        _pickCompanyId = 0;
+        _pickProductId = 0;
+        _pickProducts = null;
+        if (_pickCategoryId == 0) { _pickCompanies = null; return; }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var companyIds = await db.Products
+            .Where(p => p.IsActive && p.CategoryId == _pickCategoryId && p.ManufacturingCompanyId != null)
+            .Select(p => p.ManufacturingCompanyId!.Value).Distinct().ToListAsync();
+        _pickCompanies = await db.ManufacturingCompanies.Where(c => companyIds.Contains(c.Id)).OrderBy(c => c.Name).ToListAsync();
+
+        await LoadPickProductsAsync(db);
+    }
+
+    private async Task OnPickCompanyChangedAsync()
+    {
+        _pickProductId = 0;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        await LoadPickProductsAsync(db);
+    }
+
+    private async Task LoadPickProductsAsync(AppDbContext db)
+    {
+        var query = db.Products.Where(p => p.IsActive && p.CategoryId == _pickCategoryId);
+        if (_pickCompanyId != 0) query = query.Where(p => p.ManufacturingCompanyId == _pickCompanyId);
+        _pickProducts = await query.OrderBy(p => p.SortOrder).ToListAsync();
+    }
+
+    /// <summary>Adds a real, product-linked BOQ row (ProductId set,
+    /// size/unit/rate pulled straight from the Product) into whichever
+    /// of the two BOQ tables _pickSection names, instead of only the
+    /// blank free-text row AddFixedCostItem/AddPvcFittingItem create.</summary>
+    private async Task AddBoqItemFromCatalog()
+    {
+        if (_pickProductId == 0) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var product = await db.Products.FindAsync(_pickProductId);
+        if (product is null) return;
+        var category = _pickCategories!.First(c => c.Id == product.CategoryId);
+
+        _boqItems.Add(new BoqItemRow
+        {
+            ProductId = product.Id,
+            Name = $"{category.Name} - {product.SizeSpec}",
+            SizeSpec = product.SizeSpec,
+            Quantity = 1,
+            Unit = product.Unit,
+            RateRupees = product.DefaultRatePaise / 100m,
+            Section = _pickSection,
+        });
+    }
+
     private async Task SaveBoqAsync()
     {
         await using var db = await DbFactory.CreateDbContextAsync();
@@ -1187,6 +1357,67 @@ else
         var path = Path.Combine(dir, fileName);
         await File.WriteAllBytesAsync(path, pdfBytes);
         _lastSavedPapersPath = path;
+
+        await Launcher.Default.OpenAsync(new OpenFileRequest(fileName, new ReadOnlyFile(path)));
+    }
+
+    /// <summary>Print Docs tile for this case's own latest quotation --
+    /// same QuotationDocument/save-to-local-file/open pattern
+    /// Quotations.razor's own SaveQuotationPdfAsync already uses.</summary>
+    private async Task SaveQuotationPdfAsync()
+    {
+        if (_latestQuotation is null) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var full = await db.Quotations.Include(x => x.Items).FirstAsync(x => x.Id == _latestQuotation.Id);
+        var farmer = await db.Farmers.FindAsync(full.FarmerId);
+        var crop = full.CropId is int cropId ? await db.Crops.FindAsync(cropId) : null;
+        var settings = await db.Settings.FirstOrDefaultAsync();
+        var quotationSettings = await db.QuotationSettings.FirstOrDefaultAsync();
+
+        var pdfBytes = new QuotationDocument(full, farmer, crop, settings, quotationSettings).GeneratePdf();
+        await SaveAndOpenDocAsync(pdfBytes, $"quotation-{full.QuotationNumber.Replace('/', '-')}.pdf", "quotations");
+    }
+
+    /// <summary>Print Docs tile for this case's own latest tax invoice --
+    /// same TaxInvoiceDocument pattern Invoices.razor's own
+    /// SaveTaxInvoicePdfAsync already uses.</summary>
+    private async Task SaveInvoicePdfAsync()
+    {
+        if (_latestInvoice is null) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var full = await db.Invoices.Include(i => i.Items).FirstAsync(i => i.Id == _latestInvoice.Id);
+        var farmer = await db.Farmers.FindAsync(full.FarmerId);
+        var settings = await db.Settings.FirstOrDefaultAsync();
+
+        var pdfBytes = new TaxInvoiceDocument(full, farmer, settings).GeneratePdf();
+        await SaveAndOpenDocAsync(pdfBytes, $"tax-invoice-{full.InvoiceNumber.Replace('/', '-')}.pdf", "invoices");
+    }
+
+    /// <summary>Print Docs tile per delivery challan -- same
+    /// DeliveryChallanDocument pattern SchemeFiles.razor's own
+    /// SaveChallanPdfAsync already uses.</summary>
+    private async Task SaveChallanPdfAsync(DeliveryChallan c)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var full = await DeliveryChallanLedger.Get(db, c.Id);
+        if (full is null) return;
+        var schemeFile = await db.SchemeFiles.FindAsync(full.SchemeFileId);
+        var farmer = schemeFile is null ? null : await db.Farmers.FindAsync(schemeFile.FarmerId);
+        var settings = await db.Settings.FirstOrDefaultAsync();
+
+        var pdfBytes = new DeliveryChallanDocument(full, farmer, schemeFile, settings).GeneratePdf();
+        await SaveAndOpenDocAsync(pdfBytes, $"delivery-challan-{full.ChallanNumber.Replace('/', '-')}.pdf", "delivery-challans");
+    }
+
+    private async Task SaveAndOpenDocAsync(byte[] pdfBytes, string fileName, string subFolder)
+    {
+        var dir = OperatingSystem.IsWindows()
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PushkarIrrigation", subFolder)
+            : Path.Combine(FileSystem.CacheDirectory, subFolder);
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, fileName);
+        await File.WriteAllBytesAsync(path, pdfBytes);
+        _lastSavedDocPath = path;
 
         await Launcher.Default.OpenAsync(new OpenFileRequest(fileName, new ReadOnlyFile(path)));
     }

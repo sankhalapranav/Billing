@@ -4256,3 +4256,112 @@ installed here at all this time, so even the non-MAUI `dotnet test`
 run that's normally done every turn could not run -- acceptable here
 since nothing C#-side changed, but worth installing before the next
 turn that touches Domain/Data/Api).
+
+## Post-backlog: all five AgriFlow follow-ups (2026-10-30)
+
+The user asked for all five items the previous "AgriFlow reference"
+pass deferred. First, this turn got a real .NET 10 SDK working in this
+sandbox via `nix shell nixpkgs#dotnet-sdk_10` (`nix profile install` to
+keep it on PATH) plus `dotnet workload install maui-android` and
+`dotnet tool install --global dotnet-ef` (needs `DOTNET_ROOT` and
+`PATH` pointed at the nix store's own dotnet and `~/.dotnet/tools`) --
+Domain/Data/Api/Tests build and the full 405-test suite runs for real
+again, not just brace-balance checks. The MAUI *build* itself still
+doesn't work here even with the workload installed and listed
+(`dotnet workload list` sees it; the build-time `_CheckForMissingWorkload`
+MSBuild target doesn't, apparently because `dotnet workload install`
+wrote its manifest to `~/.dotnet/sdk-manifests` since the nix store
+itself is read-only, and the build resolver only checks the SDK's own
+install directory) -- not worth more time chasing; MAUI `.razor` edits
+are still brace-balance-checked only, same as the whole rest of this
+port.
+
+1. **Stock page avatars + low-stock bars**: `StockBook.razor`'s
+   Balance table rows get a coloured initial-letter avatar circle
+   (rotating through the same 8-colour palette used everywhere else)
+   and, for any category below `StockLedger.LowStockThreshold` (the
+   same number the dashboard's own Low Stock card already warns from,
+   not a new one invented for this page), a red closing-balance figure
+   and a thin red underline bar -- plus a "N low" chip next to the
+   section heading.
+
+2. **Dark mode**: new `ThemeService` (mirrors `UiLanguageService`'s
+   exact singleton-plus-Changed-event shape, persisted to a new
+   `Settings.UiDarkMode` column, not browser localStorage) + a moon/sun
+   toggle in `TopBar.razor`. `MainLayout.razor` applies the actual
+   `data-theme` attribute via `IJSRuntime` (`wwwroot/js/theme.js`) --
+   the service itself holds no JS interop, since a long-lived singleton
+   capturing `IJSRuntime` is the classic way to end up with a stale
+   reference. `app.css` redefines every `--pk-*` variable under
+   `:root[data-theme="dark"]`, which is enough to recolour nearly the
+   whole app in one block since almost nothing uses a literal hex
+   color; the handful of spots that do (body's own background,
+   `.login-page`, form-control backgrounds) get their own explicit
+   dark override. `UiDarkMode` also added to `SettingsIn`/`SettingsOut`
+   for API parity with `UiLanguage`, though the toggle itself lives
+   only in TopBar, not the Settings form -- a one-click preference
+   like every other app's dark-mode toggle, not a settings-page field.
+
+3. **Size "select from catalog"**: the reference's own size column is a
+   real `<select>`, not free text -- but it's populated per-item from
+   that shop's own product catalog, not a fixed universal size list (a
+   disc filter's spec is nothing like "16mm"). `Quotations.razor`
+   already had exactly this: a Category -> Company -> Item cascade that
+   adds a catalog-linked line with its real `SizeSpec` pulled from the
+   `Product` row. `FarmerFiling.razor`'s two BOQ tables (Fixed Cost /
+   PVC Fittings) didn't have an equivalent picker -- only the free-text
+   `SizeSpec` box from the prior wave's `<datalist>` pass. Added the
+   identical cascade (new `_pickCategories`/`_pickCompanies`/
+   `_pickProducts` fields, `OnPickCategoryChangedAsync`/
+   `OnPickCompanyChangedAsync`/`LoadPickProductsAsync`, all copied
+   verbatim from Quotations.razor) plus a Section selector (Fixed Cost
+   vs. PVC Fittings, since this page has two tables where Quotations
+   has one) feeding a new `AddBoqItemFromCatalog`. The `<datalist>`
+   pick-list stays too, for a genuinely non-standard size typed by
+   hand.
+
+4. **Redesigned print invoice**: new `PdfHeaderBand` (shared by
+   `QuotationDocument`/`TaxInvoiceDocument`/`DeliveryChallanDocument`)
+   renders a solid dark-green header band with the shop's logo/name and
+   document title in white, replacing the old plain-white-page-with-a-
+   bare-heading look all three previously shared. `TaxInvoiceDocument`
+   additionally gets a fully bordered grid (was horizontal rules only),
+   an amount-in-words line, and a Bank Details footer. New
+   `AmountInWords` is a line-for-line C# port of the Python backend's
+   own `print_templates.py::amount_in_words`/`words_en`/`words_mr`
+   (real Indian lakh/crore numbering, English and Marathi) -- ported
+   rather than reached for Humanizer's `ToWords()` (already a
+   transitive dependency) because that produces Western billion/million
+   grouping and has no Marathi at all; this is the wording this exact
+   product's own Python print views already settled on. New
+   `Settings.BankName`/`BankAccountNo`/`BankIfscCode` (the dealer's own
+   "pay here" account, deliberately separate from `Quotation`'s own
+   bank fields, which are the *farmer's* bank for subsidy direct-
+   deposit -- printing those as the invoice's payee account would be
+   wrong) are editable from `Settings.razor`'s Shop section and exposed
+   on the API DTOs. All three redesigned documents were actually
+   rendered end-to-end with a throwaway console program (QuestPDF
+   `GeneratePdf()`, converted to PNG with `pdftoppm` and visually
+   reviewed) rather than only compiled -- QuestPDF layout errors
+   (`Background`/nested `Column` inside a padded band, in this case)
+   only surface at render time, and this is new QuestPDF API usage
+   this port hadn't exercised before.
+
+5. **Print Docs consolidation, not 52 invented forms**: a literal
+   52-document library would mean fabricating Maharashtra-scheme legal
+   paperwork this port has no spec for -- a real risk of printing wrong
+   government forms, not a reasonable interpretation of "do all 5".
+   Instead, `FarmerFiling.razor`'s existing Step 3 "Papers" table
+   (Annexure 5/6/7 + combined, already real) is now a tile grid
+   (`.print-docs-grid`) that also surfaces this case's own latest
+   Quotation, Tax Invoice (if billed), and every Delivery Challan
+   generated for it -- every document this specific case actually has,
+   consolidated into the one tab the reference app's own "Print Docs"
+   screen put them in, instead of scattered across the Quotations/
+   Invoices/Scheme Files pages with no single place that lists them
+   all. A tile with nothing to print yet (no quotation, not billed, no
+   challans) shows why instead of a dead button.
+
+405/405 tests pass; the three PDF documents were render-verified as
+described above. MAUI `.razor` changes are brace/div-balance-checked
+only, per this sandbox's standing MAUI-build limitation.

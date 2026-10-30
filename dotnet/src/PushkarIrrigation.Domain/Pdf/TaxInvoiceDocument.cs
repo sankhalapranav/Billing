@@ -25,6 +25,19 @@ namespace PushkarIrrigation.Domain.Pdf;
 /// behaviour change, since printing another dealer's software with a
 /// third dealer's brand hardcoded on every invoice would be a real bug
 /// for anyone but the original shop.
+///
+/// Redesigned toward the reference "AgriFlow" app's own printed Tax
+/// Invoice: a dark-green header band (PdfHeaderBand, shared with
+/// QuotationDocument/DeliveryChallanDocument), a fully bordered grid
+/// instead of only horizontal rules, an amount-in-words line
+/// (AmountInWords, ported from the Python backend's own
+/// print_templates.py -- Indian lakh/crore numbering, not Humanizer's
+/// Western grouping), and a bank-details footer from the new
+/// Settings.BankName/BankAccountNo/BankIfscCode fields (the dealer's
+/// own "pay here" account, deliberately not Quotation's own BankName/
+/// BankAccountNo/BankIfscCode, which is the farmer's bank for subsidy
+/// direct-deposit -- printing that as the invoice's payee account
+/// would be wrong).
 /// </summary>
 public class TaxInvoiceDocument(Invoice invoice, Farmer? farmer, Settings? settings) : IDocument
 {
@@ -40,15 +53,9 @@ public class TaxInvoiceDocument(Invoice invoice, Farmer? farmer, Settings? setti
             page.Margin(30);
             page.DefaultTextStyle(x => x.FontSize(10));
 
-            page.Header().Column(col =>
-            {
-                PdfLogo.Render(col, settings?.LogoPath);
-                col.Item().AlignCenter().Text(string.IsNullOrEmpty(settings?.ShopName) ? "Tax Invoice" : settings!.ShopName)
-                    .FontSize(16).Bold();
-                col.Item().AlignCenter().Text($"TAX INVOICE — {invoice.InvoiceNumber}").FontSize(12);
-            });
+            page.Header().Column(col => PdfHeaderBand.Render(col, settings, "Tax Invoice", $"TAX INVOICE — {invoice.InvoiceNumber}"));
 
-            page.Content().Column(col =>
+            page.Content().PaddingTop(12).Column(col =>
             {
                 col.Spacing(10);
 
@@ -97,8 +104,8 @@ public class TaxInvoiceDocument(Invoice invoice, Farmer? farmer, Settings? setti
                         n++;
                     }
 
-                    static IContainer HeaderCell(IContainer c) => c.PaddingVertical(4).BorderBottom(1).BorderColor(Colors.Black);
-                    static IContainer BodyCell(IContainer c) => c.PaddingVertical(3).BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten2);
+                    static IContainer HeaderCell(IContainer c) => c.Background("#eef4f6").Border(0.75f).BorderColor(Colors.Grey.Lighten1).Padding(4);
+                    static IContainer BodyCell(IContainer c) => c.Border(0.75f).BorderColor(Colors.Grey.Lighten2).Padding(4);
                 });
 
                 col.Item().AlignRight().Width(220).Column(c =>
@@ -109,6 +116,21 @@ public class TaxInvoiceDocument(Invoice invoice, Farmer? farmer, Settings? setti
                     TotalRow(c, "Total", invoice.TotalPaise, true);
                     TotalRow(c, "Balance", invoice.BalancePaise, false);
                 });
+
+                col.Item().PaddingTop(4).Text(AmountInWords.ForPaise(invoice.TotalPaise)).Italic().FontSize(9);
+
+                if (!string.IsNullOrWhiteSpace(settings?.BankName) || !string.IsNullOrWhiteSpace(settings?.BankAccountNo) || !string.IsNullOrWhiteSpace(settings?.BankIfscCode))
+                {
+                    col.Item().PaddingTop(6).BorderTop(0.75f).BorderColor(Colors.Grey.Lighten2).PaddingTop(6).Column(c =>
+                    {
+                        c.Item().Text("Bank Details").Bold().FontSize(9);
+                        var parts = new List<string>();
+                        if (!string.IsNullOrWhiteSpace(settings?.BankName)) parts.Add(settings!.BankName!);
+                        if (!string.IsNullOrWhiteSpace(settings?.BankAccountNo)) parts.Add($"A/c {settings!.BankAccountNo}");
+                        if (!string.IsNullOrWhiteSpace(settings?.BankIfscCode)) parts.Add($"IFSC {settings!.BankIfscCode}");
+                        c.Item().Text(string.Join(" · ", parts)).FontSize(9);
+                    });
+                }
             });
         });
     }

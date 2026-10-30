@@ -68,6 +68,21 @@ else
             <label class="form-label">Invoice Prefix</label>
             <InputText class="form-control" @bind-Value="_settings.InvoicePrefix" />
         </div>
+        <div class="row mb-3">
+            <div class="col">
+                <label class="form-label">Bank Name</label>
+                <InputText class="form-control" @bind-Value="_settings.BankName" />
+            </div>
+            <div class="col">
+                <label class="form-label">Account No.</label>
+                <InputText class="form-control" @bind-Value="_settings.BankAccountNo" />
+            </div>
+            <div class="col">
+                <label class="form-label">IFSC Code</label>
+                <InputText class="form-control" @bind-Value="_settings.BankIfscCode" />
+            </div>
+            <div class="form-text">Printed on the Tax Invoice's own Bank Details footer -- this shop's own account to receive payment into, not a farmer's.</div>
+        </div>
         <div class="mb-3">
             <label class="form-label">UI Language</label>
             <InputSelect class="form-select" @bind-Value="_settings.UiLanguage">
@@ -216,6 +231,9 @@ else
         settings.DefaultCgstPct = _settings.DefaultCgstPct;
         settings.DefaultSgstPct = _settings.DefaultSgstPct;
         settings.InvoicePrefix = _settings.InvoicePrefix;
+        settings.BankName = _settings.BankName;
+        settings.BankAccountNo = _settings.BankAccountNo;
+        settings.BankIfscCode = _settings.BankIfscCode;
         settings.UiLanguage = _settings.UiLanguage;
         await db.SaveChangesAsync();
         _savedMessage = "Shop settings saved.";

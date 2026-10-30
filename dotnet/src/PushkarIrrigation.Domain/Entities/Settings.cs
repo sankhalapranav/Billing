@@ -38,4 +38,23 @@ public class Settings : EntityBase
 
     public string InvoicePrefix { get; set; } = "PSH";
     public string UiLanguage { get; set; } = "mr";
+
+    // Mirrors UiLanguage's own shape exactly (a plain persisted display
+    // preference on this singleton row, not a per-user setting -- see
+    // CurrentUserService's own doc comment on why accounts here are
+    // about attribution, not access control). Default false (light)
+    // keeps every existing install's look unchanged until someone
+    // opts in via TopBar.razor's new toggle.
+    public bool UiDarkMode { get; set; } = false;
+
+    // The shop's own bank account -- where a farmer/customer actually
+    // remits payment, printed on the Tax Invoice's new bank-details
+    // footer (TaxInvoiceDocument.cs). Deliberately separate from
+    // Quotation.BankName/BankAccountNo/BankIfscCode (the FARMER's own
+    // bank, captured for subsidy direct-deposit purposes, Party & Bank
+    // Details on the Quotation form) -- printing the farmer's bank
+    // details as the dealer's own "pay here" account would be wrong.
+    public string? BankName { get; set; }
+    public string? BankAccountNo { get; set; }
+    public string? BankIfscCode { get; set; }
 }
