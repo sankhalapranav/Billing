@@ -4207,3 +4207,52 @@ brace/div-balance check as every hand-edited file.
 (no MAUI workload in this sandbox) -- worth a careful look once it's
 run there, especially the datalist size pickers and the new
 subsidy-gate wording.
+
+## Post-backlog: first pass toward the "AgriFlow" reference look (2026-10-30)
+
+The user shared a demo video of a competitor product ("AgriFlow I
+Irrigation" by Degital Service) and asked for this app's UI to move
+toward it. Frame-by-frame review (ffmpeg, no browser/video player in
+this sandbox) showed a dark solid-green sidebar (no navy, unlike this
+app's previous teal-to-navy diagonal gradient), a logo tile + two-line
+app name/version brand lockup, a filled-pill active-menu-item style
+(not a thin left border), a richer forest/emerald green as the single
+primary accent (buttons never blend in blue), real `<select>` dropdowns
+for every material's size column, a far more complete printed-document
+library (52 named documents vs. this app's handful), a light/dark mode
+toggle, colour-coded company-initial avatar circles on the stock page,
+and a redesigned, bordered print invoice layout with a dark-green
+header band.
+
+This pass covers the first four (sidebar colour, brand lockup, active-
+item style, primary accent): `NavMenu.razor`/`.css` got a real brand
+lockup (the app's own icon's droplet path in a rounded tile, next to
+"Pushkar Irrigation" / "Version 1.0") and a filled-pill `.active` style
+using `var(--pk-teal)`; `MainLayout.razor.css`'s sidebar gradient
+dropped its navy endpoint for a solid dark green
+(`#0d3b30` -> `#0a2e26`); `app.css`'s `--pk-teal`/`--pk-teal-dark`/
+`--pk-teal-light` shifted from a cyan-leaning teal to a richer
+emerald-green, and `.btn-primary` is now a single-hue green gradient
+instead of teal-to-blue -- both are CSS variables/classes already used
+everywhere (badges, nav dots, stat-card icons, every primary button),
+so this one change cascades across the whole app rather than needing
+a per-page edit.
+
+Not done in this pass, each large enough to be its own piece of work:
+dark mode (a real `data-theme` toggle + a dark palette, not just
+copying the reference's moon icon), a 52-document Print Docs library
+to match (the current app covers far fewer named papers), a
+colour-coded stock-page avatar/low-stock-bar treatment, and a
+redesigned print invoice layout (dark-green header band, bordered
+grid, amount-in-words, bank details footer -- QuestPDF can do all of
+this, just not attempted here). Flagged to the user as a prioritised
+follow-up list rather than guessed into blind.
+
+No C# touched this turn (pure CSS/razor-markup) -- verified with the
+same brace-balance check as every other MAUI edit in this sandbox.
+This session's container was reset since the last turn (fresh clone,
+`dotnet-port` had to be re-fetched and checked out; no .NET SDK
+installed here at all this time, so even the non-MAUI `dotnet test`
+run that's normally done every turn could not run -- acceptable here
+since nothing C#-side changed, but worth installing before the next
+turn that touches Domain/Data/Api).

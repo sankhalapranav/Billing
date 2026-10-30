@@ -1,14 +1,12 @@
 :root {
-    /* Same palette as the React frontend's own frontend/src/index.css --
-       pulled from the real source of truth rather than guessed, so this
-       app looks like the same product instead of a generic Bootstrap
-       template. Font intentionally left as a plain system-ui stack for
-       now (not the reference's Noto Sans) rather than loading a web
-       font over the network from an offline-first desktop app -- a
-       real bundled font file is a separate follow-up, not done here. */
-    --pk-teal: #0d9488;
-    --pk-teal-dark: #0f766e;
-    --pk-teal-light: #ccfbf1;
+    /* Shifted toward the reference "AgriFlow" app's own richer,
+       forest/emerald green (was a cyan-leaning teal paired with blue)
+       -- same variable names everywhere else in the app, so this one
+       change cascades to every button/badge/icon/nav-dot that already
+       reads --pk-teal instead of needing a per-page rebrand. */
+    --pk-teal: #0e9f6e;
+    --pk-teal-dark: #0b7a54;
+    --pk-teal-light: #d3f4e7;
     --pk-blue: #0ea5e9;
     --pk-blue-dark: #0284c7;
     --pk-slate: #64748b;
@@ -54,10 +52,12 @@ a, .btn-link {
 
 .btn-primary {
     color: #fff;
-    background: linear-gradient(90deg, var(--pk-teal), var(--pk-blue));
+    /* Single-hue green, not the previous teal-to-blue blend -- the
+       reference app's own primary buttons never mix in blue. */
+    background: linear-gradient(90deg, var(--pk-teal), var(--pk-teal-dark));
     border: none;
     font-weight: 700;
-    box-shadow: 0 2px 8px rgba(13, 148, 136, 0.25);
+    box-shadow: 0 2px 8px rgba(14, 159, 110, 0.3);
 }
 
 .btn-primary:hover, .btn-primary:focus {

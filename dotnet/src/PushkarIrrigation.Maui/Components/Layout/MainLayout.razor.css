@@ -9,10 +9,10 @@ main {
 }
 
 .sidebar {
-    /* Same sidebar gradient as the React frontend's own
-       --pk-sidebar-bg/--pk-sidebar-bg-2 (frontend/src/index.css),
-       not the stock MAUI template's purple. */
-    background-image: linear-gradient(200deg, #0b2b2c 0%, #0b2440 100%);
+    /* A solid dark forest-green instead of the previous teal-to-navy
+       diagonal gradient -- matches the reference "AgriFlow" app's own
+       sidebar, which never mixes in blue. */
+    background-image: linear-gradient(180deg, #0d3b30 0%, #0a2e26 100%);
 }
 
 .top-row {
