@@ -128,7 +128,7 @@ else
                 </tr>
             }
             <tr class="table-light fw-bold">
-                <td colspan="3">@Lang.T("ledger.total", "Total")(@filtered.Count)</td>
+                <td colspan="3">@($"{Lang.T("ledger.total", "Total")} ({filtered.Count})")</td>
                 <td class="text-end">@filtered.Sum(r => r.BillCount)</td>
                 <td class="text-end">@Rupees(filtered.Sum(r => r.TotalBilledPaise))</td>
                 <td class="text-end">@Rupees(filtered.Sum(r => r.ReceivedPaise))</td>
@@ -220,7 +220,7 @@ else
             rows.Add(new LedgerRow(
                 farmer.Id, farmer.Name, farmer.Mobile,
                 farmer.VillageId is null ? "" : villageNames.GetValueOrDefault(farmer.VillageId.Value, ""),
-                farmerInvoices.Count, totalBilled, received, balance, lastActivity,
+                farmerInvoices.Count, totalBilled, received, balance, lastActivity ?? "",
                 balance > 0 && days <= 30 ? balance : 0,
                 balance > 0 && days > 30 && days <= 60 ? balance : 0,
                 balance > 0 && days > 60 ? balance : 0));

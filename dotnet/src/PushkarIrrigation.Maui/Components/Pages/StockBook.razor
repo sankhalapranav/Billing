@@ -39,10 +39,10 @@ else
                 <div>
                     <div><b>@stat.CompanyName</b></div>
                     <div class="stock-company-sub">
-                        @stat.ItemCount @Lang.T("stock.items", "items")
+                        @($"{stat.ItemCount} {Lang.T("stock.items", "items")}")
                         @if (stat.NegativeCount > 0)
                         {
-                            <text> &middot; <span class="stock-company-sub-negative">@stat.NegativeCount @Lang.T("stock.negative", "negative")</span></text>
+                            <text> &middot; <span class="stock-company-sub-negative">@($"{stat.NegativeCount} {Lang.T("stock.negative", "negative")}")</span></text>
                         }
                     </div>
                 </div>

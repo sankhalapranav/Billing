@@ -602,7 +602,7 @@ else
         }
 
         <h3 class="mt-4">@Lang.T("review.fullChecklist", "Full scheme checklist")</h3>
-        <p><em>@FullSchemeChecklist.Count @Lang.T("review.fullChecklistHint", "documents the Maharashtra drip/sprinkler subsidy case file typically needs, matching the government's own checklist. The tiles above already generate the ones this app can produce -- these are the rest of the checklist for reference, not yet wired up to a printable template here.")</em></p>
+        <p><em>@($"{FullSchemeChecklist.Length} {Lang.T("review.fullChecklistHint", "documents the Maharashtra drip/sprinkler subsidy case file typically needs, matching the government's own checklist. The tiles above already generate the ones this app can produce -- these are the rest of the checklist for reference, not yet wired up to a printable template here.")}")</em></p>
         <div class="print-docs-grid">
             @foreach (var docName in FullSchemeChecklist)
             {
