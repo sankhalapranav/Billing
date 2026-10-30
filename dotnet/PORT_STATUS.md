@@ -4553,3 +4553,74 @@ render-verified the same way as the rest of this port's PDFs
 and well/pump/filter/cock markers render correctly with their legend).
 405/405 tests pass (Domain/Data/Api/Tests, the only projects this
 sandbox can actually build and run).
+
+## Discovered and undone a real duplicate feature (2026-10-30)
+
+The user uploaded a real, filed POCRA "Annexure 6" PDF from the
+reference app and asked "have you seen in the video how the graph has
+been made" -- prompted by that, rendering `AnnexureDocuments.
+ComposeAnnexure6` (an *existing* method from an earlier session wave,
+a line-for-line port of the Python backend's own `papers.py`, verbatim
+real legal text) with matching test data produced an essentially exact
+match to the upload. Further digging found the full chain already
+existed and was already wired up: `Design` entity (SubmainCount/
+ScaleCmToM/ControlValveCount/FlushValveCount/WaterSourceLatitude/
+Longitude/EstimatedPlants/EstimatedDrippers), `DesignCanvas.razor` (an
+already-built interactive SVG canvas -- pan/zoom, click-to-place water
+source -- driven off the land parcel's real GPS corners, already in
+FarmerFiling's Step 2), and `AnnexureDocuments.BuildFieldSchematicSvg`
+(the actual printed schematic, GPS-grounded, not a generic rectangle).
+
+This meant the "interactive graph layout canvas, v1" work from
+immediately before this entry (`FieldPlot`/`FieldPlotElement`
+entities, `FieldPlotCanvas` Step 4, `fieldPlotCanvas.js`,
+`FieldLayoutDocument.cs`, `SchemeFile.PlotLengthM/PlotWidthM`) was a
+parallel, less-accurate duplicate of something that already worked --
+a plain length/width rectangle instead of the field's real GPS
+boundary, no legal certificate text, and not tied to `Design` at all.
+Asked the user how to resolve it; they chose to merge the one genuinely
+new idea from that work (manually placing arbitrary components by
+clicking, freehand pipe-run drawing -- `DesignCanvas` only auto-derived
+submain lines and valve markers from counts, it had no manual-placement
+mode) into the existing system, and delete the duplicate outright:
+
+- Removed entirely: `FieldPlot.cs`, `FieldPlotLedger.cs`,
+  `fieldPlotCanvas.js`, `FieldLayoutDocument.cs`, FarmerFiling's Step 4
+  "Graph layout" and its own Print Docs tile, `SchemeFile.PlotLengthM/
+  PlotWidthM` (and their migration, API DTO/controller mapping, Step 1
+  form fields) -- all genuinely vestigial once Plot 1's whole reason to
+  exist (feeding `FieldLayoutDocument`) was gone. Both migrations this
+  removed (`AddSchemeFilePlotDimensions`, `AddFieldPlots`) were
+  reverted with `dotnet ef migrations remove` rather than left as dead
+  history, since neither had ever shipped beyond this same session.
+- Added: `DesignElement`/`DesignPipeRun` entities on `Design` (one
+  placed component or freehand pipe run each, stored as real lat/lng --
+  not a plot-local metre offset like the removed system -- so a placed
+  point projects through the exact same `Geometry.ProjectPoint`/
+  `UnprojectPoint` pipeline the field's own corners and water source
+  already use). `AddDesignElementsAndPipeRuns` migration.
+- `DesignCanvas.razor` gained the component toolbar (14 point types +
+  3 pipe-run types, same palette the removed system offered) and
+  click-to-place/two-click-pipe-run interaction, reusing its own
+  existing pixel<->lat/lng transform -- no new JS interop needed, this
+  component was already pure Blazor/SVG. `OnWaterSourcePlaced` was
+  renamed `OnDesignChanged` (still wired to `SaveDesignSettingsAsync`,
+  which now also full-replace-persists `Design.Elements`/`PipeRuns`,
+  same delete-and-reinsert shape the removed `FieldPlotLedger.SaveAsync`
+  used) since it now covers more than just the water source.
+- `AnnexureDocuments.BuildFieldSchematicSvg` -- the actual printed
+  document, not just the on-screen canvas -- now draws every placed
+  `DesignElement`/`DesignPipeRun` on top of its existing auto-generated
+  schematic, plus a small supplementary legend row in `ComposeAnnexure6`
+  that only appears when `Design.Elements.Count > 0`. Render-verified
+  (same `GeneratePdf()` -> PNG -> visual review method as every other
+  PDF change this session) with and without placed elements: with none,
+  the output is unchanged from before this entry (byte-identical
+  schematic logic for every filing that doesn't touch the new toolbar);
+  with three placed components and a mainline, they render correctly
+  on top of the real GPS-grounded boundary with a correct legend.
+
+Net effect: one real system instead of two, the new manual-placement
+capability actually feeds the document that gets filed with the
+government, and the dead rectangle-only model is gone rather than
+rotting alongside the real one.

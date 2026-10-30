@@ -42,6 +42,96 @@ public class Design : EntityBase
     public double? SuggestedLateralLengthM { get; set; }
     public int? EstimatedPlants { get; set; }
     public int? EstimatedDrippers { get; set; }
+
+    public List<DesignElement> Elements { get; set; } = new();
+    public List<DesignPipeRun> PipeRuns { get; set; } = new();
+}
+
+/// <summary>
+/// A manually placed component (well, pump, filter, valve, ...) on
+/// DesignCanvas.razor's interactive layout canvas -- the manual-mode
+/// counterpart to the automatic SubmainCount/ControlValveCount/
+/// FlushValveCount fields above, which DesignLayoutGeometry still
+/// auto-derives regardless of whether any DesignElement rows exist
+/// (the two layers draw together, they don't replace each other). See
+/// DesignElementTypes below for the fixed palette the canvas offers,
+/// and AnnexureDocuments.BuildFieldSchematicSvg for how these print.
+///
+/// Stored as a real lat/lng, same as Design.WaterSourceLatitude/
+/// Longitude -- not a plot-local metre offset -- so a placed element
+/// projects through the exact same Geometry.ProjectPoint/
+/// UnprojectPoint pipeline the field's own corners and the water
+/// source already use, with no second coordinate system to keep in
+/// sync.
+/// </summary>
+public class DesignElement : EntityBase
+{
+    public int DesignId { get; set; }
+    public string ElementType { get; set; } = "";
+    public double Latitude { get; set; }
+    public double Longitude { get; set; }
+    public int SortOrder { get; set; }
+}
+
+/// <summary>
+/// A manually drawn pipe run (mainline/submain/lateral) between two
+/// real points on DesignCanvas.razor's canvas -- the freehand
+/// counterpart to SubmainCount's auto-generated straight lines (see
+/// DesignLayoutGeometry.SubmainLines), for a run that doesn't follow
+/// that even-spacing assumption. Both layers draw together.
+/// </summary>
+public class DesignPipeRun : EntityBase
+{
+    public int DesignId { get; set; }
+    public string PipeType { get; set; } = "lateral"; // mainline / submain / lateral
+    public double StartLatitude { get; set; }
+    public double StartLongitude { get; set; }
+    public double EndLatitude { get; set; }
+    public double EndLongitude { get; set; }
+    public int SortOrder { get; set; }
+}
+
+/// <summary>
+/// The component palette DesignCanvas.razor's toolbar offers -- matches
+/// a curated subset of the reference AgriFlow app's own icon row
+/// (वीहिर/बोअर/तलाव/बायपास/व्हेंचुरी/फर्टी.टँक/कॉक/फ्लश/स्क्रीन/सँड/
+/// डिस्क/एंड कनेक्टर/हायड्रंट/पंप and more) -- the full reference list
+/// runs to roughly 30 icons; this is the subset judged most
+/// load-bearing for a real layout sketch, not a mechanical 1:1 copy of
+/// every icon, precisely because there is no spec for the other ones'
+/// exact behaviour/print symbol. Code is English/ASCII (stored data,
+/// DB column), LabelMr is the Marathi button text actually shown.
+/// </summary>
+public static class DesignElementTypes
+{
+    public sealed record PointType(string Code, string LabelMr, string LabelEn);
+
+    public static readonly PointType[] PointTypes =
+    {
+        new("well", "विहीर", "Well"),
+        new("borewell", "बोअर", "Borewell"),
+        new("pond", "तलाव", "Pond"),
+        new("pump", "पंप", "Pump"),
+        new("bypass", "बायपास", "Bypass"),
+        new("venturi", "व्हेंचुरी", "Venturi"),
+        new("fert_tank", "फर्टि. टँक", "Fertilizer Tank"),
+        new("cock", "कॉक", "Cock"),
+        new("flush", "फ्लश", "Flush"),
+        new("screen_filter", "स्क्रीन", "Screen Filter"),
+        new("sand_filter", "सँड", "Sand Filter"),
+        new("disc_filter", "डिस्क", "Disc Filter"),
+        new("end_connector", "एंड कनेक्टर", "End Connector"),
+        new("hydrant", "हायड्रंट", "Hydrant"),
+    };
+
+    public static readonly PointType[] LineTypes =
+    {
+        new("mainline", "मुख्य पाईप", "Mainline"),
+        new("submain", "उप-मुख्य", "Sub-main"),
+        new("lateral", "लॅटरल", "Lateral"),
+    };
+
+    public static bool IsLine(string pipeType) => LineTypes.Any(t => t.Code == pipeType);
 }
 
 /// <summary>

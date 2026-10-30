@@ -316,6 +316,18 @@ public static class AnnexureDocuments
             // Real schematic -- see BuildFieldSchematicSvg's own doc
             // comment on why exactly 4 corners is the honest boundary.
             col.Item().PaddingTop(8).Height(240).Svg(BuildFieldSchematicSvg(parcel, design)).FitArea();
+
+            if (design is { Elements.Count: > 0 })
+            {
+                col.Item().PaddingTop(2).Row(row =>
+                {
+                    foreach (var t in DesignElementTypes.PointTypes)
+                    {
+                        if (!design.Elements.Any(e => e.ElementType == t.Code)) continue;
+                        row.AutoItem().PaddingRight(10).Text($"{PointShortLabel(t.Code)} = {t.LabelMr}").FontSize(7);
+                    }
+                });
+            }
         }
         else if (parcel is not null && parcel.Corners.Count >= 3)
         {
@@ -377,6 +389,29 @@ public static class AnnexureDocuments
 
     private const string SchematicInk = "#1c3f6e";
 
+    /// <summary>Same short point-marker codes DesignCanvas.razor draws
+    /// on screen -- kept in sync by hand since one is Razor/C# and the
+    /// other this file; see Design.cs's own DesignElementTypes for the
+    /// canonical list these codes come from.</summary>
+    private static string PointShortLabel(string elementType) => elementType switch
+    {
+        "well" => "W",
+        "borewell" => "B",
+        "pond" => "P",
+        "pump" => "PM",
+        "bypass" => "BY",
+        "venturi" => "V",
+        "fert_tank" => "FT",
+        "cock" => "C",
+        "flush" => "F",
+        "screen_filter" => "SF",
+        "sand_filter" => "SA",
+        "disc_filter" => "D",
+        "end_connector" => "EC",
+        "hydrant" => "H",
+        _ => "?",
+    };
+
     private static string F(double value) => value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>
@@ -413,6 +448,7 @@ public static class AnnexureDocuments
         var corners = ordered.Select(c => new Geometry.Corner(c.Latitude, c.Longitude)).ToList();
         var points = Geometry.ProjectCorners(corners);
         var sides = Geometry.SideLengthsM(points);
+        var (centroidLat, centroidLon) = Geometry.Centroid(corners);
 
         var minX = points.Min(p => p.X);
         var maxX = points.Max(p => p.X);
@@ -493,6 +529,32 @@ public static class AnnexureDocuments
             sb.Append(Text((points[2].X + points[3].X) / 2, Math.Min(points[2].Y, points[3].Y) - h * 0.08, $"{sides[2]:0.#} मी.", fontSize * 0.75));
             sb.Append(Text(Math.Max(points[1].X, points[2].X) + w * 0.09, (points[1].Y + points[2].Y) / 2, $"{sides[1]:0.#} मी.", fontSize * 0.75));
             sb.Append(Text(Math.Min(points[3].X, points[0].X) - w * 0.09, (points[3].Y + points[0].Y) / 2, $"{sides[3]:0.#} मी.", fontSize * 0.75));
+        }
+
+        // Manually placed components and pipe runs (DesignCanvas.razor's
+        // interactive toolbar -- see Design.cs's own doc comment on
+        // DesignElement/DesignPipeRun) -- drawn together with the
+        // auto-derived submain/valve markers above, not instead of
+        // them. Projected into this same local plane via the corners'
+        // own centroid, so a placed point lines up with the field
+        // boundary exactly as it did on screen.
+        if (design is not null)
+        {
+            foreach (var run in design.PipeRuns)
+            {
+                var a = Geometry.ProjectPoint(new Geometry.Corner(run.StartLatitude, run.StartLongitude), centroidLat, centroidLon);
+                var b = Geometry.ProjectPoint(new Geometry.Corner(run.EndLatitude, run.EndLongitude), centroidLat, centroidLon);
+                var runColor = run.PipeType switch { "mainline" => SchematicInk, "submain" => "#b45309", _ => "#2563eb" };
+                var runWidth = run.PipeType switch { "mainline" => stroke * 1.6, "submain" => stroke * 1.3, _ => stroke };
+                sb.Append($"<line x1=\"{F(a.X)}\" y1=\"{Y(a.Y)}\" x2=\"{F(b.X)}\" y2=\"{Y(b.Y)}\" stroke=\"{runColor}\" stroke-width=\"{F(runWidth)}\" />");
+            }
+
+            foreach (var el in design.Elements)
+            {
+                var p = Geometry.ProjectPoint(new Geometry.Corner(el.Latitude, el.Longitude), centroidLat, centroidLon);
+                sb.Append($"<circle cx=\"{F(p.X)}\" cy=\"{Y(p.Y)}\" r=\"{F(dotR * 1.4)}\" fill=\"{SchematicInk}\" stroke=\"white\" stroke-width=\"{F(stroke * 0.5)}\" />");
+                sb.Append($"<text x=\"{F(p.X)}\" y=\"{Y(p.Y)}\" font-family=\"{PdfFonts.MarathiFontFamily}\" font-size=\"{F(fontSize * 0.5)}\" font-weight=\"bold\" fill=\"white\" text-anchor=\"middle\" dominant-baseline=\"central\">{PointShortLabel(el.ElementType)}</text>");
+            }
         }
 
         // North arrow -- fixed "up", top-right corner, not tied to any

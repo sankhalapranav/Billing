@@ -11,8 +11,8 @@ using PushkarIrrigation.Data;
 namespace PushkarIrrigation.Data.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261030091312_AddFieldPlots")]
-    partial class AddFieldPlots
+    [Migration("20261030094430_AddDesignElementsAndPipeRuns")]
+    partial class AddDesignElementsAndPipeRuns
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -413,6 +413,82 @@ namespace PushkarIrrigation.Data.Migrations
                     b.ToTable("Designs");
                 });
 
+            modelBuilder.Entity("PushkarIrrigation.Domain.Entities.DesignElement", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("DesignId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ElementType")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("Latitude")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("Longitude")
+                        .HasColumnType("REAL");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DesignId");
+
+                    b.ToTable("DesignElements");
+                });
+
+            modelBuilder.Entity("PushkarIrrigation.Domain.Entities.DesignPipeRun", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("DesignId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("EndLatitude")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("EndLongitude")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("PipeType")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("StartLatitude")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("StartLongitude")
+                        .HasColumnType("REAL");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DesignId");
+
+                    b.ToTable("DesignPipeRuns");
+                });
+
             modelBuilder.Entity("PushkarIrrigation.Domain.Entities.District", b =>
                 {
                     b.Property<int>("Id")
@@ -527,110 +603,6 @@ namespace PushkarIrrigation.Data.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("FarmerDocuments");
-                });
-
-            modelBuilder.Entity("PushkarIrrigation.Domain.Entities.FieldPlot", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("TEXT");
-
-                    b.Property<int?>("CropId")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("DrippersPerPlant")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("GroupNo")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("IrrigationType")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<bool>("IsLocked")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("LateralDirection")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<double?>("LengthM")
-                        .HasColumnType("REAL");
-
-                    b.Property<double?>("PlantSpacingM")
-                        .HasColumnType("REAL");
-
-                    b.Property<int>("PlotNumber")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("RotationDeg")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<double?>("RowSpacingM")
-                        .HasColumnType("REAL");
-
-                    b.Property<double>("ScaleCmPerM")
-                        .HasColumnType("REAL");
-
-                    b.Property<int>("SchemeFileId")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<DateTime>("UpdatedAt")
-                        .HasColumnType("TEXT");
-
-                    b.Property<double?>("WidthM")
-                        .HasColumnType("REAL");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("SchemeFileId");
-
-                    b.ToTable("FieldPlots");
-                });
-
-            modelBuilder.Entity("PushkarIrrigation.Domain.Entities.FieldPlotElement", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("ElementType")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<int>("FieldPlotId")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("SortOrder")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<DateTime>("UpdatedAt")
-                        .HasColumnType("TEXT");
-
-                    b.Property<double>("X")
-                        .HasColumnType("REAL");
-
-                    b.Property<double?>("X2")
-                        .HasColumnType("REAL");
-
-                    b.Property<double>("Y")
-                        .HasColumnType("REAL");
-
-                    b.Property<double?>("Y2")
-                        .HasColumnType("REAL");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("FieldPlotId");
-
-                    b.ToTable("FieldPlotElements");
                 });
 
             modelBuilder.Entity("PushkarIrrigation.Domain.Entities.GovernmentRecordsLink", b =>
@@ -1977,12 +1949,6 @@ namespace PushkarIrrigation.Data.Migrations
                     b.Property<double?>("PlantSpacingM")
                         .HasColumnType("REAL");
 
-                    b.Property<double?>("PlotLengthM")
-                        .HasColumnType("REAL");
-
-                    b.Property<double?>("PlotWidthM")
-                        .HasColumnType("REAL");
-
                     b.Property<string>("PortalApplicationNumber")
                         .HasColumnType("TEXT");
 
@@ -2532,20 +2498,20 @@ namespace PushkarIrrigation.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
-            modelBuilder.Entity("PushkarIrrigation.Domain.Entities.FieldPlot", b =>
+            modelBuilder.Entity("PushkarIrrigation.Domain.Entities.DesignElement", b =>
                 {
-                    b.HasOne("PushkarIrrigation.Domain.Entities.SchemeFile", null)
-                        .WithMany()
-                        .HasForeignKey("SchemeFileId")
+                    b.HasOne("PushkarIrrigation.Domain.Entities.Design", null)
+                        .WithMany("Elements")
+                        .HasForeignKey("DesignId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("PushkarIrrigation.Domain.Entities.FieldPlotElement", b =>
+            modelBuilder.Entity("PushkarIrrigation.Domain.Entities.DesignPipeRun", b =>
                 {
-                    b.HasOne("PushkarIrrigation.Domain.Entities.FieldPlot", null)
-                        .WithMany("Elements")
-                        .HasForeignKey("FieldPlotId")
+                    b.HasOne("PushkarIrrigation.Domain.Entities.Design", null)
+                        .WithMany("PipeRuns")
+                        .HasForeignKey("DesignId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -2891,14 +2857,16 @@ namespace PushkarIrrigation.Data.Migrations
                     b.Navigation("Items");
                 });
 
+            modelBuilder.Entity("PushkarIrrigation.Domain.Entities.Design", b =>
+                {
+                    b.Navigation("Elements");
+
+                    b.Navigation("PipeRuns");
+                });
+
             modelBuilder.Entity("PushkarIrrigation.Domain.Entities.District", b =>
                 {
                     b.Navigation("Talukas");
-                });
-
-            modelBuilder.Entity("PushkarIrrigation.Domain.Entities.FieldPlot", b =>
-                {
-                    b.Navigation("Elements");
                 });
 
             modelBuilder.Entity("PushkarIrrigation.Domain.Entities.Invoice", b =>

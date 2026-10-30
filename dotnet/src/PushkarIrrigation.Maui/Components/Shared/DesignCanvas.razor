@@ -1,4 +1,5 @@
 @using PushkarIrrigation.Domain.Design
+@using PushkarIrrigation.Domain.Entities
 @using DesignEntity = PushkarIrrigation.Domain.Entities.Design
 
 @*
@@ -10,9 +11,10 @@
     instead of leaving them as plain unvisualised numbers. Pan and zoom
     are their own affine transform baked into each drawn element's own
     pixel coordinates, not the SVG's native viewBox -- deliberately, so
-    MouseEventArgs.OffsetX/OffsetY (used for click-to-place-water-source)
-    stay valid pixel coordinates within a fixed-size element, with no
-    JS interop needed to read the element's rendered size.
+    MouseEventArgs.OffsetX/OffsetY (used for click-to-place-water-source,
+    and now for placing components/pipe runs too) stay valid pixel
+    coordinates within a fixed-size element, with no JS interop needed
+    to read the element's rendered size.
 
     Pan/zoom have two input paths: on-screen +/-/arrow buttons (always
     reliable) and mouse drag/wheel (best-effort -- a fast drag can
@@ -20,6 +22,14 @@
     JS's setPointerCapture, which this deliberately doesn't add; the
     button controls are what to rely on, drag/wheel are a bonus, not
     the primary mechanism).
+
+    Component/pipe-run placement -- see Design.cs's own doc comment on
+    DesignElement/DesignPipeRun/DesignElementTypes for the data model.
+    This mutates Design.Elements/PipeRuns directly (same in-place-then-
+    callback pattern WaterSourceLatitude/Longitude already used), and
+    every placement/undo/clear calls OnDesignChanged immediately so the
+    caller (FarmerFiling.razor's SaveDesignSettingsAsync) persists it --
+    there is no separate "unsaved draft" state to track here.
 *@
 
 <div class="design-canvas-toolbar mb-2">
@@ -40,6 +50,33 @@
         <button type="button" class="btn btn-sm btn-outline-danger" @onclick="ClearWaterSource">Clear placed water source</button>
     }
 </div>
+
+<div class="design-canvas-toolbar mb-2">
+    <div class="btn-group flex-wrap me-2" role="group">
+        @foreach (var t in DesignElementTypes.PointTypes)
+        {
+            var code = t.Code;
+            <button type="button" class="btn btn-sm @(_selectedElementType == code ? "btn-success" : "btn-outline-success")" @onclick="() => SelectElementType(code)">@t.LabelMr</button>
+        }
+    </div>
+    <div class="btn-group flex-wrap me-2" role="group">
+        @foreach (var t in DesignElementTypes.LineTypes)
+        {
+            var code = t.Code;
+            <button type="button" class="btn btn-sm @(_selectedElementType == code ? "btn-primary" : "btn-outline-primary")" @onclick="() => SelectElementType(code)">@t.LabelMr</button>
+        }
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@(Design.Elements.Count == 0 && Design.PipeRuns.Count == 0)" @onclick="UndoLastPlacedAsync">Undo last</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@(Design.Elements.Count == 0 && Design.PipeRuns.Count == 0)" @onclick="ClearPlacedAsync">Clear placed components</button>
+</div>
+@if (_selectedElementType is not null)
+{
+    <p class="text-muted small">
+        @(DesignElementTypes.IsLine(_selectedElementType)
+            ? (_pendingLineStart is null ? "Click the field for the pipe run's start point..." : "...now click its end point.")
+            : "Click the field to place it.")
+    </p>
+}
 
 @if (Corners.Count < 3)
 {
@@ -74,12 +111,21 @@ else
     // this component needing to know about either type.
     [Parameter, EditorRequired] public List<Geometry.Corner> Corners { get; set; } = [];
     [Parameter, EditorRequired] public DesignEntity Design { get; set; } = new();
-    [Parameter] public EventCallback OnWaterSourcePlaced { get; set; }
+
+    // Fired after any edit this component makes to Design in place --
+    // water source placed/cleared, a component placed, a pipe run
+    // drawn, or Undo/Clear -- so the caller (FarmerFiling.razor's
+    // SaveDesignSettingsAsync) persists it. One callback for all of
+    // these, not a different one per edit kind, since the caller's own
+    // save logic is the same full-replace regardless of what changed.
+    [Parameter] public EventCallback OnDesignChanged { get; set; }
 
     private double _zoom = 1.0;
     private double _panXPx;
     private double _panYPx;
     private bool _placingWaterSource;
+    private string? _selectedElementType;
+    private Geometry.Corner? _pendingLineStart;
     private bool _isDragging;
     private double _dragStartClientX;
     private double _dragStartClientY;
@@ -89,13 +135,40 @@ else
     private void Zoom(double factor) => _zoom = Math.Clamp(_zoom * factor, 0.4, 5.0);
     private void Pan(double dx, double dy) { _panXPx += dx; _panYPx += dy; }
     private void ResetView() { _zoom = 1.0; _panXPx = 0; _panYPx = 0; }
-    private void TogglePlacingWaterSource() => _placingWaterSource = !_placingWaterSource;
+    private void TogglePlacingWaterSource()
+    {
+        _placingWaterSource = !_placingWaterSource;
+        if (_placingWaterSource) { _selectedElementType = null; _pendingLineStart = null; }
+    }
+
+    private void SelectElementType(string code)
+    {
+        _selectedElementType = _selectedElementType == code ? null : code;
+        _pendingLineStart = null;
+        if (_selectedElementType is not null) _placingWaterSource = false;
+    }
 
     private async Task ClearWaterSource()
     {
         Design.WaterSourceLatitude = null;
         Design.WaterSourceLongitude = null;
-        if (OnWaterSourcePlaced.HasDelegate) await OnWaterSourcePlaced.InvokeAsync();
+        if (OnDesignChanged.HasDelegate) await OnDesignChanged.InvokeAsync();
+    }
+
+    private async Task UndoLastPlacedAsync()
+    {
+        if (Design.PipeRuns.Count > 0) Design.PipeRuns.RemoveAt(Design.PipeRuns.Count - 1);
+        else if (Design.Elements.Count > 0) Design.Elements.RemoveAt(Design.Elements.Count - 1);
+        else return;
+        if (OnDesignChanged.HasDelegate) await OnDesignChanged.InvokeAsync();
+    }
+
+    private async Task ClearPlacedAsync()
+    {
+        Design.Elements.Clear();
+        Design.PipeRuns.Clear();
+        _pendingLineStart = null;
+        if (OnDesignChanged.HasDelegate) await OnDesignChanged.InvokeAsync();
     }
 
     private void OnWheel(WheelEventArgs e) => Zoom(e.DeltaY < 0 ? 1.1 : 0.9);
@@ -140,17 +213,47 @@ else
 
     private async Task OnCanvasClick(MouseEventArgs e)
     {
-        if (!_placingWaterSource || Corners.Count < 3) return;
-        var t = ComputeTransform();
+        if (Corners.Count < 3) return;
+        if (!_placingWaterSource && _selectedElementType is null) return;
 
+        var t = ComputeTransform();
         var localX = (e.OffsetX - CanvasWidthPx / 2.0 - _panXPx) / t.PixelsPerMeter + t.CenterX;
         var localY = -(e.OffsetY - CanvasHeightPx / 2.0 - _panYPx) / t.PixelsPerMeter + t.CenterY;
         var corner = Geometry.UnprojectPoint(new Geometry.PlanePoint(localX, localY), t.CentroidLat, t.CentroidLon);
 
-        Design.WaterSourceLatitude = corner.Latitude;
-        Design.WaterSourceLongitude = corner.Longitude;
-        _placingWaterSource = false;
-        if (OnWaterSourcePlaced.HasDelegate) await OnWaterSourcePlaced.InvokeAsync();
+        if (_placingWaterSource)
+        {
+            Design.WaterSourceLatitude = corner.Latitude;
+            Design.WaterSourceLongitude = corner.Longitude;
+            _placingWaterSource = false;
+            if (OnDesignChanged.HasDelegate) await OnDesignChanged.InvokeAsync();
+            return;
+        }
+
+        if (DesignElementTypes.IsLine(_selectedElementType!))
+        {
+            if (_pendingLineStart is null)
+            {
+                _pendingLineStart = corner;
+                return;
+            }
+
+            Design.PipeRuns.Add(new DesignPipeRun
+            {
+                PipeType = _selectedElementType!,
+                StartLatitude = _pendingLineStart.Value.Latitude,
+                StartLongitude = _pendingLineStart.Value.Longitude,
+                EndLatitude = corner.Latitude,
+                EndLongitude = corner.Longitude,
+            });
+            _pendingLineStart = null;
+        }
+        else
+        {
+            Design.Elements.Add(new DesignElement { ElementType = _selectedElementType!, Latitude = corner.Latitude, Longitude = corner.Longitude });
+        }
+
+        if (OnDesignChanged.HasDelegate) await OnDesignChanged.InvokeAsync();
     }
 
     private static string F(double v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
@@ -186,6 +289,57 @@ else
         sb.Append($"<circle cx=\"{F(wellPx)}\" cy=\"{F(wellPy)}\" r=\"7\" fill=\"white\" stroke=\"{Ink}\" stroke-width=\"1.5\" />");
         sb.Append($"<circle cx=\"{F(wellPx)}\" cy=\"{F(wellPy)}\" r=\"3\" fill=\"{Ink}\" />");
 
+        // Manually placed components and pipe runs -- see Design.cs's
+        // own doc comment on DesignElement/DesignPipeRun: these draw
+        // together with the auto-derived submain/valve markers above,
+        // not instead of them.
+        foreach (var run in Design.PipeRuns)
+        {
+            var a = Geometry.ProjectPoint(new Geometry.Corner(run.StartLatitude, run.StartLongitude), t.CentroidLat, t.CentroidLon);
+            var b = Geometry.ProjectPoint(new Geometry.Corner(run.EndLatitude, run.EndLongitude), t.CentroidLat, t.CentroidLon);
+            var color = run.PipeType switch { "mainline" => "#1f3d2e", "submain" => "#b45309", _ => "#2563eb" };
+            var width = run.PipeType switch { "mainline" => 3, "submain" => 2.5, _ => 2 };
+            sb.Append($"<line x1=\"{F(PxX(a.X, t))}\" y1=\"{F(PxY(a.Y, t))}\" x2=\"{F(PxX(b.X, t))}\" y2=\"{F(PxY(b.Y, t))}\" stroke=\"{color}\" stroke-width=\"{width}\" />");
+        }
+
+        foreach (var el in Design.Elements)
+        {
+            var p = Geometry.ProjectPoint(new Geometry.Corner(el.Latitude, el.Longitude), t.CentroidLat, t.CentroidLon);
+            var px = PxX(p.X, t);
+            var py = PxY(p.Y, t);
+            sb.Append($"<circle cx=\"{F(px)}\" cy=\"{F(py)}\" r=\"9\" fill=\"{Ink}\" stroke=\"white\" stroke-width=\"1.5\" />");
+            sb.Append($"<text x=\"{F(px)}\" y=\"{F(py)}\" font-size=\"8\" font-weight=\"bold\" text-anchor=\"middle\" dominant-baseline=\"central\" fill=\"white\">{PointShortLabel(el.ElementType)}</text>");
+        }
+
+        if (_pendingLineStart is { } pending)
+        {
+            var p = Geometry.ProjectPoint(pending, t.CentroidLat, t.CentroidLon);
+            sb.Append($"<circle cx=\"{F(PxX(p.X, t))}\" cy=\"{F(PxY(p.Y, t))}\" r=\"10\" fill=\"none\" stroke=\"{ValveColor}\" stroke-width=\"2\" />");
+        }
+
         return sb.ToString();
     }
+
+    /// <summary>Same short point-marker codes AnnexureDocuments.
+    /// BuildFieldSchematicSvg prints on the real PDF -- kept in sync by
+    /// hand since this is the on-screen copy; see Design.cs's own
+    /// DesignElementTypes for the canonical list these codes come from.</summary>
+    private static string PointShortLabel(string elementType) => elementType switch
+    {
+        "well" => "W",
+        "borewell" => "B",
+        "pond" => "P",
+        "pump" => "PM",
+        "bypass" => "BY",
+        "venturi" => "V",
+        "fert_tank" => "FT",
+        "cock" => "C",
+        "flush" => "F",
+        "screen_filter" => "SF",
+        "sand_filter" => "SA",
+        "disc_filter" => "D",
+        "end_connector" => "EC",
+        "hydrant" => "H",
+        _ => "?",
+    };
 }
