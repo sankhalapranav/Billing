@@ -1,57 +1,50 @@
 import { NavLink } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 
-type NavItem = { to: string; labelKey: string };
-type NavSection = { labelKey: string; items: NavItem[] };
+type NavItem = { to: string; labelKey: string; icon: string };
 
-const SECTIONS: NavSection[] = [
-  {
-    labelKey: "nav.main",
-    items: [
-      { to: "/quotation-drafting", labelKey: "nav.quotationDrafting" },
-      { to: "/quotations", labelKey: "nav.quotations" },
-      { to: "/quotation-settings", labelKey: "nav.quotationSettings" },
-    ],
-  },
-  {
-    labelKey: "nav.scheme",
-    items: [
-      { to: "/scheme-dashboard", labelKey: "nav.schemeDashboard" },
-      { to: "/purchase", labelKey: "nav.purchase" },
-      { to: "/sales", labelKey: "nav.sales" },
-      { to: "/stock-register", labelKey: "nav.stockRegister" },
-      { to: "/farmer-filing", labelKey: "nav.farmerFiling" },
-      { to: "/drip-layout", labelKey: "nav.dripLayout" },
-      { to: "/scheme-settings", labelKey: "nav.schemeSettings" },
-    ],
-  },
-  {
-    labelKey: "nav.administration",
-    items: [
-      { to: "/products", labelKey: "nav.products" },
-      { to: "/suppliers", labelKey: "nav.suppliers" },
-      { to: "/reports", labelKey: "nav.reports" },
-      { to: "/settings", labelKey: "nav.settings" },
-    ],
-  },
+// Flat list, not grouped under section headers -- matches the reference
+// AgriFlow app's own sidebar (one continuous scrollable list), unlike
+// this app's previous Sales/Scheme/Administration grouping. Every item
+// here links to a real, working page -- several of the reference app's
+// own sidebar items (Farmer Account/aging ledger, GST Summary, Tally
+// Export, Credit/Debit Note, Company Account, Receipts & Vouchers, Cash
+// Voucher, Unit Converter, Bill Format designer) have no page in this
+// app yet and are deliberately NOT listed here rather than linked to
+// nothing -- see the conversation this was built from for that list.
+const ITEMS: NavItem[] = [
+  { to: "/suppliers", labelKey: "nav.suppliers", icon: "👥" },
+  { to: "/farmer-filing", labelKey: "nav.farmerFiling", icon: "👤" },
+  { to: "/quotation-drafting", labelKey: "nav.quotationDrafting", icon: "🧾" },
+  { to: "/quotations", labelKey: "nav.quotations", icon: "📋" },
+  { to: "/quotation-settings", labelKey: "nav.quotationSettings", icon: "💲" },
+  { to: "/stock-register", labelKey: "nav.stockRegister", icon: "📦" },
+  { to: "/scheme-dashboard", labelKey: "nav.schemeDashboard", icon: "📊" },
+  { to: "/purchase", labelKey: "nav.purchase", icon: "🛒" },
+  { to: "/sales", labelKey: "nav.sales", icon: "💰" },
+  { to: "/drip-layout", labelKey: "nav.dripLayout", icon: "💧" },
+  { to: "/scheme-settings", labelKey: "nav.schemeSettings", icon: "⚙️" },
+  { to: "/products", labelKey: "nav.products", icon: "🏷️" },
+  { to: "/reports", labelKey: "nav.reports", icon: "📄" },
+  { to: "/settings", labelKey: "nav.settings", icon: "🔧" },
 ];
 
 function BrandMark() {
+  // A water droplet on a rounded-square tile -- matches the reference
+  // app's own icon treatment (icon style, not its brand name: this
+  // project keeps its own "Pushkar Irrigation" identity throughout,
+  // per README.md's "original branding rather than the reference
+  // product's own branding" rule).
   return (
-    <svg width="34" height="34" viewBox="0 0 34 34" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <linearGradient id="pk-brand-grad" x1="0" y1="0" x2="34" y2="34" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#2dd4bf" />
-          <stop offset="1" stopColor="#0ea5e9" />
-        </linearGradient>
-      </defs>
-      <circle cx="17" cy="17" r="17" fill="url(#pk-brand-grad)" />
-      <path
-        d="M17 6.5c3.6 4.9 7 9.3 7 13.2a7 7 0 1 1-14 0c0-3.9 3.4-8.3 7-13.2Z"
-        fill="#fff"
-        fillOpacity="0.95"
-      />
-    </svg>
+    <div className="pk-brand-tile">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path
+          d="M12 2.5c4.2 5.6 8 10.6 8 15a8 8 0 1 1-16 0c0-4.4 3.8-9.4 8-15Z"
+          fill="#fff"
+        />
+        <circle cx="10" cy="15.5" r="2" fill="#0d9488" />
+      </svg>
+    </div>
   );
 }
 
@@ -59,28 +52,26 @@ export function Sidebar() {
   const { t } = useTranslation();
   return (
     <nav className="pk-sidebar">
-      <div className="pk-sidebar-brand">
+      <NavLink to="/" end className="pk-sidebar-brand" style={{ textDecoration: "none" }}>
         <BrandMark />
-        <div className="title">{t("app.title")}</div>
-        <div className="subtitle">{t("app.subtitle")}</div>
-      </div>
-      <NavLink to="/" end className={({ isActive }) => "pk-nav-link" + (isActive ? " active" : "")}>
-        {t("nav.dashboard")}
-      </NavLink>
-      {SECTIONS.map((section) => (
-        <div key={section.labelKey}>
-          <div className="pk-nav-section-label">{t(section.labelKey)}</div>
-          {section.items.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              className={({ isActive }) => "pk-nav-link" + (isActive ? " active" : "")}
-            >
-              {t(item.labelKey)}
-            </NavLink>
-          ))}
+        <div className="pk-brand-text">
+          <div className="title">{t("app.title")}</div>
+          <div className="subtitle">{t("app.version")}</div>
         </div>
-      ))}
+      </NavLink>
+
+      <div className="pk-nav-scroll">
+        <NavLink to="/" end className={({ isActive }) => "pk-nav-link" + (isActive ? " active" : "")}>
+          <span className="pk-nav-icon" aria-hidden="true">🏠</span>
+          {t("nav.dashboard")}
+        </NavLink>
+        {ITEMS.map((item) => (
+          <NavLink key={item.to} to={item.to} className={({ isActive }) => "pk-nav-link" + (isActive ? " active" : "")}>
+            <span className="pk-nav-icon" aria-hidden="true">{item.icon}</span>
+            {t(item.labelKey)}
+          </NavLink>
+        ))}
+      </div>
     </nav>
   );
 }

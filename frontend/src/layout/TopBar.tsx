@@ -1,11 +1,48 @@
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useState } from "react";
 import { useAuth } from "../auth/AuthContext";
+
+// Maps the current route to a page title + English subtitle, the same
+// "title + small subtitle" pattern the reference app's own top bar uses
+// next to its hamburger/home icons (e.g. "शेतकरी यादी  Farmers").
+const PAGE_TITLES: Record<string, [string, string]> = {
+  "/": ["nav.dashboard", "Dashboard"],
+  "/suppliers": ["nav.suppliers", "Suppliers"],
+  "/farmer-filing": ["nav.farmerFiling", "Farmer Filing"],
+  "/quotation-drafting": ["nav.quotationDrafting", "Quotation Drafting"],
+  "/quotations": ["nav.quotations", "Quotations"],
+  "/quotation-settings": ["nav.quotationSettings", "Quotation Settings"],
+  "/stock-register": ["nav.stockRegister", "Stock Book"],
+  "/scheme-dashboard": ["nav.schemeDashboard", "Scheme Dashboard"],
+  "/purchase": ["nav.purchase", "Purchase"],
+  "/sales": ["nav.sales", "Sales"],
+  "/drip-layout": ["nav.dripLayout", "Drip Layout"],
+  "/scheme-settings": ["nav.schemeSettings", "Scheme Settings"],
+  "/products": ["nav.products", "Products"],
+  "/reports": ["nav.reports", "Reports"],
+  "/settings": ["nav.settings", "Settings"],
+};
+
+function pageTitleFor(pathname: string): [string, string] {
+  if (PAGE_TITLES[pathname]) return PAGE_TITLES[pathname];
+  // Dynamic routes (e.g. /quotations/:id) fall back to their list page's title.
+  const base = "/" + pathname.split("/")[1];
+  return PAGE_TITLES[base] ?? ["nav.dashboard", ""];
+}
+
+function todayLabel(locale: string) {
+  return new Date().toLocaleDateString(locale === "mr" ? "en-GB" : "en-GB", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  });
+}
 
 export function TopBar() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, logout } = useAuth();
   const [query, setQuery] = useState("");
 
@@ -14,8 +51,26 @@ export function TopBar() {
     if (query.trim()) navigate(`/search?q=${encodeURIComponent(query.trim())}`);
   }
 
+  const [titleKey, titleSub] = pageTitleFor(location.pathname);
+
   return (
     <header className="pk-topbar">
+      <button
+        type="button"
+        className="pk-topbar-icon-btn"
+        aria-label="Toggle menu"
+        onClick={() => document.body.classList.toggle("pk-sidebar-collapsed")}
+      >
+        ☰
+      </button>
+      <button type="button" className="pk-topbar-icon-btn" aria-label="Home" onClick={() => navigate("/")}>
+        🏠
+      </button>
+      <div className="pk-topbar-title">
+        <span className="main">{t(titleKey)}</span>
+        {titleSub && <span className="sub">{titleSub}</span>}
+      </div>
+
       <form onSubmit={onSearch} style={{ flex: 1, display: "flex" }}>
         <input
           className="pk-search"
@@ -24,16 +79,21 @@ export function TopBar() {
           onChange={(e) => setQuery(e.target.value)}
         />
       </form>
-      <div className="pk-lang-switch">
-        <button className={i18n.language === "en" ? "active" : ""} onClick={() => i18n.changeLanguage("en")}>
-          {t("language.english")}
-        </button>
-        <button className={i18n.language === "mr" ? "active" : ""} onClick={() => i18n.changeLanguage("mr")}>
-          {t("language.marathi")}
-        </button>
-      </div>
+
+      <div className="pk-topbar-date">{todayLabel(i18n.language)}</div>
+
+      <select
+        className="pk-topbar-select"
+        value={i18n.language}
+        onChange={(e) => i18n.changeLanguage(e.target.value)}
+        aria-label="Language"
+      >
+        <option value="en">{t("language.english")}</option>
+        <option value="mr">{t("language.marathi")}</option>
+      </select>
+
       {user && (
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginLeft: 14 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginLeft: 4 }}>
           <span style={{ fontSize: 12.5, color: "var(--pk-text-muted)" }}>{user.name}</span>
           <button
             className="pk-btn secondary"
