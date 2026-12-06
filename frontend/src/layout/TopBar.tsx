@@ -19,6 +19,7 @@ const PAGE_TITLES: Record<string, [string, string]> = {
   "/company-account": ["nav.companyAccount", "Company Account"],
   "/gst-summary": ["nav.gstSummary", "GST Summary"],
   "/tally-export": ["nav.tallyExport", "Tally Export"],
+  "/bill-format": ["nav.billFormat", "Bill Format"],
   "/farmer-filing": ["nav.farmerFiling", "Farmer Filing"],
   "/quotation-drafting": ["nav.quotationDrafting", "Quotation Drafting"],
   "/quotations": ["nav.quotations", "Quotations"],

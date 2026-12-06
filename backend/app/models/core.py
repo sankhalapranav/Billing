@@ -17,6 +17,14 @@ class Settings(TimestampedBase):
     fy_start_month: Mapped[int] = mapped_column(Integer, default=4)
     invoice_prefix: Mapped[str] = mapped_column(String, default="PSH")
     ui_language: Mapped[str] = mapped_column(String, default="mr")
+    # Bill Format -- what prints at the foot of every Tax Invoice (the
+    # reference app's own Bill Format screen), separate from
+    # QuotationSettings.terms_text, which only applies to quotations.
+    bill_terms: Mapped[str | None] = mapped_column(String, nullable=True)
+    show_bank_details: Mapped[bool] = mapped_column(Boolean, default=False)
+    bank_name: Mapped[str | None] = mapped_column(String, nullable=True)
+    bank_account_number: Mapped[str | None] = mapped_column(String, nullable=True)
+    bank_ifsc: Mapped[str | None] = mapped_column(String, nullable=True)
 
 
 class District(TimestampedBase):

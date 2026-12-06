@@ -85,13 +85,33 @@ def print_invoice(invoice_id: int, db: Session = Depends(get_db)):
     if not invoice:
         raise HTTPException(404, "Invoice not found")
     farmer = db.get(Farmer, invoice.farmer_id)
+    from app.models import Settings
     from app.services.print_templates import PRINT_CSS, rupees
+
+    settings = db.query(Settings).first()
 
     rows = "".join(
         f"<tr><td>{i+1}</td><td>{it.description}</td><td>{it.quantity:g}</td><td>{it.unit}</td>"
         f"<td class='right'>{rupees(it.rate_paise)}</td><td class='right'>{rupees(it.amount_paise)}</td></tr>"
         for i, it in enumerate(invoice.items)
     )
+
+    # Bill Format (app/routers/settings.py) -- the footer terms and
+    # optional bank-details block a shop owner can customize for every
+    # Tax Invoice, separate from QuotationSettings.terms_text which only
+    # applies to quotations.
+    footer = ""
+    if settings and settings.bill_terms:
+        footer += f'<div class="terms">{settings.bill_terms}</div>'
+    if settings and settings.show_bank_details and (settings.bank_name or settings.bank_account_number):
+        footer += (
+            '<table style="margin-top:10px;"><tr><td><b>Bank Details</b><br>'
+            f"{settings.bank_name or ''}<br>"
+            f"{'A/c: ' + settings.bank_account_number if settings.bank_account_number else ''}"
+            f"{' · IFSC: ' + settings.bank_ifsc if settings.bank_ifsc else ''}"
+            "</td></tr></table>"
+        )
+
     html = f"""<!doctype html><html><head><meta charset="utf-8">
 <title>Tax Invoice {invoice.invoice_number}</title><style>{PRINT_CSS}</style></head><body>
 <div class="no-print"><button class="btn" onclick="window.print()">Print</button></div>
@@ -108,5 +128,7 @@ def print_invoice(invoice_id: int, db: Session = Depends(get_db)):
 <tr><td colspan="4"></td><td>SGST</td><td class="right">{rupees(invoice.sgst_paise)}</td></tr>
 <tr><td colspan="4"></td><td><b>Total</b></td><td class="right"><b>{rupees(invoice.total_paise)}</b></td></tr>
 <tr><td colspan="4"></td><td>Balance</td><td class="right">{rupees(invoice.balance_paise)}</td></tr>
-</table></body></html>"""
+</table>
+{footer}
+</body></html>"""
     return html

@@ -474,6 +474,11 @@ class SettingsOut(ORMModel):
     fy_start_month: int
     invoice_prefix: str
     ui_language: str
+    bill_terms: str | None
+    show_bank_details: bool
+    bank_name: str | None
+    bank_account_number: str | None
+    bank_ifsc: str | None
 
 
 class SettingsIn(BaseModel):
@@ -486,6 +491,11 @@ class SettingsIn(BaseModel):
     fy_start_month: int | None = None
     invoice_prefix: str | None = None
     ui_language: str | None = None
+    bill_terms: str | None = None
+    show_bank_details: bool | None = None
+    bank_name: str | None = None
+    bank_account_number: str | None = None
+    bank_ifsc: str | None = None
 
 
 # ---- Quotation Settings ----
