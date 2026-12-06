@@ -3,7 +3,7 @@ from fastapi.responses import HTMLResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Product, ProductCategory, StockMovement
+from app.models import ManufacturingCompany, Product, ProductCategory, StockMovement
 from app.services import ledger
 from app.services.register_csv import render_stock_register_csv
 from app.services.register_print import render_stock_book
@@ -41,6 +41,37 @@ def current_stock(db: Session = Depends(get_db)):
 def low_stock(db: Session = Depends(get_db)):
     rows = current_stock(db)
     return [r for r in rows if r["balance"] < LOW_STOCK_THRESHOLD]
+
+
+@router.get("/companies-overview")
+def companies_overview(financial_year: str | None = None, db: Session = Depends(get_db)):
+    """One row per authorised company, each with its BIS-category item
+    count and how many of those categories have gone negative (oversold
+    stock) -- the reference app's own माझा स्टॉक screen groups the stock
+    book by company this way, rather than making the operator pick one
+    company from a bare dropdown before seeing anything (StockRegister.tsx's
+    existing /api/stock/book flow, still used for the full drill-down once
+    a company is picked here)."""
+    fy = financial_year or ledger.current_financial_year()
+    companies = db.query(ManufacturingCompany).order_by(ManufacturingCompany.name).all()
+    rows = []
+    for company in companies:
+        book = ledger.stock_book(db, company.id, fy)
+        balances = book["closing_balances"]
+        active_categories = {code: qty for code, qty in balances.items() if qty}
+        if not active_categories and not book["purchase_bills"]:
+            continue  # a company with zero activity this year has nothing to show
+        negative = {code: qty for code, qty in active_categories.items() if qty < 0}
+        rows.append(
+            {
+                "company_id": company.id,
+                "company_name": company.name,
+                "item_count": len(active_categories),
+                "negative_count": len(negative),
+            }
+        )
+    rows.sort(key=lambda r: r["negative_count"], reverse=True)
+    return rows
 
 
 @router.get("/book")

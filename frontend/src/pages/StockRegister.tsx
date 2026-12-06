@@ -27,8 +27,48 @@ export default function StockRegister() {
   const categories: { code: string; label: string; unit: string }[] = book.data?.categories || [];
   const hasActivity = book.data && (book.data.purchase_bills.length > 0 || book.data.sales_bills.length > 0);
 
+  const overview = useQuery({
+    queryKey: ["stock-companies-overview", financialYear],
+    queryFn: () => api.get<{ company_id: number; company_name: string; item_count: number; negative_count: number }[]>(
+      `/api/stock/companies-overview?financial_year=${financialYear}`
+    ),
+  });
+
   return (
     <div>
+      {/* माझा स्टॉक -- one row per authorised company with stock
+          activity this year, highlighted when any of its BIS categories
+          has gone negative. Picking a row scrolls straight to that
+          company's full Stock Book below (the existing picker + table),
+          matching the reference app's own company-first stock screen
+          instead of starting from a bare dropdown. */}
+      {overview.data && overview.data.length > 0 && (
+        <div className="pk-card">
+          <div className="pk-card-title">{t("stock.myStock")}</div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 10 }}>
+            {overview.data.map((row) => (
+              <button
+                key={row.company_id}
+                type="button"
+                className={"pk-stock-company-row" + (row.negative_count > 0 ? " negative" : "")}
+                onClick={() => setCompanyId(row.company_id)}
+              >
+                <span className="pk-stock-company-avatar">{row.company_name.charAt(0).toUpperCase()}</span>
+                <span className="pk-stock-company-name">{row.company_name}</span>
+                <span className="pk-stock-company-meta">
+                  {t("stock.itemsCount", { count: row.item_count })}
+                  {row.negative_count > 0 && (
+                    <span className="pk-stock-company-negative">
+                      {" · "}
+                      {t("stock.negativeCount", { count: row.negative_count })}
+                    </span>
+                  )}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {low.data && low.data.length > 0 && (
         <div className="pk-card" style={{ borderColor: "#f3caca" }}>
           <div className="pk-card-title" style={{ color: "var(--pk-danger)" }}>
