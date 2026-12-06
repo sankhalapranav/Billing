@@ -30,6 +30,7 @@ import Vouchers from "./pages/Vouchers";
 import CashVoucher from "./pages/CashVoucher";
 import CreditDebitNotes from "./pages/CreditDebitNotes";
 import CompanyAccount from "./pages/CompanyAccount";
+import GstSummary from "./pages/GstSummary";
 
 const queryClient = new QueryClient();
 
@@ -65,6 +66,7 @@ export default function App() {
               <Route path="/cash-voucher" element={<CashVoucher />} />
               <Route path="/credit-debit-notes" element={<CreditDebitNotes />} />
               <Route path="/company-account" element={<CompanyAccount />} />
+              <Route path="/gst-summary" element={<GstSummary />} />
               <Route path="/farmer-filing" element={<FarmerFilingList />} />
               <Route path="/farmer-filing/:id" element={<FarmerFilingWizard />} />
               <Route path="/drip-layout" element={<DripLayout />} />

@@ -6,7 +6,7 @@ from fastapi.responses import HTMLResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Farmer, Invoice, Purchase, Quotation, Supplier, Village
+from app.models import Farmer, Invoice, Purchase, PurchaseItem, Quotation, Supplier, Village
 from app.services.reports_print import render_tabular_report
 
 router = APIRouter(prefix="/api/reports", tags=["reports"])
@@ -179,6 +179,57 @@ def scheme_report(scheme_id: int, db: Session = Depends(get_db)):
     from app.routers.schemes import dashboard
 
     return dashboard(scheme_id, db)
+
+
+@router.get("/gst-summary")
+def gst_summary(date_from: str | None = None, date_to: str | None = None, db: Session = Depends(get_db)):
+    """Output GST (from Invoices -- already split CGST/SGST at creation
+    time) against Input GST / ITC (from PurchaseItem, which only stores
+    a combined gst_pct per line -- split evenly into CGST/SGST the same
+    way Quotation/Invoice already assume an equal intra-state split).
+    Net payable = output - input, floored at the real possibility of a
+    negative figure (an ITC carry-forward), which is a true value, not
+    an error state."""
+    invoices = _apply_date_range(db.query(Invoice), Invoice.date, date_from, date_to).all()
+    output_taxable_paise = sum(i.subtotal_paise for i in invoices)
+    output_cgst_paise = sum(i.cgst_paise for i in invoices)
+    output_sgst_paise = sum(i.sgst_paise for i in invoices)
+
+    purchases = _apply_date_range(db.query(Purchase), Purchase.bill_date, date_from, date_to).all()
+    purchase_ids = [p.id for p in purchases]
+    input_taxable_paise = 0
+    input_gst_paise = 0
+    if purchase_ids:
+        for amount_paise, gst_pct in db.query(PurchaseItem.amount_paise, PurchaseItem.gst_pct).filter(
+            PurchaseItem.purchase_id.in_(purchase_ids)
+        ):
+            input_taxable_paise += amount_paise
+            input_gst_paise += round(amount_paise * gst_pct / 100)
+    input_cgst_paise = round(input_gst_paise / 2)
+    input_sgst_paise = input_gst_paise - input_cgst_paise
+
+    output_total_paise = output_cgst_paise + output_sgst_paise
+    input_total_paise = input_cgst_paise + input_sgst_paise
+
+    return {
+        "date_from": date_from,
+        "date_to": date_to,
+        "output": {
+            "taxable_value_paise": output_taxable_paise,
+            "cgst_paise": output_cgst_paise,
+            "sgst_paise": output_sgst_paise,
+            "total_gst_paise": output_total_paise,
+            "invoice_count": len(invoices),
+        },
+        "input": {
+            "taxable_value_paise": input_taxable_paise,
+            "cgst_paise": input_cgst_paise,
+            "sgst_paise": input_sgst_paise,
+            "total_gst_paise": input_total_paise,
+            "purchase_count": len(purchases),
+        },
+        "net_payable_paise": output_total_paise - input_total_paise,
+    }
 
 
 @router.get("/design-materials")
