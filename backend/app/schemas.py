@@ -561,6 +561,46 @@ class VoucherOut(VoucherIn, ORMModel):
     voucher_number: str
 
 
+class CreditDebitNoteItemIn(BaseModel):
+    description: str
+    quantity: float = 1.0
+    unit: str = "No."
+    rate_paise: int = 0
+
+
+class CreditDebitNoteItemOut(CreditDebitNoteItemIn, ORMModel):
+    id: int
+    amount_paise: int
+
+
+class CreditDebitNoteIn(BaseModel):
+    note_type: str
+    date: str
+    invoice_id: int | None = None
+    purchase_id: int | None = None
+    party_name: str
+    reason: str | None = None
+    cgst_paise: int = 0
+    sgst_paise: int = 0
+    items: list[CreditDebitNoteItemIn] = []
+
+
+class CreditDebitNoteOut(ORMModel):
+    id: int
+    note_type: str
+    note_number: str
+    date: str
+    invoice_id: int | None
+    purchase_id: int | None
+    party_name: str
+    reason: str | None
+    subtotal_paise: int
+    cgst_paise: int
+    sgst_paise: int
+    total_paise: int
+    items: list[CreditDebitNoteItemOut] = []
+
+
 class UserRegisterIn(BaseModel):
     """Public self-registration -- deliberately has no `role` field, so a
     self-registered account can never be anything but the default

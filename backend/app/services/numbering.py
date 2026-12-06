@@ -56,3 +56,17 @@ def next_voucher_number(db: Session, voucher_type: str, fy_label: str) -> str:
         db.query(func.count(Voucher.id)).filter(Voucher.voucher_number.like(f"{stub}%")).scalar() or 0
     )
     return f"{stub}{count + 1:04d}"
+
+
+def next_credit_debit_note_number(db: Session, note_type: str, fy_label: str) -> str:
+    from app.models import CreditDebitNote
+
+    prefix = "CN" if note_type == "credit" else "DN"
+    stub = f"{prefix}/{fy_label}/"
+    count = (
+        db.query(func.count(CreditDebitNote.id))
+        .filter(CreditDebitNote.note_number.like(f"{stub}%"))
+        .scalar()
+        or 0
+    )
+    return f"{stub}{count + 1:04d}"

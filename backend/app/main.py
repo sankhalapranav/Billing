@@ -12,6 +12,7 @@ from app.models import Base
 from app.routers import (
     auth,
     boq,
+    credit_debit_notes,
     crops,
     designs,
     farmers,
@@ -110,6 +111,7 @@ app.include_router(schemes.router)
 app.include_router(reports.router)
 app.include_router(settings.router)
 app.include_router(vouchers.router)
+app.include_router(credit_debit_notes.router)
 
 
 @app.get("/api/health")
