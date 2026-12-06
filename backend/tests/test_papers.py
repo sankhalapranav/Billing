@@ -106,16 +106,36 @@ def test_annexure_5_has_scheme_name_and_crop(client):
     assert "कापूस" in html  # crop name in Marathi
 
 
-def test_annexure_5_uses_the_actual_scheme_not_a_hardcoded_one(client):
-    """Regression guard: an earlier version hardcoded PoCRA's name into
-    Annexure 5's template text regardless of which scheme the file was
-    actually under. Papers must read the scheme dynamically from the file."""
+def test_pmksy_has_its_own_real_papers_not_pocras(client):
+    """Regression guard: an earlier version reused PoCRA's own Annexure
+    5/6/7 template text for a PMKSY scheme file regardless of the real
+    MahaDBT paper set (Parishishta-02/7/19 + completion certificate)
+    being genuinely different documents. A PMKSY file must get its own
+    papers, and PoCRA's slugs must not resolve under a PMKSY file at all."""
     sf = _build_test_file(client, scheme_code="PMKSY")
-    html = _normalize(client.get(f"/api/scheme-files/{sf['id']}/papers/annexure-5").text)
-    assert "परिशिष्ट ५" in html
-    assert "प्रधानमंत्री कृषि सिंचाई योजना — प्रति थेंब अधिक पीक" in html
-    assert "नानाजी देशमुख कृषि संजीवनी प्रकल्प" not in html
-    assert "pranav" in html
+
+    completion = _normalize(client.get(f"/api/scheme-files/{sf['id']}/papers/completion-certificate").text)
+    assert "पूर्णत्वाचा दाखला" in completion
+    assert "प्रधानमंत्री राष्ट्रीय कृषी विकास योजना" in completion
+    assert "pranav" in completion
+
+    undertaking = _normalize(client.get(f"/api/scheme-files/{sf['id']}/papers/undertaking").text)
+    assert "परिशिष्ट" in undertaking
+    assert "12345678901" in undertaking  # farmer identity number substituted into clause 1
+
+    mismatched = client.get(f"/api/scheme-files/{sf['id']}/papers/annexure-5")
+    assert mismatched.status_code == 404
+
+    available = client.get(f"/api/scheme-files/{sf['id']}/papers/available").json()
+    types = {p["type"] for p in available}
+    assert types == {"layout-certificate", "moka-inspection", "undertaking", "completion-certificate", "joint-holder-consent", "tax-invoice"}
+
+
+def test_pocra_available_papers_unchanged(client):
+    sf = _build_test_file(client, scheme_code="POCRA")
+    available = client.get(f"/api/scheme-files/{sf['id']}/papers/available").json()
+    types = {p["type"] for p in available}
+    assert types == {"annexure-5", "annexure-6", "annexure-7", "tax-invoice"}
 
 
 def test_annexure_7_has_all_13_clauses_and_farmer_id(client):

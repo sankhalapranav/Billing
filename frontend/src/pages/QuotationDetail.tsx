@@ -9,7 +9,29 @@ function rupees(paise: number) {
   return (paise / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-const LATERAL_SPACING_OPTIONS = ["1.20x0.60", "1.50x0.60"];
+// The dealer's own BOQ material table (pipe_lookup.py) only auto-fills
+// quantities for the first two -- the other 13 are still real, official
+// POCRA/PMKSY spacing categories (Pocra_File.pdf, section 9A) that a
+// quotation can be filed under to get the correct government subsidy
+// cost-ceiling (app/services/subsidy_cost_limit.py), just without
+// automatic material quantities; those still need entering by hand.
+const LATERAL_SPACING_OPTIONS = [
+  "1.20x0.60",
+  "1.50x0.60",
+  "1.80x0.60",
+  "2.50x0.60",
+  "1.50x1.50",
+  "2.00x2.00",
+  "2.50x2.50",
+  "3.00x3.00",
+  "4.00x4.00",
+  "5.00x5.00",
+  "6.00x6.00",
+  "8.00x8.00",
+  "9.00x9.00",
+  "10.00x10.00",
+  "12.00x12.00",
+];
 
 export default function QuotationDetail() {
   const { t } = useTranslation();
@@ -354,8 +376,21 @@ export default function QuotationDetail() {
                   <b>₹{rupees(quotation.grand_total_paise)}</b>
                 </td>
               </tr>
+              {quotation.indicative_cost_paise != null && (
+                <tr>
+                  <td>{t("quotation.indicativeCost")}</td>
+                  <td>₹{rupees(quotation.indicative_cost_paise)}</td>
+                </tr>
+              )}
               <tr>
-                <td>{t("quotation.subsidy")}</td>
+                <td>
+                  {t("quotation.subsidy")}
+                  {quotation.subsidy_capped && (
+                    <span className="pk-badge-soft" style={{ marginLeft: 8 }}>
+                      {t("quotation.subsidyCapped")}
+                    </span>
+                  )}
+                </td>
                 <td>₹{rupees(quotation.subsidy_paise)}</td>
               </tr>
               {quotation.file_expense_paise > 0 && (

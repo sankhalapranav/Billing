@@ -369,6 +369,8 @@
   "quotation.sgst": "एस.जी.एस.टी.",
   "quotation.grandTotal": "एकूण रक्कम",
   "quotation.subsidy": "अनुदान",
+  "quotation.indicativeCost": "शासकीय निर्देशित खर्च (Indicative Cost)",
+  "quotation.subsidyCapped": "निर्देशित खर्चापर्यंत मर्यादित",
   "quotation.farmerPayable": "शेतकऱ्याने भरावयाची रक्कम",
   "quotation.fileExpense": "फाईल खर्च",
   "quotation.amountDeposited": "शेतकऱ्याने भरलेली रक्कम",

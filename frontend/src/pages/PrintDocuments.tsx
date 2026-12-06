@@ -5,28 +5,35 @@ import { api } from "../api/client";
 import type { SchemeFile } from "../api/types";
 import { statusBadgeClass } from "../lib/statusBadge";
 
-interface DocTile {
-  key: string;
-  labelKey: string;
-  icon: string;
-  path: string;
-  query?: string;
+interface PaperType {
+  type: string;
+  label: string;
 }
 
-const TILES: DocTile[] = [
-  { key: "all", labelKey: "printDocuments.allPapers", icon: "📚", path: "all" },
-  { key: "annexure-6", labelKey: "printDocuments.annexure6", icon: "📐", path: "annexure-6" },
-  { key: "annexure-5", labelKey: "printDocuments.annexure5", icon: "✅", path: "annexure-5" },
-  { key: "annexure-7", labelKey: "printDocuments.annexure7", icon: "📝", path: "annexure-7" },
-  { key: "tax-invoice", labelKey: "printDocuments.taxInvoice", icon: "🧾", path: "tax-invoice", query: "?lang=mr" },
-];
+// A tile icon per known paper type, across every scheme -- purely
+// cosmetic, falls back to a generic document icon for anything new.
+const TILE_ICONS: Record<string, string> = {
+  "annexure-6": "📐",
+  "annexure-5": "✅",
+  "annexure-7": "📝",
+  "layout-certificate": "📐",
+  "moka-inspection": "🔍",
+  undertaking: "📝",
+  "completion-certificate": "✅",
+  "joint-holder-consent": "🤝",
+  "tax-invoice": "🧾",
+};
 
 // Standalone "Print Documents" tile grid -- the reference app's own
 // screen for pulling up any paper for a scheme file directly, without
 // having to open the full Farmer Filing wizard and step through to its
 // review tab just to print a single annexure (PapersPanel.tsx, reused
 // as-is there since that flow still needs its own row layout + inline
-// print-language toggle for a file already open).
+// print-language toggle for a file already open). The tile set itself
+// is never hardcoded -- PoCRA's Annexure 5/6/7 and PMKSY's own,
+// genuinely different Parishishta set are fetched per selected file
+// (see app/services/papers.py::available_papers), the same way
+// PapersPanel.tsx does for a file already open in the wizard.
 export default function PrintDocuments() {
   const { t } = useTranslation();
   const [search, setSearch] = useState("");
@@ -40,9 +47,15 @@ export default function PrintDocuments() {
 
   const selected = (files.data || []).find((f) => f.id === selectedId) || null;
 
-  function openTile(tile: DocTile) {
+  const availablePapers = useQuery({
+    queryKey: ["print-documents-available", selectedId],
+    queryFn: () => api.get<PaperType[]>(`/api/scheme-files/${selectedId}/papers/available`),
+    enabled: selectedId != null,
+  });
+
+  function openPaper(type: string, query = "") {
     if (!selectedId) return;
-    window.open(api.printUrl(`/api/scheme-files/${selectedId}/papers/${tile.path}${tile.query || ""}`), "_blank");
+    window.open(api.printUrl(`/api/scheme-files/${selectedId}/papers/${type}${query}`), "_blank");
   }
 
   return (
@@ -95,24 +108,38 @@ export default function PrintDocuments() {
             {selected.file_number} — {t("printDocuments.chooseDocument")}
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 12 }}>
-            {TILES.map((tile) => (
-              <button
-                key={tile.key}
-                type="button"
-                className="pk-card"
-                style={{
-                  margin: 0,
-                  cursor: "pointer",
-                  textAlign: "center",
-                  padding: "22px 12px",
-                  border: "1px solid var(--pk-border)",
-                }}
-                onClick={() => openTile(tile)}
-              >
-                <div style={{ fontSize: 32, marginBottom: 8 }}>{tile.icon}</div>
-                <div style={{ fontWeight: 700, fontSize: 13 }}>{t(tile.labelKey)}</div>
-              </button>
-            ))}
+            <button
+              type="button"
+              className="pk-card"
+              style={{ margin: 0, cursor: "pointer", textAlign: "center", padding: "22px 12px", border: "1px solid var(--pk-border)" }}
+              onClick={() => openPaper("all", "?tax_invoice_lang=mr")}
+            >
+              <div style={{ fontSize: 32, marginBottom: 8 }}>📚</div>
+              <div style={{ fontWeight: 700, fontSize: 13 }}>{t("printDocuments.allPapers")}</div>
+            </button>
+            {(availablePapers.data || [])
+              .filter((p) => p.type !== "tax-invoice")
+              .map((p) => (
+                <button
+                  key={p.type}
+                  type="button"
+                  className="pk-card"
+                  style={{ margin: 0, cursor: "pointer", textAlign: "center", padding: "22px 12px", border: "1px solid var(--pk-border)" }}
+                  onClick={() => openPaper(p.type)}
+                >
+                  <div style={{ fontSize: 32, marginBottom: 8 }}>{TILE_ICONS[p.type] || "📄"}</div>
+                  <div style={{ fontWeight: 700, fontSize: 13 }}>{p.label}</div>
+                </button>
+              ))}
+            <button
+              type="button"
+              className="pk-card"
+              style={{ margin: 0, cursor: "pointer", textAlign: "center", padding: "22px 12px", border: "1px solid var(--pk-border)" }}
+              onClick={() => openPaper("tax-invoice", "?lang=mr")}
+            >
+              <div style={{ fontSize: 32, marginBottom: 8 }}>🧾</div>
+              <div style={{ fontWeight: 700, fontSize: 13 }}>{t("printDocuments.taxInvoice")}</div>
+            </button>
           </div>
         </div>
       )}

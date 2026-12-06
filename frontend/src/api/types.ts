@@ -186,6 +186,8 @@ export interface Quotation {
   sgst_paise: number;
   grand_total_paise: number;
   subsidy_paise: number;
+  indicative_cost_paise: number | null;
+  subsidy_capped: boolean;
   farmer_payable_paise: number;
   status: string;
   items: QuotationItem[];

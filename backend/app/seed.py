@@ -305,12 +305,16 @@ def _seed_schemes(db: Session) -> None:
             description_mr="सूक्ष्म सिंचन · केंद्र पुरस्कृत",
             description_en="Micro-irrigation · Centrally sponsored",
             authority_note=(
-                "Runs on PoCRA's own paper layout (Annexure 5/6/7 + tax invoice), confirmed "
-                "against a real filled MahaDBT set. Subsidy-rate categories/percentages "
-                "couldn't be sourced from an official page in this build environment "
-                "(government domains are network-blocked here) — no subsidy rate is seeded; "
-                "enter the current MahaDBT-approved % by hand on each quotation until a "
-                "verified rate is added under Scheme Settings."
+                "Own paper layout (Parishishta-02, Parishishta-7, completion certificate, "
+                "Parishishta-19 + tax invoice), transcribed from a real filled MahaDBT set "
+                "the shop owner supplied (Dbt_File.pdf) -- these are genuinely different "
+                "documents from PoCRA's own Annexure 5/6/7, not a reuse of them as an "
+                "earlier build here had guessed. Subsidy rate (below) was read from the "
+                "same owner-supplied circular (Pocra_File.pdf) forwarding the national "
+                "PMKSY guidelines; it was AI-transcribed from a scanned table, not sourced "
+                "from a live government page (network-blocked in this build environment), "
+                "so it is worth a spot-check against the original circular before relying "
+                "on it for a real farmer's subsidy."
             ),
             is_built=True,
             is_active=True,
@@ -326,6 +330,20 @@ def _seed_schemes(db: Session) -> None:
         SchemeSettings,
         scheme_id=pmksy.id,
         defaults=dict(hsn_no="8424", financial_year=current_financial_year(), jurisdiction_town=None, cgst_pct=2.5, sgst_pct=2.5),
+    )
+    _get_or_create(
+        db,
+        SchemeSubsidyRate,
+        scheme_id=pmksy.id,
+        revision_label="2025-10",
+        defaults=dict(
+            sc_st_pct=90.0,
+            small_farmer_pct=80.0,
+            other_pct=75.0,
+            small_farmer_threshold_ha=2.0,
+            is_active=True,
+            effective_from="2025-10-24",
+        ),
     )
     _get_or_create(
         db,

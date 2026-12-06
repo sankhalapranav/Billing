@@ -13,14 +13,21 @@ from app.services.catalog_lookup import find_product
 from app.services.ledger import current_financial_year
 from app.services.numbering import next_invoice_number, next_quotation_number
 from app.services.quotation_engine import LineItem, compute_totals
+from app.services.subsidy_cost_limit import indicative_cost_paise as lookup_indicative_cost
 
 router = APIRouter(prefix="/api/quotations", tags=["quotations"])
 
 
 def _recompute_and_save(quotation: Quotation, db: Session) -> None:
     line_items = [LineItem(quantity=i.quantity, rate_paise=i.rate_paise) for i in quotation.items]
+    indicative_cost = lookup_indicative_cost(quotation.area_ha, quotation.spacing_label)
     totals = compute_totals(
-        line_items, quotation.cgst_pct, quotation.sgst_pct, quotation.subsidy_pct, quotation.file_expense_paise
+        line_items,
+        quotation.cgst_pct,
+        quotation.sgst_pct,
+        quotation.subsidy_pct,
+        quotation.file_expense_paise,
+        indicative_cost_paise=indicative_cost,
     )
     quotation.subtotal_paise = totals.subtotal_paise
     quotation.cgst_paise = totals.cgst_paise
@@ -28,6 +35,8 @@ def _recompute_and_save(quotation: Quotation, db: Session) -> None:
     quotation.grand_total_paise = totals.grand_total_paise
     quotation.subsidy_paise = totals.subsidy_paise
     quotation.farmer_payable_paise = totals.farmer_payable_paise
+    quotation.indicative_cost_paise = indicative_cost
+    quotation.subsidy_capped = totals.subsidy_capped
     for item in quotation.items:
         item.amount_paise = round(item.quantity * item.rate_paise)
     db.commit()

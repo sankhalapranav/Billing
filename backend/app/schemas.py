@@ -335,6 +335,8 @@ class QuotationOut(ORMModel):
     sgst_paise: int
     grand_total_paise: int
     subsidy_paise: int
+    indicative_cost_paise: int | None = None
+    subsidy_capped: bool = False
     farmer_payable_paise: int
     status: str
     items: list[QuotationItemOut] = []

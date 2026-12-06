@@ -202,7 +202,8 @@ def render_quotation(quotation: Quotation, db: Session) -> str:
 <tr><td colspan="4"></td><td>CGST ({quotation.cgst_pct:g}%)</td><td class="right">{rupees(quotation.cgst_paise)}</td></tr>
 <tr><td colspan="4"></td><td>SGST ({quotation.sgst_pct:g}%)</td><td class="right">{rupees(quotation.sgst_paise)}</td></tr>
 <tr><td colspan="4"></td><td><b>Grand Total</b></td><td class="right"><b>{rupees(quotation.grand_total_paise)}</b></td></tr>
-<tr><td colspan="4"></td><td>Subsidy ({quotation.subsidy_pct:g}%)</td><td class="right">{rupees(quotation.subsidy_paise)}</td></tr>
+{f'<tr><td colspan="4"></td><td>Govt. Indicative Cost</td><td class="right">{rupees(quotation.indicative_cost_paise)}</td></tr>' if quotation.indicative_cost_paise else ''}
+<tr><td colspan="4"></td><td>Subsidy ({quotation.subsidy_pct:g}%{' · capped at Indicative Cost' if quotation.subsidy_capped else ''})</td><td class="right">{rupees(quotation.subsidy_paise)}</td></tr>
 {f'<tr><td colspan="4"></td><td>File Expense</td><td class="right">{rupees(quotation.file_expense_paise)}</td></tr>' if quotation.file_expense_paise else ''}
 <tr><td colspan="4"></td><td><b>Farmer Payable</b></td><td class="right"><b>{rupees(quotation.farmer_payable_paise)}</b></td></tr>
 {f'<tr><td colspan="4"></td><td>Deposited by Farmer</td><td class="right">{rupees(quotation.amount_deposited_paise)}</td></tr><tr><td colspan="4"></td><td><b>Balance Due</b></td><td class="right"><b>{rupees(quotation.farmer_payable_paise - quotation.amount_deposited_paise)}</b></td></tr>' if quotation.amount_deposited_paise else ''}

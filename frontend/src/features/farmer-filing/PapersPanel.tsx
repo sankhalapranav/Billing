@@ -1,19 +1,29 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
 
-const PAPERS = [
-  { type: "annexure-6", label: "Annexure 6 — Layout design and certificate" },
-  { type: "annexure-5", label: "Annexure 5 — Work completion certificate" },
-  { type: "annexure-7", label: "Annexure 7 — Undertaking" },
-];
+interface PaperType {
+  type: string;
+  label: string;
+}
 
 export function PapersPanel({ schemeFileId }: { schemeFileId: number }) {
   const { t } = useTranslation();
-  // Annexure 5/6/7 are fixed government legal text -- Marathi only, no
+  // Every government paper is fixed legal text -- Marathi only, no
   // language choice. The Tax Invoice is the shop's own commercial
   // document, so it alone gets a print-language toggle.
   const [invoiceLang, setInvoiceLang] = useState<"mr" | "en">("mr");
+
+  // Which papers actually apply depends on the scheme file's own scheme
+  // -- PoCRA's Annexure 5/6/7 and PMKSY's own, genuinely different
+  // Parishishta set are not the same documents, so this is never
+  // hardcoded (see app/services/papers.py::available_papers).
+  const papers = useQuery({
+    queryKey: ["papers-available", schemeFileId],
+    queryFn: () => api.get<PaperType[]>(`/api/scheme-files/${schemeFileId}/papers/available`),
+  });
+  const govtPapers = (papers.data || []).filter((p) => p.type !== "tax-invoice");
 
   function open(path: string, query = "") {
     window.open(api.printUrl(`/api/scheme-files/${schemeFileId}/papers/${path}${query}`), "_blank");
@@ -36,7 +46,7 @@ export function PapersPanel({ schemeFileId }: { schemeFileId: number }) {
           {t("common.preview")} / {t("common.print")}
         </button>
       </div>
-      {PAPERS.map((p) => (
+      {govtPapers.map((p) => (
         <div
           key={p.type}
           style={{

@@ -1,4 +1,4 @@
-from sqlalchemy import Float, ForeignKey, Integer, String
+from sqlalchemy import Boolean, Float, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import TimestampedBase
@@ -27,6 +27,13 @@ class Quotation(TimestampedBase):
     sgst_paise: Mapped[int] = mapped_column(Integer, default=0)
     grand_total_paise: Mapped[int] = mapped_column(Integer, default=0)
     subsidy_paise: Mapped[int] = mapped_column(Integer, default=0)
+    # The government's own cost ceiling for this spacing/area, when the
+    # spacing matches one of the 15 categories in the POCRA/PMKSY circular
+    # (app/services/subsidy_cost_limit.py) -- null when no ceiling applies
+    # (an unrecognised/custom spacing, or none set yet), in which case
+    # subsidy_capped is always False and subsidy_paise is uncapped.
+    indicative_cost_paise: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    subsidy_capped: Mapped[bool] = mapped_column(Boolean, default=False)
     # A one-time paperwork/filing charge some shops pass on to the farmer,
     # on top of the material cost -- not GST-taxed, so it sits outside
     # subtotal/cgst/sgst and is added straight onto what the farmer owes.

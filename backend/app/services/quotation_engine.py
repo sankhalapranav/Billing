@@ -8,7 +8,10 @@ Formula validated against the reference recording's own printed example
     cgst          = subtotal * cgst_pct / 100
     sgst          = subtotal * sgst_pct / 100
     grand_total   = subtotal + cgst + sgst
-    subsidy       = grand_total * subsidy_pct / 100   (on the TAX-INCLUSIVE total)
+    subsidy       = min(grand_total, indicative_cost) * subsidy_pct / 100
+                    (on the TAX-INCLUSIVE total, capped at the government's
+                    own indicative cost ceiling when one applies -- see
+                    app/services/subsidy_cost_limit.py)
     farmer_payable = grand_total - subsidy + file_expense
 
 file_expense is a one-time paperwork/filing charge some shops pass on to
@@ -51,6 +54,7 @@ class QuotationTotals:
     grand_total_paise: int
     subsidy_paise: int
     farmer_payable_paise: int
+    subsidy_capped: bool = False
 
 
 def compute_totals(
@@ -59,12 +63,20 @@ def compute_totals(
     sgst_pct: float,
     subsidy_pct: float,
     file_expense_paise: int = 0,
+    indicative_cost_paise: int | None = None,
 ) -> QuotationTotals:
+    """indicative_cost_paise, when given, is the government's own cost
+    ceiling for this spacing/area (app/services/subsidy_cost_limit.py):
+    subsidy is calculated on the lower of the farmer's actual bill and
+    that ceiling, never on the bill alone, per the POCRA circular's own
+    rule (Pocra_File.pdf, section 8.D)."""
     subtotal = sum(item.amount_paise for item in items)
     cgst = round(subtotal * cgst_pct / 100)
     sgst = round(subtotal * sgst_pct / 100)
     grand_total = subtotal + cgst + sgst
-    subsidy = round(grand_total * subsidy_pct / 100)
+    subsidy_capped = indicative_cost_paise is not None and grand_total > indicative_cost_paise
+    subsidy_base = indicative_cost_paise if subsidy_capped else grand_total
+    subsidy = round(subsidy_base * subsidy_pct / 100)
     farmer_payable = grand_total - subsidy + file_expense_paise
     return QuotationTotals(
         subtotal_paise=subtotal,
@@ -73,6 +85,7 @@ def compute_totals(
         grand_total_paise=grand_total,
         subsidy_paise=subsidy,
         farmer_payable_paise=farmer_payable,
+        subsidy_capped=subsidy_capped,
     )
 
 

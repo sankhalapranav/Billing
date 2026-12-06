@@ -216,17 +216,15 @@ def _context(scheme_file: SchemeFile, db: Session) -> dict:
     }
 
 
-def render_annexure_6(scheme_file: SchemeFile, db: Session) -> str:
-    ctx = _context(scheme_file, db)
-    farmer, parcel, crop, company, design = ctx["farmer"], ctx["parcel"], ctx["crop"], ctx["company"], ctx["design"]
-
-    rep_name = _blank(company.technical_representative_name if company else None, "wide")
-    company_line = _blank(company.name if company else None, "wide")
-
-    area_ha = scheme_file.irrigation_area_ha
-    area_str = f"{area_ha:g}" if area_ha else ""
-    gat_no = parcel.survey_gat_no if parcel else "-"
-
+def _field_layout_diagram(parcel: LandParcel | None, design: Design | None, db: Session) -> str:
+    """The marked-corners field diagram shared by every scheme's own
+    layout+certificate paper (POCRA's Annexure-6, PMKSY's unnumbered
+    "संकल्प आराखडा व प्रमाणपत्र") -- built once here so a second scheme's
+    paper reuses the real survey geometry/rendering instead of a second,
+    drifting copy of it (the project's own FieldPlot/DesignCanvas
+    duplication mistake this is written to avoid repeating). Returns ""
+    when there aren't at least 3 marked corners to draw from.
+    """
     # --- diagram: real rectangle from the marked corners, with a small
     # representative (not exhaustive -- the source document itself only
     # draws a handful of illustrative laterals, not all of them) set of
@@ -237,7 +235,6 @@ def render_annexure_6(scheme_file: SchemeFile, db: Session) -> str:
     # the survey geometry itself (corners, side lengths, projection) is
     # untouched, only how it's drawn.
     diagram_svg = ""
-    corners_info = ""
     if parcel and len(parcel.corners) >= 3:
         pts = [{"latitude": c.latitude, "longitude": c.longitude} for c in parcel.corners]
         field = geometry.project_corners(pts)
@@ -305,7 +302,22 @@ def render_annexure_6(scheme_file: SchemeFile, db: Session) -> str:
     <text x="0" y="{pad*0.15}" font-size="{fs*1.1}" text-anchor="middle" font-weight="bold" fill="{ink}">N</text>
   </g>
 </svg>"""
-        corners_info = f"क्षेत्र : {area_ha:g} हे."
+    return diagram_svg
+
+
+def render_annexure_6(scheme_file: SchemeFile, db: Session) -> str:
+    ctx = _context(scheme_file, db)
+    farmer, parcel, crop, company, design = ctx["farmer"], ctx["parcel"], ctx["crop"], ctx["company"], ctx["design"]
+
+    rep_name = _blank(company.technical_representative_name if company else None, "wide")
+    company_line = _blank(company.name if company else None, "wide")
+
+    area_ha = scheme_file.irrigation_area_ha
+    area_str = f"{area_ha:g}" if area_ha else ""
+    gat_no = parcel.survey_gat_no if parcel else "-"
+
+    diagram_svg = _field_layout_diagram(parcel, design, db)
+    corners_info = f"क्षेत्र : {area_ha:g} हे." if diagram_svg else ""
 
     control_valve_qty = _boq_qty(db, scheme_file.id, "Control Ball Valve")
     flush_valve_qty = _boq_qty(db, scheme_file.id, "Flush Valve")
@@ -478,6 +490,295 @@ def render_annexure_7(scheme_file: SchemeFile, db: Session) -> str:
 </div>"""
 
 
+# ---- PMKSY (Pradhan Mantri Krishi Sinchayee Yojana / "DBT") papers --
+# transcribed verbatim from a real filled MahaDBT set the shop owner
+# supplied (Dbt_File.pdf). These are genuinely different documents from
+# POCRA's own Annexure 5/6/7 above (different numbering -- "Parishishta"
+# not "Annexure" -- different legal wording throughout, e.g. clause 9's
+# upkeep period is 5 years here vs. POCRA's 7), not a reuse of them, as
+# an earlier build of this app had incorrectly assumed before the real
+# documents were available. One line from the source PDF's completion
+# certificate ("बिल व फाईल बनवण्यासाठी संपर्क करा बादल परदेशी मो. ...")
+# is deliberately dropped: it's a third party's own name/phone number
+# added to that one filled sample, not official government form text,
+# and has no place on this shop's own printed papers.
+
+
+def render_pmksy_layout_certificate(scheme_file: SchemeFile, db: Session) -> str:
+    ctx = _context(scheme_file, db)
+    farmer, parcel, design = ctx["farmer"], ctx["parcel"], ctx["design"]
+    area_ha = scheme_file.irrigation_area_ha
+    area_ha_str = f"{area_ha:g}" if area_ha else ""
+    gat_no = parcel.survey_gat_no if parcel else None
+
+    diagram_svg = _field_layout_diagram(parcel, design, db)
+
+    return f"""<div class="paper mr-doc">
+<h2>संकल्प आराखडा व प्रमाणपत्र</h2>
+{diagram_svg}
+<table style="border:none;"><tr>
+<td style="border:none;">शेतक-याचे नांव : {_blank(farmer.name if farmer else None, "wide")}</td>
+<td style="border:none;">प्लॉट- पिक : {_blank(None, "wide")}</td>
+</tr><tr>
+<td style="border:none;">गांव : {_blank(ctx['village_name'])} ता. {_blank(ctx['taluka_name'])}</td>
+<td style="border:none;">Scale : 1 c.m. = {design.scale_cm_to_m if design else 10:g} मी.</td>
+</tr><tr>
+<td style="border:none;">जि. {_blank(ctx['district_name'])}</td>
+<td style="border:none;">दोन लॅटरलमधील अंतर : {scheme_file.row_spacing_m or _blank(None)} मी.</td>
+</tr><tr>
+<td style="border:none;"></td>
+<td style="border:none;">दोन ड्रिपरमधील अंतर : {scheme_file.plant_spacing_m or _blank(None)} मी.</td>
+</tr><tr>
+<td style="border:none;"></td>
+<td style="border:none;">एकूण ड्रिपर : {design.estimated_drippers if design and design.estimated_drippers else _blank(None)}</td>
+</tr><tr>
+<td style="border:none;"></td>
+<td style="border:none;">क्षेत्र : {area_ha_str or _blank(None)} हे.</td>
+</tr><tr>
+<td style="border:none;"></td>
+<td style="border:none;">गट नं. : {_blank(gat_no)}</td>
+</tr></table>
+<p style="text-align:center; font-weight:bold;">कंपनीच्या प्रतिनिधीने संकल्प चित्रावर द्यावयाचे प्रमाणपत्र</p>
+<p class="clause">
+वरीलप्रमाणे संकल्पचित्र शेतक-याने दिलेला पाणी परिक्षण अहवाल तसेच पाणी उपलब्धता, डिझेल/विद्युत मोटारीची क्षमता
+मातीचा प्रकार घ्यावयाचे पिक, जमिनीचा चढ उतार, पाण्याच्या सुविधेपासुन सुक्ष्म संचाचे अंतर इ. माहितीच्या आधारे व
+प्रत्यक्ष शेतपरिस्थितीची पाहणी करुन तयार केलेले आहे. सुक्ष्म सिंचन संच चालविण्याच्या दृष्टिने वरील संकल्प चित्र
+तांत्रिकदृष्ट्या योग्य आहे.
+</p>
+<table style="border:none;"><tr>
+<td style="border:none;">दिनांक : <span class="blank"></span></td>
+<td style="border:none; text-align:right;">सही : <span class="blank"></span></td>
+</tr><tr>
+<td style="border:none;">ठिकाण : <span class="blank"></span></td>
+<td style="border:none; text-align:right;">Sales Engineer</td>
+</tr></table>
+</div>"""
+
+
+def render_pmksy_moka_inspection(scheme_file: SchemeFile, db: Session) -> str:
+    """Parishishta-02's field-use MOKA inspection checklist. The source
+    document's own "बिलाप्रमाणे"/"प्रत्यक्षात" value columns are that one
+    sample's own actual bill figures, filled in by hand during a real
+    inspection -- never a fixed table to print as if universal, so every
+    data cell here stays blank for the inspecting officer to fill, the
+    same way POCRA's own papers leave a signature or a date blank."""
+    ctx = _context(scheme_file, db)
+    farmer, crop = ctx["farmer"], ctx["crop"]
+    area_ha = scheme_file.irrigation_area_ha
+    area_str = f"{area_ha:g}" if area_ha else ""
+
+    rows = [
+        ("1", "स्क्रिन फिल्टर", "30m3/hr", "नग"),
+        ("2", "व्हेंच्युरी व मेट्रिकोड", '3/4"', "नग"),
+        ("3", "एयर रिलीज व्हाल्व", '1"/1.5"/2"', "नग"),
+        ("4", "नॉन रिटर्न व्हाल्व", '1"/1.5"/2.5"', "नग"),
+        ("5", "वायपास असेंब्ली", '2.5"x2", 2"x1.5"', "नग"),
+        ("6", "PVC. पाईप (वर्ग-2)", "50/63/75/90 MM", "मीटर"),
+        ("7", "प्लेन लॅटरल (वर्ग-2)", "12/16/20 MM", "मीटर"),
+        ("8", "इमीटिंग पाईप (वर्ग-2)", "12mm/4LPH/0.4Mtr", "मीटर"),
+        ("9", "रेग्युलेटेड/नॉन रेग्युलेटेड", "", "मीटर"),
+        ("10", "इमीटिंग पाईप (वर्ग-2)", "16mm/4LPH/0.4Mtr", "मीटर"),
+        ("11", "इमीटिंग पाईप (वर्ग-1)", "20mm/4LPH", "मीटर"),
+        ("12", "इमीटर/ड्रीपर", "4LPH/8LPH", "नग"),
+        ("13", "कंट्रोल व्हाल्व", "63mm/75mm", "नग"),
+        ("14", "फ्लश व्हाल्व", "63mm/75mm", "नग"),
+        ("16", "फिटिंग व असेसरीज", "", ""),
+    ]
+    item_rows = "".join(
+        f"<tr><td>{n}</td><td>{name}</td><td>{size}</td><td>{unit}</td>"
+        f"<td></td><td></td><td></td><td></td><td></td><td></td></tr>"
+        for n, name, size, unit in rows
+    )
+
+    return f"""<div class="paper mr-doc">
+<h1>परिशिष्ट-02</h1>
+<h2>ठिबक सिंचन/ मिनी व मायक्रो स्प्रिंकलर संच- मोका तपासणी</h2>
+<table style="border:none;"><tr><td style="border:none;">शेतक-याचे नाव : {_blank(farmer.name if farmer else None, "wide")}</td></tr></table>
+<table style="border:none;"><tr>
+<td style="border:none;">पिकाचे नाव : {_blank(crop.name_mr if crop else None)}</td>
+<td style="border:none;">तपासणी दि. <span class="blank"></span></td>
+<td style="border:none;">क्षेत्र(हे.) : {area_str or _blank(None)}</td>
+</tr></table>
+<table>
+<thead><tr>
+<th rowspan="2">अ क्र</th><th rowspan="2">साहित्याचे नाव</th><th rowspan="2">साईज/क्षमता</th><th rowspan="2">परिमाण</th>
+<th colspan="3">बिलाप्रमाणे</th><th colspan="3">प्रत्यक्षात</th>
+</tr><tr>
+<th>सि.एम.एल. नं.</th><th>बॅच नं.</th><th>मी/संख्या</th>
+<th>सि.एम.एल. नं.</th><th>बॅच नं.</th><th>मी/संख्या</th>
+</tr></thead>
+<tbody>{item_rows}</tbody>
+</table>
+<p style="font-size:10.5px; margin-top:8px;">शेरा : मापदंडानुसार खर्च मर्यादा-</p>
+<table style="border:none;"><tr>
+<td style="border:none;">मी <span class="blank wide"></span> कृषी पर्यवेक्षक, सजा <span class="blank"></span> ता.</td>
+</tr></table>
+<p style="font-size:10.5px;">
+प्रमाणित करतो की, वरीलप्रमाणे मोका तपासणी केलेली असून क्षेत्र परीस्थिती प्रमाणे बरोबर आहे, तसेच मी मोका तपासणी
+बरोबरच दि. <span class="blank"></span> जिओ टॅगिंग केले आहे सादर प्रकरण <span class="blank"></span> हे. क्षेत्रासाठीच्या
+अनुदानासाठी शिफारस करण्यात येत आहे.
+</p>
+<div class="sig-row">
+  <div class="sig"><div class="sig-line">लाभार्थी स्वाक्षरी / अंगठा</div></div>
+  <div class="sig"><div class="sig-line">कृषी पर्यवेक्षक</div></div>
+</div>
+</div>"""
+
+
+def render_pmksy_undertaking(scheme_file: SchemeFile, db: Session) -> str:
+    ctx = _context(scheme_file, db)
+    farmer, parcel, crop = ctx["farmer"], ctx["parcel"], ctx["crop"]
+    gat_no = parcel.survey_gat_no if parcel else "-"
+    area_ha = scheme_file.irrigation_area_ha
+    area_str = f"{area_ha:g}" if area_ha else ""
+    pump_capacity_str = f"{scheme_file.pump_capacity_hp:g}" if scheme_file.pump_capacity_hp else None
+    power_mr = "विद्युत मोटर्स" if (scheme_file.power_source or "").lower().startswith("electric") else _blank(scheme_file.power_source)
+
+    return f"""<div class="paper mr-doc">
+<h1>परिशिष्ट – 7</h1>
+<h2>(शेतकऱ्याने द्यावयाचे हमीपत्र)</h2>
+<p class="clause">
+मी {_blank(farmer.name if farmer else None, "wide")} रा. {_blank(ctx['village_name'])} ता. {_blank(ctx['taluka_name'])}
+जि. {_blank(ctx['district_name'])} दि. {_blank(scheme_file.application_date)} रोजी स.न. {_blank(gat_no)} मधील
+{area_str or _blank(None)} हेक्टर क्षेत्रावर. {_blank(crop.name_mr if crop else None)} पिकासाठी ठिबक/तुषार सिंचन
+संचाच्या अनुदानासाठी अर्ज केला आहे. योजनेचा लाभ घेणेकरीता माझी निवड झाली असून मी खालील प्रमाणे हमीपत्र देत आहे.
+</p>
+<p style="font-weight:bold;">मी सत्य प्रतिज्ञावर प्रमाणित करतो की,</p>
+<p class="clause">1) माझा शेतकरी ओळख क्रमांक {_blank(farmer.farmer_identity_number if farmer else None, "wide")} असून
+शेतकरी ओळखक्रमांकाकरिता जोडलेले सर्व कागदपत्रे बरोबर आहेत, याची सर्व जबाबदारी माझी राहील. मी पूर्वसंमती मिळाले नंतर
+ठिबक/तुषार सिंचन संच उभारणी करून खालील कागदपत्रे ऑनलाईन पद्धतीने सादर करेन. अ) कंपनीत प्रतिनिधीने तयार केलेला सूक्ष्म
+सिंचन आराखडा व प्रमाणपत्र. ब) बिलाची प्रत (देयक). क) कार्य पूर्णत्वाचा दाखला.</p>
+<p class="clause">2) सदर ठिबक/तुषार सिंचनाच्या साठी आवश्यक असलेली सिंचनाची सोय: विहीर/कॅनाल/शेततळे/सामुदायिक सिंचन
+सुविधा माझ्याकडे उपलब्ध आहे.</p>
+<p class="clause">3) ठिबक/तुषार सिंचनाच्या साठी आवश्यक असलेली ऊर्जा साधने पुढीलपैकी {_blank(pump_capacity_str)}
+पंप ({power_mr}) माझ्याकडे उपलब्ध असून अधिकृत विद्युत जोडणीची सुविधा उपलब्ध आहे.</p>
+<p class="clause">4) ज्या क्षेत्रासाठी ठिबक/तुषार सिंचन संच बसविणे आहे त्या क्षेत्रावर यापूर्वी 7 वर्षांमध्ये मी
+शासनाच्या कोणत्याही योजनेतून ठिबक/तुषार संचाच्या अनुदानाचा लाभ घेतला नाही.</p>
+<p class="clause">5) ज्या क्षेत्रासाठी ठिबक/तुषार सिंचन संचाच्या अनुदानाची मागणी केली आहे त्यासह एकूण 5 हे.
+क्षेत्रापेक्षा जास्त क्षेत्रासाठी तसेच माझ्या एकूण जमीन धारणेपैकी (8-अ नुसार) जास्त क्षेत्रासाठी ठिबक/तुषार सिंचन
+अनुदानाचा लाभ घेत नाही.</p>
+<p class="clause">6) संयुक्त 7/12 मध्ये इतर खातेदारांकडून काही वाद निर्माण झाल्यास त्याची सर्व जबाबदारी माझी
+राहील.</p>
+<p class="clause">7) मी कृषी आयुक्तालय पुणे येथे माझ्या जिल्ह्याकरिता नोंदणीकृत असलेल्या सूक्ष्म सिंचन उत्पादक
+कंपनीच्या अधिकृत वितरकाचे कोटेशन मला वितरक/उत्पादक प्रतिनिधी यांनी समजावून सांगितले असून त्यामध्ये नमूद सर्व
+साहित्याचे दर मला मान्य आहेत व सदर साहित्य योग्य दर्जाचे असल्याची मी खात्री करून ते स्विकारेल.</p>
+<p class="clause">8) उत्पादक/ वितरक यांच्याकडून संच उभारणी झाल्यानंतर त्यांच्याकडून मिळणाऱ्या प्रस्तावित मराठी
+भाषेतील संच देखभाल मार्गदर्शन पुस्तिका (Operational &amp; Maintenance Manual) मला उपलब्ध करून देण्यात आल्यानंतर या
+मार्गदर्शक सूचनांमध्ये नमूद केलेल्या सूचनांनी मी पालन करेल.</p>
+<p class="clause">9) अनुदान ठिबक/तुषार सिंचनासाठी प्राप्त झाल्या नंतर पुढील 5 वर्षापर्यंत सदर सुस्थितीत ठेवण्याची व
+वापरात ठेवण्याची माझी जबाबदारी असून मी त्यांची अथवा त्यातील कोणीही भागवणार/विक्री करणार नाही.</p>
+<p class="clause">10) ठिबक/तुषार संचाच्या उत्पादक कंपनीचा इंजिनियरने करून द्यावयाच्या आराखड्यासाठी आवश्यक
+कागदपत्रे/माहिती, उदा. माती, पाणी परीक्षण अहवाल, विद्युत मोटार/डिझेल इंजिन क्षमता, सिंचन सुविधेपासून ठिबक/तुषार
+सिंचन संचाचे अंतर, हेड, घ्यावयाचे पीक, पाणी उपलब्ध इ. सर्व तांत्रिक बाबींची माहिती त्यांना उपलब्ध करून द्यायची
+जबाबदारी माझी असून त्यांनी तयार केलेल्या आराखड्यामध्ये मी बदल करणार नाही.</p>
+<p class="clause">11) उत्पादक कंपनी किंवा त्यांचे प्रतिनिधी सोबत विहित नमुन्यातील साध्या कागदावर करारनामा मी करून
+घेतला असून तो माझ्याकडे ठेवलेला आहे.</p>
+<p class="clause">12) अंमलबजावणी यंत्रणेच्या अधिकाऱ्यांना सदरचा संच तपासणी करण्यासाठी माझी मुभा आहे. मी संच
+तपासणीसाठी कोणत्याही प्रकारचा अडथळा अथवा हरकत करणार नाही. तपासणीसाठी अडथळा निर्माण केल्यास मी अनुदान मिळण्यास
+अपात्र राहीन/चुकीचा प्रस्ताव करून अनुदान काढले असल्यास मिळालेले अनुदान वसूल करण्यास व पुढील कायदेशीर प्रक्रियेस मी
+पात्र राहील याची मला जाणीव आहे.</p>
+<p class="clause">13) प्रधानमंत्री राष्ट्रीय कृषी विकास योजना व इतर पूरक योजनेत सूक्ष्म सिंचन घटकाचा लाभ मिळणेसाठी
+सादर केलेली कागदपत्रे खरी आहेत. वरील सर्व माहिती सत्य प्रतिज्ञेवर प्रमाणित करून देत आहे. सदर माहिती खोटी आढळून
+आल्यास, भारतीय दंड संहिता अन्वये आणि किंवा संबंधित कायद्यानुसार माझ्यावर खटला भरला जाईल व त्यानुसार मी शिक्षेस पात्र
+राहील याची मला पूर्ण जाणीव आहे. तरी माझ्या अर्जाच्या अनुदानासाठी विचार करावी ही विनंती.</p>
+<table style="border:none; margin-top:20px;"><tr>
+<td style="border:none;">दिनांक : <span class="blank"></span></td>
+<td style="border:none; text-align:right;">स्थळ : {_blank(ctx['village_name'])}</td>
+</tr></table>
+<div class="sig-row">
+  <div class="sig"><div class="sig-line">शेतकऱ्याचे नाव<br/><b>{farmer.name if farmer else ''}</b></div></div>
+</div>
+<p style="font-weight:bold; margin-top:16px;">साक्षीदार :</p>
+<div class="witness-row"><span>नाव {_blank(None, "wide")}</span><span>सही <span class="blank"></span></span></div>
+<div class="witness-row"><span>नाव {_blank(None, "wide")}</span><span>सही <span class="blank"></span></span></div>
+</div>"""
+
+
+def render_pmksy_completion_certificate(scheme_file: SchemeFile, db: Session) -> str:
+    ctx = _context(scheme_file, db)
+    farmer, parcel, crop, company = ctx["farmer"], ctx["parcel"], ctx["crop"], ctx["company"]
+    gat_no = parcel.survey_gat_no if parcel else "-"
+    area_ha = scheme_file.irrigation_area_ha
+    area_str = f"{area_ha:g}" if area_ha else ""
+    rep_name = _blank(company.technical_representative_name if company else None, "wide")
+
+    return f"""<div class="paper mr-doc">
+<h2>पूर्णत्वाचा दाखला</h2>
+<p style="text-align:center; font-weight:bold; font-size:12px;">
+वितरक/कंपनीचे तांत्रिक प्रतिनिधी व शेतकरी यांनी संयुक्तपणे द्यावयाचा सूक्ष्म सिंचन संचाचा पूर्णत्वाचा दाखला.</p>
+<p class="clause">
+आम्ही मार्गदर्शक सुचनेतील मापदंडानुसार व संमतीनुसार खालील सही करणार लिहून देतो की, प्रधानमंत्री राष्ट्रीय कृषी
+विकास योजना - प्रति थेंब अधिक पीक (सुक्ष्म सिंचन) सन {_blank(scheme_file.financial_year)} अंतर्गत लाभार्थी
+श्री/श्रीमती {_blank(farmer.name if farmer else None, "wide")} मौजे {_blank(ctx['village_name'])}
+ता {_blank(ctx['taluka_name'])} जि. {_blank(ctx['district_name'])} यांचे शेतावर सर्वे नं./ गट नं. {_blank(gat_no)}
+मध्ये एकूण क्षेत्र {area_str or _blank(None)} (हे.) वर पिकाचे नाव {_blank(crop.name_mr if crop else None)} आज
+दिनांक {_blank(scheme_file.completion_date)} ठिबक/तुषार सिंचन संच उभारणी पुर्वसंमती, योजनेच्या मार्गदर्शक सुचना व
+आराखड्यानुसार कार्यान्वित करुन दिला आहे.
+</p>
+<table style="border:none;"><tr>
+<td style="border:none;">दिनांक : <span class="blank"></span></td>
+<td style="border:none;">ठिकाण : {_blank(ctx['village_name'])}</td>
+</tr></table>
+<div class="sig-row">
+  <div class="sig"><div class="sig-line">कंपनी तांत्रिक प्रतिनिधी/अभियंता नाव<br/>{rep_name}</div></div>
+  <div class="sig"><div class="sig-line">वितरकाचे नाव</div></div>
+</div>
+<p class="clause" style="margin-top:30px;">
+मी श्री/श्रीमती {_blank(farmer.name if farmer else None, "wide")} मौजे {_blank(ctx['village_name'])} ठिबक सिंचन/
+तुषार सिंचन संच माझ्या शेतावरील वितरक यांनी उभारणी केली असून मी स्वतः कार्यान्वित करून खात्री केली आहे. तरी माझा
+प्रस्ताव अनुदानासाठी तात्काळ सादर करण्यात यावा.
+</p>
+<div class="sig-row" style="justify-content:center;">
+  <div class="sig" style="width:60%;"><div class="sig-line">शेतकऱ्याचे नाव<br/><b>{farmer.name if farmer else ''}</b></div></div>
+</div>
+</div>"""
+
+
+def render_pmksy_joint_holder_consent(scheme_file: SchemeFile, db: Session) -> str:
+    ctx = _context(scheme_file, db)
+    farmer, parcel = ctx["farmer"], ctx["parcel"]
+    gat_no = parcel.survey_gat_no if parcel else "-"
+    area_ha = scheme_file.irrigation_area_ha
+    area_str = f"{area_ha:g}" if area_ha else ""
+
+    co_holder_rows = "".join(
+        f'<div class="witness-row" style="margin-top:14px;">'
+        f'<span>{i}) श्री {_blank(None, "wide")}</span><span>स्वाक्षरी <span class="blank"></span></span></div>'
+        f'<div class="witness-row"><span>गाव {_blank(None)}</span><span>ता {_blank(None)}</span><span>जि {_blank(None)}</span></div>'
+        for i in (1, 2, 3)
+    )
+
+    return f"""<div class="paper mr-doc">
+<h1>परिशिष्ट-19</h1>
+<h2>सामायिक क्षेत्र असलेल्या शेतकऱ्यांनी इतर खातेदारांची घ्यावयाचे सहमती पत्र</h2>
+<table style="border:none;"><tr><td style="border:none; text-align:right;">दि. <span class="blank"></span></td></tr></table>
+<p style="font-weight:bold;">संमती पत्र घेऊन घेणार:-</p>
+<p class="clause">
+मी/ श्रीमती {_blank(farmer.name if farmer else None, "wide")} रा. {_blank(ctx['village_name'])}
+ता. {_blank(ctx['taluka_name'])} जि. {_blank(ctx['district_name'])} गट नंबर {_blank(gat_no)} मध्ये
+{area_str or _blank(None)} हेक्टर क्षेत्रावर ठिबक / तुषार सिंचन संच अनुदानाचा लाभ घेऊ इच्छितो. गट नंबर {_blank(gat_no)}
+मधील {_blank(None)} क्षेत्र सामायिक क्षेत्र असून त्यावर प्रधानमंत्री कृषी सिंचन योजना सन {_blank(scheme_file.financial_year)}
+अंतर्गत मिळणारे अनुदान माझ्या नावाने माझ्या आधार संलग्न खात्यावर जमा करण्यासाठी गट नंबर मधील इतर सामायिक खातेदारांचे
+सहमती पत्र खालील प्रमाणे देत आहे.
+</p>
+<p style="font-weight:bold;">संमती पत्र लिहून देणार :-</p>
+<p class="clause">
+मी / आम्ही स्वखुशीने संमती पत्र लिहून घेतो की गट नंबर {_blank(gat_no)} मधील एकूण {_blank(None)} हेक्टर क्षेत्र सामायिक
+क्षेत्र असून आम्ही मी/ श्रीमती {_blank(None, "wide")} रा. {_blank(None)} ता. {_blank(None)} जि. {_blank(None)}
+गट नंबर {_blank(gat_no)} मध्ये {_blank(None)} हे. क्षेत्रावर ठिबक / तुषार सिंचन संच उभारणी साठी व सदर क्षेत्रावर
+प्रधानमंत्री कृषी सिंचन योजना सन {_blank(scheme_file.financial_year)} अंतर्गत नियमाप्रमाणे मिळणारे शासकीय अनुदान
+त्यांच्या नावाने जमा करणे आमची कुठलीही हरकत नाही करिता सदर संमती पत्र देत आहोत.
+</p>
+<p style="font-weight:bold;">संमती पत्र लिहून देणार</p>
+{co_holder_rows}
+<div class="sig-row" style="margin-top:40px;">
+  <div class="sig"><div class="sig-line">संमती पत्र घेऊन घेणार</div></div>
+  <div class="sig"><div class="sig-line">लाभार्थी शेतकऱ्याची स्वाक्षरी<br/>नाव {farmer.name if farmer else ''}<br/>
+गाव {ctx['village_name'] or ''} ता {ctx['taluka_name'] or ''} जि {ctx['district_name'] or ''}</div></div>
+</div>
+</div>"""
+
+
 def _boq_qty(db: Session, scheme_file_id: int, name: str) -> str:
     item = (
         db.query(BoqItem)
@@ -607,15 +908,49 @@ def render_tax_invoice(scheme_file: SchemeFile, db: Session, lang: str = "mr") -
 </div>"""
 
 
+# Which legal papers exist for which scheme -- POCRA's own Annexure
+# 5/6/7 and PMKSY's own, genuinely different Parishishta set (see the
+# comment above the PMKSY render functions). Tax Invoice is the shop's
+# own commercial document, shared by every scheme, so it's handled
+# separately below rather than listed per scheme here. Any scheme code
+# not listed (e.g. RKVY, not yet is_built) falls back to POCRA's own
+# papers, the only ones that existed before PMKSY's were added.
+POCRA_PAPERS = [
+    ("annexure-6", "परिशिष्ट ६ — आराखडा रचना", render_annexure_6),
+    ("annexure-5", "परिशिष्ट ५ — काम पूर्णत्वाचा दाखला", render_annexure_5),
+    ("annexure-7", "परिशिष्ट ७ — हमीपत्र", render_annexure_7),
+]
+PMKSY_PAPERS = [
+    ("layout-certificate", "संकल्प आराखडा व प्रमाणपत्र", render_pmksy_layout_certificate),
+    ("moka-inspection", "परिशिष्ट-02 — मोका तपासणी", render_pmksy_moka_inspection),
+    ("undertaking", "परिशिष्ट-7 — हमीपत्र", render_pmksy_undertaking),
+    ("completion-certificate", "पूर्णत्वाचा दाखला", render_pmksy_completion_certificate),
+    ("joint-holder-consent", "परिशिष्ट-19 — सहमती पत्र", render_pmksy_joint_holder_consent),
+]
+PAPERS_BY_SCHEME_CODE = {"POCRA": POCRA_PAPERS, "PMKSY": PMKSY_PAPERS}
+
+
+def _papers_for_scheme(scheme_file: SchemeFile, db: Session) -> list[tuple[str, str, object]]:
+    scheme = db.get(Scheme, scheme_file.scheme_id)
+    return PAPERS_BY_SCHEME_CODE.get(scheme.code if scheme else None, POCRA_PAPERS)
+
+
+def available_papers(scheme_file: SchemeFile, db: Session) -> list[dict]:
+    """Lets a caller (GET /api/scheme-files/{id}/papers/available) learn
+    which paper types apply to this scheme file's actual scheme, instead
+    of a frontend hardcoding one fixed list across every scheme."""
+    papers = _papers_for_scheme(scheme_file, db)
+    return [{"type": slug, "label": label} for slug, label, _ in papers] + [
+        {"type": "tax-invoice", "label": "कर पावती / Tax Invoice"}
+    ]
+
+
 def render_all_papers(scheme_file: SchemeFile, db: Session, tax_invoice_lang: str = "mr") -> str:
-    # Annexure 5/6/7 are fixed government legal text -- Marathi only,
+    # Every paper here is fixed government legal text -- Marathi only,
     # regardless of tax_invoice_lang (see this module's own docstring).
-    body = (
-        render_annexure_6(scheme_file, db)
-        + render_annexure_5(scheme_file, db)
-        + render_annexure_7(scheme_file, db)
-        + render_tax_invoice(scheme_file, db, tax_invoice_lang)
-    )
+    papers = _papers_for_scheme(scheme_file, db)
+    body = "".join(render_fn(scheme_file, db) for _, _, render_fn in papers)
+    body += render_tax_invoice(scheme_file, db, tax_invoice_lang)
     return f"""<!doctype html><html><head><meta charset="utf-8">
 <title>Papers — {scheme_file.file_number}</title>
 <style>{PAPERS_CSS}</style></head><body>
@@ -624,15 +959,16 @@ def render_all_papers(scheme_file: SchemeFile, db: Session, tax_invoice_lang: st
 </body></html>"""
 
 
-def render_single(paper_type: str, scheme_file: SchemeFile, db: Session, lang: str = "mr") -> str:
+def render_single(paper_type: str, scheme_file: SchemeFile, db: Session, lang: str = "mr") -> str | None:
+    """Returns None when paper_type isn't one of this scheme file's own
+    papers (the router turns that into a 404) -- never silently renders
+    the wrong scheme's document under a mismatched type slug."""
     if paper_type == "tax-invoice":
         body = render_tax_invoice(scheme_file, db, lang)
     else:
-        renderers = {
-            "annexure-5": render_annexure_5,
-            "annexure-6": render_annexure_6,
-            "annexure-7": render_annexure_7,
-        }
+        renderers = {slug: fn for slug, _, fn in _papers_for_scheme(scheme_file, db)}
+        if paper_type not in renderers:
+            return None
         body = renderers[paper_type](scheme_file, db)
     return f"""<!doctype html><html><head><meta charset="utf-8">
 <title>{paper_type} — {scheme_file.file_number}</title>
