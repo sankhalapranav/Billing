@@ -343,6 +343,52 @@ confirmed in `REFERENCE_ANALYSIS.md`.
 - A real login: session-cookie authentication (PBKDF2-hashed passwords,
   DB-backed sessions) protects every API route, with a change-password
   screen under Settings → Account. See "Default login" above.
+- **PMKSY has its own real papers now, not PoCRA's.** PMKSY and PoCRA are
+  genuinely different schemes with genuinely different paperwork —
+  PMKSY's Layout Certificate, Moka Inspection report, Undertaking,
+  Completion Certificate and Joint Holder Consent are transcribed from
+  PMKSY's own reference documents, dispatched by the file's actual
+  `scheme_id` (`app/services/papers.py::PAPERS_BY_SCHEME_CODE`) — the
+  Papers panel and Print Documents page both fetch which papers apply to
+  a given file from the backend rather than hardcoding one scheme's set.
+  PMKSY also has a seeded subsidy rate (SC/ST 90%, small farmer 80%,
+  general 75%, revision 2025-10) from the same circular, and a digitized
+  15-row drip-subsidy cost-limit table: a quotation's subsidy is now
+  capped at the government's recognized cost for that spacing/area
+  instead of being computed on the full bill, with a visible "capped at
+  Indicative Cost" badge whenever that ceiling actually binds.
+- **Lateral pipe size (12mm/16mm), fixed once and reused.** Picked while
+  drafting a quotation, it's written onto the scheme file the first time
+  it's set and never asked again — the BOQ's Lateral row then auto-links
+  to a real catalog product of that diameter, and the BOQ table's own
+  Product picker filters the Lateral category down to that diameter too.
+- **Optional survey-number → field-corner lookup.** Settings can hold a
+  land-records provider (LegiScore) and API key; when configured, a
+  "Fetch from Survey No." button on the field map can auto-fill all four
+  corners from the survey number instead of tapping them. It's strictly
+  additive — manual map-tapping always keeps working, on or off.
+- **A manual, 5-stage application-status pipeline.** Being Prepared →
+  Pre-sanction Received → Set Installed → Subsidy Claimed → Subsidy
+  Received, each stage advanced by its own button click (never
+  automatically), with a date recorded per stage. The last two stages
+  also record the actual rupee amount claimed/received, shown next to
+  the quotation's own up-front subsidy estimate so a mismatch between
+  quoted and actually-disbursed is visible instead of silently living in
+  two unconnected places.
+- **Delivery Challan** — a real, numbered (`DC/{fy}/seq`) document
+  listing only the items/quantity/unit actually handed to the farmer,
+  deliberately with no rate/amount/pricing column anywhere on it or its
+  print view (costing stays on the Quotation/Invoice). A scheme file can
+  have more than one, for material delivered across several visits.
+- The Farmer Filing wizard's final step now offers **Save** and **Save &
+  Exit** separately — the latter saves and returns to the Farmer Filing
+  list instead of leaving the operator stranded on the same page with no
+  next action.
+- The left sidebar is a **collapsible grouped tree** (Farmer Filing &
+  Schemes / Farmers / Quotations & Billing / Purchase & Stock / Sales &
+  Accounts / Reports & Tools) instead of one flat 24-item list —
+  whichever group holds the page you're on auto-expands and stays
+  highlighted, and the expand/collapse state is remembered per browser.
 
 ## Government integration — what it actually does
 
@@ -352,8 +398,20 @@ corners on a satellite map themselves, and open the *official* Maharashtra
 land-record portals (Bhulekh, Mahabhunakasha, the Aaple Sarkar digital
 7/12 service) as external links in a new browser tab for reference. This
 build reproduces exactly that pattern — see `REFERENCE_ANALYSIS.md` §1/§7
-for the confirmed real URLs. There is no scraping or unofficial API
-integration anywhere in this codebase, and no fabricated GIS/parcel data.
+for the confirmed real URLs. There is no scraping anywhere in this
+codebase, and no fabricated GIS/parcel data.
+
+One real API integration now exists, and it's opt-in: Settings can hold
+a survey-number lookup provider (LegiScore, a commercial land-records
+API) and an API key, which lets the field map auto-fill corners from a
+survey number instead of tapping them (`app/services/survey_lookup.py`).
+It's off by default, built from the provider's own published request/
+response shapes, and tested entirely against mocked HTTP responses —
+this build's own outbound network is blocked from reaching
+`legiscore.in`, so the real request shapes have never been exercised
+against a live response. MahaBhumi (the official government portal) is
+deliberately *not* implemented; picking it in Settings returns a clear
+"not supported yet" error rather than silently doing nothing.
 
 ## Known simplifications (read before treating this as finished)
 
@@ -380,8 +438,8 @@ integration anywhere in this codebase, and no fabricated GIS/parcel data.
   with the correct Marathi spelling upgrades the placeholder in place.
   That same control remains the escape hatch for anything hyper-local
   this dataset doesn't have, e.g. a brand new revenue village.
-- **Annexure 5, Annexure 6, Annexure 7 and the Tax Invoice** are all
-  implemented as real print views (`backend/app/services/papers.py`),
+- **PoCRA's Annexure 5, Annexure 6, Annexure 7 and the Tax Invoice** are
+  all implemented as real print views (`backend/app/services/papers.py`),
   transcribed verbatim from a fully-legible, completed reference paper
   set for the project's own test farmer (a real filled Annexure 6/5/7 +
   Tax Invoice, not the low-resolution video frames used earlier in
@@ -393,24 +451,29 @@ integration anywhere in this codebase, and no fabricated GIS/parcel data.
   the Papers panel in Step 3, and the combined document also opens
   automatically right after converting a quotation to an invoice. The
   scheme name printed on Annexure 5 is read from whichever `Scheme` the
-  file is actually under (`scheme_files.scheme_id`), not hardcoded — a
-  file can be filed under any scheme the operator picks (new "Scheme"
-  field, Step 1) and the papers follow.
-- **PMKSY — Per Drop More Crop is enabled** alongside PoCRA (`is_built =
-  true`), on the same Annexure 5/6/7 + tax invoice paper layout, confirmed
-  against a real filled MahaDBT-generated set for this scheme
-  (`backend/app/seed.py::_seed_schemes`). No `SchemeSubsidyRate` is seeded
-  for it, though: the government domains that would confirm the current
-  category-by-category subsidy percentages are network-blocked from this
-  build environment, and a wrong subsidy figure is worse than none — the
-  operator enters it by hand on the quotation (`subsidy_pct`) until a
-  verified rate is added under Scheme Settings. Scheme Settings' "Add
-  subsidy rate" form (and its scheme picker, no longer hardcoded to
-  PoCRA) is real and works for any scheme the moment a confirmed rate is
-  available — it's specifically the PMKSY percentages themselves that are
-  still missing, deliberately, rather than the tooling to enter them.
-  RKVY remains unbuilt (`is_built = false`) for the same reason — no
-  verified paper layout for it was available to transcribe.
+  file is actually under (`scheme_files.scheme_id`), not hardcoded.
+- **PMKSY — Per Drop More Crop has its own real papers**, genuinely
+  different from PoCRA's Annexure 5/6/7 set: a Layout Certificate, Moka
+  Inspection report, Undertaking, Completion Certificate and Joint
+  Holder Consent, transcribed from PMKSY's own reference pre-sanction
+  letter documents the shop owner supplied — not PoCRA's forms reused
+  under a different scheme name, which is what this build did before.
+  Which paper set applies is resolved from the file's actual scheme code
+  (`PAPERS_BY_SCHEME_CODE` in `papers.py`), and a `GET .../papers/
+  available` endpoint means neither the Papers panel nor Print Documents
+  ever hardcodes one scheme's papers. A `SchemeSubsidyRate` is now seeded
+  for PMKSY too (SC/ST 90% / small farmer 80% / general 75%, 2025-10
+  revision), along with a digitized 15-row drip-subsidy cost-limit table
+  (`app/services/subsidy_cost_limit.py`) that caps a quotation's subsidy
+  at the government's recognized cost for that spacing/area rather than
+  the full bill. Both were transcribed from a real government circular
+  the shop owner supplied, with the same "flag it, don't guess" caveat
+  this project applies everywhere: `Scheme.authority_note` says plainly
+  that an AI did the transcription and it hasn't been independently
+  re-verified against the original circular. Scheme Settings' "Add
+  subsidy rate" form still exists for correcting either scheme's rate, or
+  adding one for RKVY, which remains unbuilt (`is_built = false`) for the
+  same reason as before — no verified paper layout was available for it.
 - **BOQ rows can now link to a real catalog product**, but it's still
   opt-in per row — "Use calculated counts"/area-lookup fill quantities
   but leave a row unlinked with rate 0.00 unless the operator also picks
@@ -421,6 +484,13 @@ integration anywhere in this codebase, and no fabricated GIS/parcel data.
   shows every recorded batch across the shop instead.
 - **Reports** are minimal (CSV export per report) rather than the fuller
   PDF/Excel/date-range UI described in the spec.
+- **Lateral-diameter auto-fill picks a default variant, not "the"
+  product.** The catalog has several dripper-class/spacing variants per
+  diameter (e.g. "12mm X 4 X 40cm X 2 Class" vs. "...3 Class"), so fixing
+  a file's lateral size to 12mm/16mm auto-links the BOQ's Lateral row to
+  the catalog's first matching product by sort order — a real, editable
+  product_id the operator can still change, not a guess hidden from them,
+  but it's a default pick, not a disambiguated one.
 - **Purchase Register (Annexure 5A), Sales Register (Annexure D) and Stock
   Book** match the reference application's own three screens: one
   Authorised Company's register at a time, tracked against the nine fixed
@@ -535,12 +605,36 @@ what each one does and how it was verified. Since then:
   from `/api/health`.
 
 See `TEST_REPORT.md` §4l–§4w for the full detail on this and the
-previous batches. What's left:
+previous batches. Since then:
 
-- **A verified PMKSY subsidy rate.** The tooling to add one now exists
-  (Scheme Settings' "Add subsidy rate" form, scoped to any scheme); the
-  actual government-confirmed percentages are still missing, deliberately
-  — see "Known simplifications" above.
+- **PMKSY now has its own real papers and a seeded subsidy rate** (it
+  previously reused PoCRA's forms under a different scheme name, and had
+  no rate seeded at all), plus a digitized government cost-limit table
+  that caps a quotation's subsidy instead of computing it on the full
+  bill — see "Known simplifications" above for exactly what was
+  transcribed and the AI-transcription caveat attached to it.
+- **An optional survey-number → field-corner lookup** (LegiScore), off by
+  default and additive to manual map-tapping, never a replacement for it
+  — see "Government integration" above for what's actually been verified
+  about it versus just built from documentation.
+- **The application-status pipeline is no longer dead past pre-sanction.**
+  Set Installed / Subsidy Claimed / Subsidy Received are now real,
+  manually-triggered stages with dates (and, for the last two, actual
+  claimed/received ₹ amounts reconciled against the quotation's own
+  estimate) — previously `STATUS_STAGES` listed all five stages but
+  nothing anywhere ever set the last three.
+- **Lateral pipe size (12mm/16mm) is fixed once and reused** for BOQ
+  auto-fill/auto-filter, instead of the Lateral row always being left
+  unlinked with no honest size to match against.
+- **Delivery Challan** — a new, numbered, pricing-free document for what
+  was actually handed to the farmer, supporting delivery across more
+  than one visit.
+- The Farmer Filing wizard's last step now has a real **Save & Exit**
+  action, and the **left sidebar is a collapsible grouped tree** instead
+  of one flat 24-item list.
+
+What's left:
+
 - **Email** for the Purchase/Sales/Stock registers — the button stays
   disabled; it needs real SMTP credentials this build doesn't have, and
   won't be faked into "working."
