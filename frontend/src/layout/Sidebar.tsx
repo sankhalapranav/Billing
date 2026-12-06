@@ -1,39 +1,100 @@
-import { NavLink } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { NavLink, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 
 type NavItem = { to: string; labelKey: string; icon: string };
+type NavGroup = { key: string; labelKey: string; icon: string; items: NavItem[] };
 
-// Flat list, not grouped under section headers -- matches the reference
-// AgriFlow app's own sidebar (one continuous scrollable list), unlike
-// this app's previous Sales/Scheme/Administration grouping. Every item
-// here links to a real, working page.
-const ITEMS: NavItem[] = [
-  { to: "/suppliers", labelKey: "nav.suppliers", icon: "👥" },
-  { to: "/farmers", labelKey: "nav.farmersDirectory", icon: "🧑" },
-  { to: "/farmer-ledger", labelKey: "nav.farmerLedger", icon: "📒" },
-  { to: "/print-documents", labelKey: "nav.printDocuments", icon: "🖨️" },
-  { to: "/unit-converter", labelKey: "nav.unitConverter", icon: "🧮" },
-  { to: "/vouchers", labelKey: "nav.vouchers", icon: "🧾" },
-  { to: "/cash-voucher", labelKey: "nav.cashVoucher", icon: "💵" },
-  { to: "/credit-debit-notes", labelKey: "nav.creditDebitNotes", icon: "📑" },
-  { to: "/company-account", labelKey: "nav.companyAccount", icon: "🏢" },
-  { to: "/gst-summary", labelKey: "nav.gstSummary", icon: "📊" },
-  { to: "/tally-export", labelKey: "nav.tallyExport", icon: "⬇️" },
-  { to: "/bill-format", labelKey: "nav.billFormat", icon: "📐" },
-  { to: "/farmer-filing", labelKey: "nav.farmerFiling", icon: "👤" },
-  { to: "/quotation-drafting", labelKey: "nav.quotationDrafting", icon: "🧾" },
-  { to: "/quotations", labelKey: "nav.quotations", icon: "📋" },
-  { to: "/quotation-settings", labelKey: "nav.quotationSettings", icon: "💲" },
-  { to: "/stock-register", labelKey: "nav.stockRegister", icon: "📦" },
-  { to: "/scheme-dashboard", labelKey: "nav.schemeDashboard", icon: "📊" },
-  { to: "/purchase", labelKey: "nav.purchase", icon: "🛒" },
-  { to: "/sales", labelKey: "nav.sales", icon: "💰" },
-  { to: "/drip-layout", labelKey: "nav.dripLayout", icon: "💧" },
-  { to: "/scheme-settings", labelKey: "nav.schemeSettings", icon: "⚙️" },
-  { to: "/products", labelKey: "nav.products", icon: "🏷️" },
-  { to: "/reports", labelKey: "nav.reports", icon: "📄" },
-  { to: "/settings", labelKey: "nav.settings", icon: "🔧" },
+// Grouped into a collapsible tree, not the previous one-continuous-list
+// sidebar -- 24 ungrouped links was too much to scan at a glance. Every
+// item here links to a real, working page; only the grouping is new.
+const GROUPS: NavGroup[] = [
+  {
+    key: "filing",
+    labelKey: "nav.group.filing",
+    icon: "🌱",
+    items: [
+      { to: "/farmer-filing", labelKey: "nav.farmerFiling", icon: "👤" },
+      { to: "/scheme-dashboard", labelKey: "nav.schemeDashboard", icon: "📊" },
+      { to: "/drip-layout", labelKey: "nav.dripLayout", icon: "💧" },
+      { to: "/scheme-settings", labelKey: "nav.schemeSettings", icon: "⚙️" },
+    ],
+  },
+  {
+    key: "farmers",
+    labelKey: "nav.group.farmers",
+    icon: "🧑",
+    items: [
+      { to: "/farmers", labelKey: "nav.farmersDirectory", icon: "🧑" },
+      { to: "/farmer-ledger", labelKey: "nav.farmerLedger", icon: "📒" },
+    ],
+  },
+  {
+    key: "billing",
+    labelKey: "nav.group.billing",
+    icon: "🧾",
+    items: [
+      { to: "/quotation-drafting", labelKey: "nav.quotationDrafting", icon: "🧾" },
+      { to: "/quotations", labelKey: "nav.quotations", icon: "📋" },
+      { to: "/quotation-settings", labelKey: "nav.quotationSettings", icon: "💲" },
+      { to: "/print-documents", labelKey: "nav.printDocuments", icon: "🖨️" },
+    ],
+  },
+  {
+    key: "stock",
+    labelKey: "nav.group.stock",
+    icon: "📦",
+    items: [
+      { to: "/purchase", labelKey: "nav.purchase", icon: "🛒" },
+      { to: "/stock-register", labelKey: "nav.stockRegister", icon: "📦" },
+      { to: "/suppliers", labelKey: "nav.suppliers", icon: "👥" },
+      { to: "/products", labelKey: "nav.products", icon: "🏷️" },
+    ],
+  },
+  {
+    key: "sales",
+    labelKey: "nav.group.sales",
+    icon: "💰",
+    items: [
+      { to: "/sales", labelKey: "nav.sales", icon: "💰" },
+      { to: "/vouchers", labelKey: "nav.vouchers", icon: "🧾" },
+      { to: "/cash-voucher", labelKey: "nav.cashVoucher", icon: "💵" },
+      { to: "/credit-debit-notes", labelKey: "nav.creditDebitNotes", icon: "📑" },
+      { to: "/company-account", labelKey: "nav.companyAccount", icon: "🏢" },
+    ],
+  },
+  {
+    key: "reports",
+    labelKey: "nav.group.reports",
+    icon: "📊",
+    items: [
+      { to: "/gst-summary", labelKey: "nav.gstSummary", icon: "📊" },
+      { to: "/tally-export", labelKey: "nav.tallyExport", icon: "⬇️" },
+      { to: "/bill-format", labelKey: "nav.billFormat", icon: "📐" },
+      { to: "/unit-converter", labelKey: "nav.unitConverter", icon: "🧮" },
+      { to: "/reports", labelKey: "nav.reports", icon: "📄" },
+    ],
+  },
 ];
+
+const EXPANDED_STORAGE_KEY = "pk-sidebar-expanded-groups";
+
+function loadExpanded(): string[] | null {
+  try {
+    const raw = localStorage.getItem(EXPANDED_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveExpanded(keys: string[]) {
+  try {
+    localStorage.setItem(EXPANDED_STORAGE_KEY, JSON.stringify(keys));
+  } catch {
+    /* private window / blocked storage -- fine to no-op, it's just a per-viewer convenience */
+  }
+}
 
 function BrandMark() {
   // A water droplet on a rounded-square tile -- matches the reference
@@ -56,6 +117,36 @@ function BrandMark() {
 
 export function Sidebar() {
   const { t } = useTranslation();
+  const location = useLocation();
+
+  const activeGroupKey =
+    GROUPS.find((g) => g.items.some((i) => location.pathname.startsWith(i.to)))?.key ?? null;
+
+  const [expanded, setExpanded] = useState<Set<string>>(() => {
+    const stored = loadExpanded();
+    if (stored) return new Set(activeGroupKey ? [...stored, activeGroupKey] : stored);
+    return new Set(activeGroupKey ? [activeGroupKey] : []);
+  });
+
+  // Whichever group holds the page actually being viewed stays open --
+  // covers both a fresh load on a deep link and a sidebar link click
+  // whose target group the operator had collapsed elsewhere.
+  useEffect(() => {
+    if (activeGroupKey) {
+      setExpanded((prev) => (prev.has(activeGroupKey) ? prev : new Set(prev).add(activeGroupKey)));
+    }
+  }, [activeGroupKey]);
+
+  function toggle(key: string) {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      saveExpanded([...next]);
+      return next;
+    });
+  }
+
   return (
     <nav className="pk-sidebar">
       <NavLink to="/" end className="pk-sidebar-brand" style={{ textDecoration: "none" }}>
@@ -68,15 +159,58 @@ export function Sidebar() {
 
       <div className="pk-nav-scroll">
         <NavLink to="/" end className={({ isActive }) => "pk-nav-link" + (isActive ? " active" : "")}>
-          <span className="pk-nav-icon" aria-hidden="true">🏠</span>
+          <span className="pk-nav-icon" aria-hidden="true">
+            🏠
+          </span>
           {t("nav.dashboard")}
         </NavLink>
-        {ITEMS.map((item) => (
-          <NavLink key={item.to} to={item.to} className={({ isActive }) => "pk-nav-link" + (isActive ? " active" : "")}>
-            <span className="pk-nav-icon" aria-hidden="true">{item.icon}</span>
-            {t(item.labelKey)}
-          </NavLink>
-        ))}
+
+        {GROUPS.map((group) => {
+          const isOpen = expanded.has(group.key);
+          const isGroupActive = group.key === activeGroupKey;
+          return (
+            <div className="pk-nav-group" key={group.key}>
+              <button
+                type="button"
+                className={"pk-nav-group-header" + (isGroupActive ? " active" : "")}
+                onClick={() => toggle(group.key)}
+                aria-expanded={isOpen}
+              >
+                <span className="pk-nav-icon" aria-hidden="true">
+                  {group.icon}
+                </span>
+                <span className="pk-nav-group-label">{t(group.labelKey)}</span>
+                <span className={"pk-nav-chevron" + (isOpen ? " open" : "")} aria-hidden="true">
+                  ▸
+                </span>
+              </button>
+              {isOpen && (
+                <div className="pk-nav-group-children">
+                  {group.items.map((item) => (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      className={({ isActive }) => "pk-nav-link pk-nav-link-child" + (isActive ? " active" : "")}
+                    >
+                      <span className="pk-nav-icon" aria-hidden="true">
+                        {item.icon}
+                      </span>
+                      {t(item.labelKey)}
+                    </NavLink>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
+
+        <div className="pk-nav-divider" />
+        <NavLink to="/settings" className={({ isActive }) => "pk-nav-link" + (isActive ? " active" : "")}>
+          <span className="pk-nav-icon" aria-hidden="true">
+            🔧
+          </span>
+          {t("nav.settings")}
+        </NavLink>
       </div>
     </nav>
   );
