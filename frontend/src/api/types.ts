@@ -83,7 +83,9 @@ export interface SchemeFile {
   presanction_days_remaining: number | null;
   set_installed_date: string | null;
   subsidy_claimed_date: string | null;
+  subsidy_claimed_amount_paise: number | null;
   subsidy_received_date: string | null;
+  subsidy_received_amount_paise: number | null;
 }
 
 export interface DeliveryChallanItem {

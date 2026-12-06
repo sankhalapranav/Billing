@@ -938,7 +938,11 @@ export default function FarmerFilingWizard() {
           )}
 
           {schemeFile.id && (
-            <ApplicationStatusPanel schemeFile={schemeFile as SchemeFile} onUpdated={(sf) => setSchemeFile(sf)} />
+            <ApplicationStatusPanel
+              schemeFile={schemeFile as SchemeFile}
+              onUpdated={(sf) => setSchemeFile(sf)}
+              quotedSubsidyPaise={linkedQuotation?.subsidy_paise}
+            />
           )}
 
           <div className="pk-card">

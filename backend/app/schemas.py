@@ -153,6 +153,9 @@ PRESANCTION_VALIDITY_DAYS = 30
 
 class StatusAdvanceIn(BaseModel):
     date: str | None = None
+    # Only meaningful for the subsidy_claimed/subsidy_received stages --
+    # the actual rupee amount claimed/received, never a cost estimate.
+    amount_paise: int | None = None
 
 
 class UserBrief(ORMModel):
@@ -199,6 +202,8 @@ class SchemeFileOut(ORMModel):
     set_installed_date: str | None = None
     subsidy_claimed_date: str | None = None
     subsidy_received_date: str | None = None
+    subsidy_claimed_amount_paise: int | None = None
+    subsidy_received_amount_paise: int | None = None
     # Never stored -- computed fresh on every read from presanction_date,
     # same "never trust a cached figure" rule as the rest of this app
     # (stock balances, area calculations, ...).

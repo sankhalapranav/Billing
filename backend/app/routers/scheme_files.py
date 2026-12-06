@@ -25,6 +25,14 @@ _STATUS_ADVANCE_DATE_FIELD = {
     "subsidy_received": "subsidy_received_date",
 }
 
+# The only two stages an actual rupee amount means anything for -- what
+# was actually claimed from / released by the government, as distinct
+# from Quotation.subsidy_paise's own up-front estimate.
+_STATUS_ADVANCE_AMOUNT_FIELD = {
+    "subsidy_claimed": "subsidy_claimed_amount_paise",
+    "subsidy_received": "subsidy_received_amount_paise",
+}
+
 UPLOAD_DIR = Path(__file__).resolve().parent.parent.parent / "uploads"
 UPLOAD_DIR.mkdir(exist_ok=True)
 
@@ -159,6 +167,9 @@ def advance_status(
         raise HTTPException(400, f"Can't move to {target_status} from {sf.status}")
 
     setattr(sf, _STATUS_ADVANCE_DATE_FIELD[target_status], payload.date or datetime.now(timezone.utc).date().isoformat())
+    amount_field = _STATUS_ADVANCE_AMOUNT_FIELD.get(target_status)
+    if amount_field and payload.amount_paise is not None:
+        setattr(sf, amount_field, payload.amount_paise)
     sf.status = target_status
     sf.last_saved_at = datetime.now(timezone.utc).isoformat()
     db.commit()

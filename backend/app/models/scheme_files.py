@@ -1,4 +1,4 @@
-from sqlalchemy import Float, ForeignKey, String
+from sqlalchemy import Float, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import TimestampedBase
@@ -44,6 +44,12 @@ class SchemeFile(TimestampedBase):
     set_installed_date: Mapped[str | None] = mapped_column(String, nullable=True)
     subsidy_claimed_date: Mapped[str | None] = mapped_column(String, nullable=True)
     subsidy_received_date: Mapped[str | None] = mapped_column(String, nullable=True)
+    # The actual rupee amount the shop filed the claim for / the farmer's
+    # bank actually received from the government -- never the quotation's
+    # own estimated Quotation.subsidy_paise, so a shop can see whether what
+    # was quoted, claimed and received for this file actually line up.
+    subsidy_claimed_amount_paise: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    subsidy_received_amount_paise: Mapped[int | None] = mapped_column(Integer, nullable=True)
     bill_number: Mapped[str | None] = mapped_column(String, nullable=True)
     bill_date: Mapped[str | None] = mapped_column(String, nullable=True)
     completion_date: Mapped[str | None] = mapped_column(String, nullable=True)

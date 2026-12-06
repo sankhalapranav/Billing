@@ -54,6 +54,44 @@ def test_advancing_through_the_full_pipeline(client):
     assert sf["subsidy_received_date"] == date.today().isoformat()
 
 
+def test_subsidy_claimed_and_received_amounts_are_recorded_separately(client):
+    """The actual rupee amount claimed/released, never the quotation's
+    own estimate -- and set_installed (no amount field at all) never
+    picks up a stray amount_paise from the request."""
+    sf = _build_scheme_file(client)
+    sf = _record_presanction(client, sf)
+
+    sf = client.post(f"/api/scheme-files/{sf['id']}/advance/set_installed", json={"amount_paise": 999900}).json()
+    assert sf["subsidy_claimed_amount_paise"] is None
+    assert sf["subsidy_received_amount_paise"] is None
+
+    sf = client.post(
+        f"/api/scheme-files/{sf['id']}/advance/subsidy_claimed", json={"amount_paise": 5000000}
+    ).json()
+    assert sf["subsidy_claimed_amount_paise"] == 5000000
+    assert sf["subsidy_received_amount_paise"] is None
+
+    sf = client.post(
+        f"/api/scheme-files/{sf['id']}/advance/subsidy_received", json={"amount_paise": 4800000}
+    ).json()
+    assert sf["subsidy_claimed_amount_paise"] == 5000000  # untouched by the later stage
+    assert sf["subsidy_received_amount_paise"] == 4800000
+
+    fetched = client.get(f"/api/scheme-files/{sf['id']}").json()
+    assert fetched["subsidy_claimed_amount_paise"] == 5000000
+    assert fetched["subsidy_received_amount_paise"] == 4800000
+
+
+def test_subsidy_amount_is_optional(client):
+    """A shop that only wants the date, not the amount, can still click
+    the button with no amount_paise at all."""
+    sf = _build_scheme_file(client)
+    sf = _record_presanction(client, sf)
+    client.post(f"/api/scheme-files/{sf['id']}/advance/set_installed", json={})
+    sf = client.post(f"/api/scheme-files/{sf['id']}/advance/subsidy_claimed", json={}).json()
+    assert sf["subsidy_claimed_amount_paise"] is None
+
+
 def test_cannot_skip_a_stage(client):
     sf = _build_scheme_file(client)
     sf = _record_presanction(client, sf)
