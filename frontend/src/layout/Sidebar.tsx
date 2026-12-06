@@ -16,6 +16,7 @@ const ITEMS: NavItem[] = [
   { to: "/suppliers", labelKey: "nav.suppliers", icon: "👥" },
   { to: "/farmers", labelKey: "nav.farmersDirectory", icon: "🧑" },
   { to: "/farmer-ledger", labelKey: "nav.farmerLedger", icon: "📒" },
+  { to: "/print-documents", labelKey: "nav.printDocuments", icon: "🖨️" },
   { to: "/farmer-filing", labelKey: "nav.farmerFiling", icon: "👤" },
   { to: "/quotation-drafting", labelKey: "nav.quotationDrafting", icon: "🧾" },
   { to: "/quotations", labelKey: "nav.quotations", icon: "📋" },

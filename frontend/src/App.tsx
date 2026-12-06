@@ -24,6 +24,7 @@ import Reports from "./pages/Reports";
 import Settings from "./pages/Settings";
 import DripLayout from "./pages/DripLayout";
 import SearchResults from "./pages/SearchResults";
+import PrintDocuments from "./pages/PrintDocuments";
 
 const queryClient = new QueryClient();
 
@@ -53,6 +54,7 @@ export default function App() {
               <Route path="/stock-register" element={<StockRegister />} />
               <Route path="/farmers" element={<FarmersDirectory />} />
               <Route path="/farmer-ledger" element={<FarmerLedger />} />
+              <Route path="/print-documents" element={<PrintDocuments />} />
               <Route path="/farmer-filing" element={<FarmerFilingList />} />
               <Route path="/farmer-filing/:id" element={<FarmerFilingWizard />} />
               <Route path="/drip-layout" element={<DripLayout />} />
