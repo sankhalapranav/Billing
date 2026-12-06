@@ -159,6 +159,7 @@ export function FieldMap({
   const [center, setCenter] = useState<[number, number]>(DEFAULT_CENTER);
   const [flyTarget, setFlyTarget] = useState<{ lat: number; lon: number; nonce: number } | null>(null);
   const [zoomWarning, setZoomWarning] = useState(false);
+  const [searchStatus, setSearchStatus] = useState<"idle" | "notFound" | "error">("idle");
 
   // If reopening a file that already has corners saved, land on the plot
   // straight away instead of the state-wide default view.
@@ -208,6 +209,7 @@ export function FieldMap({
   async function handleSearch(e: React.FormEvent) {
     e.preventDefault();
     if (!searchText.trim()) return;
+    setSearchStatus("idle");
     try {
       const res = await fetch(
         `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(
@@ -220,10 +222,24 @@ export function FieldMap({
         const lon = parseFloat(results[0].lon);
         setCenter([lat, lon]);
         setFlyTarget({ lat, lon, nonce: Date.now() });
+      } else {
+        // A silent no-op here reads as "the button did nothing" — tell
+        // the operator plainly so they know to pan/zoom manually instead
+        // of re-clicking Search expecting a different result.
+        setSearchStatus("notFound");
       }
     } catch {
-      /* offline / blocked — the operator can still pan/zoom manually */
+      // offline / blocked by the proxy — the operator can still pan/zoom
+      // manually, but say so rather than failing silently.
+      setSearchStatus("error");
     }
+  }
+
+  function undoLastCorner() {
+    if (corners.length === 0) return;
+    const highest = corners.reduce((a, b) => (a.sequence > b.sequence ? a : b));
+    onChange(corners.filter((c) => c !== highest));
+    setZoomWarning(false);
   }
 
   const polygonPositions: [number, number][] = CORNER_ORDER.map((c) => byKey[c.key])
@@ -241,7 +257,10 @@ export function FieldMap({
             style={{ flex: 1, padding: "6px 9px", border: "1px solid var(--pk-border)", borderRadius: 6 }}
             placeholder={t("map.search") || ""}
             value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
+            onChange={(e) => {
+              setSearchText(e.target.value);
+              setSearchStatus("idle");
+            }}
           />
           <button className="pk-btn secondary" type="submit">
             {t("common.search")}
@@ -252,6 +271,9 @@ export function FieldMap({
         </button>
         <button className={"pk-btn " + (!satellite ? "" : "secondary")} onClick={() => setSatellite(false)} type="button">
           {t("map.mapView")}
+        </button>
+        <button className="pk-btn secondary" type="button" disabled={corners.length === 0} onClick={undoLastCorner}>
+          {t("map.undoLast")}
         </button>
         <button
           className="pk-btn secondary"
@@ -264,6 +286,13 @@ export function FieldMap({
           {t("map.clearPoints")}
         </button>
       </div>
+
+      {searchStatus === "notFound" && (
+        <div style={{ fontSize: 12.5, margin: "0 0 8px", color: "#a83a3a" }}>{t("map.searchNotFound")}</div>
+      )}
+      {searchStatus === "error" && (
+        <div style={{ fontSize: 12.5, margin: "0 0 8px", color: "#a83a3a" }}>{t("map.searchError")}</div>
+      )}
 
       <div style={{ height: 360, borderRadius: 8, overflow: "hidden", border: "1px solid var(--pk-border)" }}>
         <MapContainer center={center} zoom={16} style={{ height: "100%", width: "100%" }}>
@@ -282,7 +311,19 @@ export function FieldMap({
           <FlyToTarget target={flyTarget} />
           {corners.map(
             (c) =>
-              (c.latitude !== 0 || c.longitude !== 0) && <Marker key={c.corner} position={[c.latitude, c.longitude]} />
+              (c.latitude !== 0 || c.longitude !== 0) && (
+                <Marker
+                  key={c.corner}
+                  position={[c.latitude, c.longitude]}
+                  draggable
+                  eventHandlers={{
+                    dragend: (e) => {
+                      const { lat, lng } = e.target.getLatLng();
+                      onChange(corners.map((x) => (x.corner === c.corner ? { ...x, latitude: lat, longitude: lng } : x)));
+                    },
+                  }}
+                />
+              )
           )}
           {polygonPositions.length >= 3 && <Polygon positions={polygonPositions} pathOptions={{ color: "#0a9f7c" }} />}
         </MapContainer>
