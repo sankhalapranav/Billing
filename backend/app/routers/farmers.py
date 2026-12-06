@@ -5,8 +5,10 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
+from datetime import date as date_cls
+
 from app.db import get_db
-from app.models import District, Farmer, FarmerDocument, Invoice, Quotation, Taluka, Village
+from app.models import District, Farmer, FarmerDocument, Invoice, Payment, Quotation, Taluka, Village
 from app.schemas import FarmerIn, FarmerOut
 
 router = APIRouter(prefix="/api/farmers", tags=["farmers"])
@@ -91,6 +93,75 @@ def list_farmers_directory(search: str | None = None, db: Session = Depends(get_
                 "has_invoice": invoices > 0,
             }
         )
+    return rows
+
+
+@router.get("/ledger")
+def farmer_ledger(db: Session = Depends(get_db)):
+    """Per-farmer aging ledger -- the reference app's own शेतकरी खाते
+    screen (Total Billed / Received / Balance, aged into 0-30/31-60/61+
+    day buckets). Built on Invoice.total_paise/paid_paise/balance_paise
+    (real tracked fields, finally updated by
+    app/routers/invoices.py::record_payment) and the new Payment table.
+    A farmer's "last activity" is the later of their most recent
+    invoice date or most recent payment date, so a recent part-payment
+    ages the balance off that payment, not the original (possibly much
+    older) bill date."""
+    invoices = db.query(Invoice).all()
+    by_farmer: dict[int, list[Invoice]] = {}
+    for inv in invoices:
+        by_farmer.setdefault(inv.farmer_id, []).append(inv)
+    if not by_farmer:
+        return []
+
+    invoice_ids = [inv.id for inv in invoices]
+    payments_by_invoice: dict[int, list[Payment]] = {}
+    for p in db.query(Payment).filter(Payment.invoice_id.in_(invoice_ids)).all():
+        payments_by_invoice.setdefault(p.invoice_id, []).append(p)
+
+    farmers = {f.id: f for f in db.query(Farmer).filter(Farmer.id.in_(by_farmer.keys())).all()}
+    villages = {v.id: v.name_en for v in db.query(Village).all()}
+    today = date_cls.today()
+
+    rows = []
+    for farmer_id, farmer_invoices in by_farmer.items():
+        farmer = farmers.get(farmer_id)
+        total_billed = sum(i.total_paise for i in farmer_invoices)
+        received = sum(i.paid_paise for i in farmer_invoices)
+        balance = sum(i.balance_paise for i in farmer_invoices)
+
+        last_activity = max(i.date for i in farmer_invoices)
+        for inv in farmer_invoices:
+            for p in payments_by_invoice.get(inv.id, []):
+                if p.date > last_activity:
+                    last_activity = p.date
+
+        try:
+            days = (today - date_cls.fromisoformat(last_activity)).days
+        except ValueError:
+            days = 0
+
+        bucket_0_30 = balance if balance > 0 and days <= 30 else 0
+        bucket_31_60 = balance if balance > 0 and 30 < days <= 60 else 0
+        bucket_61_plus = balance if balance > 0 and days > 60 else 0
+
+        rows.append(
+            {
+                "farmer_id": farmer_id,
+                "farmer_name": farmer.name if farmer else "",
+                "village": villages.get(farmer.village_id) if farmer else None,
+                "mobile": farmer.mobile if farmer else None,
+                "bill_count": len(farmer_invoices),
+                "total_billed_paise": total_billed,
+                "received_paise": received,
+                "balance_paise": balance,
+                "last_activity_date": last_activity,
+                "bucket_0_30_paise": bucket_0_30,
+                "bucket_31_60_paise": bucket_31_60,
+                "bucket_61_plus_paise": bucket_61_plus,
+            }
+        )
+    rows.sort(key=lambda r: r["balance_paise"], reverse=True)
     return rows
 
 

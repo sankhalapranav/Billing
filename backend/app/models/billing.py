@@ -94,3 +94,28 @@ class InvoiceItem(TimestampedBase):
     amount_paise: Mapped[int] = mapped_column(Integer, default=0)
 
     invoice: Mapped[Invoice] = relationship(back_populates="items")
+
+
+class Payment(TimestampedBase):
+    """One instalment a farmer pays toward an invoice -- genuinely new.
+    Invoice.paid_paise/balance_paise existed before this (set at
+    creation, always 0/full) but nothing anywhere ever updated them
+    after that: a real, confirmed dead pair of fields. This is the only
+    place a Payment row is created, and the only place those two
+    Invoice columns (plus status) are ever changed after creation --
+    see app/routers/invoices.py::record_payment. Kept as its own table
+    (date/amount per instalment) rather than just bumping Invoice.
+    paid_paise directly, so a farmer's "last activity date" for the
+    aging ledger (app/routers/farmers.py::farmer_ledger) can be the most
+    recent payment, not the invoice's own (possibly much older) date.
+    """
+
+    __tablename__ = "payments"
+
+    invoice_id: Mapped[int] = mapped_column(ForeignKey("invoices.id"))
+    date: Mapped[str] = mapped_column(String)
+    amount_paise: Mapped[int] = mapped_column(Integer, default=0)
+    method: Mapped[str] = mapped_column(String, default="Cash")
+    note: Mapped[str | None] = mapped_column(String, nullable=True)
+
+    invoice: Mapped[Invoice] = relationship()

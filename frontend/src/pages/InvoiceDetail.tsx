@@ -2,6 +2,14 @@ import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { api } from "../api/client";
 
+interface Payment {
+  id: number;
+  date: string;
+  amount_paise: number;
+  method: string;
+  note: string | null;
+}
+
 function rupees(paise: number) {
   return (paise / 100).toLocaleString("en-IN", { minimumFractionDigits: 2 });
 }
@@ -9,14 +17,40 @@ function rupees(paise: number) {
 export default function InvoiceDetail() {
   const params = useParams();
   const [invoice, setInvoice] = useState<any>(null);
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [amount, setAmount] = useState("");
+  const [method, setMethod] = useState("Cash");
+  const [error, setError] = useState("");
 
-  useEffect(() => {
-    if (params.id) api.get(`/api/invoices/${params.id}`).then(setInvoice);
-  }, [params.id]);
+  const refresh = () => {
+    if (!params.id) return;
+    api.get(`/api/invoices/${params.id}`).then(setInvoice);
+    api.get<Payment[]>(`/api/invoices/${params.id}/payments`).then(setPayments);
+  };
+
+  useEffect(refresh, [params.id]);
+
+  const submitPayment = async () => {
+    setError("");
+    const amountPaise = Math.round(parseFloat(amount) * 100);
+    if (!amountPaise || amountPaise <= 0) return;
+    try {
+      await api.post(`/api/invoices/${params.id}/payments`, {
+        amount_paise: amountPaise,
+        date: new Date().toISOString().slice(0, 10),
+        method,
+      });
+      setAmount("");
+      refresh();
+    } catch (e: any) {
+      setError(e?.message || "Payment could not be recorded");
+    }
+  };
 
   if (!invoice) return <div>Loading...</div>;
 
   return (
+    <div>
     <div className="pk-card">
       <div className="pk-card-title">{invoice.invoice_number}</div>
       <table className="pk-table" style={{ maxWidth: 360 }}>
@@ -59,6 +93,59 @@ export default function InvoiceDetail() {
           Print all scheme papers (Annexure 5, 6, 7 + Tax Invoice)
         </button>
       )}
+    </div>
+
+    <div className="pk-card">
+      <div className="pk-card-title">Payments</div>
+      <table className="pk-table" style={{ maxWidth: 480 }}>
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Amount</th>
+            <th>Method</th>
+          </tr>
+        </thead>
+        <tbody>
+          {payments.map((p) => (
+            <tr key={p.id}>
+              <td>{p.date}</td>
+              <td>₹{rupees(p.amount_paise)}</td>
+              <td>{p.method}</td>
+            </tr>
+          ))}
+          {payments.length === 0 && (
+            <tr>
+              <td colSpan={3} style={{ color: "var(--pk-text-muted)" }}>
+                No payments recorded yet.
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+
+      {invoice.balance_paise > 0 && (
+        <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 12 }}>
+          <input
+            className="pk-search"
+            style={{ margin: 0, maxWidth: 160 }}
+            type="number"
+            placeholder="Amount (₹)"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+          />
+          <select className="pk-search" style={{ margin: 0, maxWidth: 140 }} value={method} onChange={(e) => setMethod(e.target.value)}>
+            <option value="Cash">Cash</option>
+            <option value="UPI">UPI</option>
+            <option value="Bank Transfer">Bank Transfer</option>
+            <option value="Cheque">Cheque</option>
+          </select>
+          <button className="pk-btn" onClick={submitPayment}>
+            Record Payment
+          </button>
+        </div>
+      )}
+      {error && <div style={{ color: "var(--pk-rose)", marginTop: 8 }}>{error}</div>}
+    </div>
     </div>
   );
 }
