@@ -202,6 +202,22 @@ export interface QuotationItem {
   sort_order: number;
 }
 
+export interface Invoice {
+  id: number;
+  quotation_id: number | null;
+  scheme_file_id: number | null;
+  farmer_id: number;
+  invoice_number: string;
+  date: string;
+  subtotal_paise: number;
+  cgst_paise: number;
+  sgst_paise: number;
+  total_paise: number;
+  paid_paise: number;
+  balance_paise: number;
+  status: string;
+}
+
 export interface Voucher {
   id: number;
   voucher_number: string;
