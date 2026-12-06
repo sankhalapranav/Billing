@@ -31,6 +31,7 @@ import CashVoucher from "./pages/CashVoucher";
 import CreditDebitNotes from "./pages/CreditDebitNotes";
 import CompanyAccount from "./pages/CompanyAccount";
 import GstSummary from "./pages/GstSummary";
+import TallyExport from "./pages/TallyExport";
 
 const queryClient = new QueryClient();
 
@@ -67,6 +68,7 @@ export default function App() {
               <Route path="/credit-debit-notes" element={<CreditDebitNotes />} />
               <Route path="/company-account" element={<CompanyAccount />} />
               <Route path="/gst-summary" element={<GstSummary />} />
+              <Route path="/tally-export" element={<TallyExport />} />
               <Route path="/farmer-filing" element={<FarmerFilingList />} />
               <Route path="/farmer-filing/:id" element={<FarmerFilingWizard />} />
               <Route path="/drip-layout" element={<DripLayout />} />

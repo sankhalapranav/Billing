@@ -6,8 +6,9 @@ from fastapi.responses import HTMLResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Farmer, Invoice, Purchase, PurchaseItem, Quotation, Supplier, Village
+from app.models import Farmer, Invoice, Purchase, PurchaseItem, Quotation, Settings, Supplier, Village, Voucher
 from app.services.reports_print import render_tabular_report
+from app.services.tally_export import render_tally_export
 
 router = APIRouter(prefix="/api/reports", tags=["reports"])
 
@@ -230,6 +231,40 @@ def gst_summary(date_from: str | None = None, date_to: str | None = None, db: Se
         },
         "net_payable_paise": output_total_paise - input_total_paise,
     }
+
+
+@router.get("/tally-export")
+def tally_export(date_from: str | None = None, date_to: str | None = None, db: Session = Depends(get_db)):
+    invoices = _apply_date_range(db.query(Invoice), Invoice.date, date_from, date_to).order_by(Invoice.date).all()
+    farmers = {f.id: f.name for f in db.query(Farmer).all()}
+    invoices_with_farmer = [(i, farmers.get(i.farmer_id, "Unknown Farmer")) for i in invoices]
+
+    purchases = _apply_date_range(db.query(Purchase), Purchase.bill_date, date_from, date_to).order_by(Purchase.bill_date).all()
+    suppliers = {s.id: s.name for s in db.query(Supplier).all()}
+    purchases_with_supplier_and_gst = []
+    for p in purchases:
+        taxable_paise = 0
+        gst_paise = 0
+        for amount_paise, gst_pct in db.query(PurchaseItem.amount_paise, PurchaseItem.gst_pct).filter(
+            PurchaseItem.purchase_id == p.id
+        ):
+            taxable_paise += amount_paise
+            gst_paise += round(amount_paise * gst_pct / 100)
+        cgst_paise = round(gst_paise / 2)
+        sgst_paise = gst_paise - cgst_paise
+        purchases_with_supplier_and_gst.append((p, suppliers.get(p.supplier_id, "Unknown Supplier"), taxable_paise, cgst_paise, sgst_paise))
+
+    vouchers = _apply_date_range(db.query(Voucher), Voucher.date, date_from, date_to).order_by(Voucher.date).all()
+
+    settings = db.query(Settings).first()
+    company_name = (settings.shop_name if settings else "") or "Pushkar Irrigation"
+
+    xml = render_tally_export(invoices_with_farmer, purchases_with_supplier_and_gst, vouchers, company_name)
+    return StreamingResponse(
+        iter([xml]),
+        media_type="application/xml",
+        headers={"Content-Disposition": f"attachment; filename=tally-export-{date_from or 'all'}-{date_to or 'all'}.xml"},
+    )
 
 
 @router.get("/design-materials")

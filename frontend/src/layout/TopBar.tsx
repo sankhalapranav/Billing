@@ -18,6 +18,7 @@ const PAGE_TITLES: Record<string, [string, string]> = {
   "/credit-debit-notes": ["nav.creditDebitNotes", "Credit/Debit Notes"],
   "/company-account": ["nav.companyAccount", "Company Account"],
   "/gst-summary": ["nav.gstSummary", "GST Summary"],
+  "/tally-export": ["nav.tallyExport", "Tally Export"],
   "/farmer-filing": ["nav.farmerFiling", "Farmer Filing"],
   "/quotation-drafting": ["nav.quotationDrafting", "Quotation Drafting"],
   "/quotations": ["nav.quotations", "Quotations"],

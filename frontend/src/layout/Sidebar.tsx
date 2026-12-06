@@ -7,10 +7,9 @@ type NavItem = { to: string; labelKey: string; icon: string };
 // AgriFlow app's own sidebar (one continuous scrollable list), unlike
 // this app's previous Sales/Scheme/Administration grouping. Every item
 // here links to a real, working page -- several of the reference app's
-// own sidebar items (Tally Export, Bill Format designer) have no page
-// in this app yet and are deliberately NOT listed here rather than
-// linked to nothing -- see the conversation this was built from for
-// that list.
+// own sidebar item (Bill Format designer) has no page in this app yet
+// and is deliberately NOT listed here rather than linked to nothing --
+// see the conversation this was built from for that list.
 const ITEMS: NavItem[] = [
   { to: "/suppliers", labelKey: "nav.suppliers", icon: "👥" },
   { to: "/farmers", labelKey: "nav.farmersDirectory", icon: "🧑" },
@@ -22,6 +21,7 @@ const ITEMS: NavItem[] = [
   { to: "/credit-debit-notes", labelKey: "nav.creditDebitNotes", icon: "📑" },
   { to: "/company-account", labelKey: "nav.companyAccount", icon: "🏢" },
   { to: "/gst-summary", labelKey: "nav.gstSummary", icon: "📊" },
+  { to: "/tally-export", labelKey: "nav.tallyExport", icon: "⬇️" },
   { to: "/farmer-filing", labelKey: "nav.farmerFiling", icon: "👤" },
   { to: "/quotation-drafting", labelKey: "nav.quotationDrafting", icon: "🧾" },
   { to: "/quotations", labelKey: "nav.quotations", icon: "📋" },
