@@ -5,6 +5,7 @@ import { AuthProvider, RequireAuth } from "./auth/AuthContext";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import FarmerFilingList from "./pages/FarmerFilingList";
+import FarmersDirectory from "./pages/FarmersDirectory";
 import FarmerFilingWizard from "./pages/FarmerFilingWizard";
 import QuotationDrafting from "./pages/QuotationDrafting";
 import Quotations from "./pages/Quotations";
@@ -49,6 +50,7 @@ export default function App() {
               <Route path="/purchase" element={<Purchase />} />
               <Route path="/sales" element={<Sales />} />
               <Route path="/stock-register" element={<StockRegister />} />
+              <Route path="/farmers" element={<FarmersDirectory />} />
               <Route path="/farmer-filing" element={<FarmerFilingList />} />
               <Route path="/farmer-filing/:id" element={<FarmerFilingWizard />} />
               <Route path="/drip-layout" element={<DripLayout />} />

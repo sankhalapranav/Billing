@@ -475,4 +475,35 @@ table.pk-table tbody tr:hover { background: #f7fafb; }
 .pk-badge--teal { background: var(--pk-teal-light); color: var(--pk-teal-dark); }
 .pk-badge--rose { background: var(--pk-rose-light); color: var(--pk-rose); }
 
+.pk-badge-soft {
+  font-size: 10px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--pk-slate-light);
+  color: var(--pk-text-muted);
+  font-weight: 600;
+}
+
+.pk-filter-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+.pk-filter-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--pk-border);
+  background: var(--pk-card);
+  color: var(--pk-text-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.pk-filter-tab.active { background: var(--pk-teal); border-color: var(--pk-teal); color: #fff; }
+.pk-filter-tab-count {
+  background: rgba(0, 0, 0, 0.08);
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-size: 11px;
+}
+.pk-filter-tab.active .pk-filter-tab-count { background: rgba(255, 255, 255, 0.25); }
+
 a { color: var(--pk-blue-dark); }
