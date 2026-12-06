@@ -45,3 +45,14 @@ def next_invoice_number(db: Session, prefix: str, fy_label: str) -> str:
         db.query(func.count(Invoice.id)).filter(Invoice.invoice_number.like(f"{stub}%")).scalar() or 0
     )
     return f"{stub}{count + 1:04d}"
+
+
+def next_voucher_number(db: Session, voucher_type: str, fy_label: str) -> str:
+    from app.models import Voucher
+
+    prefix = "RV" if voucher_type == "receipt" else "PV"
+    stub = f"{prefix}/{fy_label}/"
+    count = (
+        db.query(func.count(Voucher.id)).filter(Voucher.voucher_number.like(f"{stub}%")).scalar() or 0
+    )
+    return f"{stub}{count + 1:04d}"

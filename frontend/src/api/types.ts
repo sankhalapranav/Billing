@@ -201,3 +201,17 @@ export interface QuotationItem {
   amount_paise?: number;
   sort_order: number;
 }
+
+export interface Voucher {
+  id: number;
+  voucher_number: string;
+  voucher_type: "receipt" | "payment";
+  date: string;
+  party_type: string;
+  party_id: number | null;
+  party_name: string;
+  amount_paise: number;
+  payment_mode: string;
+  reference_no: string | null;
+  narration: string | null;
+}

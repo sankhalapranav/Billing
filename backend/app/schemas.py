@@ -544,6 +544,23 @@ class UserCreateIn(BaseModel):
     role: str = "operator"
 
 
+class VoucherIn(BaseModel):
+    voucher_type: str
+    date: str
+    party_type: str = "other"
+    party_id: int | None = None
+    party_name: str
+    amount_paise: int
+    payment_mode: str = "Cash"
+    reference_no: str | None = None
+    narration: str | None = None
+
+
+class VoucherOut(VoucherIn, ORMModel):
+    id: int
+    voucher_number: str
+
+
 class UserRegisterIn(BaseModel):
     """Public self-registration -- deliberately has no `role` field, so a
     self-registered account can never be anything but the default

@@ -13,6 +13,8 @@ const PAGE_TITLES: Record<string, [string, string]> = {
   "/farmer-ledger": ["nav.farmerLedger", "Farmer Account"],
   "/print-documents": ["nav.printDocuments", "Print Documents"],
   "/unit-converter": ["nav.unitConverter", "Unit Converter"],
+  "/vouchers": ["nav.vouchers", "Receipts & Vouchers"],
+  "/cash-voucher": ["nav.cashVoucher", "Cash Voucher"],
   "/farmer-filing": ["nav.farmerFiling", "Farmer Filing"],
   "/quotation-drafting": ["nav.quotationDrafting", "Quotation Drafting"],
   "/quotations": ["nav.quotations", "Quotations"],

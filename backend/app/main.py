@@ -29,6 +29,7 @@ from app.routers import (
     schemes,
     settings,
     stock,
+    vouchers,
 )
 from app.services.auth import SESSION_COOKIE_NAME, get_user_for_token
 
@@ -108,6 +109,7 @@ app.include_router(stock.router)
 app.include_router(schemes.router)
 app.include_router(reports.router)
 app.include_router(settings.router)
+app.include_router(vouchers.router)
 
 
 @app.get("/api/health")
