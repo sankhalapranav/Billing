@@ -75,6 +75,8 @@ export default function FarmerFilingWizard() {
   const [step, setStep] = useState(1);
   const [farmer, setFarmer] = useState<Partial<Farmer>>({ name: "", mobile: "", category: "General" });
   const [parcel, setParcel] = useState<Partial<LandParcel> & { corners: Corner[] }>({ corners: [] });
+  const [surveyLookupBusy, setSurveyLookupBusy] = useState(false);
+  const [surveyLookupError, setSurveyLookupError] = useState<string | null>(null);
   const [schemeFile, setSchemeFile] = useState<Partial<SchemeFile>>({ irrigation_set_type: "Drip irrigation (inline)" });
   const [lastSaved, setLastSaved] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -695,6 +697,36 @@ export default function FarmerFilingWizard() {
       {step === 2 && (
         <div>
           <div className="pk-card">
+            <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 10, flexWrap: "wrap" }}>
+              <button
+                className="pk-btn secondary"
+                type="button"
+                disabled={surveyLookupBusy || !parcel.district_id || !parcel.taluka_id || !parcel.village_id || !parcel.survey_gat_no}
+                onClick={async () => {
+                  setSurveyLookupError(null);
+                  setSurveyLookupBusy(true);
+                  try {
+                    const result = await api.get<{ corners: Corner[]; area_ha: number | null }>(
+                      `/api/land-parcels/survey-lookup?district_id=${parcel.district_id}&taluka_id=${parcel.taluka_id}` +
+                        `&village_id=${parcel.village_id}&survey_no=${encodeURIComponent(parcel.survey_gat_no || "")}`
+                    );
+                    setParcel({ ...parcel, corners: result.corners });
+                  } catch (e: any) {
+                    setSurveyLookupError(e.message || "Could not fetch this plot's corners.");
+                  } finally {
+                    setSurveyLookupBusy(false);
+                  }
+                }}
+              >
+                {surveyLookupBusy ? t("common.loading") : t("farmer.fetchFromSurveyNo")}
+              </button>
+              <span style={{ fontSize: 11.5, color: "var(--pk-text-muted)" }}>{t("farmer.fetchFromSurveyNoHint")}</span>
+            </div>
+            {surveyLookupError && (
+              <div className="pk-checklist-item" style={{ background: "#fdeaea", color: "#a83a3a", marginBottom: 10 }}>
+                {surveyLookupError}
+              </div>
+            )}
             <FieldMap
               corners={parcel.corners}
               suggestedCenter={villageCenter}

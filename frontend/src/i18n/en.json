@@ -307,6 +307,8 @@
   "setup.passwordBannerText": "This account is still using the starter password — change it now, under Account below, to keep your data secure.",
   "farmer.surveyGatNo": "Survey No. / Gat No.",
   "farmer.selectFarmOnMap": "Select Farm on Map",
+  "farmer.fetchFromSurveyNo": "Fetch from Survey No.",
+  "farmer.fetchFromSurveyNoHint": "Optional shortcut via an external land-records lookup (set up under Settings) — still just a shortcut, mark the corners by hand below if it's off or doesn't find this plot.",
   "farmer.govtRecords": "Government Records",
   "farmer.govtRecordsHint": "Opens the official Maharashtra land records site in your browser — never inside this window.",
   "farmer.upload712": "Upload 7/12 PDF",

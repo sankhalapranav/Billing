@@ -5,9 +5,10 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import GovtRecordLink, LandParcel, LandParcelCorner
+from app.models import District, GovtRecordLink, LandParcel, LandParcelCorner, Settings, Taluka, Village
 from app.schemas import CornerIn, GovtRecordLinkOut, LandParcelIn, LandParcelOut
 from app.services import geometry
+from app.services.survey_lookup import SurveyLookupError, lookup_survey_number
 
 router = APIRouter(prefix="/api/land-parcels", tags=["land-parcels"])
 
@@ -22,6 +23,41 @@ def create_land_parcel(payload: LandParcelIn, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(parcel)
     return parcel
+
+
+@router.get("/survey-lookup")
+def survey_lookup(
+    district_id: int,
+    taluka_id: int,
+    village_id: int,
+    survey_no: str,
+    db: Session = Depends(get_db),
+):
+    """Optional shortcut (Settings > Survey Number Lookup) that fetches a
+    plot's 4 corners from an external land-records lookup instead of
+    tapping them on the map -- see app/services/survey_lookup.py for
+    what's actually implemented and its caveats. Registered before
+    GET /{parcel_id} so "survey-lookup" is never swallowed as a
+    (non-numeric, so 422) parcel id."""
+    district = db.get(District, district_id)
+    taluka = db.get(Taluka, taluka_id)
+    village = db.get(Village, village_id)
+    if not district or not taluka or not village:
+        raise HTTPException(404, "District, taluka or village not found")
+
+    settings = db.query(Settings).first()
+    try:
+        result = lookup_survey_number(
+            settings.survey_lookup_provider if settings else None,
+            settings.survey_lookup_api_key if settings else None,
+            district.name_en,
+            taluka.name_en,
+            village.name_en,
+            survey_no,
+        )
+    except SurveyLookupError as e:
+        raise HTTPException(400, str(e))
+    return {"corners": result.corners, "area_ha": result.area_ha}
 
 
 @router.get("/{parcel_id}", response_model=LandParcelOut)

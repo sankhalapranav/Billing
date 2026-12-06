@@ -25,6 +25,12 @@ class Settings(TimestampedBase):
     bank_name: Mapped[str | None] = mapped_column(String, nullable=True)
     bank_account_number: Mapped[str | None] = mapped_column(String, nullable=True)
     bank_ifsc: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Optional "fetch field corners from survey number" shortcut
+    # (app/services/survey_lookup.py) -- null/empty provider means the
+    # feature is off and every scheme file falls back to the existing
+    # manual map-tapping flow, unaffected. Never required.
+    survey_lookup_provider: Mapped[str | None] = mapped_column(String, nullable=True)
+    survey_lookup_api_key: Mapped[str | None] = mapped_column(String, nullable=True)
 
 
 class District(TimestampedBase):

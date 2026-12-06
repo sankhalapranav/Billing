@@ -481,6 +481,8 @@ class SettingsOut(ORMModel):
     bank_name: str | None
     bank_account_number: str | None
     bank_ifsc: str | None
+    survey_lookup_provider: str | None
+    survey_lookup_api_key: str | None
 
 
 class SettingsIn(BaseModel):
@@ -498,6 +500,8 @@ class SettingsIn(BaseModel):
     bank_name: str | None = None
     bank_account_number: str | None = None
     bank_ifsc: str | None = None
+    survey_lookup_provider: str | None = None
+    survey_lookup_api_key: str | None = None
 
 
 # ---- Quotation Settings ----

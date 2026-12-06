@@ -97,6 +97,36 @@ export default function Settings() {
         </div>
       </div>
 
+      <div className="pk-card">
+        <div className="pk-card-title">Survey Number Lookup (optional)</div>
+        <p style={{ fontSize: 11.5, color: "var(--pk-text-muted)", marginTop: -6, marginBottom: 10 }}>
+          Lets the Farmer Filing wizard's "Fetch from Survey No." button auto-fill a plot's 4 corners from an
+          external land-records lookup, instead of tapping them on the map. Off by default -- manual map-tapping
+          always keeps working either way.
+        </p>
+        <div className="pk-field-grid">
+          <div className="pk-field">
+            <label>Provider</label>
+            <select
+              value={settings.survey_lookup_provider || ""}
+              onChange={(e) => setSettings({ ...settings, survey_lookup_provider: e.target.value || null })}
+            >
+              <option value="">Off</option>
+              <option value="legiscore">LegiScore</option>
+              <option value="mahabhumi">MahaBhumi (not yet supported)</option>
+            </select>
+          </div>
+          <div className="pk-field">
+            <label>API Key</label>
+            <input
+              type="password"
+              value={settings.survey_lookup_api_key || ""}
+              onChange={(e) => setSettings({ ...settings, survey_lookup_api_key: e.target.value })}
+            />
+          </div>
+        </div>
+      </div>
+
       <button className="pk-btn" onClick={save}>
         Save
       </button>
