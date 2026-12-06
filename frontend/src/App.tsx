@@ -29,6 +29,7 @@ import UnitConverter from "./pages/UnitConverter";
 import Vouchers from "./pages/Vouchers";
 import CashVoucher from "./pages/CashVoucher";
 import CreditDebitNotes from "./pages/CreditDebitNotes";
+import CompanyAccount from "./pages/CompanyAccount";
 
 const queryClient = new QueryClient();
 
@@ -63,6 +64,7 @@ export default function App() {
               <Route path="/vouchers" element={<Vouchers />} />
               <Route path="/cash-voucher" element={<CashVoucher />} />
               <Route path="/credit-debit-notes" element={<CreditDebitNotes />} />
+              <Route path="/company-account" element={<CompanyAccount />} />
               <Route path="/farmer-filing" element={<FarmerFilingList />} />
               <Route path="/farmer-filing/:id" element={<FarmerFilingWizard />} />
               <Route path="/drip-layout" element={<DripLayout />} />

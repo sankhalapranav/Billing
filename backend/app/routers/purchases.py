@@ -3,7 +3,7 @@ from fastapi.responses import HTMLResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import BoqItem, Purchase, PurchaseComponentItem, PurchaseItem, Settings, Supplier
+from app.models import BoqItem, CreditDebitNote, Purchase, PurchaseComponentItem, PurchaseItem, Settings, Supplier, Voucher
 from app.schemas import (
     GstrFilingIn,
     OpeningBalancesIn,
@@ -37,6 +37,100 @@ def create_supplier(payload: SupplierIn, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(supplier)
     return supplier
+
+
+@suppliers_router.get("/account-summary")
+def suppliers_account_summary(db: Session = Depends(get_db)):
+    """Company Account -- the reference app's own running account per
+    supplier/dealer: what we've bought from them (debit) against what
+    we've paid them (Voucher rows, party_type="supplier") and any debit
+    notes raised against their purchases (purchase returns), both
+    credit. Mirrors the Farmer Account aging ledger (app/routers/
+    farmers.py::farmer_ledger) but for the purchase side, and reuses
+    the same Voucher/CreditDebitNote tables rather than a parallel
+    payments store."""
+    suppliers = db.query(Supplier).order_by(Supplier.name).all()
+    if not suppliers:
+        return []
+    supplier_ids = [s.id for s in suppliers]
+
+    purchased_by_supplier: dict[int, int] = {}
+    for supplier_id, total in db.query(Purchase.supplier_id, Purchase.total_paise).filter(
+        Purchase.supplier_id.in_(supplier_ids)
+    ):
+        purchased_by_supplier[supplier_id] = purchased_by_supplier.get(supplier_id, 0) + total
+
+    paid_by_supplier: dict[int, int] = {}
+    for party_id, amount in db.query(Voucher.party_id, Voucher.amount_paise).filter(
+        Voucher.voucher_type == "payment", Voucher.party_type == "supplier", Voucher.party_id.in_(supplier_ids)
+    ):
+        paid_by_supplier[party_id] = paid_by_supplier.get(party_id, 0) + amount
+
+    purchase_to_supplier = dict(db.query(Purchase.id, Purchase.supplier_id).filter(Purchase.supplier_id.in_(supplier_ids)))
+    debit_notes_by_supplier: dict[int, int] = {}
+    for purchase_id, total in db.query(CreditDebitNote.purchase_id, CreditDebitNote.total_paise).filter(
+        CreditDebitNote.note_type == "debit", CreditDebitNote.purchase_id.in_(purchase_to_supplier.keys())
+    ):
+        supplier_id = purchase_to_supplier.get(purchase_id)
+        if supplier_id:
+            debit_notes_by_supplier[supplier_id] = debit_notes_by_supplier.get(supplier_id, 0) + total
+
+    rows = []
+    for s in suppliers:
+        purchased = purchased_by_supplier.get(s.id, 0)
+        paid = paid_by_supplier.get(s.id, 0)
+        debit_notes = debit_notes_by_supplier.get(s.id, 0)
+        rows.append(
+            {
+                "supplier_id": s.id,
+                "supplier_name": s.name,
+                "total_purchased_paise": purchased,
+                "total_paid_paise": paid,
+                "total_debit_notes_paise": debit_notes,
+                "balance_paise": purchased - paid - debit_notes,
+            }
+        )
+    rows.sort(key=lambda r: r["balance_paise"], reverse=True)
+    return rows
+
+
+@suppliers_router.get("/{supplier_id}/account")
+def supplier_account_ledger(supplier_id: int, db: Session = Depends(get_db)):
+    supplier = db.get(Supplier, supplier_id)
+    if not supplier:
+        raise HTTPException(404, "Supplier not found")
+
+    entries = []
+    for p in db.query(Purchase).filter(Purchase.supplier_id == supplier_id).all():
+        entries.append(
+            {"date": p.bill_date, "type": "purchase", "reference": p.bill_no, "debit_paise": p.total_paise, "credit_paise": 0}
+        )
+        for note in db.query(CreditDebitNote).filter(
+            CreditDebitNote.note_type == "debit", CreditDebitNote.purchase_id == p.id
+        ):
+            entries.append(
+                {
+                    "date": note.date,
+                    "type": "debit_note",
+                    "reference": note.note_number,
+                    "debit_paise": 0,
+                    "credit_paise": note.total_paise,
+                }
+            )
+    for v in db.query(Voucher).filter(
+        Voucher.voucher_type == "payment", Voucher.party_type == "supplier", Voucher.party_id == supplier_id
+    ):
+        entries.append(
+            {"date": v.date, "type": "payment", "reference": v.voucher_number, "debit_paise": 0, "credit_paise": v.amount_paise}
+        )
+
+    entries.sort(key=lambda e: e["date"])
+    balance = 0
+    for e in entries:
+        balance += e["debit_paise"] - e["credit_paise"]
+        e["balance_paise"] = balance
+
+    return {"supplier_id": supplier_id, "supplier_name": supplier.name, "entries": entries}
 
 
 @router.get("/api/purchases", response_model=list[PurchaseOut])

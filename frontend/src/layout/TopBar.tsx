@@ -16,6 +16,7 @@ const PAGE_TITLES: Record<string, [string, string]> = {
   "/vouchers": ["nav.vouchers", "Receipts & Vouchers"],
   "/cash-voucher": ["nav.cashVoucher", "Cash Voucher"],
   "/credit-debit-notes": ["nav.creditDebitNotes", "Credit/Debit Notes"],
+  "/company-account": ["nav.companyAccount", "Company Account"],
   "/farmer-filing": ["nav.farmerFiling", "Farmer Filing"],
   "/quotation-drafting": ["nav.quotationDrafting", "Quotation Drafting"],
   "/quotations": ["nav.quotations", "Quotations"],
