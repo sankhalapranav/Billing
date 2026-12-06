@@ -25,6 +25,7 @@ import Settings from "./pages/Settings";
 import DripLayout from "./pages/DripLayout";
 import SearchResults from "./pages/SearchResults";
 import PrintDocuments from "./pages/PrintDocuments";
+import UnitConverter from "./pages/UnitConverter";
 
 const queryClient = new QueryClient();
 
@@ -55,6 +56,7 @@ export default function App() {
               <Route path="/farmers" element={<FarmersDirectory />} />
               <Route path="/farmer-ledger" element={<FarmerLedger />} />
               <Route path="/print-documents" element={<PrintDocuments />} />
+              <Route path="/unit-converter" element={<UnitConverter />} />
               <Route path="/farmer-filing" element={<FarmerFilingList />} />
               <Route path="/farmer-filing/:id" element={<FarmerFilingWizard />} />
               <Route path="/drip-layout" element={<DripLayout />} />

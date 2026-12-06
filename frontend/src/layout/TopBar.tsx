@@ -12,6 +12,7 @@ const PAGE_TITLES: Record<string, [string, string]> = {
   "/farmers": ["nav.farmersDirectory", "Farmers"],
   "/farmer-ledger": ["nav.farmerLedger", "Farmer Account"],
   "/print-documents": ["nav.printDocuments", "Print Documents"],
+  "/unit-converter": ["nav.unitConverter", "Unit Converter"],
   "/farmer-filing": ["nav.farmerFiling", "Farmer Filing"],
   "/quotation-drafting": ["nav.quotationDrafting", "Quotation Drafting"],
   "/quotations": ["nav.quotations", "Quotations"],
