@@ -150,6 +150,10 @@ class SchemeFileIn(BaseModel):
 PRESANCTION_VALIDITY_DAYS = 30
 
 
+class StatusAdvanceIn(BaseModel):
+    date: str | None = None
+
+
 class UserBrief(ORMModel):
     """Just enough to display who did something -- never the password
     hash or even the username, so this is safe to nest into a response
@@ -190,6 +194,9 @@ class SchemeFileOut(ORMModel):
     last_saved_at: str | None
     presanction_recorded_by_user_id: int | None = None
     presanction_recorded_by: UserBrief | None = None
+    set_installed_date: str | None = None
+    subsidy_claimed_date: str | None = None
+    subsidy_received_date: str | None = None
     # Never stored -- computed fresh on every read from presanction_date,
     # same "never trust a cached figure" rule as the rest of this app
     # (stock balances, area calculations, ...).

@@ -9,10 +9,21 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.models import Farmer, FarmerDocument, LandParcel, Scheme, SchemeFile, SchemeSubsidyRate, User
 from app.routers.auth import current_user
-from app.schemas import SchemeFileIn, SchemeFileOut
+from app.routers.schemes import STATUS_STAGES
+from app.schemas import SchemeFileIn, SchemeFileOut, StatusAdvanceIn
 from app.services.numbering import next_scheme_file_number
 
 router = APIRouter(prefix="/api/scheme-files", tags=["scheme-files"])
+
+# Which stage each manual "advance" button moves a file into, and which
+# date field on the record remembers when the shop clicked it. Presanction
+# has its own richer endpoint (a letter upload, not just a date) so it is
+# deliberately not one of these.
+_STATUS_ADVANCE_DATE_FIELD = {
+    "set_installed": "set_installed_date",
+    "subsidy_claimed": "subsidy_claimed_date",
+    "subsidy_received": "subsidy_received_date",
+}
 
 UPLOAD_DIR = Path(__file__).resolve().parent.parent.parent / "uploads"
 UPLOAD_DIR.mkdir(exist_ok=True)
@@ -123,6 +134,36 @@ def checklist(file_id: int, db: Session = Depends(get_db)):
     if not parcel or len(parcel.corners) < 4:
         items.append("field_corners")
     return {"items": items}
+
+
+@router.post("/{file_id}/advance/{target_status}", response_model=SchemeFileOut)
+def advance_status(
+    file_id: int,
+    target_status: str,
+    payload: StatusAdvanceIn,
+    db: Session = Depends(get_db),
+):
+    """Moves a file one step through the post-presanction pipeline --
+    set_installed -> subsidy_claimed -> subsidy_received -- on a manual
+    button click, never automatically. Only the exact next stage after
+    the file's current one is accepted, so the shop can't skip a step or
+    click the same button twice."""
+    if target_status not in _STATUS_ADVANCE_DATE_FIELD:
+        raise HTTPException(400, "Not a manually-advanceable status")
+    sf = db.get(SchemeFile, file_id)
+    if not sf:
+        raise HTTPException(404, "Scheme file not found")
+
+    current_index = STATUS_STAGES.index(sf.status) if sf.status in STATUS_STAGES else -1
+    if STATUS_STAGES.index(target_status) != current_index + 1:
+        raise HTTPException(400, f"Can't move to {target_status} from {sf.status}")
+
+    setattr(sf, _STATUS_ADVANCE_DATE_FIELD[target_status], payload.date or datetime.now(timezone.utc).date().isoformat())
+    sf.status = target_status
+    sf.last_saved_at = datetime.now(timezone.utc).isoformat()
+    db.commit()
+    db.refresh(sf)
+    return sf
 
 
 @router.post("/{file_id}/presanction", response_model=SchemeFileOut)

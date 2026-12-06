@@ -80,6 +80,9 @@ export interface SchemeFile {
   presanction_recorded_by: { id: number; name: string } | null;
   presanction_valid_until: string | null;
   presanction_days_remaining: number | null;
+  set_installed_date: string | null;
+  subsidy_claimed_date: string | null;
+  subsidy_received_date: string | null;
 }
 
 export interface AppUser {

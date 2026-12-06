@@ -24,6 +24,7 @@ import { AddLocationInline } from "../features/farmer-filing/AddLocationInline";
 import { DocumentsPanel } from "../features/farmer-filing/DocumentsPanel";
 import { PapersPanel } from "../features/farmer-filing/PapersPanel";
 import { PresanctionPanel } from "../features/farmer-filing/PresanctionPanel";
+import { ApplicationStatusPanel } from "../features/farmer-filing/ApplicationStatusPanel";
 
 const STEPS = ["workflow.farmerField", "workflow.materialLayout", "workflow.reviewPapers"];
 
@@ -203,13 +204,17 @@ export default function FarmerFilingWizard() {
     }
   }
 
-  async function saveStep3() {
+  async function saveStep3(exit: boolean) {
     if (!schemeFile.id) return;
     setSaving(true);
     try {
       const sf = await api.put<SchemeFile>(`/api/scheme-files/${schemeFile.id}`, schemeFile);
       setSchemeFile(sf);
       setLastSaved(sf.last_saved_at);
+      if (exit) {
+        navigate("/farmer-filing");
+        return;
+      }
       const cl = await api.get<{ items: string[] }>(`/api/scheme-files/${sf.id}/checklist`);
       setChecklist(cl.items);
     } finally {
@@ -909,6 +914,10 @@ export default function FarmerFilingWizard() {
             <PresanctionPanel schemeFile={schemeFile as SchemeFile} onUpdated={(sf) => setSchemeFile(sf)} />
           )}
 
+          {schemeFile.id && (
+            <ApplicationStatusPanel schemeFile={schemeFile as SchemeFile} onUpdated={(sf) => setSchemeFile(sf)} />
+          )}
+
           <div className="pk-card">
             <div className="pk-card-title">{t("review.numbersDates")}</div>
             <div className="pk-field-grid">
@@ -953,7 +962,7 @@ export default function FarmerFilingWizard() {
 
           {schemeFile.id && (
             <div className="pk-card">
-              <PapersPanel schemeFileId={schemeFile.id} />
+              <PapersPanel schemeFileId={schemeFile.id} status={schemeFile.status} />
             </div>
           )}
 
@@ -961,9 +970,14 @@ export default function FarmerFilingWizard() {
             <button className="pk-btn secondary" onClick={() => setStep(2)}>
               {t("common.previous")}
             </button>
-            <button className="pk-btn" onClick={saveStep3} disabled={saving}>
-              {saving ? t("common.saving") : t("common.save")}
-            </button>
+            <div style={{ display: "flex", gap: 10 }}>
+              <button className="pk-btn secondary" onClick={() => saveStep3(false)} disabled={saving}>
+                {saving ? t("common.saving") : t("common.save")}
+              </button>
+              <button className="pk-btn" onClick={() => saveStep3(true)} disabled={saving}>
+                {saving ? t("common.saving") : t("common.saveAndExit")}
+              </button>
+            </div>
           </div>
         </div>
       )}

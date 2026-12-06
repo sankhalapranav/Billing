@@ -36,6 +36,9 @@ class SchemeFile(TimestampedBase):
     # POST /scheme-files/{id}/presanction is called; never reassigned by
     # a later edit of the same filing.
     presanction_recorded_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    set_installed_date: Mapped[str | None] = mapped_column(String, nullable=True)
+    subsidy_claimed_date: Mapped[str | None] = mapped_column(String, nullable=True)
+    subsidy_received_date: Mapped[str | None] = mapped_column(String, nullable=True)
     bill_number: Mapped[str | None] = mapped_column(String, nullable=True)
     bill_date: Mapped[str | None] = mapped_column(String, nullable=True)
     completion_date: Mapped[str | None] = mapped_column(String, nullable=True)

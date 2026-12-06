@@ -8,8 +8,9 @@ interface PaperType {
   label: string;
 }
 
-export function PapersPanel({ schemeFileId }: { schemeFileId: number }) {
+export function PapersPanel({ schemeFileId, status }: { schemeFileId: number; status?: string }) {
   const { t } = useTranslation();
+  const presanctionDone = status != null && status !== "being_prepared";
   // Every government paper is fixed legal text -- Marathi only, no
   // language choice. The Tax Invoice is the shop's own commercial
   // document, so it alone gets a print-language toggle.
@@ -32,6 +33,20 @@ export function PapersPanel({ schemeFileId }: { schemeFileId: number }) {
   return (
     <div>
       <div className="pk-card-title">{t("review.papers")}</div>
+      {status != null && (
+        <div
+          className="pk-checklist-item"
+          style={
+            presanctionDone
+              ? { background: "var(--pk-teal-light)", color: "var(--pk-teal-dark)", marginBottom: 10 }
+              : { color: "var(--pk-text-muted)", marginBottom: 10 }
+          }
+        >
+          {presanctionDone
+            ? "Pre-sanction received — these papers are ready to generate now."
+            : "These papers are normally generated once the pre-sanction letter arrives."}
+        </div>
+      )}
       <div
         style={{
           display: "flex",
