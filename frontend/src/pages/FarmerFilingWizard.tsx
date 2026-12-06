@@ -139,7 +139,10 @@ export default function FarmerFilingWizard() {
       (async () => {
         const sf = await api.get<SchemeFile>(`/api/scheme-files/${params.id}`);
         setSchemeFile(sf);
-        setDesignId(null);
+        api
+          .get<{ id: number }>(`/api/scheme-files/${sf.id}/design`)
+          .then((d) => setDesignId(d.id))
+          .catch(() => setDesignId(null));
         const f = await api.get<Farmer>(`/api/farmers/${sf.farmer_id}`);
         setFarmer(f);
         if (sf.land_parcel_id) {

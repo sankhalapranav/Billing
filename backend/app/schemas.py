@@ -228,6 +228,19 @@ class DesignOut(DesignIn, ORMModel):
     status: str
 
 
+class DesignComponentIn(BaseModel):
+    component_type: str
+    x_m: float
+    y_m: float
+    spec: str | None = None
+    qty: int = 1
+
+
+class DesignComponentOut(DesignComponentIn, ORMModel):
+    id: int
+    design_id: int
+
+
 # ---- BOQ ----
 class BoqItemIn(BaseModel):
     name: str

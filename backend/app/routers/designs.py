@@ -5,12 +5,91 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Crop, Design, DesignLine, Farmer, LandParcel, SchemeFile
-from app.schemas import DesignIn, DesignOut
+from app.models import Crop, Design, DesignComponent, DesignLine, Farmer, LandParcel, SchemeFile
+from app.schemas import DesignComponentIn, DesignComponentOut, DesignIn, DesignOut
 from app.services import geometry
 from app.services.design_engine import generate_design
 
 router = APIRouter(prefix="/api", tags=["designs"])
+
+
+@router.get("/designs/{design_id}")
+def get_design(design_id: int, db: Session = Depends(get_db)):
+    """Design + its persisted lines/components -- lets the interactive
+    canvas (DesignPanel.tsx) restore a previously generated layout and
+    its manually placed valves/filters/grommets/takeoffs when the
+    operator reopens a scheme file, instead of only ever showing the
+    in-memory result of the /generate call that just ran."""
+    design = db.get(Design, design_id)
+    if not design:
+        raise HTTPException(404, "Design not found")
+    lines = db.query(DesignLine).filter(DesignLine.design_id == design_id).all()
+    components = db.query(DesignComponent).filter(DesignComponent.design_id == design_id).all()
+    return {
+        "id": design.id,
+        "scheme_file_id": design.scheme_file_id,
+        "status": design.status,
+        "estimated_plants": design.estimated_plants,
+        "estimated_drippers": design.estimated_drippers,
+        "laterals": [
+            {"points": json.loads(ln.geometry_json), "length_m": ln.length_m}
+            for ln in lines
+            if ln.line_type == "lateral"
+        ],
+        "submains": [
+            {"points": json.loads(ln.geometry_json), "length_m": ln.length_m}
+            for ln in lines
+            if ln.line_type == "submain"
+        ],
+        "components": components,
+    }
+
+
+@router.post("/designs/{design_id}/components", response_model=DesignComponentOut)
+def add_component(design_id: int, payload: DesignComponentIn, db: Session = Depends(get_db)):
+    design = db.get(Design, design_id)
+    if not design:
+        raise HTTPException(404, "Design not found")
+    component = DesignComponent(design_id=design_id, **payload.model_dump())
+    db.add(component)
+    db.commit()
+    db.refresh(component)
+    return component
+
+
+@router.put("/designs/{design_id}/components/{component_id}", response_model=DesignComponentOut)
+def update_component(design_id: int, component_id: int, payload: DesignComponentIn, db: Session = Depends(get_db)):
+    component = db.get(DesignComponent, component_id)
+    if not component or component.design_id != design_id:
+        raise HTTPException(404, "Component not found")
+    for k, v in payload.model_dump().items():
+        setattr(component, k, v)
+    db.commit()
+    db.refresh(component)
+    return component
+
+
+@router.delete("/designs/{design_id}/components/{component_id}")
+def delete_component(design_id: int, component_id: int, db: Session = Depends(get_db)):
+    component = db.get(DesignComponent, component_id)
+    if not component or component.design_id != design_id:
+        raise HTTPException(404, "Component not found")
+    db.delete(component)
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/scheme-files/{file_id}/design", response_model=DesignOut)
+def get_design_for_scheme_file(file_id: int, db: Session = Depends(get_db)):
+    """So reopening a scheme file's wizard can resume the design that was
+    already generated for it -- without this, DesignPanel.tsx never
+    learns a design (and its persisted lines/manually placed
+    components) already exists, and the canvas looks empty until
+    Generate Design is pressed again."""
+    design = db.query(Design).filter(Design.scheme_file_id == file_id).first()
+    if not design:
+        raise HTTPException(404, "No design yet for this scheme file")
+    return design
 
 
 @router.post("/scheme-files/{file_id}/design", response_model=DesignOut)
