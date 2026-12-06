@@ -284,6 +284,7 @@
   "farmer.spacing": "अंतर",
   "farmer.rowSpacing": "ओळीतील अंतर (मी.)",
   "farmer.plantSpacing": "रोपातील अंतर (मी.)",
+  "farmer.lateralSize": "लॅटरल आकार",
   "farmer.irrigationSet": "सिंचन संच",
   "farmer.setType": "संचाचा प्रकार",
   "farmer.irrigationSource": "सिंचन स्रोत",

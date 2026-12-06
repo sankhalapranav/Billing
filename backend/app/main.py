@@ -14,6 +14,7 @@ from app.routers import (
     boq,
     credit_debit_notes,
     crops,
+    delivery_challans,
     designs,
     farmers,
     invoices,
@@ -112,6 +113,7 @@ app.include_router(reports.router)
 app.include_router(settings.router)
 app.include_router(vouchers.router)
 app.include_router(credit_debit_notes.router)
+app.include_router(delivery_challans.router)
 
 
 @app.get("/api/health")

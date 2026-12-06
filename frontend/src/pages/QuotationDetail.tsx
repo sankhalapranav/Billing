@@ -60,6 +60,7 @@ export default function QuotationDetail() {
   const [newFarmerMobile, setNewFarmerMobile] = useState("");
   const [areaHa, setAreaHa] = useState("");
   const [lateralSpacing, setLateralSpacing] = useState("1.20x0.60");
+  const [lateralSize, setLateralSize] = useState("");
   const [generating, setGenerating] = useState(false);
   const [generateError, setGenerateError] = useState<string | null>(null);
 
@@ -127,8 +128,9 @@ export default function QuotationDetail() {
     if (!area || area <= 0) return;
     setGenerating(true);
     try {
+      const sizeParam = lateralSize ? `&lateral_size=${lateralSize}` : "";
       const materials = await api.get<QuotationItem[]>(
-        `/api/quotations/materials-by-area?area_ha=${area}&lateral_spacing=${lateralSpacing}`
+        `/api/quotations/materials-by-area?area_ha=${area}&lateral_spacing=${lateralSpacing}${sizeParam}`
       );
       setItems(materials);
     } catch (e: any) {
@@ -229,6 +231,14 @@ export default function QuotationDetail() {
                       {s.replace("x", " x ")} m
                     </option>
                   ))}
+                </select>
+              </div>
+              <div className="pk-field">
+                <label>{t("farmer.lateralSize")}</label>
+                <select value={lateralSize} onChange={(e) => setLateralSize(e.target.value)}>
+                  <option value="">--</option>
+                  <option value="12mm">12mm</option>
+                  <option value="16mm">16mm</option>
                 </select>
               </div>
             </div>

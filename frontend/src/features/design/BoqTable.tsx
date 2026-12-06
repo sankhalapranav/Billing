@@ -62,11 +62,17 @@ export function BoqTable({
   onChange,
   productCategories,
   manufacturingCompany,
+  lateralSize,
 }: {
   items: BoqItem[];
   onChange: (items: BoqItem[]) => void;
   productCategories: ProductCategory[];
   manufacturingCompany?: ManufacturingCompany | null;
+  // Once the farmer's lateral diameter is fixed on the scheme file, the
+  // Lateral category's product dropdown only shows that diameter's
+  // variants (still several dripper-class/spacing choices within it) --
+  // every other category's products are never filtered by this.
+  lateralSize?: string | null;
 }) {
   const { t } = useTranslation();
 
@@ -170,15 +176,21 @@ export function BoqTable({
                       style={{ width: 140 }}
                     >
                       <option value="">--</option>
-                      {productCategories.map((cat) => (
-                        <optgroup key={cat.id} label={cat.name}>
-                          {cat.products.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.size_spec}
-                            </option>
-                          ))}
-                        </optgroup>
-                      ))}
+                      {productCategories.map((cat) => {
+                        const products =
+                          cat.name === "Lateral" && lateralSize
+                            ? cat.products.filter((p) => p.size_spec.startsWith(lateralSize))
+                            : cat.products;
+                        return (
+                          <optgroup key={cat.id} label={cat.name}>
+                            {products.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.size_spec}
+                              </option>
+                            ))}
+                          </optgroup>
+                        );
+                      })}
                     </select>
                   </td>
                   <td>

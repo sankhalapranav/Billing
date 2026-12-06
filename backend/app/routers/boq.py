@@ -6,7 +6,7 @@ from app.models import BoqItem, Design, DesignLine, SchemeFile
 from app.schemas import BoqItemIn, BoqItemOut
 from app.services import pipe_lookup
 from app.services.boq_engine import suggest_boq_lines
-from app.services.catalog_lookup import find_product as _find_product
+from app.services.catalog_lookup import find_lateral_product, find_product as _find_product
 from app.services.design_engine import DesignResult
 
 router = APIRouter(prefix="/api/scheme-files/{file_id}/boq", tags=["boq"])
@@ -41,17 +41,26 @@ def replace_boq(file_id: int, items: list[BoqItemIn], db: Session = Depends(get_
 
 
 @router.post("/from-area-lookup", response_model=list[BoqItemOut])
-def from_area_lookup(file_id: int, lateral_spacing: str, db: Session = Depends(get_db)):
+def from_area_lookup(file_id: int, lateral_spacing: str, lateral_size: str | None = None, db: Session = Depends(get_db)):
     """Auto-fill the Fixed Cost pipe/lateral/valve rows straight from the
     dealer's own Area(ha) -> material reference table -- no field polygon
     or map corners required. This is the "does it trigger automatically"
     path: call it whenever Area and lateral spacing are known, e.g. right
-    after Step 1 is saved, or whenever either value changes."""
+    after Step 1 is saved, or whenever either value changes.
+
+    lateral_size (e.g. "12mm"/"16mm"), when passed, both drives the
+    Lateral row's product auto-link below and fixes itself onto the
+    scheme file the first time it's seen -- the same diameter is reused
+    on every later BOQ edit for this file without asking again."""
     sf = db.get(SchemeFile, file_id)
     if not sf:
         raise HTTPException(404, "Scheme file not found")
     if not sf.irrigation_area_ha:
         raise HTTPException(400, "Set the Drip Installation Area (ha) first.")
+
+    if lateral_size and not sf.lateral_size:
+        sf.lateral_size = lateral_size
+    lateral_size = sf.lateral_size
 
     try:
         result = pipe_lookup.lookup(sf.irrigation_area_ha, lateral_spacing)
@@ -91,22 +100,25 @@ def from_area_lookup(file_id: int, lateral_spacing: str, db: Session = Depends(g
         out.append(row)
         sort_order += 1
 
-    # Not auto-linked to a product: the lookup table only ever names a
-    # row/lateral *spacing* (e.g. "1.20 x 0.60"), which has no honest
-    # correspondence to a Lateral product's own dripper class/size in the
-    # catalog -- guessing which one the shop means would be worse than
-    # leaving it for the operator to pick via the BOQ table's own Product
-    # column.
+    # Auto-linked only once the farmer's lateral diameter is actually
+    # fixed on this file (sf.lateral_size) -- before that, the lookup
+    # table only ever names a row/lateral *spacing* (e.g. "1.20 x 0.60"),
+    # which has no honest correspondence to a Lateral product's own
+    # dripper class/size in the catalog, so it's left for the operator to
+    # pick via the BOQ table's own Product column.
+    lateral_product = find_lateral_product(db, lateral_size) if lateral_size else None
+    lateral_rate = lateral_product.default_rate_paise if lateral_product else 0
     lateral_row = BoqItem(
         scheme_file_id=file_id,
         name="Lateral",
-        size_spec=f"Spacing {result.lateral_spacing_label.replace('x', ' x ')} m",
+        size_spec=lateral_product.size_spec if lateral_product else f"Spacing {result.lateral_spacing_label.replace('x', ' x ')} m",
         quantity=result.lateral_length_m,
         unit="m",
-        rate_paise=0,
-        amount_paise=0,
+        rate_paise=lateral_rate,
+        amount_paise=round(result.lateral_length_m * lateral_rate),
         section="fixed_cost",
         sort_order=sort_order,
+        product_id=lateral_product.id if lateral_product else None,
     )
     db.add(lateral_row)
     out.append(lateral_row)

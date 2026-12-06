@@ -25,6 +25,7 @@ import { DocumentsPanel } from "../features/farmer-filing/DocumentsPanel";
 import { PapersPanel } from "../features/farmer-filing/PapersPanel";
 import { PresanctionPanel } from "../features/farmer-filing/PresanctionPanel";
 import { ApplicationStatusPanel } from "../features/farmer-filing/ApplicationStatusPanel";
+import { DeliveryChallanPanel } from "../features/farmer-filing/DeliveryChallanPanel";
 
 const STEPS = ["workflow.farmerField", "workflow.materialLayout", "workflow.reviewPapers"];
 
@@ -251,12 +252,15 @@ export default function FarmerFilingWizard() {
     const area = schemeFile.irrigation_area_ha;
     if (step !== 2 || !schemeFile.id || !area || !spacingKey) return;
 
-    const key = `${schemeFile.id}:${area}:${spacingKey}`;
+    const key = `${schemeFile.id}:${area}:${spacingKey}:${schemeFile.lateral_size || ""}`;
     if (lastAutoBoqKey.current === key) return;
     lastAutoBoqKey.current = key;
 
+    const lateralSizeParam = schemeFile.lateral_size ? `&lateral_size=${schemeFile.lateral_size}` : "";
     api
-      .post<BoqItem[]>(`/api/scheme-files/${schemeFile.id}/boq/from-area-lookup?lateral_spacing=${spacingKey}`)
+      .post<BoqItem[]>(
+        `/api/scheme-files/${schemeFile.id}/boq/from-area-lookup?lateral_spacing=${spacingKey}${lateralSizeParam}`
+      )
       .then((items) => {
         setBoqItems(items);
         setAutoBoqNote(`Auto-filled from the ${spacingKey.replace("x", " x ")} m area table for ${area} ha.`);
@@ -264,7 +268,14 @@ export default function FarmerFilingWizard() {
       .catch(() => {
         /* e.g. area outside the table's 0.20-5.00 ha range -- leave BOQ as-is */
       });
-  }, [step, schemeFile.id, schemeFile.irrigation_area_ha, schemeFile.row_spacing_m, schemeFile.plant_spacing_m]);
+  }, [
+    step,
+    schemeFile.id,
+    schemeFile.irrigation_area_ha,
+    schemeFile.row_spacing_m,
+    schemeFile.plant_spacing_m,
+    schemeFile.lateral_size,
+  ]);
 
   async function saveBoq(items: BoqItem[]) {
     setBoqItems(items);
@@ -484,6 +495,17 @@ export default function FarmerFilingWizard() {
                   value={schemeFile.plant_spacing_m ?? ""}
                   onChange={(e) => setSchemeFile({ ...schemeFile, plant_spacing_m: Number(e.target.value) })}
                 />
+              </div>
+              <div className="pk-field">
+                <label>{t("farmer.lateralSize")}</label>
+                <select
+                  value={schemeFile.lateral_size || ""}
+                  onChange={(e) => setSchemeFile({ ...schemeFile, lateral_size: e.target.value || null })}
+                >
+                  <option value="">--</option>
+                  <option value="12mm">12mm</option>
+                  <option value="16mm">16mm</option>
+                </select>
               </div>
             </div>
           </div>
@@ -794,6 +816,7 @@ export default function FarmerFilingWizard() {
               onChange={saveBoq}
               productCategories={productCategories.data || []}
               manufacturingCompany={(companies.data || []).find((c) => c.id === schemeFile.manufacturing_company_id) || null}
+              lateralSize={schemeFile.lateral_size}
             />
           </div>
 
@@ -957,6 +980,12 @@ export default function FarmerFilingWizard() {
           {farmer.id && (
             <div className="pk-card">
               <DocumentsPanel farmerId={farmer.id} />
+            </div>
+          )}
+
+          {schemeFile.id && (
+            <div className="pk-card">
+              <DeliveryChallanPanel schemeFileId={schemeFile.id} boqItems={boqItems} />
             </div>
           )}
 

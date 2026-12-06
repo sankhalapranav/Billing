@@ -9,7 +9,7 @@ from app.db import get_db
 from app.models import Farmer, Invoice, InvoiceItem, Quotation, QuotationItem, Settings
 from app.schemas import QuotationIn, QuotationItemIn, QuotationOut
 from app.services import pipe_lookup
-from app.services.catalog_lookup import find_product
+from app.services.catalog_lookup import find_lateral_product, find_product
 from app.services.ledger import current_financial_year
 from app.services.numbering import next_invoice_number, next_quotation_number
 from app.services.quotation_engine import LineItem, compute_totals
@@ -92,7 +92,7 @@ def create_quotation(payload: QuotationIn, db: Session = Depends(get_db)):
 
 
 @router.get("/materials-by-area", response_model=list[QuotationItemIn])
-def materials_by_area(area_ha: float, lateral_spacing: str, db: Session = Depends(get_db)):
+def materials_by_area(area_ha: float, lateral_spacing: str, lateral_size: str | None = None, db: Session = Depends(get_db)):
     """The Quick Quotation flow's own material list -- the same dealer
     Area(ha) reference table `boq.py::from_area_lookup` uses, but returned
     as ready-to-save quotation line items directly, since a Quick
@@ -123,16 +123,20 @@ def materials_by_area(area_ha: float, lateral_spacing: str, db: Session = Depend
         )
         sort_order += 1
 
-    # Not auto-linked to a product, same reasoning as boq.py's own
-    # from-area-lookup: the table only names a lateral *spacing*
-    # (e.g. "1.20 x 0.60"), which has no honest correspondence to a
-    # lateral product's own dripper-class size in the catalog.
+    # Auto-linked only once a lateral diameter is actually given -- same
+    # reasoning as boq.py's own from-area-lookup: the table only names a
+    # lateral *spacing* (e.g. "1.20 x 0.60") on its own, which has no
+    # honest correspondence to a lateral product's own dripper-class size
+    # in the catalog.
+    lateral_product = find_lateral_product(db, lateral_size) if lateral_size else None
     items.append(
         QuotationItemIn(
-            description=f"Lateral - Spacing {result.lateral_spacing_label.replace('x', ' x ')} m",
+            product_id=lateral_product.id if lateral_product else None,
+            description=f"Lateral - Spacing {result.lateral_spacing_label.replace('x', ' x ')} m"
+            + (f" ({lateral_product.size_spec})" if lateral_product else ""),
             quantity=result.lateral_length_m,
             unit="m",
-            rate_paise=0,
+            rate_paise=lateral_product.default_rate_paise if lateral_product else 0,
             sort_order=sort_order,
         )
     )

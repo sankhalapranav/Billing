@@ -7,7 +7,17 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from app.models import Crop, Farmer, LandParcel, ManufacturingCompany, Quotation, Scheme, SchemeFile, Settings
+from app.models import (
+    Crop,
+    DeliveryChallan,
+    Farmer,
+    LandParcel,
+    ManufacturingCompany,
+    Quotation,
+    Scheme,
+    SchemeFile,
+    Settings,
+)
 
 # Font stack: Calibri first (a real Windows/Office font, present on
 # every customer PC this desktop build actually ships to -- see
@@ -209,4 +219,46 @@ def render_quotation(quotation: Quotation, db: Session) -> str:
 {f'<tr><td colspan="4"></td><td>Deposited by Farmer</td><td class="right">{rupees(quotation.amount_deposited_paise)}</td></tr><tr><td colspan="4"></td><td><b>Balance Due</b></td><td class="right"><b>{rupees(quotation.farmer_payable_paise - quotation.amount_deposited_paise)}</b></td></tr>' if quotation.amount_deposited_paise else ''}
 </table>
 <div class="terms">{terms_html}</div>
+</body></html>"""
+
+
+def render_delivery_challan(challan: DeliveryChallan, db: Session) -> str:
+    """Proof of what was actually handed to the farmer -- items and
+    quantities only. Deliberately has no rate/amount/total column
+    anywhere on this document; that's what the Quotation/Invoice are
+    for."""
+    farmer = db.get(Farmer, challan.farmer_id)
+    scheme_file = db.get(SchemeFile, challan.scheme_file_id)
+    settings = db.query(Settings).first()
+
+    rows = "".join(
+        f"<tr><td>{i+1}</td><td>{item.description}</td><td>{item.quantity:g}</td><td>{item.unit}</td></tr>"
+        for i, item in enumerate(challan.items)
+    )
+
+    return f"""<!doctype html><html><head><meta charset="utf-8">
+<title>Delivery Challan {challan.challan_number}</title>
+<style>{PRINT_CSS}</style></head><body>
+<div class="no-print">
+  <button class="btn" onclick="window.print()">Print</button>
+  <button class="btn" onclick="window.print()">Save PDF</button>
+</div>
+<h1>{settings.shop_name if settings else 'Pushkar Irrigation'}</h1>
+<div class="subtitle">{settings.address if settings else ''} · {settings.mobile if settings else ''}</div>
+<h2 style="text-align:center;font-size:14px;">DELIVERY CHALLAN — {challan.challan_number}</h2>
+<table>
+<tr><td><b>Farmer</b><br>{farmer.name if farmer else ''}<br>{farmer.mobile if farmer else ''}</td>
+<td><b>Date</b><br>{challan.date}</td>
+<td><b>File No.</b><br>{scheme_file.file_number if scheme_file else '-'}</td></tr>
+</table>
+<table>
+<thead><tr><th>#</th><th>Material</th><th>Qty</th><th>Unit</th></tr></thead>
+<tbody>{rows}</tbody>
+</table>
+{f'<div class="terms">{challan.note}</div>' if challan.note else ''}
+<div class="terms" style="margin-top:14px;">Received the above material in good condition.</div>
+<table style="margin-top:28px;border:none;"><tr style="border:none;">
+<td style="border:none;width:50%;">&nbsp;</td>
+<td style="border:none;text-align:right;">Farmer's Signature</td>
+</tr></table>
 </body></html>"""

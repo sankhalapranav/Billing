@@ -26,6 +26,14 @@ def test_materials_by_area_links_real_products_same_as_boq(client):
     assert lateral["rate_paise"] == 0
 
 
+def test_materials_by_area_links_lateral_once_a_size_is_given(client):
+    items = client.get(
+        "/api/quotations/materials-by-area?area_ha=1.21&lateral_spacing=1.20x0.60&lateral_size=12mm"
+    ).json()
+    lateral = next(i for i in items if i["description"].startswith("Lateral"))
+    assert lateral["product_id"] is not None
+
+
 def test_materials_by_area_rejects_unknown_spacing(client):
     resp = client.get("/api/quotations/materials-by-area?area_ha=1.21&lateral_spacing=nonsense")
     assert resp.status_code == 400

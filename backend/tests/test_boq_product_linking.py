@@ -29,6 +29,44 @@ def test_lateral_row_stays_unlinked_no_honest_product_match(client):
     assert lateral["rate_paise"] == 0
 
 
+def test_lateral_row_auto_links_once_lateral_size_is_fixed_on_the_file(client):
+    """Once the farmer's lateral diameter is fixed on the scheme file
+    (lateral_size), from-area-lookup can honestly auto-link the Lateral
+    row to a real catalog product of that diameter -- the earlier "no
+    honest match" objection only held when the diameter itself was
+    unknown."""
+    sf = _build_test_file(client)
+    client.put(f"/api/scheme-files/{sf['id']}", json={**sf, "lateral_size": "16mm"})
+
+    boq = client.post(f"/api/scheme-files/{sf['id']}/boq/from-area-lookup?lateral_spacing=1.20x0.60").json()
+    lateral = next(r for r in boq if r["name"] == "Lateral")
+    assert lateral["product_id"] is not None
+    assert lateral["size_spec"].startswith("16mm")
+
+
+def test_lateral_size_param_fixes_itself_onto_the_file_on_first_use(client):
+    """The wizard passes lateral_size on the from-area-lookup call itself
+    (the quotation/material-drafting step), not via a separate save --
+    this is what actually "fixes" the choice onto the file the first
+    time it's seen, and a later call with no lateral_size still reuses
+    it rather than losing it."""
+    sf = _build_test_file(client)
+    assert sf["lateral_size"] is None
+
+    client.post(f"/api/scheme-files/{sf['id']}/boq/from-area-lookup?lateral_spacing=1.20x0.60&lateral_size=12mm")
+    fetched = client.get(f"/api/scheme-files/{sf['id']}").json()
+    assert fetched["lateral_size"] == "12mm"
+
+    # A later call with no lateral_size at all still uses the fixed one,
+    # and a different value passed later never overwrites it.
+    boq = client.post(
+        f"/api/scheme-files/{sf['id']}/boq/from-area-lookup?lateral_spacing=1.20x0.60&lateral_size=16mm"
+    ).json()
+    lateral = next(r for r in boq if r["name"] == "Lateral")
+    assert lateral["size_spec"].startswith("12mm")
+    assert client.get(f"/api/scheme-files/{sf['id']}").json()["lateral_size"] == "12mm"
+
+
 def test_pipe_size_with_no_rate_on_file_links_product_but_rate_stays_zero(client):
     """90mm/50mm Pipe products exist in the catalog but have no rate
     entered yet (seed data) -- linking must never invent one."""

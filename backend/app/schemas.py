@@ -130,6 +130,7 @@ class SchemeFileIn(BaseModel):
     row_spacing_m: float | None = None
     plant_spacing_m: float | None = None
     irrigation_set_type: str | None = None
+    lateral_size: str | None = None
     irrigation_source: str | None = None
     power_source: str | None = None
     soil_type: str | None = None
@@ -176,6 +177,7 @@ class SchemeFileOut(ORMModel):
     row_spacing_m: float | None
     plant_spacing_m: float | None
     irrigation_set_type: str | None
+    lateral_size: str | None
     irrigation_source: str | None
     power_source: str | None
     soil_type: str | None
@@ -364,6 +366,39 @@ class InvoiceOut(ORMModel):
     paid_paise: int
     balance_paise: int
     status: str
+
+
+# ---- Delivery Challan ----
+# Deliberately no rate/amount anywhere here -- a delivery challan records
+# what left the shop for the farmer, never what it costs (that stays on
+# the Quotation/Invoice).
+class DeliveryChallanItemIn(BaseModel):
+    product_id: int | None = None
+    description: str
+    quantity: float
+    unit: str = "No."
+    sort_order: int = 0
+
+
+class DeliveryChallanItemOut(DeliveryChallanItemIn, ORMModel):
+    id: int
+
+
+class DeliveryChallanIn(BaseModel):
+    scheme_file_id: int
+    date: str
+    note: str | None = None
+    items: list[DeliveryChallanItemIn] = []
+
+
+class DeliveryChallanOut(ORMModel):
+    id: int
+    scheme_file_id: int
+    farmer_id: int
+    challan_number: str
+    date: str
+    note: str | None
+    items: list[DeliveryChallanItemOut] = []
 
 
 # ---- Suppliers / purchases ----

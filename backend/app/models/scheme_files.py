@@ -19,6 +19,11 @@ class SchemeFile(TimestampedBase):
     row_spacing_m: Mapped[float | None] = mapped_column(Float, nullable=True)
     plant_spacing_m: Mapped[float | None] = mapped_column(Float, nullable=True)
     irrigation_set_type: Mapped[str | None] = mapped_column(String, nullable=True)
+    # The lateral pipe diameter the farmer picked during quotation drafting
+    # (e.g. "12mm"/"16mm") -- fixed onto the file once set and reused from
+    # then on to auto-link/auto-filter the BOQ's Lateral-category product,
+    # instead of asking the operator to pick it fresh on every BOQ edit.
+    lateral_size: Mapped[str | None] = mapped_column(String, nullable=True)
     irrigation_source: Mapped[str | None] = mapped_column(String, nullable=True)
     power_source: Mapped[str | None] = mapped_column(String, nullable=True)
     soil_type: Mapped[str | None] = mapped_column(String, nullable=True)

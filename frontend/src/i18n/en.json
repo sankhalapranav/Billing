@@ -284,6 +284,7 @@
   "farmer.spacing": "Spacing",
   "farmer.rowSpacing": "Row Spacing (m)",
   "farmer.plantSpacing": "Plant Spacing (m)",
+  "farmer.lateralSize": "Lateral Size",
   "farmer.irrigationSet": "Irrigation Set",
   "farmer.setType": "Type of Set",
   "farmer.irrigationSource": "Irrigation Source",

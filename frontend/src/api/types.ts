@@ -60,6 +60,7 @@ export interface SchemeFile {
   row_spacing_m: number | null;
   plant_spacing_m: number | null;
   irrigation_set_type: string | null;
+  lateral_size: string | null;
   irrigation_source: string | null;
   power_source: string | null;
   soil_type: string | null;
@@ -83,6 +84,25 @@ export interface SchemeFile {
   set_installed_date: string | null;
   subsidy_claimed_date: string | null;
   subsidy_received_date: string | null;
+}
+
+export interface DeliveryChallanItem {
+  id: number;
+  product_id: number | null;
+  description: string;
+  quantity: number;
+  unit: string;
+  sort_order: number;
+}
+
+export interface DeliveryChallan {
+  id: number;
+  scheme_file_id: number;
+  farmer_id: number;
+  challan_number: string;
+  date: string;
+  note: string | null;
+  items: DeliveryChallanItem[];
 }
 
 export interface AppUser {
