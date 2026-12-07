@@ -36,7 +36,7 @@ def require_owner(user: User = Depends(current_user)) -> User:
     return user
 
 
-def _start_session(response: Response, db: Session, user: User) -> None:
+def _start_session(response: Response, db: Session, user: User) -> str:
     session = create_session(db, user)
     response.set_cookie(
         SESSION_COOKIE_NAME,
@@ -47,9 +47,10 @@ def _start_session(response: Response, db: Session, user: User) -> None:
         max_age=30 * 24 * 3600,
         path="/",
     )
+    return session.token
 
 
-def _me_out(user: User) -> MeOut:
+def _me_out(user: User, token: str | None = None) -> MeOut:
     return MeOut(
         id=user.id,
         username=user.username,
@@ -57,6 +58,7 @@ def _me_out(user: User) -> MeOut:
         role=user.role,
         is_active=user.is_active,
         has_default_password=has_default_password(user),
+        token=token,
     )
 
 
@@ -67,8 +69,8 @@ def login(payload: LoginIn, response: Response, db: Session = Depends(get_db)):
         raise HTTPException(401, "Incorrect username or password")
     if not user.is_active:
         raise HTTPException(401, "Incorrect username or password")
-    _start_session(response, db, user)
-    return _me_out(user)
+    token = _start_session(response, db, user)
+    return _me_out(user, token)
 
 
 @router.post("/register", response_model=MeOut)
@@ -92,8 +94,8 @@ def register(payload: UserRegisterIn, response: Response, db: Session = Depends(
     db.add(user)
     db.commit()
     db.refresh(user)
-    _start_session(response, db, user)
-    return _me_out(user)
+    token = _start_session(response, db, user)
+    return _me_out(user, token)
 
 
 @router.post("/logout")

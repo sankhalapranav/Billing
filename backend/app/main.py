@@ -68,7 +68,28 @@ async def require_session(request: Request, call_next):
     if not path.startswith("/api/") or path in PUBLIC_API_PATHS:
         return await call_next(request)
 
+    # The cookie is what the desktop build's own browser window sends
+    # (same-origin, so SameSite=Lax cookies work fine). The Android app
+    # is a different story: it isn't served by this process at all (its
+    # assets are bundled into the APK), so every request it makes to the
+    # shop PC's address is cross-origin, and a plain-HTTP LAN connection
+    # can't use SameSite=None (that requires Secure/HTTPS) to carry a
+    # cookie cross-origin anyway. Authorization: Bearer sidesteps all of
+    # that -- the same opaque session token, just carried as a header
+    # the app attaches itself instead of one the browser manages.
     token = request.cookies.get(SESSION_COOKIE_NAME)
+    if not token:
+        auth_header = request.headers.get("authorization", "")
+        if auth_header.lower().startswith("bearer "):
+            token = auth_header[7:].strip()
+    if not token:
+        # A plain top-level navigation (window.open, used for every
+        # print/PDF/export link -- see frontend's api.printUrl) can't
+        # attach a custom header, only a cookie or a query string. Lets
+        # the Android app's print/export buttons work the same way the
+        # desktop build's do with its cookie.
+        token = request.query_params.get("token")
+
     db = SessionLocal()
     try:
         user = get_user_for_token(db, token) if token else None
@@ -84,7 +105,17 @@ async def require_session(request: Request, call_next):
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        # The Android app's own WebView origin (Capacitor's default for
+        # an app talking to a different host -- the shop PC's LAN
+        # address -- over plain HTTP, not a real web origin at all, but
+        # still the Origin header Capacitor's WebView sends).
+        "https://localhost",
+        "capacitor://localhost",
+        "http://localhost",
+    ],
     allow_methods=["*"],
     allow_headers=["*"],
     allow_credentials=True,

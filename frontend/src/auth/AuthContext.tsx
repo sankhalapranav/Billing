@@ -2,8 +2,18 @@ import { createContext, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Navigate } from "react-router-dom";
 import { api } from "../api/client";
+import { setAuthToken } from "../api/serverConfig";
 
-export type AuthUser = { id: number; username: string; name: string; role: string; has_default_password?: boolean };
+export type AuthUser = {
+  id: number;
+  username: string;
+  name: string;
+  role: string;
+  has_default_password?: boolean;
+  // Only ever present on the login/register response, not on plain
+  // /auth/me -- see app/schemas.py's MeOut.
+  token?: string | null;
+};
 
 type AuthState = {
   user: AuthUser | null;
@@ -42,6 +52,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   async function login(username: string, password: string) {
     const me = await api.post<AuthUser>("/api/auth/login", { username, password });
+    // No-op on desktop/web (me.token is always undefined there -- the
+    // browser's own cookie is already doing the job); on the Android app
+    // this is the only place that ever learns the session token at all.
+    setAuthToken(me.token);
     setUser(me);
   }
 
@@ -49,11 +63,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Always an "operator" account -- the request body has no role field
     // to grant anything else, and the backend ignores one even if sent.
     const me = await api.post<AuthUser>("/api/auth/register", { username, name, password });
+    setAuthToken(me.token);
     setUser(me);
   }
 
   async function logout() {
     await api.post("/api/auth/logout");
+    setAuthToken(null);
     setUser(null);
   }
 

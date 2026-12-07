@@ -351,9 +351,18 @@ def main() -> None:
 
     port = _free_port()
     url = f"http://127.0.0.1:{port}/"
+    # Read back by GET /api/settings/connection-info -- the app itself has
+    # no other way to know which port _free_port() actually landed on.
+    os.environ["PUSHKAR_ACTIVE_PORT"] = str(port)
 
     server_thread = threading.Thread(
-        target=lambda: uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning"),
+        # 0.0.0.0, not 127.0.0.1: this is also what the Android companion
+        # app connects to over the shop's WiFi (see app/routers/settings.py
+        # connection_info and README "Phone app" section) -- every /api/
+        # request still requires a valid login/session regardless of which
+        # address it arrived on, so this doesn't weaken that, it just lets
+        # a request from elsewhere on the LAN reach the login check at all.
+        target=lambda: uvicorn.run(app, host="0.0.0.0", port=port, log_level="warning"),
         daemon=True,
     )
     server_thread.start()

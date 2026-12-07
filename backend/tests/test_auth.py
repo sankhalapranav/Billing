@@ -105,6 +105,79 @@ def test_default_admin_password_is_flagged_until_changed(client):
     session.put("/api/auth/change-password", json={"current_password": "a-real-password", "new_password": "admin123"})
 
 
+def test_login_response_includes_a_bearer_token(client):
+    # The Android app has no browser-managed cookie jar to rely on (see
+    # app/main.py's require_session) -- login must hand back the raw
+    # session token in the response body so it has something to store and
+    # send itself as Authorization: Bearer.
+    session = _fresh_client()
+    login = session.post("/api/auth/login", json={"username": "admin", "password": "admin123"})
+    assert login.status_code == 200
+    token = login.json()["token"]
+    assert token and isinstance(token, str)
+
+    # And /auth/me -- which never issues a new session -- doesn't echo one.
+    assert session.get("/api/auth/me").json()["token"] is None
+
+
+def test_bearer_token_authenticates_without_any_cookie(client):
+    login = _fresh_client().post("/api/auth/login", json={"username": "admin", "password": "admin123"})
+    token = login.json()["token"]
+
+    # A client that never saw the Set-Cookie header at all (exactly the
+    # Android app's situation) can still authenticate using only the
+    # token from the login body.
+    anon = _fresh_client()
+    resp = anon.get("/api/farmers", headers={"Authorization": f"Bearer {token}"})
+    assert resp.status_code == 200
+    assert anon.cookies.get("session_token") is None
+
+
+def test_bearer_token_is_case_insensitive_and_rejects_garbage(client):
+    login = _fresh_client().post("/api/auth/login", json={"username": "admin", "password": "admin123"})
+    token = login.json()["token"]
+
+    anon = _fresh_client()
+    # "bearer" (lowercase scheme) must work the same as "Bearer".
+    resp = anon.get("/api/farmers", headers={"Authorization": f"bearer {token}"})
+    assert resp.status_code == 200
+
+    bad = _fresh_client().get("/api/farmers", headers={"Authorization": "Bearer not-a-real-token"})
+    assert bad.status_code == 401
+
+
+def test_token_query_param_authenticates_a_plain_navigation(client):
+    # Print/export links (window.open, see frontend's api.printUrl) can't
+    # attach an Authorization header -- the Android app authenticates
+    # those the same way a cookie-bearing one does, with ?token= instead.
+    login = _fresh_client().post("/api/auth/login", json={"username": "admin", "password": "admin123"})
+    token = login.json()["token"]
+
+    resp = _fresh_client().get(f"/api/farmers?token={token}")
+    assert resp.status_code == 200
+
+    bad = _fresh_client().get("/api/farmers?token=not-a-real-token")
+    assert bad.status_code == 401
+
+
+def test_logging_out_a_bearer_session_revokes_the_token(client):
+    # Logged in through the normal cookie-bearing path (so the client's
+    # own cookie jar holds the very token also returned in the body) --
+    # logging out through that same client deletes the session row
+    # server-side, which must kill the token everywhere, not just clear
+    # the one browser's cookie.
+    cookie_session = _fresh_client()
+    login = cookie_session.post("/api/auth/login", json={"username": "admin", "password": "admin123"})
+    token = login.json()["token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    assert _fresh_client().get("/api/farmers", headers=headers).status_code == 200
+
+    cookie_session.post("/api/auth/logout")
+
+    assert _fresh_client().get("/api/farmers", headers=headers).status_code == 401
+
+
 def test_a_freshly_registered_account_is_never_flagged(client):
     # Only the seeded "admin" username is ever checked against the known
     # default -- a brand new self-signup account picked its own password,

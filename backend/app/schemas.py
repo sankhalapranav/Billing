@@ -729,6 +729,11 @@ class MeOut(UserOut):
     # password happens to match a specific string isn't this app's
     # business to reveal.
     has_default_password: bool = False
+    # Only set on login/register, never on plain /auth/me -- a native
+    # client (the Android app) has nowhere else to learn its own session
+    # token from, since it can't rely on the cookie the browser-based
+    # desktop build uses instead (see app/main.py's require_session).
+    token: str | None = None
 
 
 class UserCreateIn(BaseModel):
