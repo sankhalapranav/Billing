@@ -52,8 +52,19 @@ jobs:
       # directly is both simpler and avoids that action's own flakiness.
       - name: Accept Android SDK licenses + install the platform this project targets
         run: |
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          # ANDROID_HOME is normally preset on this runner image (confirmed
+          # /usr/local/lib/android/sdk in an earlier run's own logs) -- the
+          # fallback is only for if that ever stops being true.
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          # So later steps (and Gradle itself) can just call `sdkmanager`
+          # or find platform-tools' `adb` without the full path too.
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Build the frontend (the same web app the APK bundles)
         working-directory: frontend
