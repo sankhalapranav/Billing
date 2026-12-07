@@ -39,25 +39,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      - name: Build frontend
-        working-directory: frontend
-        run: |
-          npm install
-          npm run build
-
-      - name: Install backend + build dependencies
+      - name: Install build dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r backend\requirements.txt
-          pip install pyinstaller pyinstaller-hooks-contrib
+          pip install pyinstaller
         shell: cmd
 
       - name: Build PushkarIrrigation.exe
@@ -67,14 +56,7 @@ jobs:
             --distpath dist_exe ^
             --workpath build\pyinstaller ^
             --specpath build ^
-            --paths backend ^
             --icon "%CD%\installer\pushkar.ico" ^
-            --add-data "%CD%\frontend\dist;frontend_dist" ^
-            --add-data "%CD%\backend\app\data;app\data" ^
-            --collect-submodules uvicorn ^
-            --exclude-module pytest ^
-            --exclude-module _pytest ^
-            --hidden-import app.main ^
             backend\desktop_app.py
 
       - name: Build Pushkar-Irrigation-Setup.exe
@@ -84,88 +66,88 @@ jobs:
             --distpath dist_exe ^
             --workpath build\pyinstaller_setup ^
             --specpath build ^
-            --paths backend ^
             --icon "%CD%\installer\pushkar.ico" ^
             --add-binary "%CD%\dist_exe\PushkarIrrigation.exe;." ^
             --add-binary "%CD%\installer\pushkar.ico;." ^
             backend\setup_app.py
 
-      - name: Smoke-test the built .exe actually starts and serves
+      - name: Confirm the live cloud backend is actually reachable
         shell: pwsh
         run: |
-          # No need to redirect LOCALAPPDATA here -- this runner's own
-          # default is already a fresh, ephemeral per-job profile.
-          #
-          # Polling up to a real timeout instead of a fixed sleep -- a
-          # fixed 8s was comfortably enough right up until it wasn't (the
-          # exe got a bit bigger once pypdf/cryptography were added as a
-          # dependency, and a single-shot check with no retry has no way
-          # to tell "genuinely broken" apart from "just needed two more
-          # seconds to self-extract this time"). Same fix, same reasoning
-          # as the installer step's own Wait-ForHealthyInstall below.
+          # desktop_app.py's CLOUD_URL points PushkarIrrigation.exe at this
+          # exact deployed backend -- this runner (unlike this project's own
+          # dev sandbox) has ordinary internet access, so this is the one
+          # place a real end-to-end check of the live Render/Neon
+          # deployment is actually possible. Login is exercised (not just
+          # /api/health) so a seeding failure on a cold database would also
+          # be caught here, not just discovered by an actual shop later.
+          $cloudUrl = "https://pushkar-irrigation-5cgv.onrender.com"
+          $resp = $null
+          $deadline = (Get-Date).AddSeconds(60)
+          while ((Get-Date) -lt $deadline) {
+            try {
+              $resp = Invoke-WebRequest -Uri "$cloudUrl/api/health" -UseBasicParsing -TimeoutSec 10
+              if ($resp.StatusCode -eq 200) { break }
+            } catch { $resp = $null }
+            Start-Sleep -Seconds 5
+          }
+          if (-not $resp -or $resp.StatusCode -ne 200) {
+            # Render's free plan spins a sleeping instance back up on the
+            # first request, which can take well over a minute -- a failure
+            # here is reported, not fatal to the whole workflow, since it
+            # says nothing about whether this build's own code is sound.
+            Write-Host "::warning::Cloud backend at $cloudUrl did not respond with 200 within 60s (it may just be waking up from a free-plan sleep) -- skipping the login check, continuing the build."
+          } else {
+            Write-Host "Cloud /api/health OK"
+            try {
+              Invoke-RestMethod -Uri "$cloudUrl/api/auth/login" -Method Post -ContentType "application/json" -TimeoutSec 15 `
+                -Body (@{ username = "admin"; password = "admin123" } | ConvertTo-Json) | Out-Null
+              Write-Host "Cloud login OK (admin/admin123 still the seeded default -- expected until a shop changes it)"
+            } catch {
+              Write-Host "::warning::Cloud login check failed: $($_.Exception.Message) -- a shop may have already changed the default password, which is not itself a problem."
+            }
+          }
+
+      - name: Smoke-test the built .exe opens its window
+        shell: pwsh
+        run: |
+          # There's no local server to poll any more (see desktop_app.py --
+          # it's just a thin launcher that opens the system browser at the
+          # cloud URL above and waits for that window to close). "Healthy"
+          # here means: the process is still alive (didn't crash/exit
+          # immediately), app.log shows it got as far as trying to open the
+          # browser with no [ERROR] line, and an actual Edge/Chrome child
+          # process was launched with the expected URL -- the one thing a
+          # bundling mistake (e.g. a missing stdlib module) could still
+          # break even though this launcher has no app code of its own left
+          # to fail at runtime.
+          $cloudUrl = "https://pushkar-irrigation-5cgv.onrender.com/"
+          $logPath = "$env:LOCALAPPDATA\PushkarIrrigation\app.log"
+          Remove-Item -Force -ErrorAction SilentlyContinue $logPath
+
           $proc = Start-Process -FilePath "dist_exe\PushkarIrrigation.exe" -PassThru
           $healthy = $false
           $deadline = (Get-Date).AddSeconds(45)
           while ((Get-Date) -lt $deadline) {
-            try {
-              $resp = Invoke-WebRequest -Uri "http://127.0.0.1:8000/api/health" -UseBasicParsing -TimeoutSec 3
-              if ($resp.StatusCode -eq 200) { $healthy = $true; break }
-            } catch { }
+            if ($proc.HasExited) { break }
+            $logText = if (Test-Path $logPath) { Get-Content $logPath -Raw } else { "" }
+            if ($logText -match "\[ERROR\]") { break }
+            $browserChild = Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
+              Where-Object { $_.CommandLine -like "*$cloudUrl*" }
+            if ($logText -match "Opening $([regex]::Escape($cloudUrl))" -and $browserChild) {
+              $healthy = $true
+              break
+            }
             Start-Sleep -Seconds 2
           }
           try {
-            if (-not $healthy) { throw "PushkarIrrigation.exe never responded to /api/health within 45s." }
-            Write-Host "Health check OK"
-
-            # The health check alone only proves uvicorn is up -- it says
-            # nothing about whether PyInstaller actually bundled everything
-            # the app needs at runtime. shapely/pyproj (native libraries,
-            # used for land-corner/map geometry) and the CSV reference
-            # tables under app/data (used for BOQ auto-fill from area) are
-            # both real, previously-flagged PyInstaller bundling risks --
-            # a build that's missing either would still pass the health
-            # check above and then fail silently/500 the moment a shop
-            # actually used those specific features, exactly the kind of
-            # "many things don't work" a plain health check can't catch.
-            # This drives the real API -- login, farmer, land parcel +
-            # corners (shapely/pyproj), BOQ from-area-lookup (CSV data),
-            # and a quotation -- the same way the frontend actually would.
-            $session = $null
-            Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/auth/login" -Method Post -ContentType "application/json" `
-              -Body (@{ username = "admin"; password = "admin123" } | ConvertTo-Json) -SessionVariable session | Out-Null
-            Write-Host "Login OK"
-
-            $farmer = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/farmers" -Method Post -ContentType "application/json" `
-              -WebSession $session -Body (@{ name = "CI Smoke Farmer"; mobile = "9999999999" } | ConvertTo-Json)
-            Write-Host "Farmer created: id=$($farmer.id)"
-
-            $parcel = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/land-parcels" -Method Post -ContentType "application/json" `
-              -WebSession $session -Body (@{ farmer_id = $farmer.id } | ConvertTo-Json)
-            $corners = @(
-              @{ corner = "NE"; latitude = 19.9975; longitude = 73.7898; sequence = 0 },
-              @{ corner = "SE"; latitude = 19.9965; longitude = 73.7898; sequence = 1 },
-              @{ corner = "SW"; latitude = 19.9965; longitude = 73.7888; sequence = 2 },
-              @{ corner = "NW"; latitude = 19.9975; longitude = 73.7888; sequence = 3 }
-            )
-            Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/land-parcels/$($parcel.id)/corners" -Method Put -ContentType "application/json" `
-              -WebSession $session -Body ($corners | ConvertTo-Json) | Out-Null
-            Write-Host "Land parcel corners set OK (shapely/pyproj geometry ran without error)"
-
-            $pocra = (Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/schemes" -WebSession $session) | Where-Object { $_.code -eq "POCRA" }
-            $schemeFile = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/scheme-files" -Method Post -ContentType "application/json" `
-              -WebSession $session -Body (@{ farmer_id = $farmer.id; scheme_id = $pocra.id; irrigation_area_ha = 1.0 } | ConvertTo-Json)
-            $boq = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/scheme-files/$($schemeFile.id)/boq/from-area-lookup?lateral_spacing=1.50x0.60" -Method Post -WebSession $session
-            if (-not $boq -or $boq.Count -eq 0) { throw "BOQ from-area-lookup returned no rows -- app/data CSV tables may not be bundled." }
-            Write-Host "BOQ from-area-lookup OK ($($boq.Count) rows -- app/data CSV tables are bundled correctly)"
-
-            $product = (Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/products/categories" -WebSession $session)[0].products[0]
-            $quote = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/quotations" -Method Post -ContentType "application/json" -WebSession $session -Body (@{
-              farmer_id = $farmer.id; scheme_id = $pocra.id; date = (Get-Date -Format "yyyy-MM-dd")
-              cgst_pct = 2.5; sgst_pct = 2.5; subsidy_pct = 0
-              items = @(@{ product_id = $product.id; description = "CI Smoke Item"; quantity = 1; unit = $product.unit; rate_paise = 1000; sort_order = 0 })
-            } | ConvertTo-Json -Depth 5)
-            if ($quote.grand_total_paise -le 0) { throw "Quotation total wasn't computed." }
-            Write-Host "Quotation created OK (grand_total_paise=$($quote.grand_total_paise))"
+            if ($proc.HasExited) { throw "PushkarIrrigation.exe exited on its own (exit code $($proc.ExitCode)) instead of opening a browser window." }
+            if (-not $healthy) {
+              Write-Host "---- app.log ----"
+              if (Test-Path $logPath) { Get-Content $logPath | Write-Host } else { Write-Host "(no app.log found at $logPath)" }
+              throw "PushkarIrrigation.exe never confirmed it opened a browser window at $cloudUrl within 45s."
+            }
+            Write-Host "PushkarIrrigation.exe opened a browser window at the cloud URL OK"
           } finally {
             # By name, not $proc.Id -- a PyInstaller --onefile bootloader
             # can run the actual app as a child process with its own PID,
@@ -174,7 +156,7 @@ jobs:
             # everything named PushkarIrrigation is what "make sure
             # nothing's left running" actually requires, and matters here
             # specifically because the next step's installer smoke test
-            # checks the exact same process name and port.
+            # checks the exact same process name.
             Get-Process -Name "PushkarIrrigation" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 
             # This also launched an Edge --app= window pointed at this
@@ -203,19 +185,18 @@ jobs:
           # the app via a plain Popen with no job-object breakaway, so
           # Windows killed the freshly-launched app the moment the
           # installer's own process exited a few seconds later. The app
-          # got far enough to pass its own health check and open its
-          # window, then died under it -- a bug the direct-run smoke test
-          # above can never see, since there's no installer process to
-          # exit out from under it there. This step runs the real
-          # installer, lets it exit on its own, and only then checks
-          # whether the app it launched is still alive and serving.
+          # got far enough to open its window, then died under it -- a bug
+          # the direct-run smoke test above can never see, since there's
+          # no installer process to exit out from under it there. This
+          # step runs the real installer, lets it exit on its own, and
+          # only then checks whether the app it launched is still alive.
           #
-          # --silent skips the interactive Welcome/Terms/Data-Location
-          # wizard pages entirely (installs to the defaults with no
-          # prompts) -- this step is testing the install mechanics and
-          # the job-object breakaway above, not driving a GUI from a
-          # script, and the wizard's own pages have nothing to do with
-          # either.
+          # --silent skips the interactive Welcome/Terms/Install/Finish
+          # wizard pages entirely (installs to the one fixed default
+          # location with no prompts) -- this step is testing the install
+          # mechanics and the job-object breakaway above, not driving a
+          # GUI from a script, and the wizard's own pages have nothing to
+          # do with either.
           #
           # A fixed Start-Sleep here is the wrong tool: Pushkar-Irrigation-
           # Setup.exe has to self-extract the ENTIRE embedded
@@ -225,17 +206,22 @@ jobs:
           # exactly what caused this step to flake once already (a fixed
           # 10s was enough the first time but not the second, back to
           # back). Polling up to a real timeout instead of guessing a
-          # fixed delay is the correct fix, the same reasoning
-          # desktop_app.py's own _wait_until_up already uses.
+          # fixed delay is the correct fix. "Healthy" means the same thing
+          # the direct-run smoke test above checked: the process is up,
+          # app.log shows it tried to open the cloud URL with no [ERROR],
+          # and a real Edge/Chrome child process exists for it -- there's
+          # no local server left to poll.
+          $cloudUrl = "https://pushkar-irrigation-5cgv.onrender.com/"
           function Wait-ForHealthyInstall([int]$TimeoutSec = 45) {
             $deadline = (Get-Date).AddSeconds($TimeoutSec)
             while ((Get-Date) -lt $deadline) {
               $proc = Get-Process -Name "PushkarIrrigation" -ErrorAction SilentlyContinue
-              if ($proc) {
-                try {
-                  $resp = Invoke-WebRequest -Uri "http://127.0.0.1:8000/api/health" -UseBasicParsing -TimeoutSec 3
-                  if ($resp.StatusCode -eq 200) { return $proc }
-                } catch { }
+              $logPath = "$env:LOCALAPPDATA\PushkarIrrigation\app.log"
+              $logText = if (Test-Path $logPath) { Get-Content $logPath -Raw } else { "" }
+              if ($proc -and $logText -notmatch "\[ERROR\]" -and $logText -match "Opening $([regex]::Escape($cloudUrl))") {
+                $browserChild = Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
+                  Where-Object { $_.CommandLine -like "*$cloudUrl*" }
+                if ($browserChild) { return $proc }
               }
               Start-Sleep -Seconds 2
             }
@@ -297,48 +283,24 @@ jobs:
           Write-Host "Waiting for the installer to finish and the app to come up..."
           Wait-ForHealthyInstall | Out-Null
           Write-Host "Installed app survived the installer exiting, and is healthy."
-          Get-Process -Name "PushkarIrrigation" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 
-          # A forceful kill doesn't guarantee Windows has released the
-          # .exe's file handle the instant Stop-Process returns -- without
-          # a brief pause here, deleting and then immediately rewriting a
-          # new copy at that same path (the second install below) can hit
-          # a transient sharing violation.
-          Start-Sleep -Seconds 3
           $installDir = "$env:LOCALAPPDATA\Programs\PushkarIrrigation"
-          if (Test-Path $installDir) { Remove-Item -Recurse -Force $installDir }
+          if (-not (Test-Path "$installDir\PushkarIrrigation.exe")) { throw "Installer didn't place PushkarIrrigation.exe under $installDir" }
+          Write-Host "Install directory OK: $installDir"
 
-          # The wizard's Data Location page lets a shop save its data
-          # somewhere other than the default -- verify that choice is
-          # actually honored by the running app, not just recorded and
-          # ignored. --data-dir picks it non-interactively so this doesn't
-          # need to click through the wizard either.
-          $customDataRoot = Join-Path $env:RUNNER_TEMP "PushkarCustomData"
-          Start-Process -FilePath "dist_exe\Pushkar-Irrigation-Setup.exe" -ArgumentList "--silent", "--data-dir=$customDataRoot" -PassThru | Out-Null
-          Wait-ForHealthyInstall | Out-Null
+          $startMenuShortcut = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Pushkar Irrigation\Pushkar Irrigation.lnk"
+          if (-not (Test-Path $startMenuShortcut)) { throw "Start Menu shortcut wasn't created at $startMenuShortcut" }
+          Write-Host "Start Menu shortcut OK"
+
+          $uninstallKey = Get-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\PushkarIrrigation" -ErrorAction SilentlyContinue
+          if (-not $uninstallKey) { throw "No uninstall registry entry was created under HKCU...\Uninstall\PushkarIrrigation" }
+          Write-Host "Uninstall registry entry OK"
+
           Get-Process -Name "PushkarIrrigation" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-
-          $customDbPath = Join-Path $customDataRoot "PushkarIrrigation\pushkar.db"
-          if (-not (Test-Path $customDbPath)) { throw "Chosen data location wasn't honored -- no database found at $customDbPath" }
-          Write-Host "Custom data location honored: $customDbPath"
-
-          # Stop-Process above only ever killed PushkarIrrigation.exe, not
-          # the Edge window it opened (--app= kiosk mode) pointing at
-          # $customDataRoot's browser-profile -- that's a normal child
-          # process, with no close signal sent to it just because its
-          # parent died, so it keeps running and keeps the profile's
-          # cache files locked. Removing $customDataRoot right after
-          # killing only the app (not the real production uninstall path,
-          # which now also closes this) hit exactly that: "file ... is
-          # being used by another process" from Remove-Item. The runner
-          # is isolated and doesn't use Edge for anything else, so a
-          # blanket kill by name is fine here, unlike in the app itself.
           Get-Process -Name "msedge" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
           Get-Process -Name "identity_helper" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
           Start-Sleep -Seconds 2
-
           if (Test-Path $installDir) { Remove-Item -Recurse -Force $installDir }
-          if (Test-Path $customDataRoot) { Remove-Item -Recurse -Force $customDataRoot }
 
       - name: Upload build artifact (installer only)
         uses: actions/upload-artifact@v4
