@@ -100,6 +100,56 @@ jobs:
             $resp = Invoke-WebRequest -Uri "http://127.0.0.1:8000/api/health" -UseBasicParsing -TimeoutSec 10
             if ($resp.StatusCode -ne 200) { throw "Unexpected status $($resp.StatusCode)" }
             Write-Host "Health check OK: $($resp.Content)"
+
+            # The health check alone only proves uvicorn is up -- it says
+            # nothing about whether PyInstaller actually bundled everything
+            # the app needs at runtime. shapely/pyproj (native libraries,
+            # used for land-corner/map geometry) and the CSV reference
+            # tables under app/data (used for BOQ auto-fill from area) are
+            # both real, previously-flagged PyInstaller bundling risks --
+            # a build that's missing either would still pass the health
+            # check above and then fail silently/500 the moment a shop
+            # actually used those specific features, exactly the kind of
+            # "many things don't work" a plain health check can't catch.
+            # This drives the real API -- login, farmer, land parcel +
+            # corners (shapely/pyproj), BOQ from-area-lookup (CSV data),
+            # and a quotation -- the same way the frontend actually would.
+            $session = $null
+            Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/auth/login" -Method Post -ContentType "application/json" `
+              -Body (@{ username = "admin"; password = "admin123" } | ConvertTo-Json) -SessionVariable session | Out-Null
+            Write-Host "Login OK"
+
+            $farmer = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/farmers" -Method Post -ContentType "application/json" `
+              -WebSession $session -Body (@{ name = "CI Smoke Farmer"; mobile = "9999999999" } | ConvertTo-Json)
+            Write-Host "Farmer created: id=$($farmer.id)"
+
+            $parcel = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/land-parcels" -Method Post -ContentType "application/json" `
+              -WebSession $session -Body (@{ farmer_id = $farmer.id } | ConvertTo-Json)
+            $corners = @(
+              @{ corner = "NE"; latitude = 19.9975; longitude = 73.7898; sequence = 0 },
+              @{ corner = "SE"; latitude = 19.9965; longitude = 73.7898; sequence = 1 },
+              @{ corner = "SW"; latitude = 19.9965; longitude = 73.7888; sequence = 2 },
+              @{ corner = "NW"; latitude = 19.9975; longitude = 73.7888; sequence = 3 }
+            )
+            Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/land-parcels/$($parcel.id)/corners" -Method Put -ContentType "application/json" `
+              -WebSession $session -Body ($corners | ConvertTo-Json) | Out-Null
+            Write-Host "Land parcel corners set OK (shapely/pyproj geometry ran without error)"
+
+            $pocra = (Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/schemes" -WebSession $session) | Where-Object { $_.code -eq "POCRA" }
+            $schemeFile = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/scheme-files" -Method Post -ContentType "application/json" `
+              -WebSession $session -Body (@{ farmer_id = $farmer.id; scheme_id = $pocra.id; irrigation_area_ha = 1.0 } | ConvertTo-Json)
+            $boq = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/scheme-files/$($schemeFile.id)/boq/from-area-lookup?lateral_spacing=1.50x0.60" -Method Post -WebSession $session
+            if (-not $boq -or $boq.Count -eq 0) { throw "BOQ from-area-lookup returned no rows -- app/data CSV tables may not be bundled." }
+            Write-Host "BOQ from-area-lookup OK ($($boq.Count) rows -- app/data CSV tables are bundled correctly)"
+
+            $product = (Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/products/categories" -WebSession $session)[0].products[0]
+            $quote = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/quotations" -Method Post -ContentType "application/json" -WebSession $session -Body (@{
+              farmer_id = $farmer.id; scheme_id = $pocra.id; date = (Get-Date -Format "yyyy-MM-dd")
+              cgst_pct = 2.5; sgst_pct = 2.5; subsidy_pct = 0
+              items = @(@{ product_id = $product.id; description = "CI Smoke Item"; quantity = 1; unit = $product.unit; rate_paise = 1000; sort_order = 0 })
+            } | ConvertTo-Json -Depth 5)
+            if ($quote.grand_total_paise -le 0) { throw "Quotation total wasn't computed." }
+            Write-Host "Quotation created OK (grand_total_paise=$($quote.grand_total_paise))"
           } finally {
             Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
           }
