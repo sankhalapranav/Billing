@@ -307,6 +307,21 @@ jobs:
           if (-not (Test-Path $customDbPath)) { throw "Chosen data location wasn't honored -- no database found at $customDbPath" }
           Write-Host "Custom data location honored: $customDbPath"
 
+          # Stop-Process above only ever killed PushkarIrrigation.exe, not
+          # the Edge window it opened (--app= kiosk mode) pointing at
+          # $customDataRoot's browser-profile -- that's a normal child
+          # process, with no close signal sent to it just because its
+          # parent died, so it keeps running and keeps the profile's
+          # cache files locked. Removing $customDataRoot right after
+          # killing only the app (not the real production uninstall path,
+          # which now also closes this) hit exactly that: "file ... is
+          # being used by another process" from Remove-Item. The runner
+          # is isolated and doesn't use Edge for anything else, so a
+          # blanket kill by name is fine here, unlike in the app itself.
+          Get-Process -Name "msedge" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Get-Process -Name "identity_helper" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 2
+
           if (Test-Path $installDir) { Remove-Item -Recurse -Force $installDir }
           if (Test-Path $customDataRoot) { Remove-Item -Recurse -Force $customDataRoot }
 

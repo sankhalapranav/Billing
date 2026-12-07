@@ -225,6 +225,47 @@ def _redirect_output_to_log_file() -> None:
         pass
 
 
+def _kill_running_app_and_browser() -> None:
+    # If the app (or the Edge/Chrome window it opened) is still running
+    # when the user uninstalls, the deferred rmdir below can silently
+    # leave files behind: Windows keeps the exe and the browser-profile
+    # cache files locked by those processes, and `rmdir /s /q` doesn't
+    # surface that as an error -- "Also delete your saved data" would
+    # just quietly not fully happen. Clear both out of the way first.
+    # Excludes this process's own PID, since it's a PushkarIrrigation.exe
+    # too (running with --uninstall).
+    this_pid = os.getpid()
+    try:
+        result = subprocess.run(
+            ["tasklist", "/fi", "imagename eq PushkarIrrigation.exe", "/fo", "csv", "/nh"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        for line in result.stdout.splitlines():
+            parts = [p.strip('"') for p in line.split(",")]
+            if len(parts) >= 2 and parts[1].isdigit() and int(parts[1]) != this_pid:
+                subprocess.run(["taskkill", "/F", "/PID", parts[1]], capture_output=True, timeout=5)
+    except Exception:
+        pass
+
+    # Only the Edge/Chrome instance opened with --user-data-dir pointing
+    # at our own profile folder -- never a blanket kill of msedge.exe,
+    # which would also close the user's unrelated, ordinary browsing.
+    profile_dir = str(DATA_DIR / "browser-profile")
+    try:
+        ps_cmd = (
+            "Get-CimInstance Win32_Process | "
+            f"Where-Object {{ $_.CommandLine -like '*{profile_dir}*' }} | "
+            "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
+        )
+        subprocess.run(["powershell", "-NoProfile", "-Command", ps_cmd], capture_output=True, timeout=10)
+    except Exception:
+        pass
+
+    time.sleep(1)  # give Windows a moment to actually release the file handles
+
+
 def _uninstall() -> None:
     # Called as `PushkarIrrigation.exe --uninstall`, the UninstallString
     # setup_app.py wrote to the registry -- this .exe is its own
@@ -256,6 +297,8 @@ def _uninstall() -> None:
         f"{DATA_DIR}",
         icon="warning",
     )
+
+    _kill_running_app_and_browser()
 
     try:
         winreg = importlib.import_module("winreg")
