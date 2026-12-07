@@ -8,10 +8,14 @@
   component-showcase SaaS dashboard).
 - **Backend**: Python, FastAPI, SQLAlchemy 2.x ORM, Pydantic v2 schemas,
   Alembic migrations. Served with uvicorn.
-- **Database**: SQLite (file-based, `pushkar.db`) for local/offline shop
-  use. All models use SQLAlchemy so a later swap to PostgreSQL is a
-  connection-string change plus running the same Alembic migrations —
-  no SQLite-specific SQL is used in application code.
+- **Database**: Postgres (Neon, free tier) in the deployed cloud backend
+  that the desktop and Android apps both talk to — all real shop data
+  (farmers, quotations, invoices, stock) lives there, shared across
+  every device. SQLite (file-based, `pushkar.db`) is still used for
+  local development and the test suite only. `app/db.py` picks the
+  dialect from `DATABASE_URL` at startup (unset → SQLite); no
+  dialect-specific SQL is used in application code, so the same models
+  and migrations run against either.
 - **Geometry**: Shapely + pyproj on the backend for all polygon/area/length
   math (never approximated in browser JS alone). The frontend only
   collects points and renders what the backend returns.
@@ -22,10 +26,11 @@
   PDF" both work from the same markup, matching how the reference app's
   own Preview/Print/PDF buttons behave (all driven by one print
   stylesheet).
-- **Auth**: none in v1 (this is a single-shop desktop tool per the
-  reference and the Windows `.bat` launcher) — reserved as a future
-  phase, not built now, per "don't design for hypothetical future
-  requirements."
+- **Auth**: username/password sign-in, session-cookie based for the
+  desktop app (same-origin, since it's just a browser window pointed at
+  the cloud backend) with a Bearer-token fallback for the Android app
+  (its bundled assets are a different origin from the API, so it can't
+  rely on cross-origin cookies) — see API_SPEC.md's "Auth" section.
 
 ## Directory layout
 
@@ -98,8 +103,13 @@ Marathi" default toggle state.
 ## Why not localStorage-as-database
 
 Every domain entity (farmers, designs, BOQs, quotations, invoices, stock
-movements, scheme files) is persisted via the FastAPI backend into SQLite
-tables defined in DATABASE_SCHEMA.md. `localStorage` is used only for the
-auto-save "draft" pointer (which file/step you were last on) and the
-language preference — both pure UI conveniences, never the record of
-truth.
+movements, scheme files) is persisted via the FastAPI backend into the
+tables defined in DATABASE_SCHEMA.md (Postgres in production, SQLite in
+local dev — see "Stack" above). `localStorage` is used only for the
+auto-save "draft" pointer (which file/step you were last on), the
+language preference, the Android app's auth token, and (since the
+"view offline, edit online" change) a cached copy of recently-fetched
+data so the app still shows something with no connection — none of
+these are ever the record of truth; a lost/cleared browser profile only
+means that device has to re-fetch from the server, not that any data is
+gone.

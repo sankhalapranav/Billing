@@ -10,12 +10,17 @@ in "Auth" as public. See "Auth" for what that means in practice.
 ## Auth
 - `POST /auth/login` `{username, password}` — sets an httpOnly session
   cookie (`session_token`, 30-day expiry, DB-backed via `user_sessions`,
-  `SameSite=Lax`) and returns the user. Public (no existing session
-  needed). The cookie's `Secure` attribute is off by default (this app is
-  set up to run over plain HTTP on a local network; a `Secure` cookie is
-  silently dropped by the browser over HTTP, which would make login
-  impossible) — set `PUSHKAR_SECURE_COOKIES=1` once actually served over
-  HTTPS (`app/services/auth.py::SECURE_COOKIES`).
+  `SameSite=Lax`) and, in the response body (`MeOut.token`), the raw
+  session token itself, so a non-browser client (the Android app, which
+  can't rely on cross-origin cookies) can capture and send it back as an
+  `Authorization: Bearer` header or `?token=` query param instead; see
+  "Auth fallback" below. Public (no existing session needed). The
+  cookie's `Secure` attribute is off unless `PUSHKAR_SECURE_COOKIES=1` is
+  set (`app/services/auth.py::SECURE_COOKIES`) — the deployed cloud
+  backend (`render.yaml`) sets it, since it's always served over HTTPS;
+  it defaults off only so a plain local/offline run over HTTP still
+  works (a `Secure` cookie is silently dropped by the browser over HTTP,
+  which would make login impossible there).
 - `POST /auth/register` `{username, name, password}` — public self-signup
   from the Login screen, no existing session needed. Always creates an
   `operator` account: the payload has no `role` field at all (any `role`

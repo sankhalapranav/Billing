@@ -16,3 +16,5 @@ services:
     envVars:
       - key: DATABASE_URL
         sync: false
+      - key: PUSHKAR_SECURE_COOKIES
+        value: "1"

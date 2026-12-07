@@ -31,10 +31,37 @@ reference product's own branding/data.
 
 ## Stack
 
-- **Backend**: Python, FastAPI, SQLAlchemy 2, SQLite, Shapely + pyproj for
-  all field/parcel geometry.
+- **Backend**: Python, FastAPI, SQLAlchemy 2, Shapely + pyproj for all
+  field/parcel geometry. Postgres (Neon) in the deployed cloud backend;
+  SQLite for local dev and tests — see "Cloud sync & offline behaviour"
+  below.
 - **Frontend**: React + TypeScript (Vite), react-router, TanStack Query,
-  Leaflet, i18next (English/Marathi).
+  Leaflet, i18next (English/Marathi). Also shipped as an Android app
+  (Capacitor) talking to the same cloud backend.
+
+## Cloud sync & offline behaviour
+
+The desktop app (the `.exe`/installer below) and the Android app both
+talk to one shared online backend (`Dockerfile`/`render.yaml`, deployed
+on Render with a Neon Postgres database) — there is no "connect to your
+shop PC over WiFi" step and no separate per-device database. Sign in
+with the same username and password on either one and you see the same
+farmers, quotations, invoices and stock.
+
+This needs an internet connection to save anything, but not to keep
+working: once you've loaded a screen, it keeps showing the last data
+fetched even if the connection drops (an orange banner says so), and
+reconnects automatically — view offline, edit online, not full offline
+editing with sync conflicts to resolve later. Implementation: TanStack
+Query's cache is persisted to `localStorage` (`frontend/src/lib/
+queryClient.ts`) and a real-request-outcome offline detector
+(`frontend/src/lib/offlineStatus.ts`) distinguishes "server
+unreachable" from an ordinary HTTP error.
+
+The Android app's bundled assets are a different origin from the API
+(cross-origin), so it can't rely on the desktop app's same-origin
+session cookie — it authenticates with a Bearer token captured from
+login/register instead (see API_SPEC.md's "Auth" section).
 
 ## Running it
 
@@ -86,19 +113,24 @@ Building that `.exe` is a separate, one-time (or per-update) step that
    wherever it'll actually be used.
 
 Double-clicking the `.exe` opens the app in its own window (no browser
-address bar or tabs, no visible console/command-prompt window either)
-and saves its data under that PC's own
-`%LOCALAPPDATA%\PushkarIrrigation\pushkar.db` — nothing is sent
-anywhere over the internet, this is entirely local and offline.
+address bar or tabs, no visible console/command-prompt window either),
+pointed at Pushkar Irrigation's own shared online server — the same
+farmers, quotations, invoices and stock are available from any other
+computer running this same app, or from the Android app, as soon as you
+sign in with the same username and password. This needs an internet
+connection: once signed in, data you've already loaded keeps showing
+even if the connection drops, but saving anything new has to wait for
+the connection to come back (see "Offline behaviour" below). Nothing
+meaningful is stored on this computer — there's no local database file
+to lose, move, or back up.
 **Closing that window quits the app** — nothing else to do, the same as
 any other desktop program (a fallback console does appear if Edge and
 Chrome are both genuinely missing from the machine, since there's no
 window to tie "quit" to in that case — startup/error details always go
 to `%LOCALAPPDATA%\PushkarIrrigation\app.log` either way, not the
-screen). Running it again reopens the same data. There's nothing to
-reinstall when the code changes — rerun `build_exe.bat` and replace the
-old `.exe` with the new one; the data file is untouched since it lives
-outside wherever the `.exe` itself sits.
+screen). There's nothing to reinstall when the code changes on the
+server side; rerunning `build_exe.bat` is only needed if the launcher
+itself changes.
 
 This build was exercised end-to-end in this project's own Linux
 environment (a Linux `.exe`-equivalent binary, not a Windows one —
@@ -126,14 +158,17 @@ Script Host's `cscript`, already built into every Windows install — no
 extra Python package for that either), and registers a proper
 uninstaller under **Settings → Apps → Installed apps**, exactly like
 any other Windows program. Uninstalling calls
-`PushkarIrrigation.exe --uninstall`, which removes the shortcuts and
-registry entry and asks whether to also delete your saved data — the
-installed app is its own uninstaller, rather than shipping a second
-binary just for that. The portable `PushkarIrrigation.exe` is still
-built locally alongside the installer either way (the installer embeds
-it), but isn't handed out anywhere alongside it — see the download
-section above for why shipping both to a customer causes exactly the
-kind of "which file do I run" confusion this installer exists to avoid.
+`PushkarIrrigation.exe --uninstall`, which removes the shortcuts, the
+registry entry, and the disposable local browser-profile cache the
+launcher used — since all real data (farmers, quotations, invoices,
+stock) lives online rather than on this computer, uninstalling never
+deletes anything you've saved; the installed app is its own
+uninstaller, rather than shipping a second binary just for that. The
+portable `PushkarIrrigation.exe` is still built locally alongside the
+installer either way (the installer embeds it), but isn't handed out
+anywhere alongside it — see the download section above for why
+shipping both to a customer causes exactly the kind of "which file do
+I run" confusion this installer exists to avoid.
 
 Its icon is the same water-drop mark the web app itself uses
 (`frontend/public/favicon.svg`, converted to `installer/pushkar.ico`) —
@@ -171,27 +206,22 @@ that has never had Python, Node, or this project's source checked out on
 it, then confirm: the app opens and works with no console message about
 a missing module or file; the Start Menu entry, Desktop shortcut, and
 an "Apps & Features" entry all appear; uninstalling removes it cleanly
-(optionally also removing its saved data, asked explicitly); and
-right-clicking the installed `.exe` → Properties shows nothing revealing
-this machine's build path.
+(it never deletes your actual data, since that lives online rather than
+on this computer); and right-clicking the installed `.exe` → Properties
+shows nothing revealing this machine's build path.
 
 ### Windows — desktop app without building an .exe
 
-Prefer not to build a `.exe`? Double-click `run_desktop.bat` instead —
-same single-window app experience, but it needs Python and Node
-installed and does a quick rebuild each time it's run (a few seconds),
-rather than being one portable file. Unlike the `.exe` above, this path
-still shows a (minimized) server console window rather than quitting
-when the app window closes — it's the dev-facing option, so that
-trade-off is fine; use the `.exe`/installer for the polished,
-customer-facing experience.
-
-Your data (the SQLite database) is saved on that computer under
-`%LOCALAPPDATA%\PushkarIrrigation\pushkar.db` — outside the project
-folder, in your own Windows account's own data area, so it survives the
-app being moved, updated, or reinstalled, and works even if the project
-folder itself ends up somewhere read-only. This is the same data folder
-the `.exe` above uses, so either one picks up where the other left off.
+`run_desktop.bat` is a developer-only convenience, separate from the
+cloud-connected app described above: it needs Python and Node
+installed, builds and runs this project's own backend/frontend straight
+from source, and stores its data in a local SQLite file under
+`%LOCALAPPDATA%\PushkarIrrigation\pushkar.db` on that computer only —
+it is **not** connected to the shared online database the `.exe`,
+installer, and Android app all use, so anything entered through it
+stays on that one machine and never shows up anywhere else. It's meant
+for trying out code changes before they're deployed, not for day-to-day
+shop use; use the `.exe`/installer above for that.
 
 To stop the app, close the minimized **"Pushkar Irrigation - Server"**
 window (check the taskbar if you don't see it — it starts minimized on
