@@ -234,6 +234,17 @@ jobs:
             } else {
               Write-Host "No app.log found at $logPath"
             }
+            # Temporary: setup_app.py's own step-by-step trace (see its
+            # _debug_log) -- pinpoints exactly which line inside the
+            # installer itself this is stuck on, since app.log only ever
+            # covers PushkarIrrigation.exe, never Setup.exe.
+            $setupDebugLog = Join-Path $env:TEMP "pushkar_setup_debug.log"
+            if (Test-Path $setupDebugLog) {
+              Write-Host "---- pushkar_setup_debug.log ----"
+              Get-Content $setupDebugLog | Write-Host
+            } else {
+              Write-Host "No pushkar_setup_debug.log found at $setupDebugLog"
+            }
             Write-Host "---- END DIAGNOSTICS ----"
             throw "PushkarIrrigation.exe never became healthy within ${TimeoutSec}s."
           }
@@ -243,6 +254,14 @@ jobs:
           # tracked PID) below is to never let a stray leftover instance
           # be mistaken for this step's own fresh install.
           Get-Process -Name "PushkarIrrigation" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+
+          # app.log already fooled this step once: it's append-only, so a
+          # stale entry from the previous (direct-run) smoke test read as
+          # if this install had succeeded. Clearing both logs first makes
+          # sure anything printed in diagnostics actually came from this
+          # attempt.
+          Remove-Item -Force -ErrorAction SilentlyContinue "$env:LOCALAPPDATA\PushkarIrrigation\app.log"
+          Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $env:TEMP "pushkar_setup_debug.log")
 
           Start-Process -FilePath "dist_exe\Pushkar-Irrigation-Setup.exe" -ArgumentList "--silent" -PassThru | Out-Null
           Write-Host "Waiting for the installer to finish and the app to come up..."

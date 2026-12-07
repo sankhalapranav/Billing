@@ -32,6 +32,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from typing import Callable
 
@@ -40,6 +41,23 @@ APP_EXE_NAME = "PushkarIrrigation.exe"
 ICON_NAME = "pushkar.ico"
 DATA_LOCATION_CONFIG_NAME = "data_location.txt"
 UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\PushkarIrrigation"
+
+# Temporary: pinpointing exactly which step --silent installs are stuck
+# on in CI (symptom: Setup.exe still running 45s+ later, no
+# PushkarIrrigation.exe process, files already copied -- so it's stuck
+# somewhere *after* the copy but the exact line is unknown). A fixed,
+# predictable path (not inside the per-user data dir, which isn't
+# created yet this early) so CI's diagnostics step can print it
+# regardless of how far this got. Remove once the real cause is found.
+_DEBUG_LOG_PATH = Path(tempfile.gettempdir()) / "pushkar_setup_debug.log"
+
+
+def _debug_log(message: str) -> None:
+    try:
+        with _DEBUG_LOG_PATH.open("a", encoding="utf-8") as f:
+            f.write(f"{time.strftime('%H:%M:%S')} {message}\n")
+    except OSError:
+        pass
 
 TERMS_TEXT = """PUSHKAR IRRIGATION - TERMS OF USE
 
@@ -146,7 +164,9 @@ def launch_detached(exe_path: Path) -> None:
         | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
         | getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0)
     )
-    subprocess.Popen([str(exe_path)], creationflags=creationflags, close_fds=True)
+    _debug_log(f"launch_detached: Popen({exe_path})")
+    proc = subprocess.Popen([str(exe_path)], creationflags=creationflags, close_fds=True)
+    _debug_log(f"launch_detached: Popen returned, pid={proc.pid}")
 
 
 def _copy_with_retry(src: Path, dest: Path, attempts: int = 5, delay_s: float = 1.0) -> None:
@@ -157,8 +177,6 @@ def _copy_with_retry(src: Path, dest: Path, attempts: int = 5, delay_s: float = 
     # necessarily the instant it's asked to. Retrying a few times beats
     # failing the whole install over a lock that's already gone within a
     # second or two.
-    import time
-
     last_error: OSError | None = None
     for attempt in range(attempts):
         try:
@@ -182,6 +200,7 @@ def run_install(data_dir: Path, set_status: Callable[[str], None]) -> Path:
     install folder as a small config file so PushkarIrrigation.exe can
     read it back on every later launch (see desktop_app.py's own
     _configured_data_dir())."""
+    _debug_log("run_install: start")
     base = _base_dir()
     bundled_exe = base / APP_EXE_NAME
     bundled_icon = base / ICON_NAME
@@ -195,8 +214,11 @@ def run_install(data_dir: Path, set_status: Callable[[str], None]) -> Path:
     dest_exe = install_dir / APP_EXE_NAME
     dest_icon = install_dir / ICON_NAME
     set_status("Copying files...")
+    _debug_log("run_install: copying exe")
     _copy_with_retry(bundled_exe, dest_exe)
+    _debug_log("run_install: copying icon")
     _copy_with_retry(bundled_icon, dest_icon)
+    _debug_log("run_install: files copied")
 
     set_status(f"Preparing your data folder:\n{data_dir}")
     data_dir.mkdir(parents=True, exist_ok=True)
@@ -207,17 +229,23 @@ def run_install(data_dir: Path, set_status: Callable[[str], None]) -> Path:
     # forever.
     if data_dir.resolve() != _default_data_dir().resolve():
         (install_dir / DATA_LOCATION_CONFIG_NAME).write_text(str(data_dir), encoding="utf-8")
+    _debug_log("run_install: data dir prepared")
 
     set_status("Creating shortcuts...")
+    _debug_log("run_install: creating start menu shortcut")
     _create_shortcut(_start_menu_dir() / f"{APP_NAME}.lnk", dest_exe, dest_icon, install_dir)
+    _debug_log("run_install: creating desktop shortcut")
     _create_shortcut(_desktop_dir() / f"{APP_NAME}.lnk", dest_exe, dest_icon, install_dir)
+    _debug_log("run_install: shortcuts created")
 
     set_status("Registering with Apps & Features...")
     try:
         _write_uninstall_registry(install_dir, dest_exe, dest_icon)
-    except Exception:
-        pass  # registry access can fail under odd policies -- the app itself still works fine
+        _debug_log("run_install: registry written")
+    except Exception as exc:
+        _debug_log(f"run_install: registry write failed (non-fatal): {exc!r}")
 
+    _debug_log("run_install: done")
     return dest_exe
 
 
@@ -476,15 +504,20 @@ def _run_silent() -> None:
     # verify the whole configured-data-dir round trip (installer writes
     # it, the app reads it back) without needing to click through the
     # wizard either.
+    _debug_log(f"_run_silent: start, argv={sys.argv!r}")
     data_dir = _default_data_dir()
     for arg in sys.argv:
         if arg.startswith("--data-dir="):
             data_dir = Path(arg.split("=", 1)[1]) / "PushkarIrrigation"
+    _debug_log(f"_run_silent: data_dir={data_dir}")
     dest_exe = run_install(data_dir, lambda _msg: None)
+    _debug_log(f"_run_silent: run_install returned {dest_exe}, launching")
     launch_detached(dest_exe)
+    _debug_log("_run_silent: done")
 
 
 def main() -> None:
+    _debug_log(f"main: start, argv={sys.argv!r}, frozen={getattr(sys, 'frozen', False)}")
     if sys.platform != "win32":
         print("This installer is for Windows only.")
         return
@@ -493,6 +526,7 @@ def main() -> None:
         try:
             _run_silent()
         except Exception as exc:
+            _debug_log(f"main: _run_silent raised: {exc!r}")
             _show_fatal_error(f"{APP_NAME} setup failed ({exc}).")
         return
 
