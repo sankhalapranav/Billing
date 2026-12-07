@@ -5,8 +5,12 @@ Preview/Print/PDF buttons behave (Section 23: must actually work, not a
 broken popup)."""
 from __future__ import annotations
 
+import base64
+import mimetypes
+
 from sqlalchemy.orm import Session
 
+from app.db import UPLOAD_DIR
 from app.models import (
     Crop,
     DeliveryChallan,
@@ -32,6 +36,13 @@ from app.models import (
 # on a machine with neither (e.g. this project's own Linux dev/CI boxes).
 PRINT_FONT_STACK = "'Calibri', 'Noto Sans Devanagari', 'Noto Sans', Arial, sans-serif"
 
+# The GST-document accent color -- a muted teal/green, deliberately not
+# a loud brand color, since this prints on plain paper (often a shop's
+# own letterhead already has its own colors) and needs to still look
+# right out of a black-and-white printer: every place it's used also
+# carries a border/weight change that reads fine with no color at all.
+GST_ACCENT = "#0a6e52"
+
 PRINT_CSS = f"""
 @page {{ size: A4; margin: 14mm; }}
 body {{ font-family: {PRINT_FONT_STACK}; font-size: 12.5px; color: #1a1a1a; }}
@@ -52,11 +63,63 @@ th {{ background: #eef0f2; font-weight: bold; }}
   .no-print {{ display: block; margin-bottom: 12px; }} }}
 .btn {{ padding: 6px 14px; margin-right: 6px; border: 1px solid #0a7; background: #0a7; color: #fff;
   border-radius: 4px; cursor: pointer; font-size: 13px; }}
+
+/* -- Document header: logo + shop identity + GSTIN, shared by every
+   printed Quotation/Tax Invoice/Delivery Challan so they read as one
+   consistent set of papers from the same shop. -- */
+.doc-header {{ display: flex; align-items: center; gap: 14px; border-bottom: 2px solid {GST_ACCENT}; padding-bottom: 8px; margin-bottom: 4px; }}
+.doc-header img.shop-logo {{ height: 54px; max-width: 110px; object-fit: contain; }}
+.doc-header .shop-identity {{ flex: 1; text-align: center; }}
+.doc-header h1 {{ margin: 0; color: {GST_ACCENT}; }}
+.doc-header .gstin {{ font-size: 11.5px; font-weight: bold; margin-top: 2px; }}
+.doc-title-banner {{ text-align: center; font-size: 14px; font-weight: bold; color: #fff; background: {GST_ACCENT};
+  padding: 5px 0; margin: 8px 0 10px; letter-spacing: 0.5px; }}
 """
 
 
 def rupees(paise: int) -> str:
     return f"{paise / 100:,.2f}"
+
+
+def logo_data_uri(settings: Settings | None) -> str | None:
+    """The shop's uploaded logo (Settings -> Shop Logo) as a base64 data
+    URI, so a printed or Saved-as-PDF document is fully self-contained --
+    no separate request back to this server for an <img src> to resolve,
+    which matters for a popup print window and for a PDF that might be
+    opened on a different machine entirely. None when no logo is set or
+    the file is missing (e.g. deleted from disk out of band)."""
+    if not settings or not settings.logo_path:
+        return None
+    path = UPLOAD_DIR / settings.logo_path
+    if not path.is_file():
+        return None
+    mime, _ = mimetypes.guess_type(path.name)
+    mime = mime or "application/octet-stream"
+    encoded = base64.b64encode(path.read_bytes()).decode("ascii")
+    return f"data:{mime};base64,{encoded}"
+
+
+def shop_header_html(settings: Settings | None, title: str) -> str:
+    """The shared header block for every printed document: logo (if any),
+    shop name/address/mobile, GSTIN front and center (a real GST tax
+    invoice is legally expected to show the seller's GSTIN, and nothing
+    printed by this app showed it anywhere before this), then a banner
+    with the document's own title (e.g. "TAX INVOICE")."""
+    logo_uri = logo_data_uri(settings)
+    logo_html = f'<img class="shop-logo" src="{logo_uri}" alt="Logo">' if logo_uri else ""
+    shop_name = settings.shop_name if settings and settings.shop_name else "Pushkar Irrigation"
+    contact_bits = [b for b in [(settings.address if settings else None), (settings.mobile if settings else None)] if b]
+    contact_line = " · ".join(contact_bits)
+    gstin_html = f'<div class="gstin">GSTIN: {settings.gstin}</div>' if settings and settings.gstin else ""
+    return f"""<div class="doc-header">
+  {logo_html}
+  <div class="shop-identity">
+    <h1>{shop_name}</h1>
+    {f'<div class="subtitle" style="margin:2px 0 0;">{contact_line}</div>' if contact_line else ''}
+    {gstin_html}
+  </div>
+</div>
+<div class="doc-title-banner">{title}</div>"""
 
 
 # Indian numbering system (crore/lakh/thousand/hundred), not the Western
@@ -192,9 +255,7 @@ def render_quotation(quotation: Quotation, db: Session) -> str:
   <button class="btn" onclick="window.print()">Save PDF</button>
 </div>
 {f'''<div class="dealer-badge"><span>AUTHORIZED DEALER</span><div>अधिकृत वितरक: {company.name}</div></div>''' if company else ''}
-<h1>{settings.shop_name if settings else 'Pushkar Irrigation'}</h1>
-<div class="subtitle">{settings.address if settings else ''} · {settings.mobile if settings else ''}</div>
-<h2 style="text-align:center;font-size:14px;">QUOTATION — {quotation.quotation_number}</h2>
+{shop_header_html(settings, f"QUOTATION — {quotation.quotation_number}")}
 <div class="subtitle" style="margin-bottom:8px;"><b>Scheme:</b> {scheme.name_en if scheme else 'Not set'}</div>
 <table>
 <tr><td><b>Farmer</b><br>{farmer.name if farmer else ''}<br>{farmer.mobile if farmer else ''}{f'<br>{farmer.address}' if farmer and farmer.address else ''}</td>
@@ -244,9 +305,7 @@ def render_delivery_challan(challan: DeliveryChallan, db: Session) -> str:
   <button class="btn" onclick="window.print()">Print</button>
   <button class="btn" onclick="window.print()">Save PDF</button>
 </div>
-<h1>{settings.shop_name if settings else 'Pushkar Irrigation'}</h1>
-<div class="subtitle">{settings.address if settings else ''} · {settings.mobile if settings else ''}</div>
-<h2 style="text-align:center;font-size:14px;">DELIVERY CHALLAN — {challan.challan_number}</h2>
+{shop_header_html(settings, f"DELIVERY CHALLAN — {challan.challan_number}")}
 <table>
 <tr><td><b>Farmer</b><br>{farmer.name if farmer else ''}<br>{farmer.mobile if farmer else ''}</td>
 <td><b>Date</b><br>{challan.date}</td>

@@ -100,7 +100,7 @@ def print_invoice(invoice_id: int, db: Session = Depends(get_db)):
         raise HTTPException(404, "Invoice not found")
     farmer = db.get(Farmer, invoice.farmer_id)
     from app.models import Settings
-    from app.services.print_templates import PRINT_CSS, rupees
+    from app.services.print_templates import PRINT_CSS, rupees, shop_header_html
 
     settings = db.query(Settings).first()
 
@@ -129,9 +129,7 @@ def print_invoice(invoice_id: int, db: Session = Depends(get_db)):
     html = f"""<!doctype html><html><head><meta charset="utf-8">
 <title>Tax Invoice {invoice.invoice_number}</title><style>{PRINT_CSS}</style></head><body>
 <div class="no-print"><button class="btn" onclick="window.print()">Print</button></div>
-<div class="auspicious">॥ अर्हम् ॥</div>
-<h1>PUSHKAR IRRIGATION</h1>
-<h2 style="text-align:center;font-size:14px;">TAX INVOICE — {invoice.invoice_number}</h2>
+{shop_header_html(settings, f"TAX INVOICE — {invoice.invoice_number}")}
 <table><tr><td><b>Farmer</b><br>{farmer.name if farmer else ''}<br>{farmer.mobile if farmer else ''}</td>
 <td><b>Date</b><br>{invoice.date}</td></tr></table>
 <table><thead><tr><th>#</th><th>Material</th><th>Batch No.</th><th>Qty</th><th>Unit</th><th>Rate</th><th>Amount</th></tr></thead>

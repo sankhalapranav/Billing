@@ -209,6 +209,32 @@ jobs:
               }
               Start-Sleep -Seconds 2
             }
+
+            # Diagnose rather than just fail blind -- is the exe even
+            # installed, is ANY process running under that name (healthy
+            # or not), and what did the app itself log before whatever
+            # went wrong.
+            Write-Host "---- DIAGNOSTICS ----"
+            $diagInstallDir = "$env:LOCALAPPDATA\Programs\PushkarIrrigation"
+            Write-Host "Install dir exists: $(Test-Path $diagInstallDir)"
+            if (Test-Path $diagInstallDir) { Get-ChildItem -Recurse $diagInstallDir | ForEach-Object { Write-Host "  $($_.FullName) ($($_.Length) bytes)" } }
+            $anyProc = Get-Process -Name "PushkarIrrigation" -ErrorAction SilentlyContinue
+            Write-Host "Any PushkarIrrigation process running: $([bool]$anyProc)"
+            if ($anyProc) { $anyProc | Format-List Id, ProcessName, StartTime | Out-String | Write-Host }
+            # Still running = either mid-extraction/copy, or stuck showing
+            # a MessageBox nobody in CI can click (run_install raised and
+            # _show_fatal_error's dialog is modal) -- either way, this
+            # tells us which.
+            $setupProc = Get-Process -Name "Pushkar-Irrigation-Setup" -ErrorAction SilentlyContinue
+            Write-Host "Setup.exe still running: $([bool]$setupProc)"
+            $logPath = "$env:LOCALAPPDATA\PushkarIrrigation\app.log"
+            if (Test-Path $logPath) {
+              Write-Host "---- app.log ----"
+              Get-Content $logPath | Write-Host
+            } else {
+              Write-Host "No app.log found at $logPath"
+            }
+            Write-Host "---- END DIAGNOSTICS ----"
             throw "PushkarIrrigation.exe never became healthy within ${TimeoutSec}s."
           }
 
