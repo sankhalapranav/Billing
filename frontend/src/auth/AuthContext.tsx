@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Navigate } from "react-router-dom";
 import { api } from "../api/client";
 import { setAuthToken } from "../api/serverConfig";
+import { queryClient } from "../lib/queryClient";
 
 export type AuthUser = {
   id: number;
@@ -71,6 +72,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await api.post("/api/auth/logout");
     setAuthToken(null);
     setUser(null);
+    // A shared/shop computer can have a different person log in right
+    // after -- without this, the persisted offline cache (App.tsx) would
+    // keep showing the previous account's farmers/quotations/stock for a
+    // moment, or until every query's own staleTime happened to elapse.
+    queryClient.clear();
   }
 
   return <AuthContext.Provider value={{ user, loading, login, register, logout, refresh }}>{children}</AuthContext.Provider>;

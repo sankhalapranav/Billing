@@ -1,10 +1,13 @@
 import { useState } from "react";
 import { Capacitor } from "@capacitor/core";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createSyncStoragePersister } from "@tanstack/query-sync-storage-persister";
+import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { AppShell } from "./layout/AppShell";
 import { AuthProvider, RequireAuth } from "./auth/AuthContext";
 import { getServerBaseUrl } from "./api/serverConfig";
+import { queryClient } from "./lib/queryClient";
+import { OfflineBanner } from "./layout/OfflineBanner";
 import ConnectToServer from "./pages/ConnectToServer";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
@@ -38,7 +41,22 @@ import GstSummary from "./pages/GstSummary";
 import TallyExport from "./pages/TallyExport";
 import BillFormat from "./pages/BillFormat";
 
-const queryClient = new QueryClient();
+// Keeps previously-loaded data (farmers, quotations, stock, ...) showing
+// even after a full reload/app restart with no connection at all -- the
+// in-memory cache alone wouldn't survive that, only this session's own
+// open tab. try/catch everywhere storage is touched: a private window or
+// blocked storage makes this a harmless no-op (the app still works, it
+// just can't show anything before the first successful fetch).
+const persister = createSyncStoragePersister({
+  storage: (() => {
+    try {
+      return window.localStorage;
+    } catch {
+      return undefined;
+    }
+  })(),
+  key: "pk-query-cache",
+});
 
 export default function App() {
   // Meaningless on desktop/web -- Capacitor.isNativePlatform() is always
@@ -53,9 +71,10 @@ export default function App() {
   }
 
   return (
-    <QueryClientProvider client={queryClient}>
+    <PersistQueryClientProvider client={queryClient} persistOptions={{ persister, maxAge: 1000 * 60 * 60 * 24 }}>
       <BrowserRouter>
         <AuthProvider>
+          <OfflineBanner />
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route
@@ -99,6 +118,6 @@ export default function App() {
           </Routes>
         </AuthProvider>
       </BrowserRouter>
-    </QueryClientProvider>
+    </PersistQueryClientProvider>
   );
 }
