@@ -171,7 +171,14 @@ jobs:
           # exit out from under it there. This step runs the real
           # installer, lets it exit on its own, and only then checks
           # whether the app it launched is still alive and serving.
-          Start-Process -FilePath "dist_exe\Pushkar-Irrigation-Setup.exe" -PassThru | Out-Null
+          #
+          # --silent skips the interactive Welcome/Terms/Data-Location
+          # wizard pages entirely (installs to the defaults with no
+          # prompts) -- this step is testing the install mechanics and
+          # the job-object breakaway above, not driving a GUI from a
+          # script, and the wizard's own pages have nothing to do with
+          # either.
+          Start-Process -FilePath "dist_exe\Pushkar-Irrigation-Setup.exe" -ArgumentList "--silent" -PassThru | Out-Null
           Write-Host "Waiting for the installer to finish (it exits on its own after launching the app)..."
           Start-Sleep -Seconds 10
 
@@ -188,6 +195,29 @@ jobs:
 
           $installDir = "$env:LOCALAPPDATA\Programs\PushkarIrrigation"
           if (Test-Path $installDir) { Remove-Item -Recurse -Force $installDir }
+
+          # The wizard's Data Location page lets a shop save its data
+          # somewhere other than the default -- verify that choice is
+          # actually honored by the running app, not just recorded and
+          # ignored. --data-dir picks it non-interactively so this doesn't
+          # need to click through the wizard either.
+          $customDataRoot = Join-Path $env:RUNNER_TEMP "PushkarCustomData"
+          Start-Process -FilePath "dist_exe\Pushkar-Irrigation-Setup.exe" -ArgumentList "--silent", "--data-dir=$customDataRoot" -PassThru | Out-Null
+          Start-Sleep -Seconds 10
+          $app2 = Get-Process -Name "PushkarIrrigation" -ErrorAction SilentlyContinue
+          if (-not $app2) { throw "PushkarIrrigation.exe isn't running after a custom-data-dir install." }
+          try {
+            $resp = Invoke-WebRequest -Uri "http://127.0.0.1:8000/api/health" -UseBasicParsing -TimeoutSec 10
+            if ($resp.StatusCode -ne 200) { throw "Unexpected status $($resp.StatusCode)" }
+          } finally {
+            Stop-Process -Id $app2.Id -Force -ErrorAction SilentlyContinue
+          }
+          $customDbPath = Join-Path $customDataRoot "PushkarIrrigation\pushkar.db"
+          if (-not (Test-Path $customDbPath)) { throw "Chosen data location wasn't honored -- no database found at $customDbPath" }
+          Write-Host "Custom data location honored: $customDbPath"
+
+          if (Test-Path $installDir) { Remove-Item -Recurse -Force $installDir }
+          if (Test-Path $customDataRoot) { Remove-Item -Recurse -Force $customDataRoot }
 
       - name: Upload build artifact (installer only)
         uses: actions/upload-artifact@v4

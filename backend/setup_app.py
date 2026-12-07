@@ -9,11 +9,10 @@ experience with no separate installer-building tool (NSIS, Inno Setup,
 ...) needed at all: this script IS the installer, the same way
 desktop_app.py IS the app.
 
-A small Tkinter window drives this instead of console print()s -- built
-with --windowed (see build_exe.bat), so there's no black terminal box at
-any point, which is what a shop owner expects from "run the installer"
-on Windows. Tkinter ships with the standard python.org Windows build
-PyInstaller runs under, so this adds no new dependency.
+A small Tkinter wizard drives this (Welcome -> Terms -> Data Location ->
+Install -> Finish), built --windowed (see build_exe.bat) so there's no
+console at any point. Tkinter ships with the standard python.org Windows
+build PyInstaller runs under, so this adds no new dependency.
 
 Windows-only. `winreg` is imported dynamically (importlib), not with a
 plain `import winreg` at module level, specifically so this file can
@@ -39,7 +38,34 @@ from typing import Callable
 APP_NAME = "Pushkar Irrigation"
 APP_EXE_NAME = "PushkarIrrigation.exe"
 ICON_NAME = "pushkar.ico"
+DATA_LOCATION_CONFIG_NAME = "data_location.txt"
 UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\PushkarIrrigation"
+
+TERMS_TEXT = """PUSHKAR IRRIGATION - TERMS OF USE
+
+Please read before installing.
+
+1. All data you enter (farmers, quotations, invoices, stock, payments,
+   scheme filings) is stored only on this computer, in the folder you
+   choose on the next screen. Nothing is uploaded or sent to any
+   external server.
+
+2. You are responsible for keeping your own backups of that data.
+   Uninstalling with "also delete my saved data" selected removes it
+   permanently.
+
+3. This software is provided "as is", without warranty of any kind.
+   Pushkar Irrigation is not liable for any loss or damage arising
+   from its use.
+
+4. Government forms, GST calculations, and subsidy rates are provided
+   as a convenience to speed up paperwork. Always verify figures
+   against the current official rules before relying on them for a
+   real filing or payment.
+
+Click "I accept the terms above" and Next to continue, or Cancel to
+exit Setup without installing anything.
+"""
 
 
 def _base_dir() -> Path:
@@ -51,6 +77,14 @@ def _base_dir() -> Path:
 def _install_dir() -> Path:
     root = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
     return root / "Programs" / "PushkarIrrigation"
+
+
+def _default_data_dir() -> Path:
+    # Mirrors desktop_app.py's own _data_dir() default exactly -- this is
+    # what the app would pick on its own if the wizard's data-location
+    # page is just clicked through without changing anything.
+    root = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+    return root / "PushkarIrrigation"
 
 
 def _start_menu_dir() -> Path:
@@ -115,11 +149,13 @@ def launch_detached(exe_path: Path) -> None:
     subprocess.Popen([str(exe_path)], creationflags=creationflags, close_fds=True)
 
 
-def run_install(set_status: Callable[[str], None]) -> Path:
-    """The actual install steps, reporting progress through set_status --
-    exactly what the old console version printed, just routed to a
-    callback instead of stdout so the GUI below can show it. What
-    installing means never changed, only how it's narrated."""
+def run_install(data_dir: Path, set_status: Callable[[str], None]) -> Path:
+    """The actual install steps, reporting progress through set_status.
+    data_dir is whatever the wizard's Data Location page settled on
+    (the default, or a folder the shop picked) -- written into the
+    install folder as a small config file so PushkarIrrigation.exe can
+    read it back on every later launch (see desktop_app.py's own
+    _configured_data_dir())."""
     base = _base_dir()
     bundled_exe = base / APP_EXE_NAME
     bundled_icon = base / ICON_NAME
@@ -135,6 +171,16 @@ def run_install(set_status: Callable[[str], None]) -> Path:
     set_status("Copying files...")
     shutil.copy2(bundled_exe, dest_exe)
     shutil.copy2(bundled_icon, dest_icon)
+
+    set_status(f"Preparing your data folder:\n{data_dir}")
+    data_dir.mkdir(parents=True, exist_ok=True)
+    # Only written when it differs from the app's own built-in default --
+    # an install that just accepted the default leaves no config file at
+    # all, so a future app update can still change that default sensibly
+    # instead of a stale file pinning every install to today's default
+    # forever.
+    if data_dir.resolve() != _default_data_dir().resolve():
+        (install_dir / DATA_LOCATION_CONFIG_NAME).write_text(str(data_dir), encoding="utf-8")
 
     set_status("Creating shortcuts...")
     _create_shortcut(_start_menu_dir() / f"{APP_NAME}.lnk", dest_exe, dest_icon, install_dir)
@@ -164,76 +210,272 @@ def _show_fatal_error(message: str) -> None:
         pass
 
 
+class Wizard:
+    """A small, linear Welcome -> Terms -> Data Location -> Install ->
+    Finish flow -- one Tkinter Frame per page, swapped in and out of the
+    same window instead of five separate windows. Deliberately not a
+    generic reusable wizard framework: this installer only ever has
+    these five pages in this order, so a straightforward page-index list
+    is clearer than an abstraction nothing else will reuse."""
+
+    def __init__(self) -> None:
+        import tkinter as tk
+
+        self.tk = tk
+        self.root = tk.Tk()
+        self.root.title(f"{APP_NAME} - Setup")
+        self.root.resizable(False, False)
+        self.root.geometry("460x320")
+        try:
+            self.root.iconbitmap(str(_base_dir() / ICON_NAME))
+        except Exception:
+            pass  # a missing/unreadable icon file is cosmetic only
+
+        self.data_dir = _default_data_dir()
+        self.accepted_terms = tk.BooleanVar(value=False)
+        self.launch_after = tk.BooleanVar(value=True)
+        self.installed_exe: Path | None = None
+
+        self.body = tk.Frame(self.root, padx=24, pady=20)
+        self.body.pack(fill="both", expand=True)
+        self.nav = tk.Frame(self.root, padx=24, pady=14)
+        self.nav.pack(fill="x", side="bottom")
+
+        self.pages = [self._welcome_page, self._terms_page, self._data_location_page, self._install_page, self._finish_page]
+        self.page_index = 0
+        self._render()
+
+    def run(self) -> None:
+        self.root.mainloop()
+
+    # -- navigation plumbing --------------------------------------------------
+    def _clear(self, frame) -> None:
+        for child in frame.winfo_children():
+            child.destroy()
+
+    def _render(self) -> None:
+        self._clear(self.body)
+        self._clear(self.nav)
+        self.pages[self.page_index]()
+
+    def _nav_buttons(self, back=False, next_label="Next", next_enabled=True, on_next=None, cancel=True) -> None:
+        # Packed in this order deliberately: each side="right" widget lands
+        # just to the left of the previous one, so Next/Finish (packed
+        # first) ends up rightmost -- the standard Windows wizard layout --
+        # with Back, when present, just to its left.
+        tk = self.tk
+        if cancel:
+            tk.Button(self.nav, text="Cancel", width=10, command=self.root.destroy).pack(side="left")
+        next_btn = tk.Button(
+            self.nav,
+            text=next_label,
+            width=10,
+            state=("normal" if next_enabled else "disabled"),
+            command=(on_next or self._go_next),
+        )
+        next_btn.pack(side="right")
+        if back:
+            tk.Button(self.nav, text="< Back", width=10, command=self._go_back).pack(side="right", padx=(0, 6))
+
+    def _go_next(self) -> None:
+        self.page_index += 1
+        self._render()
+
+    def _go_back(self) -> None:
+        self.page_index -= 1
+        self._render()
+
+    def _heading(self, text: str) -> None:
+        self.tk.Label(self.body, text=text, font=("Segoe UI", 13, "bold")).pack(anchor="w", pady=(0, 12))
+
+    # -- pages ------------------------------------------------------------------
+    def _welcome_page(self) -> None:
+        tk = self.tk
+        self._heading(f"Welcome to {APP_NAME} Setup")
+        tk.Label(
+            self.body,
+            justify="left",
+            anchor="w",
+            wraplength=400,
+            text=(
+                "This will install Pushkar Irrigation on this computer -- "
+                "billing, farmer records, drip designs and government scheme "
+                "paperwork for your shop, all kept on this machine.\n\n"
+                "Click Next to continue."
+            ),
+        ).pack(anchor="w", fill="both", expand=True)
+        self._nav_buttons(back=False)
+
+    def _terms_page(self) -> None:
+        tk = self.tk
+        self._heading("Terms of Use")
+        text_frame = tk.Frame(self.body, relief="sunken", borderwidth=1)
+        text_frame.pack(fill="both", expand=True)
+        scrollbar = tk.Scrollbar(text_frame)
+        scrollbar.pack(side="right", fill="y")
+        text_widget = tk.Text(text_frame, wrap="word", height=10, yscrollcommand=scrollbar.set, padx=8, pady=6)
+        text_widget.insert("1.0", TERMS_TEXT)
+        text_widget.configure(state="disabled")
+        text_widget.pack(side="left", fill="both", expand=True)
+        scrollbar.configure(command=text_widget.yview)
+
+        def on_toggle() -> None:
+            self._render()
+
+        tk.Checkbutton(
+            self.body, text="I accept the terms above", variable=self.accepted_terms, command=on_toggle
+        ).pack(anchor="w", pady=(10, 0))
+        self._nav_buttons(back=True, next_enabled=self.accepted_terms.get())
+
+    def _data_location_page(self) -> None:
+        tk = self.tk
+        from tkinter import filedialog
+
+        self._heading("Choose Where to Save Your Data")
+        tk.Label(
+            self.body,
+            justify="left",
+            anchor="w",
+            wraplength=400,
+            text="Farmers, quotations, invoices, stock and all other records will be saved here:",
+        ).pack(anchor="w")
+
+        path_var = tk.StringVar(value=str(self.data_dir))
+        path_row = tk.Frame(self.body)
+        path_row.pack(fill="x", pady=(10, 0))
+        tk.Entry(path_row, textvariable=path_var, state="readonly", width=40).pack(side="left", fill="x", expand=True)
+
+        def browse() -> None:
+            chosen = filedialog.askdirectory(
+                initialdir=str(self.data_dir), title="Choose a folder for Pushkar Irrigation's data"
+            )
+            if chosen:
+                self.data_dir = Path(chosen) / "PushkarIrrigation"
+                path_var.set(str(self.data_dir))
+
+        tk.Button(path_row, text="Browse...", command=browse).pack(side="left", padx=(8, 0))
+        tk.Label(
+            self.body,
+            justify="left",
+            anchor="w",
+            wraplength=400,
+            fg="#666666",
+            text="This can be an external or network drive if you want your data backed up elsewhere automatically.",
+        ).pack(anchor="w", pady=(10, 0))
+        self._nav_buttons(back=True)
+
+    def _install_page(self) -> None:
+        tk = self.tk
+        from tkinter import ttk
+
+        self._heading("Installing...")
+        status_var = tk.StringVar(value="Preparing...")
+        tk.Label(self.body, textvariable=status_var, justify="left", anchor="w", wraplength=400).pack(
+            fill="x", pady=(0, 12)
+        )
+        progress = ttk.Progressbar(self.body, mode="indeterminate", length=400)
+        progress.pack(fill="x")
+        progress.start(12)
+        self._nav_buttons(back=False, cancel=False, next_enabled=False)
+
+        def set_status(text: str) -> None:
+            status_var.set(text)
+            self.root.update_idletasks()
+
+        def do_install() -> None:
+            try:
+                self.installed_exe = run_install(self.data_dir, set_status)
+            except Exception as exc:
+                progress.stop()
+                from tkinter import messagebox
+
+                messagebox.showerror(APP_NAME, str(exc))
+                self.root.destroy()
+                return
+            progress.stop()
+            self._go_next()
+
+        # A short delay lets this page actually paint before the (very
+        # fast) install work runs and immediately swaps to the next page.
+        self.root.after(150, do_install)
+
+    def _finish_page(self) -> None:
+        tk = self.tk
+        self._heading("Setup Complete")
+        tk.Label(
+            self.body,
+            justify="left",
+            anchor="w",
+            wraplength=400,
+            text=(
+                f"{APP_NAME} has been installed.\n\n"
+                f"Start Menu and Desktop shortcuts have been created, and it's "
+                f"registered under Settings -> Apps for uninstalling later."
+            ),
+        ).pack(anchor="w")
+        tk.Checkbutton(self.body, text=f"Launch {APP_NAME} now", variable=self.launch_after).pack(
+            anchor="w", pady=(14, 0)
+        )
+
+        def finish() -> None:
+            if self.launch_after.get() and self.installed_exe is not None:
+                try:
+                    launch_detached(self.installed_exe)
+                except OSError as exc:
+                    from tkinter import messagebox
+
+                    messagebox.showwarning(
+                        APP_NAME,
+                        f"Couldn't open it automatically ({exc}).\nUse the new Desktop or Start Menu shortcut instead.",
+                    )
+            self.root.destroy()
+
+        self._nav_buttons(back=False, cancel=False, next_label="Finish", on_next=finish)
+
+
+def _run_silent() -> None:
+    # No GUI at all -- installs with no prompts and launches the app, then
+    # returns immediately. This is what the interactive wizard above
+    # always did before it existed (one automatic pass, no clicks
+    # needed), so it's what CI's own smoke test now asks for explicitly
+    # (see build-windows.yml) to keep testing "does the installed app
+    # survive the installer exiting" without needing to drive a GUI
+    # wizard from a script. Also a real, useful feature on its own for
+    # anyone scripting a fleet rollout instead of clicking through Setup
+    # on every machine by hand.
+    #
+    # --data-dir=<path> picks the data folder non-interactively (the
+    # wizard's own Data Location page, without the prompt) -- defaults to
+    # the same built-in default the wizard starts on. CI uses this to
+    # verify the whole configured-data-dir round trip (installer writes
+    # it, the app reads it back) without needing to click through the
+    # wizard either.
+    data_dir = _default_data_dir()
+    for arg in sys.argv:
+        if arg.startswith("--data-dir="):
+            data_dir = Path(arg.split("=", 1)[1]) / "PushkarIrrigation"
+    dest_exe = run_install(data_dir, lambda _msg: None)
+    launch_detached(dest_exe)
+
+
 def main() -> None:
     if sys.platform != "win32":
         print("This installer is for Windows only.")
         return
 
-    try:
-        import tkinter as tk
-        from tkinter import messagebox, ttk
+    if "--silent" in sys.argv:
+        try:
+            _run_silent()
+        except Exception as exc:
+            _show_fatal_error(f"{APP_NAME} setup failed ({exc}).")
+        return
 
-        root = tk.Tk()
+    try:
+        wizard = Wizard()
     except Exception as exc:
         _show_fatal_error(f"{APP_NAME} setup couldn't start ({exc}).")
         return
-    root.title(f"{APP_NAME} - Setup")
-    root.resizable(False, False)
-    root.geometry("420x190")
-    try:
-        root.iconbitmap(str(_base_dir() / ICON_NAME))
-    except Exception:
-        pass  # a missing/unreadable icon file is cosmetic only -- never worth failing setup over
-
-    frame = tk.Frame(root, padx=24, pady=20)
-    frame.pack(fill="both", expand=True)
-    tk.Label(frame, text=f"{APP_NAME} - Setup", font=("Segoe UI", 13, "bold")).pack(anchor="w")
-
-    status_var = tk.StringVar(value="Preparing...")
-    tk.Label(frame, textvariable=status_var, justify="left", anchor="w", wraplength=370).pack(
-        fill="x", pady=(14, 10)
-    )
-
-    progress = ttk.Progressbar(frame, mode="indeterminate", length=370)
-    progress.pack(fill="x")
-    progress.start(12)
-
-    def set_status(text: str) -> None:
-        status_var.set(text)
-        root.update_idletasks()
-
-    def do_install() -> None:
-        try:
-            dest_exe = run_install(set_status)
-        except Exception as exc:
-            progress.stop()
-            messagebox.showerror(APP_NAME, str(exc))
-            root.destroy()
-            return
-
-        progress.stop()
-        progress.pack_forget()
-        set_status("Done. Pushkar Irrigation has been installed.\n\nOpening it now...")
-        try:
-            launch_detached(dest_exe)
-        except OSError as exc:
-            messagebox.showwarning(
-                APP_NAME,
-                f"Installed, but couldn't open it automatically ({exc}).\n"
-                "Use the new Desktop or Start Menu shortcut instead.",
-            )
-        # No "Finish" button to click: installation is already fully done
-        # by this point regardless, and a button sitting unclicked looks
-        # identical to a frozen/stuck install to anyone who doesn't know
-        # to click it -- auto-closing is the same philosophy the old
-        # console version used its own fixed delay for.
-        root.after(1800, root.destroy)
-
-    # A short delay before starting lets the window actually paint itself
-    # first -- without it, the (very fast) install work can finish and
-    # start tearing the window down before Windows has drawn it even once.
-    root.after(150, do_install)
-    root.mainloop()
+    wizard.run()
 
 
 if __name__ == "__main__":

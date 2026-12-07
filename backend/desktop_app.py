@@ -37,7 +37,34 @@ def _base_dir() -> Path:
     return Path(__file__).resolve().parent
 
 
+DATA_LOCATION_CONFIG_NAME = "data_location.txt"
+
+
+def _configured_data_dir() -> Path | None:
+    # The installer's "where should data be saved" page (setup_app.py)
+    # writes this file next to the installed .exe when the shop picks
+    # somewhere other than the default -- read here so a custom choice
+    # actually takes effect on every later launch, not just the first
+    # one. Not present for a portable/unfrozen run, or an install that
+    # kept the default location (nothing to override in that case).
+    if not getattr(sys, "frozen", False):
+        return None
+    config_path = Path(sys.executable).resolve().parent / DATA_LOCATION_CONFIG_NAME
+    if not config_path.is_file():
+        return None
+    try:
+        chosen = config_path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    return Path(chosen) if chosen else None
+
+
 def _data_dir() -> Path:
+    configured = _configured_data_dir()
+    if configured:
+        configured.mkdir(parents=True, exist_ok=True)
+        return configured
+
     if sys.platform == "win32":
         root = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
     elif sys.platform == "darwin":
