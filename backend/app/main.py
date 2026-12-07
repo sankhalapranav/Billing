@@ -45,6 +45,21 @@ PUBLIC_API_PATHS = {"/api/health", "/api/auth/login", "/api/auth/register", "/ap
 async def lifespan(_app: FastAPI):
     Base.metadata.create_all(engine)
     run_light_migrations()
+    # Idempotent (every _seed_* helper checks for existing rows first) --
+    # safe to run on every single startup, not just the very first one.
+    # Needed here, not just in desktop_app.py's own explicit call before
+    # it starts uvicorn, because the cloud deployment (Render) starts
+    # this app directly (`uvicorn app.main:app`) with no such wrapper --
+    # without this, a fresh cloud database would never get its first
+    # admin account, locking everyone out of a brand new deployment with
+    # no way to log in at all.
+    from app.seed import seed
+
+    db = SessionLocal()
+    try:
+        seed(db)
+    finally:
+        db.close()
     yield
 
 

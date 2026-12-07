@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Float, ForeignKey, String
+from sqlalchemy import Boolean, Float, ForeignKey, LargeBinary, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import TimestampedBase
@@ -34,7 +34,13 @@ class LandParcel(TimestampedBase):
     area_712_ha: Mapped[float | None] = mapped_column(Float, nullable=True)
     area_map_ha: Mapped[float | None] = mapped_column(Float, nullable=True)
     joint_holding: Mapped[bool] = mapped_column(Boolean, default=False)
+    # seven_twelve_pdf_path now holds just the original filename (display
+    # only) -- the bytes live in seven_twelve_pdf_data, stored in the
+    # database rather than on disk so it survives the cloud deployment's
+    # ephemeral filesystem (same reasoning as Settings.logo_data).
     seven_twelve_pdf_path: Mapped[str | None] = mapped_column(String, nullable=True)
+    seven_twelve_pdf_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    seven_twelve_pdf_content_type: Mapped[str | None] = mapped_column(String, nullable=True)
 
     farmer: Mapped[Farmer] = relationship(back_populates="land_parcels")
     corners: Mapped[list["LandParcelCorner"]] = relationship(
@@ -63,7 +69,13 @@ class FarmerDocument(TimestampedBase):
     # one specific filing rather than the farmer in general.
     scheme_file_id: Mapped[int | None] = mapped_column(ForeignKey("scheme_files.id"), nullable=True)
     doc_type: Mapped[str] = mapped_column(String)
+    # file_path now holds just the original filename (display only) --
+    # the bytes live in file_data, stored in the database rather than on
+    # disk so an uploaded document survives the cloud deployment's
+    # ephemeral filesystem (same reasoning as Settings.logo_data).
     file_path: Mapped[str] = mapped_column(String)
+    file_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    content_type: Mapped[str | None] = mapped_column(String, nullable=True)
     status: Mapped[str] = mapped_column(String, default="uploaded")
     # Distinguishes "the farmer handed this in" from "the agriculture
     # officer / shop actually checked it" -- pending/verified/rejected.

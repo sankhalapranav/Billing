@@ -1,0 +1,9 @@
+**/node_modules
+**/__pycache__
+**/*.pyc
+frontend/dist
+frontend/android
+backend/pushkar.db
+backend/dist_exe
+backend/build
+.git

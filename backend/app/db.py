@@ -8,29 +8,43 @@ from sqlalchemy.orm import DeclarativeBase, sessionmaker
 logger = logging.getLogger(__name__)
 
 DB_PATH = Path(os.environ.get("PUSHKAR_DB_PATH", Path(__file__).resolve().parent.parent / "pushkar.db"))
-DATABASE_URL = f"sqlite:///{DB_PATH}"
 
-# Farmer documents, 7/12 PDFs, presanction letters, and (once uploaded) a
-# shop's own logo all land here. Every router that saves an upload must
-# import this rather than computing its own `Path(__file__)`-relative
-# default: in the frozen desktop build, a router module's __file__ lives
-# inside PyInstaller's per-launch temp extraction folder, which is wiped
-# on every restart -- a file saved there would silently vanish the next
-# time the app opens, even though the DB row pointing at it (durably
-# stored, see DB_PATH above) survives. desktop_app.py sets
-# PUSHKAR_UPLOAD_DIR to a real persistent folder before app.main is ever
-# imported, the same way it already does for PUSHKAR_DB_PATH.
-UPLOAD_DIR = Path(os.environ.get("PUSHKAR_UPLOAD_DIR", Path(__file__).resolve().parent.parent / "uploads"))
-UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+# DATABASE_URL (set by Render, pointing at a Neon Postgres database) takes
+# over entirely when present -- this is the one shared cloud database both
+# the desktop app and the Android app now talk to, replacing the earlier
+# "a SQLite file on the shop's own PC" design. Nothing here changes for
+# local dev/tests, which never set this and keep using the SQLite file
+# exactly as before.
+#
+# Normalized to the psycopg (v3) driver regardless of which scheme the
+# provider's own dashboard hands out (postgres:// is a common older short
+# form; some tools still write plain postgresql://, which SQLAlchemy would
+# otherwise try to open with psycopg2 -- not installed here, see
+# requirements.txt) -- this project only ever installs psycopg, so every
+# Postgres URL has to resolve to that same driver.
+_raw_database_url = os.environ.get("DATABASE_URL")
+if _raw_database_url:
+    DATABASE_URL = _raw_database_url.replace("postgres://", "postgresql+psycopg://", 1).replace(
+        "postgresql://", "postgresql+psycopg://", 1
+    )
+    IS_SQLITE = False
+else:
+    DATABASE_URL = f"sqlite:///{DB_PATH}"
+    IS_SQLITE = True
 
-engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+
+engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False} if IS_SQLITE else {})
 
 
-@event.listens_for(engine, "connect")
-def _set_sqlite_pragma(dbapi_connection, _connection_record):
-    cursor = dbapi_connection.cursor()
-    cursor.execute("PRAGMA foreign_keys=ON")
-    cursor.close()
+if IS_SQLITE:
+    # Postgres enforces foreign keys by default already -- this pragma is
+    # specifically a SQLite quirk (off by default per-connection) with no
+    # equivalent needed, or valid, on the cloud database.
+    @event.listens_for(engine, "connect")
+    def _set_sqlite_pragma(dbapi_connection, _connection_record):
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
 
 
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)

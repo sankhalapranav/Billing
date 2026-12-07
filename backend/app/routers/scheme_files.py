@@ -1,11 +1,10 @@
-import shutil
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
-from app.db import UPLOAD_DIR, get_db
+from app.db import get_db
 from app.models import Farmer, FarmerDocument, JointHolder, LandParcel, Scheme, SchemeFile, SchemeSubsidyRate, User
 from app.routers.auth import current_user
 from app.services.document_checklist import document_checklist, pending_gating_documents
@@ -297,15 +296,14 @@ def record_presanction(
     sf.last_saved_at = datetime.now(timezone.utc).isoformat()
 
     if file is not None:
-        dest = UPLOAD_DIR / f"scheme_file_{file_id}_presanction_letter_{file.filename}"
-        with dest.open("wb") as f:
-            shutil.copyfileobj(file.file, f)
         db.add(
             FarmerDocument(
                 farmer_id=sf.farmer_id,
                 scheme_file_id=file_id,
                 doc_type="presanction_letter",
-                file_path=str(dest),
+                file_path=file.filename or "presanction_letter",
+                file_data=file.file.read(),
+                content_type=file.content_type,
                 status="uploaded",
             )
         )

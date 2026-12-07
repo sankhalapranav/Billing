@@ -1,9 +1,7 @@
-import shutil
-
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
-from app.db import UPLOAD_DIR, get_db
+from app.db import get_db
 from app.models import District, GovtRecordLink, LandParcel, LandParcelCorner, Settings, Taluka, Village
 from app.schemas import CornerIn, GovtRecordLinkOut, LandParcelIn, LandParcelOut
 from app.services import geometry
@@ -129,12 +127,11 @@ def upload_seven_twelve(parcel_id: int, file: UploadFile, db: Session = Depends(
     parcel = db.get(LandParcel, parcel_id)
     if not parcel:
         raise HTTPException(404, "Land parcel not found")
-    dest = UPLOAD_DIR / f"parcel_{parcel_id}_712_{file.filename}"
-    with dest.open("wb") as f:
-        shutil.copyfileobj(file.file, f)
-    parcel.seven_twelve_pdf_path = str(dest)
+    parcel.seven_twelve_pdf_path = file.filename or "7_12.pdf"
+    parcel.seven_twelve_pdf_data = file.file.read()
+    parcel.seven_twelve_pdf_content_type = file.content_type
     db.commit()
-    return {"file_path": str(dest)}
+    return {"file_path": parcel.seven_twelve_pdf_path}
 
 
 govt_router = APIRouter(prefix="/api/govt-record-links", tags=["land-parcels"])

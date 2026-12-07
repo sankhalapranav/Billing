@@ -1,0 +1,18 @@
+# Render "Blueprint" -- lets the free sign-up flow be "New +" -> "Blueprint"
+# -> pick this repo, instead of filling in every field by hand. Render
+# auto-detects the root Dockerfile either way, so this is a convenience,
+# not a requirement: "New +" -> "Web Service" -> pick this repo also works
+# and reaches the same result.
+#
+# DATABASE_URL is deliberately left for manual entry (sync: false) --
+# it's the Neon Postgres connection string, a real secret that must
+# never be committed to this repo.
+services:
+  - type: web
+    name: pushkar-irrigation
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false

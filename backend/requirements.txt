@@ -1,6 +1,10 @@
 fastapi>=0.115.0
 uvicorn[standard]>=0.30.6
 sqlalchemy>=2.0.35
+# Only ever actually connects when DATABASE_URL is set (the cloud
+# deployment, see app/db.py) -- local dev/tests keep using SQLite and
+# never import this.
+psycopg[binary]>=3.2.0
 pydantic>=2.9.2
 shapely>=2.0.6
 pyproj>=3.6.1

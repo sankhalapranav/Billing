@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Float, ForeignKey, Integer, String
+from sqlalchemy import Boolean, Float, ForeignKey, Integer, LargeBinary, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import TimestampedBase
@@ -11,7 +11,17 @@ class Settings(TimestampedBase):
     mobile: Mapped[str | None] = mapped_column(String, nullable=True)
     address: Mapped[str | None] = mapped_column(String, nullable=True)
     gstin: Mapped[str | None] = mapped_column(String, nullable=True)
+    # logo_path now holds just the original filename (display only, e.g.
+    # "shop_logo.png") -- the actual bytes live in logo_data. Stored in
+    # the database rather than as a file on disk so the logo survives the
+    # cloud deployment's ephemeral filesystem (every restart/redeploy
+    # wipes anything saved outside the database -- see README/
+    # desktop_app.py's own DATA_DIR comment for the equivalent concern on
+    # the desktop build, which this sidesteps entirely by never touching
+    # disk for uploads at all, cloud or desktop).
     logo_path: Mapped[str | None] = mapped_column(String, nullable=True)
+    logo_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    logo_content_type: Mapped[str | None] = mapped_column(String, nullable=True)
     default_cgst_pct: Mapped[float] = mapped_column(Float, default=6.0)
     default_sgst_pct: Mapped[float] = mapped_column(Float, default=6.0)
     fy_start_month: Mapped[int] = mapped_column(Integer, default=4)

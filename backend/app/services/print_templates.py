@@ -10,7 +10,6 @@ import mimetypes
 
 from sqlalchemy.orm import Session
 
-from app.db import UPLOAD_DIR
 from app.models import (
     Crop,
     DeliveryChallan,
@@ -86,16 +85,11 @@ def logo_data_uri(settings: Settings | None) -> str | None:
     URI, so a printed or Saved-as-PDF document is fully self-contained --
     no separate request back to this server for an <img src> to resolve,
     which matters for a popup print window and for a PDF that might be
-    opened on a different machine entirely. None when no logo is set or
-    the file is missing (e.g. deleted from disk out of band)."""
-    if not settings or not settings.logo_path:
+    opened on a different machine entirely. None when no logo is set."""
+    if not settings or not settings.logo_data:
         return None
-    path = UPLOAD_DIR / settings.logo_path
-    if not path.is_file():
-        return None
-    mime, _ = mimetypes.guess_type(path.name)
-    mime = mime or "application/octet-stream"
-    encoded = base64.b64encode(path.read_bytes()).decode("ascii")
+    mime = settings.logo_content_type or mimetypes.guess_type(settings.logo_path or "")[0] or "application/octet-stream"
+    encoded = base64.b64encode(settings.logo_data).decode("ascii")
     return f"data:{mime};base64,{encoded}"
 
 

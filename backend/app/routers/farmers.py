@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from datetime import date as date_cls
 
-from app.db import UPLOAD_DIR, get_db
+from app.db import get_db
 from app.models import District, Farmer, FarmerDocument, Invoice, Payment, Quotation, Scheme, SchemeFile, Taluka, User, Village
 from app.routers.auth import current_user
 from app.schemas import FarmerIn, FarmerOut
@@ -200,10 +200,14 @@ def upload_document(
     if not farmer:
         raise HTTPException(404, "Farmer not found")
     file_bytes = file.file.read()
-    dest = UPLOAD_DIR / f"farmer_{farmer_id}_{doc_type}_{file.filename}"
-    dest.write_bytes(file_bytes)
     doc = FarmerDocument(
-        farmer_id=farmer_id, scheme_file_id=scheme_file_id, doc_type=doc_type, file_path=str(dest), status="uploaded"
+        farmer_id=farmer_id,
+        scheme_file_id=scheme_file_id,
+        doc_type=doc_type,
+        file_path=file.filename or doc_type,
+        file_data=file_bytes,
+        content_type=file.content_type,
+        status="uploaded",
     )
     db.add(doc)
 
