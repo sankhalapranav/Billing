@@ -339,6 +339,67 @@ textarea:focus-visible, [tabindex]:focus-visible {
 
 body.pk-sidebar-collapsed .pk-sidebar { width: 0; padding: 18px 0; overflow: hidden; }
 
+/* Phone-width layout (the Android app's WebView and any narrow mobile
+   browser hitting the cloud URL directly -- the rules above this point
+   assume a desktop-width shop PC screen and were never adapted for
+   anything narrower). The sidebar becomes an off-canvas drawer instead
+   of a permanent 254px column, the topbar sheds its lower-priority
+   pieces instead of squeezing all of them into one unreadable row, and
+   any card holding a wide table scrolls horizontally in place rather
+   than crushing its columns illegible. main.tsx starts the drawer
+   closed on a screen this narrow (see its own comment) so there's no
+   flash of it covering the page on first load. */
+@media (max-width: 860px) {
+  .pk-sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 100;
+    transform: translateX(0);
+    transition: transform 0.2s ease;
+    box-shadow: 4px 0 28px rgba(15, 23, 42, 0.28);
+  }
+  body.pk-sidebar-collapsed .pk-sidebar {
+    /* Same "collapsed = hidden" meaning as the desktop rule above, just
+       slid off-screen instead of shrunk to zero width -- width/padding
+       stay intact so the drawer is still its full, readable size the
+       moment it's slid back in. */
+    width: 254px;
+    padding: 18px 0;
+    overflow: hidden;
+    transform: translateX(-100%);
+  }
+
+  .pk-sidebar-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.45);
+    z-index: 90;
+  }
+  body:not(.pk-sidebar-collapsed) .pk-sidebar-backdrop { display: block; }
+
+  .pk-topbar {
+    padding: 10px 12px;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .pk-topbar-title .sub { display: none; }
+  .pk-topbar-date { display: none; }
+  .pk-topbar-select { padding: 6px 8px; }
+  .pk-search { margin: 0 6px; max-width: none; }
+  .pk-user-name { display: none; }
+
+  .pk-content { padding: 14px 12px 32px; }
+
+  /* :has() scopes this to a card that actually holds a wide table --
+     deliberately not every .pk-card, several of which position a
+     dropdown/suggestion list absolutely inside themselves and would get
+     clipped by overflow-x here. */
+  .pk-card:has(table.pk-table) { overflow-x: auto; }
+  table.pk-table { min-width: 560px; }
+}
+
 .pk-search {
   flex: 1;
   max-width: 420px;

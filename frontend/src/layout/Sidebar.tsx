@@ -96,6 +96,17 @@ function saveExpanded(keys: string[]) {
   }
 }
 
+function closeDrawerOnMobile() {
+  // Tapping a destination inside the drawer should also close it -- on a
+  // phone screen (see index.css's max-width: 860px block) it's a full
+  // off-canvas overlay sitting on top of the page the tap just navigated
+  // to, so leaving it open would hide the very page just opened. A no-op
+  // on a wide screen, where the sidebar isn't a drawer at all.
+  if (window.innerWidth <= 860) {
+    document.body.classList.add("pk-sidebar-collapsed");
+  }
+}
+
 function BrandMark() {
   // A water droplet on a rounded-square tile -- matches the reference
   // app's own icon treatment (icon style, not its brand name: this
@@ -149,7 +160,7 @@ export function Sidebar() {
 
   return (
     <nav className="pk-sidebar">
-      <NavLink to="/" end className="pk-sidebar-brand" style={{ textDecoration: "none" }}>
+      <NavLink to="/" end className="pk-sidebar-brand" style={{ textDecoration: "none" }} onClick={closeDrawerOnMobile}>
         <BrandMark />
         <div className="pk-brand-text">
           <div className="title">{t("app.title")}</div>
@@ -158,7 +169,12 @@ export function Sidebar() {
       </NavLink>
 
       <div className="pk-nav-scroll">
-        <NavLink to="/" end className={({ isActive }) => "pk-nav-link" + (isActive ? " active" : "")}>
+        <NavLink
+          to="/"
+          end
+          className={({ isActive }) => "pk-nav-link" + (isActive ? " active" : "")}
+          onClick={closeDrawerOnMobile}
+        >
           <span className="pk-nav-icon" aria-hidden="true">
             🏠
           </span>
@@ -191,6 +207,7 @@ export function Sidebar() {
                       key={item.to}
                       to={item.to}
                       className={({ isActive }) => "pk-nav-link pk-nav-link-child" + (isActive ? " active" : "")}
+                      onClick={closeDrawerOnMobile}
                     >
                       <span className="pk-nav-icon" aria-hidden="true">
                         {item.icon}
@@ -205,7 +222,11 @@ export function Sidebar() {
         })}
 
         <div className="pk-nav-divider" />
-        <NavLink to="/settings" className={({ isActive }) => "pk-nav-link" + (isActive ? " active" : "")}>
+        <NavLink
+          to="/settings"
+          className={({ isActive }) => "pk-nav-link" + (isActive ? " active" : "")}
+          onClick={closeDrawerOnMobile}
+        >
           <span className="pk-nav-icon" aria-hidden="true">
             🔧
           </span>

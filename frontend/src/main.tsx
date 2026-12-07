@@ -16,6 +16,15 @@ import "./index.css";
 import "leaflet/dist/leaflet.css";
 import App from "./App.tsx";
 
+// Narrow (phone) screens default to the sidebar closed -- it's an
+// off-canvas drawer there (see index.css's max-width: 860px block), not
+// the always-visible desktop column, so it needs to start hidden rather
+// than flashed open over the page on first load. Set synchronously,
+// before React even renders, so there's no visible flash either way.
+if (window.innerWidth <= 860) {
+  document.body.classList.add("pk-sidebar-collapsed");
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <App />
