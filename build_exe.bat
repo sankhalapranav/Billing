@@ -94,6 +94,7 @@ pyinstaller --noconfirm --onefile --name PushkarIrrigation ^
   --workpath build\pyinstaller ^
   --specpath build ^
   --paths backend ^
+  --icon "%CD%\installer\pushkar.ico" ^
   --add-data "%CD%\frontend\dist;frontend_dist" ^
   --add-data "%CD%\backend\app\data;app\data" ^
   --collect-submodules uvicorn ^
