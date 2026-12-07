@@ -104,8 +104,11 @@ export function TopBar() {
       </select>
 
       {user && (
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginLeft: 4 }}>
-          <span style={{ fontSize: 12.5, color: "var(--pk-text-muted)" }}>{user.name}</span>
+        <div className="pk-user-chip">
+          <span className="pk-user-avatar" aria-hidden="true">
+            {user.name.trim().charAt(0).toUpperCase() || "?"}
+          </span>
+          <span className="pk-user-name">{user.name}</span>
           <button
             className="pk-btn secondary"
             type="button"
