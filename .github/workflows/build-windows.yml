@@ -178,20 +178,37 @@ jobs:
           # the job-object breakaway above, not driving a GUI from a
           # script, and the wizard's own pages have nothing to do with
           # either.
-          Start-Process -FilePath "dist_exe\Pushkar-Irrigation-Setup.exe" -ArgumentList "--silent" -PassThru | Out-Null
-          Write-Host "Waiting for the installer to finish (it exits on its own after launching the app)..."
-          Start-Sleep -Seconds 10
-
-          $app = Get-Process -Name "PushkarIrrigation" -ErrorAction SilentlyContinue
-          if (-not $app) { throw "PushkarIrrigation.exe isn't running after the installer exited -- it was killed along with the installer." }
-
-          try {
-            $resp = Invoke-WebRequest -Uri "http://127.0.0.1:8000/api/health" -UseBasicParsing -TimeoutSec 10
-            if ($resp.StatusCode -ne 200) { throw "Unexpected status $($resp.StatusCode)" }
-            Write-Host "Installed app survived the installer exiting, and health check OK: $($resp.Content)"
-          } finally {
-            Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
+          #
+          # A fixed Start-Sleep here is the wrong tool: Pushkar-Irrigation-
+          # Setup.exe has to self-extract the ENTIRE embedded
+          # PushkarIrrigation.exe payload before any of its own code even
+          # runs, on top of that app's own startup -- how long that takes
+          # varies with disk/AV scanning load on the runner, which is
+          # exactly what caused this step to flake once already (a fixed
+          # 10s was enough the first time but not the second, back to
+          # back). Polling up to a real timeout instead of guessing a
+          # fixed delay is the correct fix, the same reasoning
+          # desktop_app.py's own _wait_until_up already uses.
+          function Wait-ForHealthyInstall([int]$TimeoutSec = 45) {
+            $deadline = (Get-Date).AddSeconds($TimeoutSec)
+            while ((Get-Date) -lt $deadline) {
+              $proc = Get-Process -Name "PushkarIrrigation" -ErrorAction SilentlyContinue
+              if ($proc) {
+                try {
+                  $resp = Invoke-WebRequest -Uri "http://127.0.0.1:8000/api/health" -UseBasicParsing -TimeoutSec 3
+                  if ($resp.StatusCode -eq 200) { return $proc }
+                } catch { }
+              }
+              Start-Sleep -Seconds 2
+            }
+            throw "PushkarIrrigation.exe never became healthy within ${TimeoutSec}s."
           }
+
+          Start-Process -FilePath "dist_exe\Pushkar-Irrigation-Setup.exe" -ArgumentList "--silent" -PassThru | Out-Null
+          Write-Host "Waiting for the installer to finish and the app to come up..."
+          $app = Wait-ForHealthyInstall
+          Write-Host "Installed app survived the installer exiting, and is healthy."
+          Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
 
           # A forceful kill doesn't guarantee Windows has released the
           # .exe's file handle the instant Stop-Process returns -- without
@@ -209,15 +226,9 @@ jobs:
           # need to click through the wizard either.
           $customDataRoot = Join-Path $env:RUNNER_TEMP "PushkarCustomData"
           Start-Process -FilePath "dist_exe\Pushkar-Irrigation-Setup.exe" -ArgumentList "--silent", "--data-dir=$customDataRoot" -PassThru | Out-Null
-          Start-Sleep -Seconds 10
-          $app2 = Get-Process -Name "PushkarIrrigation" -ErrorAction SilentlyContinue
-          if (-not $app2) { throw "PushkarIrrigation.exe isn't running after a custom-data-dir install." }
-          try {
-            $resp = Invoke-WebRequest -Uri "http://127.0.0.1:8000/api/health" -UseBasicParsing -TimeoutSec 10
-            if ($resp.StatusCode -ne 200) { throw "Unexpected status $($resp.StatusCode)" }
-          } finally {
-            Stop-Process -Id $app2.Id -Force -ErrorAction SilentlyContinue
-          }
+          $app2 = Wait-ForHealthyInstall
+          Stop-Process -Id $app2.Id -Force -ErrorAction SilentlyContinue
+
           $customDbPath = Join-Path $customDataRoot "PushkarIrrigation\pushkar.db"
           if (-not (Test-Path $customDbPath)) { throw "Chosen data location wasn't honored -- no database found at $customDbPath" }
           Write-Host "Custom data location honored: $customDbPath"
