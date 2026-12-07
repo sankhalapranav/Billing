@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- android:usesCleartextTraffic -- this app's entire reason for
+    <!-- android:usesCleartextTraffic: this app's entire reason for
          existing is talking to a shop PC on the same WiFi at a plain
          http:// address the owner types in themselves (see
          ConnectToServer.tsx); it never has a fixed hostname to scope a
@@ -15,7 +15,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/AppTheme"
-        android:usesCleartextTraffic="true"
+        android:usesCleartextTraffic="true">
 
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
