@@ -1,14 +1,10 @@
-import { useState } from "react";
-import { Capacitor } from "@capacitor/core";
 import { createSyncStoragePersister } from "@tanstack/query-sync-storage-persister";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { AppShell } from "./layout/AppShell";
 import { AuthProvider, RequireAuth } from "./auth/AuthContext";
-import { getServerBaseUrl } from "./api/serverConfig";
 import { queryClient } from "./lib/queryClient";
 import { OfflineBanner } from "./layout/OfflineBanner";
-import ConnectToServer from "./pages/ConnectToServer";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import FarmerFilingList from "./pages/FarmerFilingList";
@@ -59,17 +55,6 @@ const persister = createSyncStoragePersister({
 });
 
 export default function App() {
-  // Meaningless on desktop/web -- Capacitor.isNativePlatform() is always
-  // false there, so this stays true from the start and the gate below
-  // never renders. Only the Android app, which has no backend of its own
-  // to fall back to, needs a shop-PC address before anything else can
-  // even be attempted.
-  const [serverReady, setServerReady] = useState(() => !Capacitor.isNativePlatform() || !!getServerBaseUrl());
-
-  if (!serverReady) {
-    return <ConnectToServer onConnected={() => setServerReady(true)} />;
-  }
-
   return (
     <PersistQueryClientProvider client={queryClient} persistOptions={{ persister, maxAge: 1000 * 60 * 60 * 24 }}>
       <BrowserRouter>

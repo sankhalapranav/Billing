@@ -1,8 +1,6 @@
 import { useState } from "react";
-import { Capacitor } from "@capacitor/core";
 import { Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
-import { clearServerBaseUrl } from "../api/serverConfig";
 
 export default function Login() {
   const { login, register, user } = useAuth();
@@ -138,25 +136,6 @@ export default function Login() {
           </div>
         )}
 
-        {Capacitor.isNativePlatform() && (
-          <div style={{ marginTop: 14, textAlign: "center" }}>
-            <button
-              type="button"
-              className="pk-link-btn"
-              style={{ fontSize: 11 }}
-              onClick={() => {
-                // The shop PC's address can change (router reboot, a new
-                // phone, a typo the first time) -- this is the only way
-                // back to that setup screen short of clearing app data,
-                // since it only ever shows itself when nothing is saved.
-                clearServerBaseUrl();
-                window.location.reload();
-              }}
-            >
-              Not the right shop computer? Change server address
-            </button>
-          </div>
-        )}
       </form>
     </div>
   );

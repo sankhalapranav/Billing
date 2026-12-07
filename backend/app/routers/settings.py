@@ -1,6 +1,3 @@
-import os
-import socket
-
 from fastapi import APIRouter, Depends, HTTPException, Response, UploadFile
 from sqlalchemy.orm import Session
 
@@ -34,37 +31,6 @@ def update_settings(payload: SettingsIn, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(settings)
     return settings
-
-
-def _local_lan_ip() -> str:
-    # The standard trick for "what's my own LAN address": open a UDP
-    # "connection" to some external address (nothing is actually sent --
-    # UDP connect() just asks the OS to pick a route) and read back which
-    # local interface/address the OS chose for it. Falls back to loopback
-    # if there's no route at all (no network, or running in a sandboxed
-    # CI job), which is harmless here since nothing outside this one PC
-    # could use that address anyway.
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-            s.settimeout(0.5)
-            s.connect(("8.8.8.8", 80))
-            return s.getsockname()[0]
-    except OSError:
-        return "127.0.0.1"
-
-
-@router.get("/connection-info")
-def connection_info():
-    """The shop PC's own LAN address + active port, shown on this Settings
-    page so the shop owner can type it into the Android app's "Connect to
-    your shop PC" screen (see frontend's ConnectToServer.tsx). The
-    desktop app listens on 0.0.0.0 (see desktop_app.py) specifically so a
-    phone on the same WiFi can reach this address -- logging in there
-    still goes through the exact same auth check as the desktop window."""
-    return {
-        "ip": _local_lan_ip(),
-        "port": int(os.environ.get("PUSHKAR_ACTIVE_PORT", "8000")),
-    }
 
 
 @router.put("/ui-language", response_model=SettingsOut)

@@ -14,14 +14,6 @@ export default function Settings() {
   const [changingPassword, setChangingPassword] = useState(false);
   const [logoBusy, setLogoBusy] = useState(false);
   const [logoCacheBust, setLogoCacheBust] = useState(0);
-  const [connectionInfo, setConnectionInfo] = useState<{ ip: string; port: number } | null>(null);
-
-  useEffect(() => {
-    api
-      .get<{ ip: string; port: number }>("/api/settings/connection-info")
-      .then(setConnectionInfo)
-      .catch(() => setConnectionInfo(null));
-  }, []);
 
   async function changePassword() {
     setPasswordMessage(null);
@@ -140,34 +132,10 @@ export default function Settings() {
 
       <div className="pk-card">
         <div className="pk-card-title">Phone App</div>
-        <p style={{ fontSize: 12.5, color: "var(--pk-text-muted)", marginTop: -4, marginBottom: 12 }}>
-          Install the Pushkar Irrigation Android app on your phone, open it, and enter the address below when it
-          asks you to connect to your shop computer. Your phone must be on the same WiFi as this computer, and
-          this app needs to be open here for the phone to reach it.
-        </p>
-        {connectionInfo ? (
-          <div
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 10,
-              padding: "10px 16px",
-              borderRadius: "var(--pk-radius-sm)",
-              background: "var(--pk-teal-light)",
-              color: "var(--pk-teal-dark)",
-              fontWeight: 700,
-              fontSize: 15,
-              fontFamily: "monospace",
-            }}
-          >
-            {connectionInfo.ip}:{connectionInfo.port}
-          </div>
-        ) : (
-          <p style={{ fontSize: 12.5, color: "var(--pk-text-muted)" }}>Couldn't determine this computer's address.</p>
-        )}
-        <p style={{ fontSize: 11, color: "var(--pk-text-muted)", marginTop: 10, marginBottom: 0 }}>
-          If this computer's WiFi address changes later (for example after a router restart), this will update
-          here too -- just re-enter it on the phone using "Change server address" on its login screen.
+        <p style={{ fontSize: 12.5, color: "var(--pk-text-muted)", marginTop: -4, marginBottom: 0 }}>
+          Install the Pushkar Irrigation Android app on your phone and sign in with the same username and
+          password you use here. No setup or WiFi connection needed -- farmers, quotations, invoices and stock
+          are shared automatically between this computer and the phone.
         </p>
       </div>
 

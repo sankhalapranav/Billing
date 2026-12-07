@@ -9,10 +9,10 @@ experience with no separate installer-building tool (NSIS, Inno Setup,
 ...) needed at all: this script IS the installer, the same way
 desktop_app.py IS the app.
 
-A small Tkinter wizard drives this (Welcome -> Terms -> Data Location ->
-Install -> Finish), built --windowed (see build_exe.bat) so there's no
-console at any point. Tkinter ships with the standard python.org Windows
-build PyInstaller runs under, so this adds no new dependency.
+A small Tkinter wizard drives this (Welcome -> Terms -> Install -> Finish),
+built --windowed (see build_exe.bat) so there's no console at any point.
+Tkinter ships with the standard python.org Windows build PyInstaller runs
+under, so this adds no new dependency.
 
 Windows-only. `winreg` is imported dynamically (importlib), not with a
 plain `import winreg` at module level, specifically so this file can
@@ -39,7 +39,6 @@ from typing import Callable
 APP_NAME = "Pushkar Irrigation"
 APP_EXE_NAME = "PushkarIrrigation.exe"
 ICON_NAME = "pushkar.ico"
-DATA_LOCATION_CONFIG_NAME = "data_location.txt"
 UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\PushkarIrrigation"
 
 # Visual theme -- the same teal used for the header banner on printed
@@ -76,13 +75,15 @@ TERMS_TEXT = """PUSHKAR IRRIGATION - TERMS OF USE
 Please read before installing.
 
 1. All data you enter (farmers, quotations, invoices, stock, payments,
-   scheme filings) is stored only on this computer, in the folder you
-   choose on the next screen. Nothing is uploaded or sent to any
-   external server.
+   scheme filings) is stored in Pushkar Irrigation's own online database,
+   not on this computer -- the same data is available the same way from
+   any other computer or from the Android app, as soon as you sign in.
+   This computer only needs an internet connection to reach it; nothing
+   meaningful is kept here, so uninstalling never deletes anything you've
+   saved.
 
-2. You are responsible for keeping your own backups of that data.
-   Uninstalling with "also delete my saved data" selected removes it
-   permanently.
+2. You are responsible for keeping your account's username and password
+   safe -- anyone who has them can see and change everything in it.
 
 3. This software is provided "as is", without warranty of any kind.
    Pushkar Irrigation is not liable for any loss or damage arising
@@ -107,14 +108,6 @@ def _base_dir() -> Path:
 def _install_dir() -> Path:
     root = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
     return root / "Programs" / "PushkarIrrigation"
-
-
-def _default_data_dir() -> Path:
-    # Mirrors desktop_app.py's own _data_dir() default exactly -- this is
-    # what the app would pick on its own if the wizard's data-location
-    # page is just clicked through without changing anything.
-    root = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
-    return root / "PushkarIrrigation"
 
 
 def _start_menu_dir() -> Path:
@@ -215,13 +208,8 @@ def _copy_with_retry(src: Path, dest: Path, attempts: int = 5, delay_s: float = 
     )
 
 
-def run_install(data_dir: Path, set_status: Callable[[str], None]) -> Path:
-    """The actual install steps, reporting progress through set_status.
-    data_dir is whatever the wizard's Data Location page settled on
-    (the default, or a folder the shop picked) -- written into the
-    install folder as a small config file so PushkarIrrigation.exe can
-    read it back on every later launch (see desktop_app.py's own
-    _configured_data_dir())."""
+def run_install(set_status: Callable[[str], None]) -> Path:
+    """The actual install steps, reporting progress through set_status."""
     _debug_log("run_install: start")
     base = _base_dir()
     bundled_exe = base / APP_EXE_NAME
@@ -241,17 +229,6 @@ def run_install(data_dir: Path, set_status: Callable[[str], None]) -> Path:
     _debug_log("run_install: copying icon")
     _copy_with_retry(bundled_icon, dest_icon)
     _debug_log("run_install: files copied")
-
-    set_status(f"Preparing your data folder:\n{data_dir}")
-    data_dir.mkdir(parents=True, exist_ok=True)
-    # Only written when it differs from the app's own built-in default --
-    # an install that just accepted the default leaves no config file at
-    # all, so a future app update can still change that default sensibly
-    # instead of a stale file pinning every install to today's default
-    # forever.
-    if data_dir.resolve() != _default_data_dir().resolve():
-        (install_dir / DATA_LOCATION_CONFIG_NAME).write_text(str(data_dir), encoding="utf-8")
-    _debug_log("run_install: data dir prepared")
 
     set_status("Creating shortcuts...")
     _debug_log("run_install: creating start menu shortcut")
@@ -324,7 +301,6 @@ class Wizard:
             darkcolor=ACCENT_COLOR,
         )
 
-        self.data_dir = _default_data_dir()
         self.accepted_terms = tk.BooleanVar(value=False)
         self.launch_after = tk.BooleanVar(value=True)
         self.installed_exe: Path | None = None
@@ -358,7 +334,7 @@ class Wizard:
         self.body = tk.Frame(self.root, padx=28, pady=22, bg=BG_COLOR)
         self.body.pack(fill="both", expand=True)
 
-        self.pages = [self._welcome_page, self._terms_page, self._data_location_page, self._install_page, self._finish_page]
+        self.pages = [self._welcome_page, self._terms_page, self._install_page, self._finish_page]
         self.page_index = 0
         self._render()
 
@@ -452,7 +428,9 @@ class Wizard:
             text=(
                 "This will install Pushkar Irrigation on this computer -- "
                 "billing, farmer records, drip designs and government scheme "
-                "paperwork for your shop, all kept on this machine.\n\n"
+                "paperwork for your shop. Your data is saved online, so the "
+                "same farmers, quotations, invoices and stock are available "
+                "here, on any other computer, and on the Android app.\n\n"
                 "Click Next to continue."
             ),
         ).pack(anchor="w", fill="both", expand=True)
@@ -499,69 +477,6 @@ class Wizard:
         ).pack(anchor="w", pady=(10, 0))
         self._nav_buttons(back=True, next_enabled=self.accepted_terms.get())
 
-    def _data_location_page(self) -> None:
-        tk = self.tk
-        from tkinter import filedialog
-
-        self._heading("Choose Where to Save Your Data")
-        tk.Label(
-            self.body,
-            justify="left",
-            anchor="w",
-            wraplength=440,
-            bg=BG_COLOR,
-            fg=TEXT_COLOR,
-            font=("Segoe UI", 10),
-            text="Farmers, quotations, invoices, stock and all other records will be saved here:",
-        ).pack(anchor="w")
-
-        path_var = tk.StringVar(value=str(self.data_dir))
-        path_row = tk.Frame(self.body, bg=BG_COLOR)
-        path_row.pack(fill="x", pady=(10, 0))
-        tk.Entry(
-            path_row,
-            textvariable=path_var,
-            state="readonly",
-            width=40,
-            relief="solid",
-            borderwidth=1,
-            readonlybackground="white",
-            fg=TEXT_COLOR,
-            font=("Segoe UI", 9),
-        ).pack(side="left", fill="x", expand=True, ipady=3)
-
-        def browse() -> None:
-            chosen = filedialog.askdirectory(
-                initialdir=str(self.data_dir), title="Choose a folder for Pushkar Irrigation's data"
-            )
-            if chosen:
-                self.data_dir = Path(chosen) / "PushkarIrrigation"
-                path_var.set(str(self.data_dir))
-
-        tk.Button(
-            path_row,
-            text="Browse...",
-            command=browse,
-            relief="flat",
-            bg="white",
-            fg=ACCENT_COLOR,
-            activebackground="#e6f1ee",
-            borderwidth=1,
-            cursor="hand2",
-            font=("Segoe UI", 9),
-        ).pack(side="left", padx=(8, 0), ipady=2)
-        tk.Label(
-            self.body,
-            justify="left",
-            anchor="w",
-            wraplength=440,
-            bg=BG_COLOR,
-            fg=MUTED_COLOR,
-            font=("Segoe UI", 9),
-            text="This can be an external or network drive if you want your data backed up elsewhere automatically.",
-        ).pack(anchor="w", pady=(10, 0))
-        self._nav_buttons(back=True)
-
     def _install_page(self) -> None:
         tk = self.tk
         from tkinter import ttk
@@ -589,7 +504,7 @@ class Wizard:
 
         def do_install() -> None:
             try:
-                self.installed_exe = run_install(self.data_dir, set_status)
+                self.installed_exe = run_install(set_status)
             except Exception as exc:
                 progress.stop()
                 from tkinter import messagebox
@@ -658,20 +573,8 @@ def _run_silent() -> None:
     # wizard from a script. Also a real, useful feature on its own for
     # anyone scripting a fleet rollout instead of clicking through Setup
     # on every machine by hand.
-    #
-    # --data-dir=<path> picks the data folder non-interactively (the
-    # wizard's own Data Location page, without the prompt) -- defaults to
-    # the same built-in default the wizard starts on. CI uses this to
-    # verify the whole configured-data-dir round trip (installer writes
-    # it, the app reads it back) without needing to click through the
-    # wizard either.
     _debug_log(f"_run_silent: start, argv={sys.argv!r}")
-    data_dir = _default_data_dir()
-    for arg in sys.argv:
-        if arg.startswith("--data-dir="):
-            data_dir = Path(arg.split("=", 1)[1]) / "PushkarIrrigation"
-    _debug_log(f"_run_silent: data_dir={data_dir}")
-    dest_exe = run_install(data_dir, lambda _msg: None)
+    dest_exe = run_install(lambda _msg: None)
     _debug_log(f"_run_silent: run_install returned {dest_exe}, launching")
     launch_detached(dest_exe)
     _debug_log("_run_silent: done")

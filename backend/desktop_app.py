@@ -1,71 +1,54 @@
 """Entry point for the standalone desktop build (see build_exe.bat).
 
-Not used by the normal dev workflow (run_windows.bat / run_desktop.bat,
-`uvicorn app.main:app`) -- those already work without this. This exists
-so PyInstaller has a single script that, once frozen into an .exe, needs
-no Python or Node installed on the machine that runs it: it sets up the
-per-user data directory, seeds/migrates the database, serves the (already
-built and bundled) frontend + API on one local port, and opens it in its
-own window.
+Pushkar Irrigation's data now lives in one shared cloud database (see
+Dockerfile/render.yaml) so the desktop app and the Android app both stay
+in sync -- this script is no longer a local server at all, just a thin,
+branded launcher: it opens the system browser pointed straight at the
+deployed app (CLOUD_URL below), in its own window with no address bar,
+the same "looks like a real desktop app" experience as before. The
+backend being hit over the internet rather than on 127.0.0.1 is
+invisible to it: the browser just loads a normal web page there, with
+its own ordinary session cookie, exactly like any other website.
 
-Order matters here: PUSHKAR_DB_PATH / PUSHKAR_FRONTEND_DIST /
-PUSHKAR_UPLOAD_DIR must be set *before* `app.db` / `app.main` are
-imported, since all three are read as module-level constants at import
-time.
+Not used by the normal dev workflow (run_windows.bat / run_desktop.bat,
+`uvicorn app.main:app`) -- those run the backend locally against a local
+SQLite file for working on the app's own code, unrelated to this.
 """
 from __future__ import annotations
 
-import importlib
 import os
 import shutil
-import socket
 import subprocess
 import sys
-import threading
 import time
-import urllib.error
-import urllib.request
 import webbrowser
 from pathlib import Path
+
+# The one shared cloud backend both this app and the Android app talk to
+# (see render.yaml / app/api/serverConfig.ts's own copy of this URL for
+# the Android side). If this project is ever redeployed to a different
+# Render URL, update this constant and ship a new build -- there's no
+# per-install configuration for it, deliberately: a single shop's own
+# install has no reason to ever ask "which server", only "is there one".
+CLOUD_URL = "https://pushkar-irrigation-5cgv.onrender.com/"
 
 
 def _base_dir() -> Path:
     # PyInstaller extracts a --onefile build's bundled data to a temp
     # directory and exposes it as sys._MEIPASS; unfrozen, this file's own
-    # directory (backend/) plays the same role.
+    # directory (backend/) plays the same role. Only used below for the
+    # bundled icon's own path (installer/pushkar.ico, see build_exe.bat).
     if getattr(sys, "frozen", False):
         return Path(getattr(sys, "_MEIPASS"))
     return Path(__file__).resolve().parent
 
 
-DATA_LOCATION_CONFIG_NAME = "data_location.txt"
-
-
-def _configured_data_dir() -> Path | None:
-    # The installer's "where should data be saved" page (setup_app.py)
-    # writes this file next to the installed .exe when the shop picks
-    # somewhere other than the default -- read here so a custom choice
-    # actually takes effect on every later launch, not just the first
-    # one. Not present for a portable/unfrozen run, or an install that
-    # kept the default location (nothing to override in that case).
-    if not getattr(sys, "frozen", False):
-        return None
-    config_path = Path(sys.executable).resolve().parent / DATA_LOCATION_CONFIG_NAME
-    if not config_path.is_file():
-        return None
-    try:
-        chosen = config_path.read_text(encoding="utf-8").strip()
-    except OSError:
-        return None
-    return Path(chosen) if chosen else None
-
-
 def _data_dir() -> Path:
-    configured = _configured_data_dir()
-    if configured:
-        configured.mkdir(parents=True, exist_ok=True)
-        return configured
-
+    # Nothing but this launcher's own log file and the throwaway browser
+    # profile (--user-data-dir below) live here now -- no application
+    # data at all, that's all in the cloud database. Not user-configurable
+    # (the installer's old "choose where to save your data" page is gone
+    # along with it) since there's nothing meaningful left to relocate.
     if sys.platform == "win32":
         root = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
     elif sys.platform == "darwin":
@@ -79,60 +62,6 @@ def _data_dir() -> Path:
 
 BASE_DIR = _base_dir()
 DATA_DIR = _data_dir()
-
-os.environ.setdefault("PUSHKAR_DB_PATH", str(DATA_DIR / "pushkar.db"))
-os.environ.setdefault("PUSHKAR_FRONTEND_DIST", str(BASE_DIR / "frontend_dist"))
-# Without this, every router that saves an upload (farmer documents,
-# 7/12 PDFs, presanction letters, the shop logo) falls back to a
-# Path(__file__)-relative default that resolves inside PyInstaller's
-# per-launch temp extraction folder in this frozen build -- wiped on
-# every restart, silently losing every uploaded file while the DB row
-# pointing at it survives. See app/db.py's own UPLOAD_DIR comment.
-os.environ.setdefault("PUSHKAR_UPLOAD_DIR", str(DATA_DIR / "uploads"))
-
-sys.path.insert(0, str(BASE_DIR))
-
-import uvicorn  # noqa: E402
-
-from app.main import app  # noqa: E402
-from app.seed import run as seed_run  # noqa: E402
-
-
-def _free_port(preferred: int = 8000) -> int:
-    for port in (preferred, *range(8001, 8021)):
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
-            if probe.connect_ex(("127.0.0.1", port)) != 0:
-                return port
-    raise RuntimeError("No free local port found in 8000-8020")
-
-
-def _wait_until_up(port: int, timeout_s: float = 60.0) -> bool:
-    # A raw TCP connect (the previous check here) only proves uvicorn's
-    # listening socket is bound -- which happens *before* FastAPI's own
-    # lifespan startup (app/main.py's `create_all` + migrations) has run.
-    # If that startup work raises for any reason (a locked/still-being-
-    # scanned database file, a slow first-run migration, anything),
-    # uvicorn tears the whole server down and closes that socket again --
-    # but a plain TCP check can already have returned True in the window
-    # before that happens, so the app opens a browser window pointing at
-    # a port that's *about* to stop accepting connections, landing on the
-    # browser's own "refused to connect" page with nothing in between to
-    # explain why. Hitting the real /api/health endpoint instead only
-    # succeeds once a request has actually been served end to end,
-    # closing that whole race -- if startup fails, this keeps retrying
-    # (getting connection-refused/reset itself) until it correctly times
-    # out instead of falsely reporting "up".
-    deadline = time.monotonic() + timeout_s
-    url = f"http://127.0.0.1:{port}/api/health"
-    while time.monotonic() < deadline:
-        try:
-            with urllib.request.urlopen(url, timeout=2) as resp:
-                if resp.status == 200:
-                    return True
-        except (urllib.error.URLError, OSError, TimeoutError):
-            pass
-        time.sleep(0.25)
-    return False
 
 
 def _hide_console() -> None:
@@ -197,9 +126,8 @@ def _show_fatal_error(message: str) -> None:
     # The console is hidden and stdout/stderr already redirected to the
     # log file by the time this can fire, so printing the error gets it
     # nowhere visible -- a real dialog box is the only way the shop owner
-    # ever finds out startup failed at all, instead of double-clicking
-    # the icon and seeing nothing happen (or a bare browser "refused to
-    # connect" page with no explanation). MB_OK | MB_ICONERROR = 0x10.
+    # ever finds out something failed, instead of double-clicking the
+    # icon and seeing nothing happen. MB_OK | MB_ICONERROR = 0x10.
     if sys.platform == "win32":
         try:
             import ctypes
@@ -230,10 +158,9 @@ def _kill_running_app_and_browser() -> None:
     # when the user uninstalls, the deferred rmdir below can silently
     # leave files behind: Windows keeps the exe and the browser-profile
     # cache files locked by those processes, and `rmdir /s /q` doesn't
-    # surface that as an error -- "Also delete your saved data" would
-    # just quietly not fully happen. Clear both out of the way first.
-    # Excludes this process's own PID, since it's a PushkarIrrigation.exe
-    # too (running with --uninstall).
+    # surface that as an error. Clear both out of the way first. Excludes
+    # this process's own PID, since it's a PushkarIrrigation.exe too
+    # (running with --uninstall).
     this_pid = os.getpid()
     try:
         result = subprocess.run(
@@ -275,9 +202,8 @@ def _uninstall() -> None:
     # _hide_console()'s own comment on the daily-use path above), so
     # Windows briefly allocates a console for it regardless -- hidden
     # immediately here too, before anything is shown, so this path never
-    # flashes the same bare black terminal box the installer itself used
-    # to. A small Tkinter dialog drives the one real decision (delete
-    # saved data or not) instead of a console y/n prompt.
+    # flashes a bare black terminal box. A small Tkinter dialog drives
+    # this instead of a console y/n prompt.
     _hide_console()
 
     if sys.platform != "win32":
@@ -290,17 +216,27 @@ def _uninstall() -> None:
     root = tk.Tk()
     root.withdraw()  # only the message boxes below are shown, no main window of our own
 
-    delete_data = messagebox.askyesno(
+    # No "also delete your data?" choice any more -- there's no real data
+    # here to decide about, just this launcher and its disposable browser
+    # cache. Your actual farmers/quotations/stock live in the cloud and
+    # are entirely unaffected by uninstalling this.
+    proceed = messagebox.askyesno(
         "Pushkar Irrigation - Uninstall",
-        "Also delete your saved data (farmers, quotations, invoices, registers)?\n\n"
-        "Choose No to keep it -- it stays at:\n"
-        f"{DATA_DIR}",
+        "Remove Pushkar Irrigation from this computer?\n\n"
+        "Your farmers, quotations, invoices and stock are stored online, "
+        "not on this computer, so they're unaffected -- you can keep using "
+        "them from any other device, or reinstall here later.",
         icon="warning",
     )
+    if not proceed:
+        root.destroy()
+        return
 
     _kill_running_app_and_browser()
 
     try:
+        import importlib
+
         winreg = importlib.import_module("winreg")
         key_path = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\PushkarIrrigation"
         winreg.DeleteKey(winreg.HKEY_CURRENT_USER, key_path)
@@ -324,11 +260,10 @@ def _uninstall() -> None:
     # can't delete that directory (or itself) while still executing. Hand
     # the actual deletion to a short-lived detached cmd that waits for
     # this process to exit first, the standard workaround for a
-    # self-deleting Windows program.
+    # self-deleting Windows program. Always also removes the local data
+    # dir (just the log + disposable browser cache now, never real data).
     install_dir = Path(sys.executable).resolve().parent
-    deferred = f'timeout /t 2 /nobreak >nul & rmdir /s /q "{install_dir}"'
-    if delete_data:
-        deferred += f' & rmdir /s /q "{DATA_DIR}"'
+    deferred = f'timeout /t 2 /nobreak >nul & rmdir /s /q "{install_dir}" & rmdir /s /q "{DATA_DIR}"'
     no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     subprocess.Popen(["cmd", "/c", deferred], creationflags=no_window)
 
@@ -345,41 +280,16 @@ def main() -> None:
     _hide_console()
 
     print(f"\n--- Pushkar Irrigation starting: {time.strftime('%Y-%m-%d %H:%M:%S')} ---")
-    print(f"Data folder: {DATA_DIR}")
+    print(f"Opening {CLOUD_URL}")
 
-    seed_run()
-
-    port = _free_port()
-    url = f"http://127.0.0.1:{port}/"
-    # Read back by GET /api/settings/connection-info -- the app itself has
-    # no other way to know which port _free_port() actually landed on.
-    os.environ["PUSHKAR_ACTIVE_PORT"] = str(port)
-
-    server_thread = threading.Thread(
-        # 0.0.0.0, not 127.0.0.1: this is also what the Android companion
-        # app connects to over the shop's WiFi (see app/routers/settings.py
-        # connection_info and README "Phone app" section) -- every /api/
-        # request still requires a valid login/session regardless of which
-        # address it arrived on, so this doesn't weaken that, it just lets
-        # a request from elsewhere on the LAN reach the login check at all.
-        target=lambda: uvicorn.run(app, host="0.0.0.0", port=port, log_level="warning"),
-        daemon=True,
-    )
-    server_thread.start()
-
-    if not _wait_until_up(port):
-        print("[ERROR] The server did not start in time.")
+    try:
+        browser_proc = _open_app_window(CLOUD_URL)
+    except Exception as exc:
+        print(f"[ERROR] Couldn't open a browser window: {exc!r}")
         _show_fatal_error(
-            "Pushkar Irrigation couldn't start.\n\n"
-            f"Details were written to:\n{DATA_DIR / 'app.log'}\n\n"
-            "Common causes: another security program blocking the app the "
-            "first time it runs, or a previous copy of Pushkar Irrigation "
-            "still running in the background (check Task Manager)."
+            f"Pushkar Irrigation couldn't open.\n\nDetails were written to:\n{DATA_DIR / 'app.log'}"
         )
         return
-
-    browser_proc = _open_app_window(url)
-    print(f"Pushkar Irrigation is running at {url}")
 
     if browser_proc is not None:
         # The common case on a real Windows install (Edge is always
@@ -394,17 +304,12 @@ def main() -> None:
 
     # Fallback only: neither Edge nor Chrome was found at their usual
     # install locations, so webbrowser.open() was used instead, which
-    # doesn't hand back a process to wait on. There's no window-close
-    # signal to quit on in this case -- keep running (server threads are
-    # daemons) until the process is ended some other way (Task Manager).
+    # opens a normal tab in whatever the default browser is and hands
+    # back no process to wait on. Nothing else for this launcher to do --
+    # unlike the old local-server build, there's no background server to
+    # keep alive, so it can just exit once the tab is open.
     print("No trackable browser window (Edge/Chrome not found at the usual")
-    print("install locations) -- can't auto-quit when a window closes.")
-    print("End this from Task Manager (PushkarIrrigation.exe) if needed.")
-    try:
-        while server_thread.is_alive():
-            time.sleep(1)
-    except KeyboardInterrupt:
-        pass
+    print("install locations) -- opened in your default browser instead.")
 
 
 if __name__ == "__main__":
