@@ -176,6 +176,21 @@ jobs:
             # specifically because the next step's installer smoke test
             # checks the exact same process name and port.
             Get-Process -Name "PushkarIrrigation" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+
+            # This also launched an Edge --app= window pointed at this
+            # default profile's browser-profile folder. Killing only
+            # PushkarIrrigation leaves that Edge process running --
+            # confirmed the hard way: the next step's installer re-uses
+            # this exact same default data dir, and when IT launches a
+            # fresh Edge window at the same profile path, Chromium's
+            # single-instance lock silently hands off to this leftover
+            # instance and the new one exits immediately, which brings
+            # the newly-installed app down with it (its own
+            # "wait for the window to close" logic fires at once) --
+            # read as "never became healthy" with no other clue why.
+            Get-Process -Name "msedge" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            Get-Process -Name "identity_helper" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 2
           }
 
       - name: Smoke-test the actual installer, not just the portable .exe
