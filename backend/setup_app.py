@@ -146,8 +146,26 @@ def main() -> None:
     # who doesn't know to type into it -- installation is already fully
     # done by this point regardless, so just launch it and let the window
     # close on its own a moment later instead of blocking on input.
+    #
+    # This installer is itself a PyInstaller --onefile bootloader process,
+    # which Windows can place in its own job object for temp-extraction
+    # cleanup. A plain Popen() leaves the launched app in that same job by
+    # default, so the instant this installer exits (a few lines below),
+    # Windows tears down the app right along with it -- it gets far enough
+    # to pass its own health check and open the browser window, then dies
+    # under it a moment later. DETACHED_PROCESS + CREATE_NEW_PROCESS_GROUP
+    # give it its own console/process group, and CREATE_BREAKAWAY_FROM_JOB
+    # is the specific flag that excuses it from the installer's job entirely
+    # -- without all three, the app's lifetime stays wrongly tied to this
+    # installer's few remaining seconds of life instead of running
+    # independently, same as any other launched desktop app.
+    creationflags = (
+        getattr(subprocess, "DETACHED_PROCESS", 0)
+        | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        | getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0)
+    )
     try:
-        subprocess.Popen([str(dest_exe)])
+        subprocess.Popen([str(dest_exe)], creationflags=creationflags, close_fds=True)
     except OSError as exc:
         print(f"  (couldn't auto-launch -- {exc}; use the new Desktop/Start Menu shortcut instead)")
     time.sleep(4)

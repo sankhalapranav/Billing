@@ -104,6 +104,40 @@ jobs:
             Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
           }
 
+      - name: Smoke-test the actual installer, not just the portable .exe
+        shell: pwsh
+        run: |
+          # The previous step only proves PushkarIrrigation.exe works when
+          # run directly -- it doesn't catch a bug specific to the install
+          # path itself, which is exactly what shipped once already: the
+          # installer (also a PyInstaller --onefile bootloader) launched
+          # the app via a plain Popen with no job-object breakaway, so
+          # Windows killed the freshly-launched app the moment the
+          # installer's own process exited a few seconds later. The app
+          # got far enough to pass its own health check and open its
+          # window, then died under it -- a bug the direct-run smoke test
+          # above can never see, since there's no installer process to
+          # exit out from under it there. This step runs the real
+          # installer, lets it exit on its own, and only then checks
+          # whether the app it launched is still alive and serving.
+          Start-Process -FilePath "dist_exe\Pushkar-Irrigation-Setup.exe" -PassThru | Out-Null
+          Write-Host "Waiting for the installer to finish (it exits on its own after launching the app)..."
+          Start-Sleep -Seconds 10
+
+          $app = Get-Process -Name "PushkarIrrigation" -ErrorAction SilentlyContinue
+          if (-not $app) { throw "PushkarIrrigation.exe isn't running after the installer exited -- it was killed along with the installer." }
+
+          try {
+            $resp = Invoke-WebRequest -Uri "http://127.0.0.1:8000/api/health" -UseBasicParsing -TimeoutSec 10
+            if ($resp.StatusCode -ne 200) { throw "Unexpected status $($resp.StatusCode)" }
+            Write-Host "Installed app survived the installer exiting, and health check OK: $($resp.Content)"
+          } finally {
+            Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
+          }
+
+          $installDir = "$env:LOCALAPPDATA\Programs\PushkarIrrigation"
+          if (Test-Path $installDir) { Remove-Item -Recurse -Force $installDir }
+
       - name: Upload build artifact (installer only)
         uses: actions/upload-artifact@v4
         with:
