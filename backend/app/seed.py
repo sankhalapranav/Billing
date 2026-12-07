@@ -129,6 +129,16 @@ def _read_csv(name: str) -> list[dict]:
         return list(csv.DictReader(f))
 
 
+def _csv_row_count(name: str) -> int:
+    """A line count, not a full CSV parse -- cheap enough to run on every
+    app start (unlike `_read_csv`, which builds ~44,600 dicts) so the
+    seed guard below can compare against the dataset's *actual* current
+    size instead of a hardcoded number that silently drifts out of date
+    whenever the CSV itself is updated."""
+    with (_DATA_DIR / name).open(encoding="utf-8") as f:
+        return sum(1 for _ in f) - 1  # minus the header row
+
+
 def _seed_locations(db: Session) -> None:
     """All 36 Maharashtra districts, all ~355 talukas and all ~44,600
     villages, sourced from `app/data/mh_{districts,talukas,villages}.csv`
@@ -158,13 +168,20 @@ def _seed_locations(db: Session) -> None:
     `POST /api/locations/talukas` below, which upgrades a placeholder in
     place instead of creating a duplicate).
 
-    This only needs to run once -- the Village-count guard below skips
-    the whole (CSV-parsing + bulk-insert) pass on every later app start,
-    since re-checking ~45,000 rows one by one on every launch would be
-    needlessly slow. `POST /api/locations/*` (and the wizard's "+ Add"
-    control) still work as the escape hatch for anything hyper-local this
-    dataset doesn't have, e.g. a brand new revenue village."""
-    if db.query(Village).count() >= 40000:
+    This only needs to run once per machine -- the guard below compares
+    the DB's current village count against the CSV's own row count (a
+    cheap line-count, not a full parse) and skips the full CSV-parsing +
+    bulk-insert pass once they match, since re-checking ~45,000 rows one
+    by one on every launch would be needlessly slow. Comparing against
+    the file's actual count rather than a hardcoded guess means a
+    database from an older install that only got a partial import (e.g.
+    one built before this dataset reached its current size) still
+    self-heals on its next start, instead of permanently believing it's
+    already fully seeded. `POST /api/locations/*` (and the wizard's
+    "+ Add" control) still work as the escape hatch for anything
+    hyper-local this dataset doesn't have, e.g. a brand new revenue
+    village."""
+    if db.query(Village).count() >= _csv_row_count("mh_villages.csv"):
         return
 
     district_rows = _read_csv("mh_districts.csv")
