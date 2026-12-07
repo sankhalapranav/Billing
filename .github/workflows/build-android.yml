@@ -44,7 +44,16 @@ jobs:
           distribution: "temurin"
           java-version: "21"
 
-      - uses: android-actions/setup-android@v3
+      # ubuntu-latest already ships a full Android SDK (ANDROID_HOME is
+      # preset) -- android-actions/setup-android@v3 tried to replace it
+      # with its own pinned cmdline-tools version instead of just using
+      # what's already there, and failed outright doing so (sdkmanager
+      # --licenses exiting 1 partway through). Using the preinstalled SDK
+      # directly is both simpler and avoids that action's own flakiness.
+      - name: Accept Android SDK licenses + install the platform this project targets
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Build the frontend (the same web app the APK bundles)
         working-directory: frontend
@@ -55,6 +64,9 @@ jobs:
       - name: Sync Capacitor's Android project with the fresh web build
         working-directory: frontend
         run: npx cap sync android
+
+      - name: Point the Gradle project at the SDK
+        run: echo "sdk.dir=$ANDROID_HOME" > frontend/android/local.properties
 
       - name: Build debug APK
         working-directory: frontend/android
