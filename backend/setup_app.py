@@ -42,6 +42,18 @@ ICON_NAME = "pushkar.ico"
 DATA_LOCATION_CONFIG_NAME = "data_location.txt"
 UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\PushkarIrrigation"
 
+# Visual theme -- the same teal used for the header banner on printed
+# Quotations/Invoices/Delivery Challans (see GST_ACCENT in
+# app/services/print_templates.py), so the installer and the documents it
+# leads to read as one product instead of two.
+ACCENT_COLOR = "#0a6e52"
+ACCENT_HOVER = "#0d8463"
+ACCENT_DISABLED = "#9fb8b2"
+BG_COLOR = "#f4f7f6"
+TEXT_COLOR = "#1c2b28"
+MUTED_COLOR = "#5b6f6b"
+BORDER_COLOR = "#d8e2df"
+
 # Temporary: pinpointing exactly which step --silent installs are stuck
 # on in CI (symptom: Setup.exe still running 45s+ later, no
 # PushkarIrrigation.exe process, files already copied -- so it's stuck
@@ -289,21 +301,62 @@ class Wizard:
         self.root = tk.Tk()
         self.root.title(f"{APP_NAME} - Setup")
         self.root.resizable(False, False)
-        self.root.geometry("460x320")
+        self.root.geometry("520x420")
+        self.root.configure(bg=BG_COLOR)
         try:
             self.root.iconbitmap(str(_base_dir() / ICON_NAME))
         except Exception:
             pass  # a missing/unreadable icon file is cosmetic only
+
+        from tkinter import ttk
+
+        style = ttk.Style(self.root)
+        try:
+            style.theme_use("clam")  # the only ttk theme that honors custom Progressbar colors on Windows
+        except Exception:
+            pass
+        style.configure(
+            "Accent.Horizontal.TProgressbar",
+            troughcolor=BG_COLOR,
+            background=ACCENT_COLOR,
+            bordercolor=BG_COLOR,
+            lightcolor=ACCENT_COLOR,
+            darkcolor=ACCENT_COLOR,
+        )
 
         self.data_dir = _default_data_dir()
         self.accepted_terms = tk.BooleanVar(value=False)
         self.launch_after = tk.BooleanVar(value=True)
         self.installed_exe: Path | None = None
 
-        self.body = tk.Frame(self.root, padx=24, pady=20)
-        self.body.pack(fill="both", expand=True)
-        self.nav = tk.Frame(self.root, padx=24, pady=14)
+        header = tk.Frame(self.root, bg=ACCENT_COLOR)
+        header.pack(fill="x", side="top")
+        header_inner = tk.Frame(header, bg=ACCENT_COLOR, padx=24, pady=14)
+        header_inner.pack(fill="x")
+        title_row = tk.Frame(header_inner, bg=ACCENT_COLOR)
+        title_row.pack(anchor="w")
+        tk.Label(title_row, text="\U0001F4A7", font=("Segoe UI Emoji", 16), bg=ACCENT_COLOR, fg="white").pack(
+            side="left", padx=(0, 8)
+        )
+        tk.Label(title_row, text=APP_NAME, font=("Segoe UI", 14, "bold"), bg=ACCENT_COLOR, fg="white").pack(
+            side="left"
+        )
+        tk.Label(header_inner, text="Setup Wizard", font=("Segoe UI", 9), bg=ACCENT_COLOR, fg="#d6ece4").pack(
+            anchor="w", pady=(2, 0)
+        )
+
+        # Pack the fixed-height bottom strip (nav) BEFORE the expanding
+        # body. Tkinter's pack() hands each widget space out of what's
+        # left at the moment it's packed -- body.pack(expand=True) first
+        # claims the entire window for itself, leaving nothing for nav
+        # packed after it, which is exactly how the Back/Next/Cancel
+        # buttons ended up invisible (squeezed to zero height) on every
+        # page. Packing nav first carves out its strip up front.
+        self.nav = tk.Frame(self.root, padx=24, pady=14, bg=BG_COLOR)
         self.nav.pack(fill="x", side="bottom")
+        tk.Frame(self.root, height=1, bg=BORDER_COLOR).pack(fill="x", side="bottom")
+        self.body = tk.Frame(self.root, padx=28, pady=22, bg=BG_COLOR)
+        self.body.pack(fill="both", expand=True)
 
         self.pages = [self._welcome_page, self._terms_page, self._data_location_page, self._install_page, self._finish_page]
         self.page_index = 0
@@ -329,17 +382,47 @@ class Wizard:
         # with Back, when present, just to its left.
         tk = self.tk
         if cancel:
-            tk.Button(self.nav, text="Cancel", width=10, command=self.root.destroy).pack(side="left")
+            tk.Button(
+                self.nav,
+                text="Cancel",
+                width=10,
+                relief="flat",
+                bg=BG_COLOR,
+                fg=MUTED_COLOR,
+                activebackground="#e6ecea",
+                cursor="hand2",
+                command=self.root.destroy,
+            ).pack(side="left")
         next_btn = tk.Button(
             self.nav,
             text=next_label,
-            width=10,
+            width=12,
+            relief="flat",
+            bd=0,
+            pady=4,
+            font=("Segoe UI", 10, "bold"),
+            bg=(ACCENT_COLOR if next_enabled else ACCENT_DISABLED),
+            fg="white",
+            disabledforeground="white",
+            activebackground=ACCENT_HOVER,
+            activeforeground="white",
+            cursor=("hand2" if next_enabled else "arrow"),
             state=("normal" if next_enabled else "disabled"),
             command=(on_next or self._go_next),
         )
         next_btn.pack(side="right")
         if back:
-            tk.Button(self.nav, text="< Back", width=10, command=self._go_back).pack(side="right", padx=(0, 6))
+            tk.Button(
+                self.nav,
+                text="< Back",
+                width=10,
+                relief="flat",
+                bg=BG_COLOR,
+                fg=TEXT_COLOR,
+                activebackground="#e6ecea",
+                cursor="hand2",
+                command=self._go_back,
+            ).pack(side="right", padx=(0, 10))
 
     def _go_next(self) -> None:
         self.page_index += 1
@@ -350,7 +433,9 @@ class Wizard:
         self._render()
 
     def _heading(self, text: str) -> None:
-        self.tk.Label(self.body, text=text, font=("Segoe UI", 13, "bold")).pack(anchor="w", pady=(0, 12))
+        self.tk.Label(self.body, text=text, font=("Segoe UI", 13, "bold"), bg=BG_COLOR, fg=TEXT_COLOR).pack(
+            anchor="w", pady=(0, 12)
+        )
 
     # -- pages ------------------------------------------------------------------
     def _welcome_page(self) -> None:
@@ -360,7 +445,10 @@ class Wizard:
             self.body,
             justify="left",
             anchor="w",
-            wraplength=400,
+            wraplength=440,
+            bg=BG_COLOR,
+            fg=TEXT_COLOR,
+            font=("Segoe UI", 10),
             text=(
                 "This will install Pushkar Irrigation on this computer -- "
                 "billing, farmer records, drip designs and government scheme "
@@ -373,11 +461,23 @@ class Wizard:
     def _terms_page(self) -> None:
         tk = self.tk
         self._heading("Terms of Use")
-        text_frame = tk.Frame(self.body, relief="sunken", borderwidth=1)
+        text_frame = tk.Frame(self.body, relief="solid", borderwidth=1, bg=BORDER_COLOR)
         text_frame.pack(fill="both", expand=True)
         scrollbar = tk.Scrollbar(text_frame)
         scrollbar.pack(side="right", fill="y")
-        text_widget = tk.Text(text_frame, wrap="word", height=10, yscrollcommand=scrollbar.set, padx=8, pady=6)
+        text_widget = tk.Text(
+            text_frame,
+            wrap="word",
+            height=10,
+            yscrollcommand=scrollbar.set,
+            padx=10,
+            pady=8,
+            bg="white",
+            fg=TEXT_COLOR,
+            font=("Segoe UI", 9),
+            relief="flat",
+            borderwidth=0,
+        )
         text_widget.insert("1.0", TERMS_TEXT)
         text_widget.configure(state="disabled")
         text_widget.pack(side="left", fill="both", expand=True)
@@ -387,7 +487,15 @@ class Wizard:
             self._render()
 
         tk.Checkbutton(
-            self.body, text="I accept the terms above", variable=self.accepted_terms, command=on_toggle
+            self.body,
+            text="I accept the terms above",
+            variable=self.accepted_terms,
+            command=on_toggle,
+            bg=BG_COLOR,
+            fg=TEXT_COLOR,
+            activebackground=BG_COLOR,
+            selectcolor="white",
+            font=("Segoe UI", 10),
         ).pack(anchor="w", pady=(10, 0))
         self._nav_buttons(back=True, next_enabled=self.accepted_terms.get())
 
@@ -400,14 +508,27 @@ class Wizard:
             self.body,
             justify="left",
             anchor="w",
-            wraplength=400,
+            wraplength=440,
+            bg=BG_COLOR,
+            fg=TEXT_COLOR,
+            font=("Segoe UI", 10),
             text="Farmers, quotations, invoices, stock and all other records will be saved here:",
         ).pack(anchor="w")
 
         path_var = tk.StringVar(value=str(self.data_dir))
-        path_row = tk.Frame(self.body)
+        path_row = tk.Frame(self.body, bg=BG_COLOR)
         path_row.pack(fill="x", pady=(10, 0))
-        tk.Entry(path_row, textvariable=path_var, state="readonly", width=40).pack(side="left", fill="x", expand=True)
+        tk.Entry(
+            path_row,
+            textvariable=path_var,
+            state="readonly",
+            width=40,
+            relief="solid",
+            borderwidth=1,
+            readonlybackground="white",
+            fg=TEXT_COLOR,
+            font=("Segoe UI", 9),
+        ).pack(side="left", fill="x", expand=True, ipady=3)
 
         def browse() -> None:
             chosen = filedialog.askdirectory(
@@ -417,13 +538,26 @@ class Wizard:
                 self.data_dir = Path(chosen) / "PushkarIrrigation"
                 path_var.set(str(self.data_dir))
 
-        tk.Button(path_row, text="Browse...", command=browse).pack(side="left", padx=(8, 0))
+        tk.Button(
+            path_row,
+            text="Browse...",
+            command=browse,
+            relief="flat",
+            bg="white",
+            fg=ACCENT_COLOR,
+            activebackground="#e6f1ee",
+            borderwidth=1,
+            cursor="hand2",
+            font=("Segoe UI", 9),
+        ).pack(side="left", padx=(8, 0), ipady=2)
         tk.Label(
             self.body,
             justify="left",
             anchor="w",
-            wraplength=400,
-            fg="#666666",
+            wraplength=440,
+            bg=BG_COLOR,
+            fg=MUTED_COLOR,
+            font=("Segoe UI", 9),
             text="This can be an external or network drive if you want your data backed up elsewhere automatically.",
         ).pack(anchor="w", pady=(10, 0))
         self._nav_buttons(back=True)
@@ -434,10 +568,17 @@ class Wizard:
 
         self._heading("Installing...")
         status_var = tk.StringVar(value="Preparing...")
-        tk.Label(self.body, textvariable=status_var, justify="left", anchor="w", wraplength=400).pack(
-            fill="x", pady=(0, 12)
-        )
-        progress = ttk.Progressbar(self.body, mode="indeterminate", length=400)
+        tk.Label(
+            self.body,
+            textvariable=status_var,
+            justify="left",
+            anchor="w",
+            wraplength=440,
+            bg=BG_COLOR,
+            fg=TEXT_COLOR,
+            font=("Segoe UI", 10),
+        ).pack(fill="x", pady=(0, 12))
+        progress = ttk.Progressbar(self.body, style="Accent.Horizontal.TProgressbar", mode="indeterminate", length=440)
         progress.pack(fill="x")
         progress.start(12)
         self._nav_buttons(back=False, cancel=False, next_enabled=False)
@@ -465,21 +606,31 @@ class Wizard:
 
     def _finish_page(self) -> None:
         tk = self.tk
-        self._heading("Setup Complete")
+        self._heading("✓ Setup Complete")
         tk.Label(
             self.body,
             justify="left",
             anchor="w",
-            wraplength=400,
+            wraplength=440,
+            bg=BG_COLOR,
+            fg=TEXT_COLOR,
+            font=("Segoe UI", 10),
             text=(
                 f"{APP_NAME} has been installed.\n\n"
                 f"Start Menu and Desktop shortcuts have been created, and it's "
                 f"registered under Settings -> Apps for uninstalling later."
             ),
         ).pack(anchor="w")
-        tk.Checkbutton(self.body, text=f"Launch {APP_NAME} now", variable=self.launch_after).pack(
-            anchor="w", pady=(14, 0)
-        )
+        tk.Checkbutton(
+            self.body,
+            text=f"Launch {APP_NAME} now",
+            variable=self.launch_after,
+            bg=BG_COLOR,
+            fg=TEXT_COLOR,
+            activebackground=BG_COLOR,
+            selectcolor="white",
+            font=("Segoe UI", 10),
+        ).pack(anchor="w", pady=(14, 0))
 
         def finish() -> None:
             if self.launch_after.get() and self.installed_exe is not None:
