@@ -91,5 +91,10 @@ class JointHolder(TimestampedBase):
     scheme_file_id: Mapped[int] = mapped_column(ForeignKey("scheme_files.id"))
     name: Mapped[str] = mapped_column(String)
     share_note: Mapped[str | None] = mapped_column(String, nullable=True)
+    # pending | consented | declined -- whether this other account holder
+    # has actually signed the Appendix-19 consent letter (papers.py's
+    # render_pmksy_joint_holder_consent) yet. Tracked per holder since a
+    # gat number can have several, and they don't all consent at once.
+    consent_status: Mapped[str] = mapped_column(String, default="pending")
 
     scheme_file: Mapped[SchemeFile] = relationship(back_populates="joint_holders")

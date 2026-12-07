@@ -7,11 +7,19 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Farmer, FarmerDocument, LandParcel, Scheme, SchemeFile, SchemeSubsidyRate, User
+from app.models import Farmer, FarmerDocument, JointHolder, LandParcel, Scheme, SchemeFile, SchemeSubsidyRate, User
 from app.routers.auth import current_user
 from app.services.document_checklist import document_checklist, pending_gating_documents
 from app.services.lateral_rule import enforce_lateral_size
-from app.schemas import DocumentChecklistItemOut, SchemeFileIn, SchemeFileOut, StatusAdvanceIn, StatusPipelineStageOut
+from app.schemas import (
+    DocumentChecklistItemOut,
+    JointHolderIn,
+    JointHolderOut,
+    SchemeFileIn,
+    SchemeFileOut,
+    StatusAdvanceIn,
+    StatusPipelineStageOut,
+)
 from app.services.numbering import next_scheme_file_number
 from app.services.status_pipeline import STAGE_DATE_FIELD, STAGE_LABELS, stages_for_scheme_code
 
@@ -153,6 +161,48 @@ def get_document_checklist(file_id: int, db: Session = Depends(get_db)):
     if not sf:
         raise HTTPException(404, "Scheme file not found")
     return document_checklist(db, sf)
+
+
+@router.get("/{file_id}/joint-holders", response_model=list[JointHolderOut])
+def list_joint_holders(file_id: int, db: Session = Depends(get_db)):
+    sf = db.get(SchemeFile, file_id)
+    if not sf:
+        raise HTTPException(404, "Scheme file not found")
+    return db.query(JointHolder).filter(JointHolder.scheme_file_id == file_id).order_by(JointHolder.id).all()
+
+
+@router.post("/{file_id}/joint-holders", response_model=JointHolderOut)
+def add_joint_holder(file_id: int, payload: JointHolderIn, db: Session = Depends(get_db)):
+    sf = db.get(SchemeFile, file_id)
+    if not sf:
+        raise HTTPException(404, "Scheme file not found")
+    holder = JointHolder(scheme_file_id=file_id, **payload.model_dump())
+    db.add(holder)
+    db.commit()
+    db.refresh(holder)
+    return holder
+
+
+@router.put("/{file_id}/joint-holders/{holder_id}", response_model=JointHolderOut)
+def update_joint_holder(file_id: int, holder_id: int, payload: JointHolderIn, db: Session = Depends(get_db)):
+    holder = db.get(JointHolder, holder_id)
+    if not holder or holder.scheme_file_id != file_id:
+        raise HTTPException(404, "Joint holder not found")
+    for k, v in payload.model_dump().items():
+        setattr(holder, k, v)
+    db.commit()
+    db.refresh(holder)
+    return holder
+
+
+@router.delete("/{file_id}/joint-holders/{holder_id}")
+def delete_joint_holder(file_id: int, holder_id: int, db: Session = Depends(get_db)):
+    holder = db.get(JointHolder, holder_id)
+    if not holder or holder.scheme_file_id != file_id:
+        raise HTTPException(404, "Joint holder not found")
+    db.delete(holder)
+    db.commit()
+    return {"ok": True}
 
 
 @router.post("/{file_id}/advance/{target_status}", response_model=SchemeFileOut)

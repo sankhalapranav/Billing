@@ -91,6 +91,15 @@ export interface SchemeFile {
   subsidy_received_amount_paise: number | null;
 }
 
+export interface JointHolder {
+  id: number;
+  scheme_file_id: number;
+  name: string;
+  share_note: string | null;
+  // pending | consented | declined
+  consent_status: string;
+}
+
 export interface DeliveryChallanItem {
   id: number;
   product_id: number | null;

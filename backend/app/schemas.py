@@ -148,6 +148,19 @@ class SchemeFileIn(BaseModel):
     witness2_village: str | None = None
 
 
+# ---- Joint holders (sahdharak) on a shared gat number ----
+class JointHolderIn(BaseModel):
+    name: str
+    share_note: str | None = None
+    # pending | consented | declined
+    consent_status: str = "pending"
+
+
+class JointHolderOut(JointHolderIn, ORMModel):
+    id: int
+    scheme_file_id: int
+
+
 PRESANCTION_VALIDITY_DAYS = 30
 
 

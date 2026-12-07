@@ -27,6 +27,7 @@ import { PapersPanel } from "../features/farmer-filing/PapersPanel";
 import { PresanctionPanel } from "../features/farmer-filing/PresanctionPanel";
 import { ApplicationStatusPanel } from "../features/farmer-filing/ApplicationStatusPanel";
 import { DeliveryChallanPanel } from "../features/farmer-filing/DeliveryChallanPanel";
+import { JointHoldersPanel } from "../features/farmer-filing/JointHoldersPanel";
 
 const STEPS = ["workflow.farmerField", "workflow.materialLayout", "workflow.reviewPapers"];
 
@@ -414,6 +415,17 @@ export default function FarmerFilingWizard() {
               {t("farmer.jointHoldingToggle")}
             </label>
             <div style={{ fontSize: 11.5, color: "var(--pk-text-muted)", marginTop: 4 }}>{t("farmer.jointHoldingHint")}</div>
+            {parcel.joint_holding && (
+              <div style={{ marginTop: 14 }}>
+                {schemeFile.id ? (
+                  <JointHoldersPanel schemeFileId={schemeFile.id} />
+                ) : (
+                  <div style={{ fontSize: 11.5, color: "var(--pk-text-muted)" }}>
+                    Save this filing first, then come back here to add the other account holders.
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="pk-card">
