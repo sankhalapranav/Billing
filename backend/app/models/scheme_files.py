@@ -41,6 +41,16 @@ class SchemeFile(TimestampedBase):
     # POST /scheme-files/{id}/presanction is called; never reassigned by
     # a later edit of the same filing.
     presanction_recorded_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    # MahaDBT-only stages (app/services/status_pipeline.py) -- POCRA's own
+    # sequence never passes through these, so they stay null for POCRA
+    # files.
+    selection_date: Mapped[str | None] = mapped_column(String, nullable=True)
+    documents_verified_date: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Shared by both schemes' sequences -- set automatically the moment a
+    # Tax Invoice is actually created (quotations.py::convert_to_invoice),
+    # with a manual fallback still available via the generic advance
+    # endpoint for a file whose invoice predates this field.
+    tax_invoice_issued_date: Mapped[str | None] = mapped_column(String, nullable=True)
     set_installed_date: Mapped[str | None] = mapped_column(String, nullable=True)
     subsidy_claimed_date: Mapped[str | None] = mapped_column(String, nullable=True)
     subsidy_received_date: Mapped[str | None] = mapped_column(String, nullable=True)

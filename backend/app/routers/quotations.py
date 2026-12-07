@@ -26,6 +26,7 @@ from app.services.lateral_rule import enforce_lateral_size
 from app.services.ledger import current_financial_year
 from app.services.numbering import next_invoice_number, next_quotation_number, next_scheme_file_number
 from app.services.quotation_engine import LineItem, compute_totals
+from app.services.status_pipeline import stages_for_scheme_code
 from app.services.subsidy_cost_limit import indicative_cost_paise as lookup_indicative_cost
 
 router = APIRouter(prefix="/api/quotations", tags=["quotations"])
@@ -263,6 +264,25 @@ def convert_to_invoice(quotation_id: int, db: Session = Depends(get_db)):
             )
         )
     quotation.status = "billed"
+
+    # Auto-advance the filing's own status pipeline to tax_invoice_issued
+    # -- unlike Set Installed (never inferred from a Delivery Challan),
+    # this one event has an exact, unambiguous trigger, so it doesn't need
+    # a separate manual click. Silently skipped (not an error) if the
+    # file isn't actually at the stage right before it in its scheme's
+    # sequence -- an invoice created out of the normal order still gets
+    # created, it just doesn't fib about the pipeline position.
+    if quotation.scheme_file_id:
+        scheme_file = db.get(SchemeFile, quotation.scheme_file_id)
+        if scheme_file:
+            scheme = db.get(Scheme, scheme_file.scheme_id)
+            stages = stages_for_scheme_code(scheme.code if scheme else None)
+            if "tax_invoice_issued" in stages:
+                current_index = stages.index(scheme_file.status) if scheme_file.status in stages else -1
+                if stages.index("tax_invoice_issued") == current_index + 1:
+                    scheme_file.status = "tax_invoice_issued"
+                    scheme_file.tax_invoice_issued_date = datetime.now(timezone.utc).date().isoformat()
+                    scheme_file.last_saved_at = datetime.now(timezone.utc).isoformat()
 
     from app.services.stock_engine import post_invoice_stock_out
 

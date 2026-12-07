@@ -4,10 +4,9 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.models import LandParcel, Scheme, SchemeFile, SchemeSettings, SchemeSubsidyRate, Village
 from app.schemas import SchemeOut, SubsidyRateIn, SubsidyRateOut
+from app.services.status_pipeline import stages_for_scheme_code
 
 router = APIRouter(prefix="/api/schemes", tags=["schemes"])
-
-STATUS_STAGES = ["being_prepared", "presanction_received", "set_installed", "subsidy_claimed", "subsidy_received"]
 
 
 @router.get("", response_model=list[SchemeOut])
@@ -22,7 +21,7 @@ def dashboard(scheme_id: int, db: Session = Depends(get_db)):
         raise HTTPException(404, "Scheme not found")
     files = db.query(SchemeFile).filter(SchemeFile.scheme_id == scheme_id).all()
 
-    stage_counts = {s: 0 for s in STATUS_STAGES}
+    stage_counts = {s: 0 for s in stages_for_scheme_code(scheme.code)}
     for f in files:
         if f.status in stage_counts:
             stage_counts[f.status] += 1

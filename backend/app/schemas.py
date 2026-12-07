@@ -175,6 +175,11 @@ class DocumentChecklistItemOut(ORMModel):
     document_id: int | None = None
 
 
+class StatusPipelineStageOut(BaseModel):
+    status: str
+    label: str
+
+
 class StatusAdvanceIn(BaseModel):
     date: str | None = None
     # Only meaningful for the subsidy_claimed/subsidy_received stages --
@@ -223,6 +228,9 @@ class SchemeFileOut(ORMModel):
     last_saved_at: str | None
     presanction_recorded_by_user_id: int | None = None
     presanction_recorded_by: UserBrief | None = None
+    selection_date: str | None = None
+    documents_verified_date: str | None = None
+    tax_invoice_issued_date: str | None = None
     set_installed_date: str | None = None
     subsidy_claimed_date: str | None = None
     subsidy_received_date: str | None = None

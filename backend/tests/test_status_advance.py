@@ -24,6 +24,14 @@ def _record_presanction(client, sf):
     ).json()
 
 
+def _advance_to_tax_invoice_issued(client, sf):
+    # POCRA's own pipeline (status_pipeline.py) puts tax_invoice_issued
+    # right after presanction_received -- normally this sets itself the
+    # moment a real Tax Invoice is created (quotations.py), but the manual
+    # advance endpoint is still the fallback these tests use directly.
+    return client.post(f"/api/scheme-files/{sf['id']}/advance/tax_invoice_issued", json={}).json()
+
+
 def test_cannot_advance_before_presanction(client):
     sf = _build_scheme_file(client)
     resp = client.post(f"/api/scheme-files/{sf['id']}/advance/set_installed", json={})
@@ -34,6 +42,9 @@ def test_advancing_through_the_full_pipeline(client):
     sf = _build_scheme_file(client)
     sf = _record_presanction(client, sf)
     assert sf["status"] == "presanction_received"
+
+    sf = _advance_to_tax_invoice_issued(client, sf)
+    assert sf["status"] == "tax_invoice_issued"
 
     resp = client.post(f"/api/scheme-files/{sf['id']}/advance/set_installed", json={})
     assert resp.status_code == 200, resp.text
@@ -60,6 +71,7 @@ def test_subsidy_claimed_and_received_amounts_are_recorded_separately(client):
     picks up a stray amount_paise from the request."""
     sf = _build_scheme_file(client)
     sf = _record_presanction(client, sf)
+    sf = _advance_to_tax_invoice_issued(client, sf)
 
     sf = client.post(f"/api/scheme-files/{sf['id']}/advance/set_installed", json={"amount_paise": 999900}).json()
     assert sf["subsidy_claimed_amount_paise"] is None
@@ -87,6 +99,7 @@ def test_subsidy_amount_is_optional(client):
     the button with no amount_paise at all."""
     sf = _build_scheme_file(client)
     sf = _record_presanction(client, sf)
+    sf = _advance_to_tax_invoice_issued(client, sf)
     client.post(f"/api/scheme-files/{sf['id']}/advance/set_installed", json={})
     sf = client.post(f"/api/scheme-files/{sf['id']}/advance/subsidy_claimed", json={}).json()
     assert sf["subsidy_claimed_amount_paise"] is None
@@ -97,11 +110,15 @@ def test_cannot_skip_a_stage(client):
     sf = _record_presanction(client, sf)
     resp = client.post(f"/api/scheme-files/{sf['id']}/advance/subsidy_claimed", json={})
     assert resp.status_code == 400
+    # Also can't jump straight past tax_invoice_issued to set_installed.
+    resp = client.post(f"/api/scheme-files/{sf['id']}/advance/set_installed", json={})
+    assert resp.status_code == 400
 
 
 def test_cannot_go_backwards_or_repeat(client):
     sf = _build_scheme_file(client)
     sf = _record_presanction(client, sf)
+    sf = _advance_to_tax_invoice_issued(client, sf)
     sf = client.post(f"/api/scheme-files/{sf['id']}/advance/set_installed", json={}).json()
     assert sf["status"] == "set_installed"
 

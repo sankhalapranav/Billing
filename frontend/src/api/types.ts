@@ -81,6 +81,9 @@ export interface SchemeFile {
   presanction_recorded_by: { id: number; name: string } | null;
   presanction_valid_until: string | null;
   presanction_days_remaining: number | null;
+  selection_date: string | null;
+  documents_verified_date: string | null;
+  tax_invoice_issued_date: string | null;
   set_installed_date: string | null;
   subsidy_claimed_date: string | null;
   subsidy_claimed_amount_paise: number | null;

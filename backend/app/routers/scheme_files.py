@@ -9,23 +9,19 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.models import Farmer, FarmerDocument, LandParcel, Scheme, SchemeFile, SchemeSubsidyRate, User
 from app.routers.auth import current_user
-from app.routers.schemes import STATUS_STAGES
-from app.services.document_checklist import document_checklist
+from app.services.document_checklist import document_checklist, pending_gating_documents
 from app.services.lateral_rule import enforce_lateral_size
-from app.schemas import DocumentChecklistItemOut, SchemeFileIn, SchemeFileOut, StatusAdvanceIn
+from app.schemas import DocumentChecklistItemOut, SchemeFileIn, SchemeFileOut, StatusAdvanceIn, StatusPipelineStageOut
 from app.services.numbering import next_scheme_file_number
+from app.services.status_pipeline import STAGE_DATE_FIELD, STAGE_LABELS, stages_for_scheme_code
 
 router = APIRouter(prefix="/api/scheme-files", tags=["scheme-files"])
 
 # Which stage each manual "advance" button moves a file into, and which
 # date field on the record remembers when the shop clicked it. Presanction
 # has its own richer endpoint (a letter upload, not just a date) so it is
-# deliberately not one of these.
-_STATUS_ADVANCE_DATE_FIELD = {
-    "set_installed": "set_installed_date",
-    "subsidy_claimed": "subsidy_claimed_date",
-    "subsidy_received": "subsidy_received_date",
-}
+# deliberately excluded here even though it's part of every sequence.
+_STATUS_ADVANCE_DATE_FIELD = {k: v for k, v in STAGE_DATE_FIELD.items() if k != "presanction_received"}
 
 # The only two stages an actual rupee amount means anything for -- what
 # was actually claimed from / released by the government, as distinct
@@ -166,20 +162,30 @@ def advance_status(
     payload: StatusAdvanceIn,
     db: Session = Depends(get_db),
 ):
-    """Moves a file one step through the post-presanction pipeline --
-    set_installed -> subsidy_claimed -> subsidy_received -- on a manual
-    button click, never automatically. Only the exact next stage after
-    the file's current one is accepted, so the shop can't skip a step or
-    click the same button twice."""
+    """Moves a file one step through its scheme's own pipeline -- POCRA
+    and MahaDBT/PMKSY don't share one sequence (status_pipeline.py) -- on
+    a manual button click, never automatically. Only the exact next stage
+    after the file's current one, in that scheme's sequence, is accepted,
+    so the shop can't skip a step or click the same button twice."""
     if target_status not in _STATUS_ADVANCE_DATE_FIELD:
         raise HTTPException(400, "Not a manually-advanceable status")
     sf = db.get(SchemeFile, file_id)
     if not sf:
         raise HTTPException(404, "Scheme file not found")
 
-    current_index = STATUS_STAGES.index(sf.status) if sf.status in STATUS_STAGES else -1
-    if STATUS_STAGES.index(target_status) != current_index + 1:
+    scheme = db.get(Scheme, sf.scheme_id)
+    stages = stages_for_scheme_code(scheme.code if scheme else None)
+    if target_status not in stages:
+        raise HTTPException(400, f"{target_status} is not part of this scheme's pipeline")
+    current_index = stages.index(sf.status) if sf.status in stages else -1
+    if stages.index(target_status) != current_index + 1:
         raise HTTPException(400, f"Can't move to {target_status} from {sf.status}")
+
+    if target_status == "documents_verified":
+        pending = pending_gating_documents(db, sf)
+        if pending:
+            names = ", ".join(d.label for d in pending)
+            raise HTTPException(400, f"Required documents not yet verified: {names}")
 
     setattr(sf, _STATUS_ADVANCE_DATE_FIELD[target_status], payload.date or datetime.now(timezone.utc).date().isoformat())
     amount_field = _STATUS_ADVANCE_AMOUNT_FIELD.get(target_status)
@@ -190,6 +196,19 @@ def advance_status(
     db.commit()
     db.refresh(sf)
     return sf
+
+
+@router.get("/{file_id}/status-pipeline", response_model=list[StatusPipelineStageOut])
+def get_status_pipeline(file_id: int, db: Session = Depends(get_db)):
+    """The ordered stage sequence for this file's own scheme -- the
+    frontend never hardcodes POCRA's vs. MahaDBT's stages, same reasoning
+    as papers.py's available_papers()."""
+    sf = db.get(SchemeFile, file_id)
+    if not sf:
+        raise HTTPException(404, "Scheme file not found")
+    scheme = db.get(Scheme, sf.scheme_id)
+    stages = stages_for_scheme_code(scheme.code if scheme else None)
+    return [{"status": s, "label": STAGE_LABELS[s]} for s in stages]
 
 
 @router.post("/{file_id}/presanction", response_model=SchemeFileOut)
