@@ -193,6 +193,12 @@ jobs:
             Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
           }
 
+          # A forceful kill doesn't guarantee Windows has released the
+          # .exe's file handle the instant Stop-Process returns -- without
+          # a brief pause here, deleting and then immediately rewriting a
+          # new copy at that same path (the second install below) can hit
+          # a transient sharing violation.
+          Start-Sleep -Seconds 3
           $installDir = "$env:LOCALAPPDATA\Programs\PushkarIrrigation"
           if (Test-Path $installDir) { Remove-Item -Recurse -Force $installDir }
 

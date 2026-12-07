@@ -149,6 +149,32 @@ def launch_detached(exe_path: Path) -> None:
     subprocess.Popen([str(exe_path)], creationflags=creationflags, close_fds=True)
 
 
+def _copy_with_retry(src: Path, dest: Path, attempts: int = 5, delay_s: float = 1.0) -> None:
+    # A re-run of Setup while the previously installed app (or a
+    # just-killed copy of it, e.g. in a test) still has dest_exe's file
+    # handle open can hit a transient sharing violation -- Windows
+    # releases it a moment after the process actually exits, not
+    # necessarily the instant it's asked to. Retrying a few times beats
+    # failing the whole install over a lock that's already gone within a
+    # second or two.
+    import time
+
+    last_error: OSError | None = None
+    for attempt in range(attempts):
+        try:
+            shutil.copy2(src, dest)
+            return
+        except OSError as exc:
+            last_error = exc
+            if attempt < attempts - 1:
+                time.sleep(delay_s)
+    raise RuntimeError(
+        f"Couldn't replace {dest.name} -- it may still be in use by a running copy of {APP_NAME}.\n"
+        "Close Pushkar Irrigation completely and run Setup again.\n\n"
+        f"({last_error})"
+    )
+
+
 def run_install(data_dir: Path, set_status: Callable[[str], None]) -> Path:
     """The actual install steps, reporting progress through set_status.
     data_dir is whatever the wizard's Data Location page settled on
@@ -169,8 +195,8 @@ def run_install(data_dir: Path, set_status: Callable[[str], None]) -> Path:
     dest_exe = install_dir / APP_EXE_NAME
     dest_icon = install_dir / ICON_NAME
     set_status("Copying files...")
-    shutil.copy2(bundled_exe, dest_exe)
-    shutil.copy2(bundled_icon, dest_icon)
+    _copy_with_retry(bundled_exe, dest_exe)
+    _copy_with_retry(bundled_icon, dest_icon)
 
     set_status(f"Preparing your data folder:\n{data_dir}")
     data_dir.mkdir(parents=True, exist_ok=True)
