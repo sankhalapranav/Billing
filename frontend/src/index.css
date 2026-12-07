@@ -22,10 +22,10 @@
   --pk-danger: #dc2626;
   --pk-warning-bg: #fef3c7;
   --pk-warning-text: #92400e;
-  --pk-sidebar-bg: #0b1324;
-  --pk-sidebar-bg-2: #171340;
-  --pk-sidebar-text: #c7cde3;
-  --pk-sidebar-active: #a5b4fc;
+  --pk-sidebar-bg: #ffffff;
+  --pk-sidebar-bg-2: #f7f8fc;
+  --pk-sidebar-text: #5b6478;
+  --pk-sidebar-active: #4338ca;
   --pk-shadow-sm: 0 1px 2px rgba(15, 42, 47, 0.07);
   --pk-shadow-md: 0 10px 28px rgba(15, 42, 47, 0.1);
   --pk-shadow-lg: 0 18px 44px rgba(15, 42, 47, 0.16);
@@ -74,8 +74,8 @@ textarea:focus-visible, [tabindex]:focus-visible {
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: #c7d4da; border-radius: 999px; border: 2px solid #eef4f6; }
 ::-webkit-scrollbar-thumb:hover { background: #adbfc7; }
-.pk-sidebar ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.18); border-color: transparent; }
-.pk-sidebar ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.3); }
+.pk-sidebar ::-webkit-scrollbar-thumb { background: rgba(15, 23, 42, 0.12); border-color: transparent; }
+.pk-sidebar ::-webkit-scrollbar-thumb:hover { background: rgba(15, 23, 42, 0.22); }
 
 .pk-app {
   display: flex;
@@ -99,7 +99,8 @@ textarea:focus-visible, [tabindex]:focus-visible {
   display: flex;
   flex-direction: column;
   padding: 18px 0;
-  box-shadow: 2px 0 20px rgba(0, 0, 0, 0.16);
+  border-right: 1px solid var(--pk-border);
+  box-shadow: 2px 0 14px rgba(15, 23, 42, 0.04);
   transition: width 0.18s ease, padding 0.18s ease;
 }
 
@@ -108,7 +109,7 @@ textarea:focus-visible, [tabindex]:focus-visible {
   align-items: center;
   gap: 10px;
   padding: 4px 16px 18px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: 1px solid var(--pk-border);
   margin-bottom: 10px;
   transition: opacity 0.12s ease;
 }
@@ -130,7 +131,7 @@ textarea:focus-visible, [tabindex]:focus-visible {
 .pk-brand-text .title {
   font-size: 16px;
   font-weight: 800;
-  color: #fff;
+  color: var(--pk-text);
   letter-spacing: 0.01em;
   white-space: nowrap;
   overflow: hidden;
@@ -167,13 +168,13 @@ textarea:focus-visible, [tabindex]:focus-visible {
   transition: background 0.14s ease, color 0.14s ease, transform 0.1s ease;
 }
 
-.pk-nav-link:hover { background: rgba(255, 255, 255, 0.08); color: #fff; transform: translateX(1px); }
+.pk-nav-link:hover { background: var(--pk-slate-light); color: var(--pk-text); transform: translateX(1px); }
 
 .pk-nav-link.active {
   background: linear-gradient(90deg, var(--pk-teal), var(--pk-teal-2));
   color: #fff;
   font-weight: 700;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+  box-shadow: 0 4px 12px rgba(67, 56, 202, 0.3);
 }
 
 .pk-nav-group { margin: 1px 0; }
@@ -193,13 +194,13 @@ textarea:focus-visible, [tabindex]:focus-visible {
   font-weight: 700;
   letter-spacing: 0.01em;
   text-transform: uppercase;
-  opacity: 0.75;
+  opacity: 0.85;
   border-radius: 10px;
   cursor: pointer;
   transition: background 0.12s ease, color 0.12s ease, opacity 0.12s ease;
 }
 
-.pk-nav-group-header:hover { background: rgba(255, 255, 255, 0.08); color: #fff; opacity: 1; }
+.pk-nav-group-header:hover { background: var(--pk-slate-light); color: var(--pk-text); opacity: 1; }
 
 .pk-nav-group-header.active { color: var(--pk-sidebar-active); opacity: 1; }
 
@@ -218,7 +219,7 @@ textarea:focus-visible, [tabindex]:focus-visible {
   flex-direction: column;
   margin: 2px 10px 6px 20px;
   padding-left: 10px;
-  border-left: 1px solid rgba(255, 255, 255, 0.1);
+  border-left: 1px solid var(--pk-border);
 }
 
 .pk-nav-link.pk-nav-link-child {
@@ -229,13 +230,13 @@ textarea:focus-visible, [tabindex]:focus-visible {
 
 .pk-nav-divider {
   height: 1px;
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--pk-border);
   margin: 10px 16px;
 }
 
 .pk-nav-badge {
-  background: var(--pk-sidebar-active);
-  color: #04302c;
+  background: var(--pk-teal);
+  color: #fff;
   font-size: 10.5px;
   font-weight: 800;
   padding: 1px 7px;
