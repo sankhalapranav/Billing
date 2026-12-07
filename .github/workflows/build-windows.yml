@@ -152,7 +152,15 @@ jobs:
             if ($quote.grand_total_paise -le 0) { throw "Quotation total wasn't computed." }
             Write-Host "Quotation created OK (grand_total_paise=$($quote.grand_total_paise))"
           } finally {
-            Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+            # By name, not $proc.Id -- a PyInstaller --onefile bootloader
+            # can run the actual app as a child process with its own PID,
+            # so the PID Start-Process -PassThru handed back isn't
+            # reliably the one actually holding the port open. Killing
+            # everything named PushkarIrrigation is what "make sure
+            # nothing's left running" actually requires, and matters here
+            # specifically because the next step's installer smoke test
+            # checks the exact same process name and port.
+            Get-Process -Name "PushkarIrrigation" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
           }
 
       - name: Smoke-test the actual installer, not just the portable .exe
@@ -204,11 +212,17 @@ jobs:
             throw "PushkarIrrigation.exe never became healthy within ${TimeoutSec}s."
           }
 
+          # Belt-and-braces in case anything from an earlier step is still
+          # winding down -- the whole point of killing by name (not a
+          # tracked PID) below is to never let a stray leftover instance
+          # be mistaken for this step's own fresh install.
+          Get-Process -Name "PushkarIrrigation" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+
           Start-Process -FilePath "dist_exe\Pushkar-Irrigation-Setup.exe" -ArgumentList "--silent" -PassThru | Out-Null
           Write-Host "Waiting for the installer to finish and the app to come up..."
-          $app = Wait-ForHealthyInstall
+          Wait-ForHealthyInstall | Out-Null
           Write-Host "Installed app survived the installer exiting, and is healthy."
-          Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
+          Get-Process -Name "PushkarIrrigation" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 
           # A forceful kill doesn't guarantee Windows has released the
           # .exe's file handle the instant Stop-Process returns -- without
@@ -226,8 +240,8 @@ jobs:
           # need to click through the wizard either.
           $customDataRoot = Join-Path $env:RUNNER_TEMP "PushkarCustomData"
           Start-Process -FilePath "dist_exe\Pushkar-Irrigation-Setup.exe" -ArgumentList "--silent", "--data-dir=$customDataRoot" -PassThru | Out-Null
-          $app2 = Wait-ForHealthyInstall
-          Stop-Process -Id $app2.Id -Force -ErrorAction SilentlyContinue
+          Wait-ForHealthyInstall | Out-Null
+          Get-Process -Name "PushkarIrrigation" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 
           $customDbPath = Join-Path $customDataRoot "PushkarIrrigation\pushkar.db"
           if (-not (Test-Path $customDbPath)) { throw "Chosen data location wasn't honored -- no database found at $customDbPath" }
