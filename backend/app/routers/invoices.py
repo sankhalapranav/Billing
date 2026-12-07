@@ -5,8 +5,8 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Farmer, Invoice, Payment
-from app.schemas import InvoiceOut
+from app.models import Farmer, Invoice, InvoiceItem, Payment
+from app.schemas import InvoiceItemBatchIn, InvoiceItemOut, InvoiceOut
 
 router = APIRouter(prefix="/api/invoices", tags=["invoices"])
 
@@ -35,6 +35,20 @@ def get_invoice(invoice_id: int, db: Session = Depends(get_db)):
     if not invoice:
         raise HTTPException(404, "Invoice not found")
     return invoice
+
+
+@router.put("/{invoice_id}/items/{item_id}/batch", response_model=InvoiceItemOut)
+def set_invoice_item_batch(invoice_id: int, item_id: int, payload: InvoiceItemBatchIn, db: Session = Depends(get_db)):
+    """Batch No. is picked (or cleared) on a Tax Invoice line after it's
+    created -- QuotationItem has no batch_no to copy from, so this is the
+    first point in the workflow a real one can be attached."""
+    item = db.get(InvoiceItem, item_id)
+    if not item or item.invoice_id != invoice_id:
+        raise HTTPException(404, "Invoice item not found")
+    item.batch_no = payload.batch_no
+    db.commit()
+    db.refresh(item)
+    return item
 
 
 @router.post("/{invoice_id}/payments")
@@ -91,7 +105,7 @@ def print_invoice(invoice_id: int, db: Session = Depends(get_db)):
     settings = db.query(Settings).first()
 
     rows = "".join(
-        f"<tr><td>{i+1}</td><td>{it.description}</td><td>{it.quantity:g}</td><td>{it.unit}</td>"
+        f"<tr><td>{i+1}</td><td>{it.description}</td><td>{it.batch_no or '-'}</td><td>{it.quantity:g}</td><td>{it.unit}</td>"
         f"<td class='right'>{rupees(it.rate_paise)}</td><td class='right'>{rupees(it.amount_paise)}</td></tr>"
         for i, it in enumerate(invoice.items)
     )
@@ -120,14 +134,14 @@ def print_invoice(invoice_id: int, db: Session = Depends(get_db)):
 <h2 style="text-align:center;font-size:14px;">TAX INVOICE — {invoice.invoice_number}</h2>
 <table><tr><td><b>Farmer</b><br>{farmer.name if farmer else ''}<br>{farmer.mobile if farmer else ''}</td>
 <td><b>Date</b><br>{invoice.date}</td></tr></table>
-<table><thead><tr><th>#</th><th>Material</th><th>Qty</th><th>Unit</th><th>Rate</th><th>Amount</th></tr></thead>
+<table><thead><tr><th>#</th><th>Material</th><th>Batch No.</th><th>Qty</th><th>Unit</th><th>Rate</th><th>Amount</th></tr></thead>
 <tbody>{rows}</tbody></table>
 <table class="totals">
-<tr><td colspan="4"></td><td>Subtotal</td><td class="right">{rupees(invoice.subtotal_paise)}</td></tr>
-<tr><td colspan="4"></td><td>CGST</td><td class="right">{rupees(invoice.cgst_paise)}</td></tr>
-<tr><td colspan="4"></td><td>SGST</td><td class="right">{rupees(invoice.sgst_paise)}</td></tr>
-<tr><td colspan="4"></td><td><b>Total</b></td><td class="right"><b>{rupees(invoice.total_paise)}</b></td></tr>
-<tr><td colspan="4"></td><td>Balance</td><td class="right">{rupees(invoice.balance_paise)}</td></tr>
+<tr><td colspan="5"></td><td>Subtotal</td><td class="right">{rupees(invoice.subtotal_paise)}</td></tr>
+<tr><td colspan="5"></td><td>CGST</td><td class="right">{rupees(invoice.cgst_paise)}</td></tr>
+<tr><td colspan="5"></td><td>SGST</td><td class="right">{rupees(invoice.sgst_paise)}</td></tr>
+<tr><td colspan="5"></td><td><b>Total</b></td><td class="right"><b>{rupees(invoice.total_paise)}</b></td></tr>
+<tr><td colspan="5"></td><td>Balance</td><td class="right">{rupees(invoice.balance_paise)}</td></tr>
 </table>
 {footer}
 </body></html>"""

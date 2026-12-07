@@ -108,6 +108,8 @@ export interface DeliveryChallanItem {
   quantity: number;
   unit: string;
   sort_order: number;
+  batch_no: string | null;
+  cml_no: string | null;
 }
 
 export interface DeliveryReconciliationLine {
@@ -273,6 +275,17 @@ export interface QuotationItem {
   sort_order: number;
 }
 
+export interface InvoiceItem {
+  id: number;
+  product_id: number | null;
+  description: string;
+  quantity: number;
+  unit: string;
+  rate_paise: number;
+  amount_paise: number;
+  batch_no: string | null;
+}
+
 export interface Invoice {
   id: number;
   quotation_id: number | null;
@@ -287,6 +300,7 @@ export interface Invoice {
   paid_paise: number;
   balance_paise: number;
   status: string;
+  items: InvoiceItem[];
 }
 
 export interface Voucher {

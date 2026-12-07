@@ -419,6 +419,21 @@ class QuotationOut(ORMModel):
 
 
 # ---- Invoice ----
+class InvoiceItemOut(ORMModel):
+    id: int
+    product_id: int | None
+    description: str
+    quantity: float
+    unit: str
+    rate_paise: int
+    amount_paise: int
+    batch_no: str | None = None
+
+
+class InvoiceItemBatchIn(BaseModel):
+    batch_no: str | None = None
+
+
 class InvoiceOut(ORMModel):
     id: int
     quotation_id: int | None
@@ -433,6 +448,7 @@ class InvoiceOut(ORMModel):
     paid_paise: int
     balance_paise: int
     status: str
+    items: list[InvoiceItemOut] = []
 
 
 # ---- Delivery Challan ----
@@ -450,6 +466,10 @@ class DeliveryChallanItemIn(BaseModel):
     quantity: float
     unit: str = "No."
     sort_order: int = 0
+    # Picked from the same real purchase-batches lookup BoqTable already
+    # uses -- never typed freely. CML No. is free text, same as on BOQ.
+    batch_no: str | None = None
+    cml_no: str | None = None
 
 
 class DeliveryChallanItemOut(DeliveryChallanItemIn, ORMModel):

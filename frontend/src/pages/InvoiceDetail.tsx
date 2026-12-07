@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { api } from "../api/client";
+import { BatchNoSelect } from "../components/BatchNoSelect";
 
 interface Payment {
   id: number;
@@ -21,6 +22,7 @@ export default function InvoiceDetail() {
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState("Cash");
   const [error, setError] = useState("");
+  const [savingBatchId, setSavingBatchId] = useState<number | null>(null);
 
   const refresh = () => {
     if (!params.id) return;
@@ -29,6 +31,16 @@ export default function InvoiceDetail() {
   };
 
   useEffect(refresh, [params.id]);
+
+  const setItemBatch = async (itemId: number, batchNo: string | null) => {
+    setSavingBatchId(itemId);
+    try {
+      await api.put(`/api/invoices/${params.id}/items/${itemId}/batch`, { batch_no: batchNo });
+      refresh();
+    } finally {
+      setSavingBatchId(null);
+    }
+  };
 
   const submitPayment = async () => {
     setError("");
@@ -53,6 +65,37 @@ export default function InvoiceDetail() {
     <div>
     <div className="pk-card">
       <div className="pk-card-title">{invoice.invoice_number}</div>
+      <table className="pk-table" style={{ marginBottom: 14 }}>
+        <thead>
+          <tr>
+            <th>Item</th>
+            <th>Batch No.</th>
+            <th>Qty</th>
+            <th>Unit</th>
+            <th>Rate</th>
+            <th>Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          {(invoice.items || []).map((it: any) => (
+            <tr key={it.id}>
+              <td>{it.description}</td>
+              <td>
+                <BatchNoSelect
+                  productId={it.product_id}
+                  value={it.batch_no}
+                  onChange={(v) => setItemBatch(it.id, v)}
+                />
+                {savingBatchId === it.id && <span style={{ fontSize: 11, color: "var(--pk-text-muted)" }}> saving...</span>}
+              </td>
+              <td>{it.quantity}</td>
+              <td>{it.unit}</td>
+              <td>₹{rupees(it.rate_paise)}</td>
+              <td>₹{rupees(it.amount_paise)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
       <table className="pk-table" style={{ maxWidth: 360 }}>
         <tbody>
           <tr>

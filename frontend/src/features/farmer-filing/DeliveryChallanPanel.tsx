@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../api/client";
+import { BatchNoSelect } from "../../components/BatchNoSelect";
 import type { DeliveryChallan, DeliveryReconciliationLine } from "../../api/types";
 
 type DraftItem = {
@@ -10,6 +11,8 @@ type DraftItem = {
   quantity: number;
   unit: string;
   balance: number;
+  batch_no: string | null;
+  cml_no: string | null;
 };
 
 // Items/qty only -- no rate, no amount, anywhere on this panel or the
@@ -46,14 +49,16 @@ export function DeliveryChallanPanel({ schemeFileId }: { schemeFileId: number })
         quantity: l.balance,
         unit: l.unit,
         balance: l.balance,
+        batch_no: null,
+        cml_no: null,
       }))
     );
     setDrafting(true);
     setError(null);
   }
 
-  function updateDraft(index: number, quantity: number) {
-    setDraftItems(draftItems.map((it, i) => (i === index ? { ...it, quantity } : it)));
+  function updateDraft(index: number, patch: Partial<DraftItem>) {
+    setDraftItems(draftItems.map((it, i) => (i === index ? { ...it, ...patch } : it)));
   }
 
   function removeDraft(index: number) {
@@ -76,6 +81,8 @@ export function DeliveryChallanPanel({ schemeFileId }: { schemeFileId: number })
           quantity: it.quantity,
           unit: it.unit,
           sort_order: idx,
+          batch_no: it.batch_no,
+          cml_no: it.cml_no,
         })),
       });
       setDrafting(false);
@@ -148,6 +155,8 @@ export function DeliveryChallanPanel({ schemeFileId }: { schemeFileId: number })
                 <th>Pending</th>
                 <th>Deliver now</th>
                 <th>Unit</th>
+                <th>Batch No.</th>
+                <th>CML No.</th>
                 <th />
               </tr>
             </thead>
@@ -164,11 +173,25 @@ export function DeliveryChallanPanel({ schemeFileId }: { schemeFileId: number })
                       value={item.quantity}
                       max={item.balance}
                       min={0}
-                      onChange={(e) => updateDraft(index, Math.min(Number(e.target.value), item.balance))}
+                      onChange={(e) => updateDraft(index, { quantity: Math.min(Number(e.target.value), item.balance) })}
                       style={{ width: 80 }}
                     />
                   </td>
                   <td>{item.unit}</td>
+                  <td>
+                    <BatchNoSelect
+                      productId={item.product_id}
+                      value={item.batch_no}
+                      onChange={(v) => updateDraft(index, { batch_no: v })}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      value={item.cml_no || ""}
+                      onChange={(e) => updateDraft(index, { cml_no: e.target.value || null })}
+                      style={{ width: 90 }}
+                    />
+                  </td>
                   <td>
                     <button className="pk-btn danger" type="button" onClick={() => removeDraft(index)}>
                       ×
@@ -178,7 +201,7 @@ export function DeliveryChallanPanel({ schemeFileId }: { schemeFileId: number })
               ))}
               {draftItems.length === 0 && (
                 <tr>
-                  <td colSpan={5} style={{ color: "var(--pk-text-muted)" }}>
+                  <td colSpan={7} style={{ color: "var(--pk-text-muted)" }}>
                     Nothing left to deliver on this quotation.
                   </td>
                 </tr>

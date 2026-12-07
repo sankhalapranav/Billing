@@ -41,5 +41,11 @@ class DeliveryChallanItem(TimestampedBase):
     quantity: Mapped[float] = mapped_column(Float, default=0.0)
     unit: Mapped[str] = mapped_column(String, default="No.")
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    # Which real purchase lot/BIS compliance number actually left the
+    # shop on this delivery -- picked when the challan is drafted, the
+    # same purchase-batches lookup BoqTable already uses (never typed
+    # freely for batch_no).
+    batch_no: Mapped[str | None] = mapped_column(String, nullable=True)
+    cml_no: Mapped[str | None] = mapped_column(String, nullable=True)
 
     challan: Mapped[DeliveryChallan] = relationship(back_populates="items")

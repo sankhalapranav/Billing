@@ -115,6 +115,11 @@ class InvoiceItem(TimestampedBase):
     unit: Mapped[str] = mapped_column(String, default="No.")
     rate_paise: Mapped[int] = mapped_column(Integer, default=0)
     amount_paise: Mapped[int] = mapped_column(Integer, default=0)
+    # Picked at Tax Invoice time, never copied from QuotationItem -- a
+    # quotation stays batch-free (it's drafted before any real stock is
+    # allocated against it), so this is the first point in the workflow
+    # a batch number can honestly exist on a line.
+    batch_no: Mapped[str | None] = mapped_column(String, nullable=True)
 
     invoice: Mapped[Invoice] = relationship(back_populates="items")
 

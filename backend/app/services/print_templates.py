@@ -232,7 +232,8 @@ def render_delivery_challan(challan: DeliveryChallan, db: Session) -> str:
     settings = db.query(Settings).first()
 
     rows = "".join(
-        f"<tr><td>{i+1}</td><td>{item.description}</td><td>{item.quantity:g}</td><td>{item.unit}</td></tr>"
+        f"<tr><td>{i+1}</td><td>{item.description}</td><td>{item.batch_no or '-'}</td>"
+        f"<td>{item.cml_no or '-'}</td><td>{item.quantity:g}</td><td>{item.unit}</td></tr>"
         for i, item in enumerate(challan.items)
     )
 
@@ -252,7 +253,7 @@ def render_delivery_challan(challan: DeliveryChallan, db: Session) -> str:
 <td><b>File No.</b><br>{scheme_file.file_number if scheme_file else '-'}</td></tr>
 </table>
 <table>
-<thead><tr><th>#</th><th>Material</th><th>Qty</th><th>Unit</th></tr></thead>
+<thead><tr><th>#</th><th>Material</th><th>Batch No.</th><th>CML No.</th><th>Qty</th><th>Unit</th></tr></thead>
 <tbody>{rows}</tbody>
 </table>
 {f'<div class="terms">{challan.note}</div>' if challan.note else ''}
