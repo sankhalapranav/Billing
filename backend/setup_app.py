@@ -9,6 +9,12 @@ experience with no separate installer-building tool (NSIS, Inno Setup,
 ...) needed at all: this script IS the installer, the same way
 desktop_app.py IS the app.
 
+A small Tkinter window drives this instead of console print()s -- built
+with --windowed (see build_exe.bat), so there's no black terminal box at
+any point, which is what a shop owner expects from "run the installer"
+on Windows. Tkinter ships with the standard python.org Windows build
+PyInstaller runs under, so this adds no new dependency.
+
 Windows-only. `winreg` is imported dynamically (importlib), not with a
 plain `import winreg` at module level, specifically so this file can
 still be parsed and frozen by PyInstaller on a non-Windows machine for
@@ -27,8 +33,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
+from typing import Callable
 
 APP_NAME = "Pushkar Irrigation"
 APP_EXE_NAME = "PushkarIrrigation.exe"
@@ -90,85 +96,144 @@ def _write_uninstall_registry(install_dir: Path, exe_path: Path, icon_path: Path
         winreg.SetValueEx(key, "NoRepair", 0, winreg.REG_DWORD, 1)
 
 
-def main() -> None:
-    if sys.platform != "win32":
-        print("This installer is for Windows only.")
-        return
-
-    print(f"{APP_NAME} - Setup")
-    print("=" * 44)
-    print()
-
-    base = _base_dir()
-    bundled_exe = base / APP_EXE_NAME
-    bundled_icon = base / ICON_NAME
-    if not bundled_exe.is_file():
-        print("[ERROR] The app payload wasn't found inside this installer.")
-        print(f"        Expected: {bundled_exe}")
-        print()
-        print("This window will close in 15 seconds.")
-        time.sleep(15)
-        return
-
-    install_dir = _install_dir()
-    print(f"Installing to: {install_dir}")
-    install_dir.mkdir(parents=True, exist_ok=True)
-
-    dest_exe = install_dir / APP_EXE_NAME
-    dest_icon = install_dir / ICON_NAME
-    print("Copying files...")
-    shutil.copy2(bundled_exe, dest_exe)
-    shutil.copy2(bundled_icon, dest_icon)
-
-    print("Creating shortcuts...")
-    start_menu_link = _start_menu_dir() / f"{APP_NAME}.lnk"
-    desktop_link = _desktop_dir() / f"{APP_NAME}.lnk"
-    _create_shortcut(start_menu_link, dest_exe, dest_icon, install_dir)
-    _create_shortcut(desktop_link, dest_exe, dest_icon, install_dir)
-
-    print("Registering with Apps & Features...")
-    try:
-        _write_uninstall_registry(install_dir, dest_exe, dest_icon)
-    except Exception as exc:  # registry access can fail under odd policies
-        print(f"  (skipped -- {exc}; the app itself still works fine)")
-
-    print()
-    print("Done. Pushkar Irrigation has been installed.")
-    print(f"  Start Menu: {start_menu_link}")
-    print(f"  Desktop:    {desktop_link}")
-    print()
-    print("To uninstall later: Settings -> Apps -> Pushkar Irrigation -> Uninstall.")
-    print()
-    print("Opening Pushkar Irrigation now...")
-
-    # No "Launch it now? [Y/n]" prompt: a console window silently waiting
-    # for a keypress looks identical to a frozen/stuck install to anyone
-    # who doesn't know to type into it -- installation is already fully
-    # done by this point regardless, so just launch it and let the window
-    # close on its own a moment later instead of blocking on input.
-    #
+def launch_detached(exe_path: Path) -> None:
     # This installer is itself a PyInstaller --onefile bootloader process,
     # which Windows can place in its own job object for temp-extraction
     # cleanup. A plain Popen() leaves the launched app in that same job by
-    # default, so the instant this installer exits (a few lines below),
-    # Windows tears down the app right along with it -- it gets far enough
-    # to pass its own health check and open the browser window, then dies
-    # under it a moment later. DETACHED_PROCESS + CREATE_NEW_PROCESS_GROUP
+    # default, so the instant this installer exits, Windows tears the app
+    # down right along with it. DETACHED_PROCESS + CREATE_NEW_PROCESS_GROUP
     # give it its own console/process group, and CREATE_BREAKAWAY_FROM_JOB
-    # is the specific flag that excuses it from the installer's job entirely
-    # -- without all three, the app's lifetime stays wrongly tied to this
-    # installer's few remaining seconds of life instead of running
-    # independently, same as any other launched desktop app.
+    # is the specific flag that excuses it from the installer's job
+    # entirely -- without all three, the app's lifetime stays wrongly tied
+    # to this installer's own, instead of running independently like any
+    # other launched desktop app.
     creationflags = (
         getattr(subprocess, "DETACHED_PROCESS", 0)
         | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
         | getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0)
     )
+    subprocess.Popen([str(exe_path)], creationflags=creationflags, close_fds=True)
+
+
+def run_install(set_status: Callable[[str], None]) -> Path:
+    """The actual install steps, reporting progress through set_status --
+    exactly what the old console version printed, just routed to a
+    callback instead of stdout so the GUI below can show it. What
+    installing means never changed, only how it's narrated."""
+    base = _base_dir()
+    bundled_exe = base / APP_EXE_NAME
+    bundled_icon = base / ICON_NAME
+    if not bundled_exe.is_file():
+        raise RuntimeError(f"The app payload wasn't found inside this installer.\n\nExpected: {bundled_exe}")
+
+    install_dir = _install_dir()
+    set_status(f"Installing to:\n{install_dir}")
+    install_dir.mkdir(parents=True, exist_ok=True)
+
+    dest_exe = install_dir / APP_EXE_NAME
+    dest_icon = install_dir / ICON_NAME
+    set_status("Copying files...")
+    shutil.copy2(bundled_exe, dest_exe)
+    shutil.copy2(bundled_icon, dest_icon)
+
+    set_status("Creating shortcuts...")
+    _create_shortcut(_start_menu_dir() / f"{APP_NAME}.lnk", dest_exe, dest_icon, install_dir)
+    _create_shortcut(_desktop_dir() / f"{APP_NAME}.lnk", dest_exe, dest_icon, install_dir)
+
+    set_status("Registering with Apps & Features...")
     try:
-        subprocess.Popen([str(dest_exe)], creationflags=creationflags, close_fds=True)
-    except OSError as exc:
-        print(f"  (couldn't auto-launch -- {exc}; use the new Desktop/Start Menu shortcut instead)")
-    time.sleep(4)
+        _write_uninstall_registry(install_dir, dest_exe, dest_icon)
+    except Exception:
+        pass  # registry access can fail under odd policies -- the app itself still works fine
+
+    return dest_exe
+
+
+def _show_fatal_error(message: str) -> None:
+    # Built --windowed with no console at all, so if Tkinter itself can't
+    # even start (a bundled Tcl/Tk DLL missing or failing to load is the
+    # realistic way that happens), there's otherwise nowhere for the error
+    # to go -- a real Win32 message box is the only way the shop owner
+    # ever learns setup failed, instead of double-clicking the installer
+    # and watching nothing happen. MB_OK | MB_ICONERROR = 0x10.
+    try:
+        import ctypes
+
+        ctypes.windll.user32.MessageBoxW(None, message, APP_NAME, 0x10)
+    except Exception:
+        pass
+
+
+def main() -> None:
+    if sys.platform != "win32":
+        print("This installer is for Windows only.")
+        return
+
+    try:
+        import tkinter as tk
+        from tkinter import messagebox, ttk
+
+        root = tk.Tk()
+    except Exception as exc:
+        _show_fatal_error(f"{APP_NAME} setup couldn't start ({exc}).")
+        return
+    root.title(f"{APP_NAME} - Setup")
+    root.resizable(False, False)
+    root.geometry("420x190")
+    try:
+        root.iconbitmap(str(_base_dir() / ICON_NAME))
+    except Exception:
+        pass  # a missing/unreadable icon file is cosmetic only -- never worth failing setup over
+
+    frame = tk.Frame(root, padx=24, pady=20)
+    frame.pack(fill="both", expand=True)
+    tk.Label(frame, text=f"{APP_NAME} - Setup", font=("Segoe UI", 13, "bold")).pack(anchor="w")
+
+    status_var = tk.StringVar(value="Preparing...")
+    tk.Label(frame, textvariable=status_var, justify="left", anchor="w", wraplength=370).pack(
+        fill="x", pady=(14, 10)
+    )
+
+    progress = ttk.Progressbar(frame, mode="indeterminate", length=370)
+    progress.pack(fill="x")
+    progress.start(12)
+
+    def set_status(text: str) -> None:
+        status_var.set(text)
+        root.update_idletasks()
+
+    def do_install() -> None:
+        try:
+            dest_exe = run_install(set_status)
+        except Exception as exc:
+            progress.stop()
+            messagebox.showerror(APP_NAME, str(exc))
+            root.destroy()
+            return
+
+        progress.stop()
+        progress.pack_forget()
+        set_status("Done. Pushkar Irrigation has been installed.\n\nOpening it now...")
+        try:
+            launch_detached(dest_exe)
+        except OSError as exc:
+            messagebox.showwarning(
+                APP_NAME,
+                f"Installed, but couldn't open it automatically ({exc}).\n"
+                "Use the new Desktop or Start Menu shortcut instead.",
+            )
+        # No "Finish" button to click: installation is already fully done
+        # by this point regardless, and a button sitting unclicked looks
+        # identical to a frozen/stuck install to anyone who doesn't know
+        # to click it -- auto-closing is the same philosophy the old
+        # console version used its own fixed delay for.
+        root.after(1800, root.destroy)
+
+    # A short delay before starting lets the window actually paint itself
+    # first -- without it, the (very fast) install work can finish and
+    # start tearing the window down before Windows has drawn it even once.
+    root.after(150, do_install)
+    root.mainloop()
 
 
 if __name__ == "__main__":

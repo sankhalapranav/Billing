@@ -194,52 +194,68 @@ def _uninstall() -> None:
     # Called as `PushkarIrrigation.exe --uninstall`, the UninstallString
     # setup_app.py wrote to the registry -- this .exe is its own
     # uninstaller, rather than shipping a second binary just for that.
-    # Runs with a visible console (this is a deliberate, one-time action
-    # the shop owner is watching, unlike the app's own hidden-console
-    # daily-use path above), so no _hide_console()/log-redirect here.
-    print("Uninstalling Pushkar Irrigation...")
-    print()
+    #
+    # This .exe is still built as a console-subsystem app (see
+    # _hide_console()'s own comment on the daily-use path above), so
+    # Windows briefly allocates a console for it regardless -- hidden
+    # immediately here too, before anything is shown, so this path never
+    # flashes the same bare black terminal box the installer itself used
+    # to. A small Tkinter dialog drives the one real decision (delete
+    # saved data or not) instead of a console y/n prompt.
+    _hide_console()
 
-    if sys.platform == "win32":
-        try:
-            winreg = importlib.import_module("winreg")
-            key_path = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\PushkarIrrigation"
-            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, key_path)
-        except Exception:
-            pass
+    if sys.platform != "win32":
+        print("Uninstall is only meaningful on Windows.")
+        return
 
-        start_menu_dir = (
-            Path(os.environ.get("APPDATA", str(Path.home())))
-            / "Microsoft"
-            / "Windows"
-            / "Start Menu"
-            / "Programs"
-            / "Pushkar Irrigation"
-        )
-        shutil.rmtree(start_menu_dir, ignore_errors=True)
+    import tkinter as tk
+    from tkinter import messagebox
 
-        desktop_link = Path(os.environ.get("USERPROFILE", str(Path.home()))) / "Desktop" / "Pushkar Irrigation.lnk"
-        desktop_link.unlink(missing_ok=True)
+    root = tk.Tk()
+    root.withdraw()  # only the message boxes below are shown, no main window of our own
 
-        answer = input("Also delete your saved data (farmers, quotations, invoices, registers)? [y/N] ")
-        delete_data = answer.strip().lower().startswith("y")
+    delete_data = messagebox.askyesno(
+        "Pushkar Irrigation - Uninstall",
+        "Also delete your saved data (farmers, quotations, invoices, registers)?\n\n"
+        "Choose No to keep it -- it stays at:\n"
+        f"{DATA_DIR}",
+        icon="warning",
+    )
 
-        # This very .exe is running from inside the install directory, so
-        # it can't delete that directory (or itself) while still
-        # executing. Hand the actual deletion to a short-lived detached
-        # cmd that waits for this process to exit first, the standard
-        # workaround for a self-deleting Windows program.
-        install_dir = Path(sys.executable).resolve().parent
-        deferred = f'timeout /t 2 /nobreak >nul & rmdir /s /q "{install_dir}"'
-        if delete_data:
-            deferred += f' & rmdir /s /q "{DATA_DIR}"'
-        no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        subprocess.Popen(["cmd", "/c", deferred], creationflags=no_window)
+    try:
+        winreg = importlib.import_module("winreg")
+        key_path = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\PushkarIrrigation"
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, key_path)
+    except Exception:
+        pass
 
-    print()
-    print("Done. Pushkar Irrigation has been removed.")
-    print("This window will close in 5 seconds.")
-    time.sleep(5)
+    start_menu_dir = (
+        Path(os.environ.get("APPDATA", str(Path.home())))
+        / "Microsoft"
+        / "Windows"
+        / "Start Menu"
+        / "Programs"
+        / "Pushkar Irrigation"
+    )
+    shutil.rmtree(start_menu_dir, ignore_errors=True)
+
+    desktop_link = Path(os.environ.get("USERPROFILE", str(Path.home()))) / "Desktop" / "Pushkar Irrigation.lnk"
+    desktop_link.unlink(missing_ok=True)
+
+    # This very .exe is running from inside the install directory, so it
+    # can't delete that directory (or itself) while still executing. Hand
+    # the actual deletion to a short-lived detached cmd that waits for
+    # this process to exit first, the standard workaround for a
+    # self-deleting Windows program.
+    install_dir = Path(sys.executable).resolve().parent
+    deferred = f'timeout /t 2 /nobreak >nul & rmdir /s /q "{install_dir}"'
+    if delete_data:
+        deferred += f' & rmdir /s /q "{DATA_DIR}"'
+    no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    subprocess.Popen(["cmd", "/c", deferred], creationflags=no_window)
+
+    messagebox.showinfo("Pushkar Irrigation - Uninstall", "Done. Pushkar Irrigation has been removed.")
+    root.destroy()
 
 
 def main() -> None:

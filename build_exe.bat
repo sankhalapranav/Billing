@@ -131,7 +131,12 @@ rem --icon (like --add-data/--add-binary above) is resolved relative to
 rem --specpath, not this script's own directory -- an absolute path via
 rem %CD% is needed here too, or PyInstaller looks for the icon under
 rem build\ instead of the real installer\pushkar.ico and fails outright.
-pyinstaller --noconfirm --onefile --name Pushkar-Irrigation-Setup ^
+rem --windowed: setup_app.py drives the whole install through a small
+rem Tkinter window, not console print()s, so this never allocates (or
+rem has to hide) a console at all -- unlike PushkarIrrigation.exe above,
+rem which deliberately keeps a console to hide for its own stdout/crash
+rem reasons, this one has no console output left to need one for.
+pyinstaller --noconfirm --onefile --windowed --name Pushkar-Irrigation-Setup ^
   --distpath dist_exe ^
   --workpath build\pyinstaller_setup ^
   --specpath build ^

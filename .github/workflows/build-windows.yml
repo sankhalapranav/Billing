@@ -79,7 +79,7 @@ jobs:
       - name: Build Pushkar-Irrigation-Setup.exe
         shell: cmd
         run: |
-          pyinstaller --noconfirm --onefile --name Pushkar-Irrigation-Setup ^
+          pyinstaller --noconfirm --onefile --windowed --name Pushkar-Irrigation-Setup ^
             --distpath dist_exe ^
             --workpath build\pyinstaller_setup ^
             --specpath build ^
