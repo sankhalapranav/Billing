@@ -46,9 +46,9 @@ export default function Login() {
         justifyContent: "center",
         padding: 20,
         background:
-          "radial-gradient(1100px 620px at 85% -10%, rgba(13, 148, 136, 0.14), transparent 55%)," +
-          "radial-gradient(900px 520px at -10% 110%, rgba(14, 165, 233, 0.12), transparent 55%)," +
-          "linear-gradient(180deg, #eef4f6 0%, #e9f1f4 100%)",
+          "radial-gradient(1100px 620px at 85% -10%, rgba(67, 56, 202, 0.14), transparent 55%)," +
+          "radial-gradient(900px 520px at -10% 110%, rgba(37, 99, 235, 0.12), transparent 55%)," +
+          "linear-gradient(180deg, #eef1f7 0%, #e8ecf5 100%)",
       }}
     >
       <form
@@ -60,8 +60,8 @@ export default function Login() {
           <svg width="52" height="52" viewBox="0 0 34 34" fill="none" style={{ margin: "0 auto 12px" }}>
             <defs>
               <linearGradient id="pk-login-grad" x1="0" y1="0" x2="34" y2="34" gradientUnits="userSpaceOnUse">
-                <stop offset="0" stopColor="#2dd4bf" />
-                <stop offset="1" stopColor="#0ea5e9" />
+                <stop offset="0" stopColor="#6366f1" />
+                <stop offset="1" stopColor="#2563eb" />
               </linearGradient>
             </defs>
             <circle cx="17" cy="17" r="17" fill="url(#pk-login-grad)" />

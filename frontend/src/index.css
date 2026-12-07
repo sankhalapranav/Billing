@@ -1,31 +1,31 @@
 :root {
-  --pk-teal: #0d9488;
-  --pk-teal-2: #14b8a6;
-  --pk-teal-dark: #0f766e;
-  --pk-teal-light: #ccfbf1;
-  --pk-blue: #0ea5e9;
-  --pk-blue-dark: #0284c7;
+  --pk-teal: #4338ca;
+  --pk-teal-2: #4f46e5;
+  --pk-teal-dark: #332a99;
+  --pk-teal-light: #e7e5fb;
+  --pk-blue: #2563eb;
+  --pk-blue-dark: #1d4ed8;
   --pk-amber: #d97706;
   --pk-amber-light: #fef3c7;
-  --pk-violet: #7c3aed;
-  --pk-violet-light: #ede9fe;
+  --pk-violet: #0f766e;
+  --pk-violet-light: #d9f2ef;
   --pk-rose: #e11d48;
   --pk-rose-light: #ffe4e6;
   --pk-slate: #64748b;
   --pk-slate-light: #f1f5f9;
 
-  --pk-bg: #eef4f6;
+  --pk-bg: #eef1f7;
   --pk-card: #ffffff;
-  --pk-border: #e2e8ee;
-  --pk-text: #1e2a33;
-  --pk-text-muted: #667585;
+  --pk-border: #e2e6ee;
+  --pk-text: #1b2130;
+  --pk-text-muted: #666f82;
   --pk-danger: #dc2626;
   --pk-warning-bg: #fef3c7;
   --pk-warning-text: #92400e;
-  --pk-sidebar-bg: #0b2b2c;
-  --pk-sidebar-bg-2: #0b2440;
-  --pk-sidebar-text: #cfe7e4;
-  --pk-sidebar-active: #2dd4bf;
+  --pk-sidebar-bg: #0b1324;
+  --pk-sidebar-bg-2: #171340;
+  --pk-sidebar-text: #c7cde3;
+  --pk-sidebar-active: #a5b4fc;
   --pk-shadow-sm: 0 1px 2px rgba(15, 42, 47, 0.07);
   --pk-shadow-md: 0 10px 28px rgba(15, 42, 47, 0.1);
   --pk-shadow-lg: 0 18px 44px rgba(15, 42, 47, 0.16);
@@ -44,8 +44,8 @@
 body {
   margin: 0;
   background:
-    radial-gradient(900px 480px at 100% -10%, rgba(13, 148, 136, 0.07), transparent 60%),
-    radial-gradient(760px 420px at -5% 10%, rgba(14, 165, 233, 0.06), transparent 55%),
+    radial-gradient(900px 480px at 100% -10%, rgba(67, 56, 202, 0.07), transparent 60%),
+    radial-gradient(760px 420px at -5% 10%, rgba(37, 99, 235, 0.06), transparent 55%),
     linear-gradient(180deg, #eef4f6 0%, #e9f1f4 100%);
   background-attachment: fixed;
   color: var(--pk-text);
@@ -85,6 +85,15 @@ textarea:focus-visible, [tabindex]:focus-visible {
 .pk-sidebar {
   width: 254px;
   flex-shrink: 0;
+  /* Pinned to the viewport instead of scrolling away with the page --
+     position: sticky + its own height/flex-start keeps it in place the
+     same way .pk-topbar already stays put, while .pk-nav-scroll's own
+     overflow-y: auto lets the link list scroll internally if it's ever
+     taller than the screen. */
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  height: 100vh;
   background: linear-gradient(200deg, var(--pk-sidebar-bg) 0%, var(--pk-sidebar-bg-2) 100%);
   color: var(--pk-sidebar-text);
   display: flex;
@@ -322,7 +331,7 @@ textarea:focus-visible, [tabindex]:focus-visible {
   font-weight: 800;
   font-size: 12.5px;
   flex-shrink: 0;
-  box-shadow: 0 2px 6px rgba(13, 148, 136, 0.35);
+  box-shadow: 0 2px 6px rgba(67, 56, 202, 0.35);
 }
 
 .pk-user-name { font-size: 12.5px; color: var(--pk-text-muted); font-weight: 600; }
@@ -344,7 +353,7 @@ body.pk-sidebar-collapsed .pk-sidebar { width: 0; padding: 18px 0; overflow: hid
 .pk-search:focus {
   outline: none;
   border-color: var(--pk-teal);
-  box-shadow: 0 0 0 4px rgba(13, 148, 136, 0.14);
+  box-shadow: 0 0 0 4px rgba(67, 56, 202, 0.14);
   background: #fff;
 }
 
@@ -520,7 +529,7 @@ body.pk-sidebar-collapsed .pk-sidebar { width: 0; padding: 18px 0; overflow: hid
 .pk-field input:focus, .pk-field select:focus, .pk-field textarea:focus {
   outline: none;
   border-color: var(--pk-teal);
-  box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.14);
+  box-shadow: 0 0 0 3px rgba(67, 56, 202, 0.14);
 }
 
 .pk-btn {
@@ -531,13 +540,13 @@ body.pk-sidebar-collapsed .pk-sidebar { width: 0; padding: 18px 0; overflow: hid
   font-weight: 700;
   background: linear-gradient(90deg, var(--pk-teal), var(--pk-blue));
   color: #fff;
-  box-shadow: 0 3px 10px rgba(13, 148, 136, 0.28);
+  box-shadow: 0 3px 10px rgba(67, 56, 202, 0.28);
   transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
   display: inline-block;
   text-decoration: none;
 }
 
-.pk-btn:hover { filter: brightness(1.06); box-shadow: 0 6px 18px rgba(13, 148, 136, 0.38); transform: translateY(-1px); }
+.pk-btn:hover { filter: brightness(1.06); box-shadow: 0 6px 18px rgba(67, 56, 202, 0.38); transform: translateY(-1px); }
 .pk-btn:active { transform: translateY(1px); }
 .pk-btn.secondary {
   background: #fff;
@@ -584,7 +593,7 @@ body.pk-sidebar-collapsed .pk-sidebar { width: 0; padding: 18px 0; overflow: hid
 .pk-workflow-step:hover { background: var(--pk-slate-light); }
 .pk-workflow-step.done { color: var(--pk-teal-dark); background: var(--pk-teal-light); }
 .pk-workflow-step.active {
-  background: linear-gradient(90deg, rgba(13, 148, 136, 0.12), rgba(14, 165, 233, 0.1));
+  background: linear-gradient(90deg, rgba(67, 56, 202, 0.12), rgba(37, 99, 235, 0.1));
   color: var(--pk-blue-dark);
   font-weight: 800;
 }
@@ -684,7 +693,7 @@ table.pk-table tbody tr:hover { background: var(--pk-teal-light); }
   font-weight: 800;
   font-size: 13px;
   flex-shrink: 0;
-  box-shadow: 0 2px 6px rgba(13, 148, 136, 0.3);
+  box-shadow: 0 2px 6px rgba(67, 56, 202, 0.3);
 }
 .pk-stock-company-name { font-weight: 700; flex: 1; }
 .pk-stock-company-meta { font-size: 12px; color: var(--pk-text-muted); }

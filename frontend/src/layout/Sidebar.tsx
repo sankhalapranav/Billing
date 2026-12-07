@@ -109,7 +109,7 @@ function BrandMark() {
           d="M12 2.5c4.2 5.6 8 10.6 8 15a8 8 0 1 1-16 0c0-4.4 3.8-9.4 8-15Z"
           fill="#fff"
         />
-        <circle cx="10" cy="15.5" r="2" fill="#0d9488" />
+        <circle cx="10" cy="15.5" r="2" fill="#4338ca" />
       </svg>
     </div>
   );
