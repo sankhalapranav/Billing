@@ -137,6 +137,7 @@ class SchemeFileIn(BaseModel):
     pump_capacity_hp: float | None = None
     manufacturing_company_id: int | None = None
     application_date: str | None = None
+    application_number: str | None = None
     presanction_number: str | None = None
     presanction_date: str | None = None
     bill_number: str | None = None
@@ -254,6 +255,7 @@ class SchemeFileOut(ORMModel):
     pump_capacity_hp: float | None
     manufacturing_company_id: int | None
     application_date: str | None
+    application_number: str | None = None
     presanction_number: str | None
     presanction_date: str | None
     bill_number: str | None

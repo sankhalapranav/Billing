@@ -33,6 +33,13 @@ class SchemeFile(TimestampedBase):
     )
 
     application_date: Mapped[str | None] = mapped_column(String, nullable=True)
+    # MahaDBT/PMKSY's own application number (अर्ज क्रमांक) -- auto-filled
+    # from the Application Receipt PDF when one is uploaded (see
+    # app/services/application_receipt_parser.py), but also editable by
+    # hand since not every shop will upload that exact document. POCRA
+    # has no equivalent on its own receipt, so this is simply left blank
+    # for a POCRA file.
+    application_number: Mapped[str | None] = mapped_column(String, nullable=True)
     presanction_number: Mapped[str | None] = mapped_column(String, nullable=True)
     presanction_date: Mapped[str | None] = mapped_column(String, nullable=True)
     # Which signed-in user actually recorded the pre-sanction -- real

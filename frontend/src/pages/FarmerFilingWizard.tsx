@@ -966,6 +966,7 @@ export default function FarmerFilingWizard() {
             <div className="pk-field-grid">
               {[
                 ["application_date", "Application Date", "date"],
+                ["application_number", "Application Number (MahaDBT/PMKSY)", "text"],
                 ["bill_number", "Bill Number", "text"],
                 ["bill_date", "Bill Date", "date"],
                 ["completion_date", "Completion Date", "date"],
@@ -999,7 +1000,7 @@ export default function FarmerFilingWizard() {
 
           {farmer.id && (
             <div className="pk-card">
-              <DocumentsPanel farmerId={farmer.id} />
+              <DocumentsPanel farmerId={farmer.id} schemeFileId={schemeFile.id} />
             </div>
           )}
 

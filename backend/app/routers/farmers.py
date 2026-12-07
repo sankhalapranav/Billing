@@ -1,5 +1,3 @@
-import shutil
-
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from pydantic import BaseModel
 from sqlalchemy import func, or_
@@ -8,9 +6,10 @@ from sqlalchemy.orm import Session
 from datetime import date as date_cls
 
 from app.db import UPLOAD_DIR, get_db
-from app.models import District, Farmer, FarmerDocument, Invoice, Payment, Quotation, Taluka, User, Village
+from app.models import District, Farmer, FarmerDocument, Invoice, Payment, Quotation, Scheme, SchemeFile, Taluka, User, Village
 from app.routers.auth import current_user
 from app.schemas import FarmerIn, FarmerOut
+from app.services.application_receipt_parser import extract_pdf_text, parse_mahadbt_application_receipt
 
 router = APIRouter(prefix="/api/farmers", tags=["farmers"])
 
@@ -200,15 +199,40 @@ def upload_document(
     farmer = db.get(Farmer, farmer_id)
     if not farmer:
         raise HTTPException(404, "Farmer not found")
+    file_bytes = file.file.read()
     dest = UPLOAD_DIR / f"farmer_{farmer_id}_{doc_type}_{file.filename}"
-    with dest.open("wb") as f:
-        shutil.copyfileobj(file.file, f)
+    dest.write_bytes(file_bytes)
     doc = FarmerDocument(
         farmer_id=farmer_id, scheme_file_id=scheme_file_id, doc_type=doc_type, file_path=str(dest), status="uploaded"
     )
     db.add(doc)
+
+    # MahaDBT/PMKSY's Application Receipt PDF carries its own application
+    # number and date -- auto-fill the scheme file from it instead of
+    # making the shop retype what's already sitting right there in the
+    # upload. POCRA's own receipt is a different, unrelated format this
+    # was never checked against, so this only ever runs for a PMKSY file.
+    # Never overwrites a value already on the file (manual entry, or an
+    # earlier extraction), same "suggest, don't clobber" rule already
+    # applied to CML auto-suggest elsewhere.
+    extracted = None
+    if doc_type == "application_receipt" and scheme_file_id and (file.filename or "").lower().endswith(".pdf"):
+        scheme_file = db.get(SchemeFile, scheme_file_id)
+        scheme = db.get(Scheme, scheme_file.scheme_id) if scheme_file else None
+        if scheme_file and scheme and scheme.code == "PMKSY":
+            parsed = parse_mahadbt_application_receipt(extract_pdf_text(file_bytes))
+            if parsed.application_number and not scheme_file.application_number:
+                scheme_file.application_number = parsed.application_number
+            if parsed.application_date and not scheme_file.application_date:
+                scheme_file.application_date = parsed.application_date
+            if parsed.found_anything:
+                extracted = {
+                    "application_number": parsed.application_number,
+                    "application_date": parsed.application_date,
+                }
+
     db.commit()
-    return {"id": doc.id, "file_path": doc.file_path, "scheme_file_id": doc.scheme_file_id}
+    return {"id": doc.id, "file_path": doc.file_path, "scheme_file_id": doc.scheme_file_id, "extracted": extracted}
 
 
 @router.get("/{farmer_id}/documents")

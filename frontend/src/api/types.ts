@@ -67,6 +67,7 @@ export interface SchemeFile {
   pump_capacity_hp: number | null;
   manufacturing_company_id: number | null;
   application_date: string | null;
+  application_number: string | null;
   presanction_number: string | null;
   presanction_date: string | null;
   bill_number: string | null;
