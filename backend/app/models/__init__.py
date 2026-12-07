@@ -18,6 +18,7 @@ from app.models.farmers import (  # noqa: F401
     LandParcelCorner,
 )
 from app.models.scheme_files import JointHolder, SchemeFile  # noqa: F401
+from app.models.required_document import RequiredDocumentType  # noqa: F401
 from app.models.design import Design, DesignComponent, DesignLine, DesignZone  # noqa: F401
 from app.models.catalog import BoqItem, Product, ProductCategory, ProductRate  # noqa: F401
 from app.models.billing import Invoice, InvoiceItem, Payment, Quotation, QuotationItem  # noqa: F401

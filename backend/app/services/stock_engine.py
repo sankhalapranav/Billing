@@ -5,8 +5,19 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from app.models import Invoice, Purchase, StockMovement
+from app.models import DeliveryChallan, Invoice, Purchase, StockMovement
 from app.services.ledger import current_financial_year
+
+
+class NegativeStockError(Exception):
+    """Raised instead of silently letting a product's balance go below
+    zero -- the router turns this into a 400 with the product/shortfall
+    named, rather than a vague failure."""
+
+    def __init__(self, product_id: int, shortfall: float):
+        self.product_id = product_id
+        self.shortfall = shortfall
+        super().__init__(f"Not enough stock for product {product_id} (short by {shortfall:g}).")
 
 
 def _current_balance(db: Session, product_id: int) -> float:
@@ -53,6 +64,48 @@ def post_invoice_stock_out(db: Session, invoice: Invoice) -> None:
                 balance_after=balance,
                 financial_year=fy,
                 moved_at=invoice.date,
+            )
+        )
+    db.commit()
+
+
+def post_delivery_challan_stock_out(db: Session, challan: DeliveryChallan, allow_negative: bool = False) -> None:
+    """Stock drops by the quantity actually handed over on this one visit
+    -- never by creating a quotation or invoice, and never by more than
+    what's really in stock unless the shop has explicitly turned on the
+    owner-controlled exception (Settings.allow_negative_stock). Raises
+    NegativeStockError and posts nothing at all if any line would go
+    negative and the exception isn't on -- an all-or-nothing challan,
+    never a half-posted one."""
+    fy = current_financial_year()
+    if not allow_negative:
+        # A running projection per product, not an independent check per
+        # line -- two lines for the same product in one challan must not
+        # each pass a check that only accounts for the other's deduction.
+        projected_balance: dict[int, float] = {}
+        for item in challan.items:
+            if item.product_id is None:
+                continue
+            if item.product_id not in projected_balance:
+                projected_balance[item.product_id] = _current_balance(db, item.product_id)
+            projected_balance[item.product_id] -= item.quantity
+            if projected_balance[item.product_id] < 0:
+                raise NegativeStockError(item.product_id, -projected_balance[item.product_id])
+
+    for item in challan.items:
+        if item.product_id is None:
+            continue
+        balance = _current_balance(db, item.product_id) - item.quantity
+        db.add(
+            StockMovement(
+                product_id=item.product_id,
+                movement_type="out",
+                reference_type="delivery_challan",
+                reference_id=challan.id,
+                quantity=item.quantity,
+                balance_after=balance,
+                financial_year=fy,
+                moved_at=challan.date,
             )
         )
     db.commit()

@@ -65,5 +65,14 @@ class FarmerDocument(TimestampedBase):
     doc_type: Mapped[str] = mapped_column(String)
     file_path: Mapped[str] = mapped_column(String)
     status: Mapped[str] = mapped_column(String, default="uploaded")
+    # Distinguishes "the farmer handed this in" from "the agriculture
+    # officer / shop actually checked it" -- pending/verified/rejected.
+    # A document stays "uploaded" (status above) the moment a file lands;
+    # this is the separate human sign-off on it.
+    verification_status: Mapped[str] = mapped_column(String, default="pending")
+    verification_date: Mapped[str | None] = mapped_column(String, nullable=True)
+    rejection_reason: Mapped[str | None] = mapped_column(String, nullable=True)
+    verified_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
 
     farmer: Mapped[Farmer] = relationship(back_populates="documents")
+    verified_by = relationship("User", foreign_keys=[verified_by_user_id])

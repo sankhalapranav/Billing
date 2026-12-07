@@ -31,6 +31,12 @@ class DeliveryChallanItem(TimestampedBase):
 
     challan_id: Mapped[int] = mapped_column(ForeignKey("delivery_challans.id"))
     product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id"), nullable=True)
+    # What this delivery is actually against -- lets the ordered/delivered/
+    # balance reconciliation in services/delivery_reconciliation.py sum
+    # "how much of this quotation line has been delivered so far" across
+    # every challan for the file, instead of a challan being a freestanding
+    # list with no link back to what was quoted.
+    quotation_item_id: Mapped[int | None] = mapped_column(ForeignKey("quotation_items.id"), nullable=True)
     description: Mapped[str] = mapped_column(String)
     quantity: Mapped[float] = mapped_column(Float, default=0.0)
     unit: Mapped[str] = mapped_column(String, default="No.")

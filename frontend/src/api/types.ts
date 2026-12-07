@@ -91,10 +91,32 @@ export interface SchemeFile {
 export interface DeliveryChallanItem {
   id: number;
   product_id: number | null;
+  quotation_item_id: number | null;
   description: string;
   quantity: number;
   unit: string;
   sort_order: number;
+}
+
+export interface DeliveryReconciliationLine {
+  quotation_item_id: number;
+  product_id: number | null;
+  description: string;
+  unit: string;
+  ordered: number;
+  delivered: number;
+  balance: number;
+}
+
+export interface DocumentChecklistItem {
+  doc_type: string;
+  label: string;
+  gates_delivery: boolean;
+  uploaded: boolean;
+  verification_status: string | null;
+  verification_date: string | null;
+  rejection_reason: string | null;
+  document_id: number | null;
 }
 
 export interface DeliveryChallan {

@@ -1,7 +1,16 @@
 import { useEffect, useState } from "react";
 import { api } from "../../api/client";
 
-const DOC_TYPES = ["aadhaar", "7_12", "8a", "bank_passbook", "farmer_id", "caste_certificate", "other"];
+const DOC_TYPES = [
+  "application_receipt",
+  "aadhaar",
+  "7_12",
+  "8a",
+  "bank_passbook",
+  "farmer_id",
+  "caste_certificate",
+  "other",
+];
 
 export function DocumentsPanel({ farmerId }: { farmerId: number }) {
   const [docs, setDocs] = useState<any[]>([]);

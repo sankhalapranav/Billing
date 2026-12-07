@@ -10,8 +10,9 @@ from app.db import get_db
 from app.models import Farmer, FarmerDocument, LandParcel, Scheme, SchemeFile, SchemeSubsidyRate, User
 from app.routers.auth import current_user
 from app.routers.schemes import STATUS_STAGES
+from app.services.document_checklist import document_checklist
 from app.services.lateral_rule import enforce_lateral_size
-from app.schemas import SchemeFileIn, SchemeFileOut, StatusAdvanceIn
+from app.schemas import DocumentChecklistItemOut, SchemeFileIn, SchemeFileOut, StatusAdvanceIn
 from app.services.numbering import next_scheme_file_number
 
 router = APIRouter(prefix="/api/scheme-files", tags=["scheme-files"])
@@ -145,6 +146,17 @@ def checklist(file_id: int, db: Session = Depends(get_db)):
     if not parcel or len(parcel.corners) < 4:
         items.append("field_corners")
     return {"items": items}
+
+
+@router.get("/{file_id}/document-checklist", response_model=list[DocumentChecklistItemOut])
+def get_document_checklist(file_id: int, db: Session = Depends(get_db)):
+    """Distinguishes "the farmer handed this document in" from "the shop
+    actually verified it" -- Delivery Challan creation is gated on the
+    latter, not just the former (see delivery_challans.py)."""
+    sf = db.get(SchemeFile, file_id)
+    if not sf:
+        raise HTTPException(404, "Scheme file not found")
+    return document_checklist(db, sf)
 
 
 @router.post("/{file_id}/advance/{target_status}", response_model=SchemeFileOut)

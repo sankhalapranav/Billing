@@ -25,6 +25,9 @@ class Settings(TimestampedBase):
     bank_name: Mapped[str | None] = mapped_column(String, nullable=True)
     bank_account_number: Mapped[str | None] = mapped_column(String, nullable=True)
     bank_ifsc: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Off by default -- a Delivery Challan is refused rather than letting
+    # stock go negative, unless an owner explicitly turns this on.
+    allow_negative_stock: Mapped[bool] = mapped_column(Boolean, default=False)
     # Optional "fetch field corners from survey number" shortcut
     # (app/services/survey_lookup.py) -- null/empty provider means the
     # feature is off and every scheme file falls back to the existing

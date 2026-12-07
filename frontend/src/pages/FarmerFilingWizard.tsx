@@ -22,6 +22,7 @@ import { DesignPanel } from "../features/design/DesignPanel";
 import { BoqTable } from "../features/design/BoqTable";
 import { AddLocationInline } from "../features/farmer-filing/AddLocationInline";
 import { DocumentsPanel } from "../features/farmer-filing/DocumentsPanel";
+import { RequiredDocumentChecklist } from "../features/farmer-filing/RequiredDocumentChecklist";
 import { PapersPanel } from "../features/farmer-filing/PapersPanel";
 import { PresanctionPanel } from "../features/farmer-filing/PresanctionPanel";
 import { ApplicationStatusPanel } from "../features/farmer-filing/ApplicationStatusPanel";
@@ -987,9 +988,15 @@ export default function FarmerFilingWizard() {
             </div>
           )}
 
+          {farmer.id && schemeFile.id && (
+            <div className="pk-card">
+              <RequiredDocumentChecklist schemeFileId={schemeFile.id} farmerId={farmer.id} />
+            </div>
+          )}
+
           {schemeFile.id && (
             <div className="pk-card">
-              <DeliveryChallanPanel schemeFileId={schemeFile.id} boqItems={boqItems} />
+              <DeliveryChallanPanel schemeFileId={schemeFile.id} />
             </div>
           )}
 

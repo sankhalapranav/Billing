@@ -1,42 +1,59 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../api/client";
-import type { BoqItem, DeliveryChallan, DeliveryChallanItem } from "../../api/types";
+import type { DeliveryChallan, DeliveryReconciliationLine } from "../../api/types";
 
-type DraftItem = Pick<DeliveryChallanItem, "product_id" | "description" | "quantity" | "unit">;
+type DraftItem = {
+  quotation_item_id: number;
+  product_id: number | null;
+  description: string;
+  quantity: number;
+  unit: string;
+  balance: number;
+};
 
 // Items/qty only -- no rate, no amount, anywhere on this panel or the
 // document it creates. Costing stays on the Quotation/Invoice; this is
-// proof of what actually left the shop for the farmer.
-export function DeliveryChallanPanel({ schemeFileId, boqItems }: { schemeFileId: number; boqItems: BoqItem[] }) {
+// proof of what actually left the shop for the farmer. Drafted from the
+// ordered-vs-delivered reconciliation, never from the BOQ directly, so a
+// challan can never deliver more than what's actually still owed on the
+// quotation -- the backend enforces the same limit independently.
+export function DeliveryChallanPanel({ schemeFileId }: { schemeFileId: number }) {
   const queryClient = useQueryClient();
   const [drafting, setDrafting] = useState(false);
   const [draftItems, setDraftItems] = useState<DraftItem[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const reconciliation = useQuery({
+    queryKey: ["delivery-reconciliation", schemeFileId],
+    queryFn: () => api.get<DeliveryReconciliationLine[]>(`/api/delivery-challans/reconciliation?scheme_file_id=${schemeFileId}`),
+  });
+
   const challans = useQuery({
     queryKey: ["delivery-challans", schemeFileId],
     queryFn: () => api.get<DeliveryChallan[]>(`/api/delivery-challans?scheme_file_id=${schemeFileId}`),
   });
 
+  const pendingLines = (reconciliation.data || []).filter((l) => l.balance > 0);
+
   function startDraft() {
     setDraftItems(
-      boqItems
-        .filter((i) => i.quantity > 0)
-        .map((i) => ({
-          product_id: i.product_id,
-          description: i.name + (i.size_spec ? ` — ${i.size_spec}` : ""),
-          quantity: i.quantity,
-          unit: i.unit,
-        }))
+      pendingLines.map((l) => ({
+        quotation_item_id: l.quotation_item_id,
+        product_id: l.product_id,
+        description: l.description,
+        quantity: l.balance,
+        unit: l.unit,
+        balance: l.balance,
+      }))
     );
     setDrafting(true);
     setError(null);
   }
 
-  function updateDraft(index: number, patch: Partial<DraftItem>) {
-    setDraftItems(draftItems.map((it, i) => (i === index ? { ...it, ...patch } : it)));
+  function updateDraft(index: number, quantity: number) {
+    setDraftItems(draftItems.map((it, i) => (i === index ? { ...it, quantity } : it)));
   }
 
   function removeDraft(index: number) {
@@ -52,11 +69,19 @@ export function DeliveryChallanPanel({ schemeFileId, boqItems }: { schemeFileId:
       await api.post("/api/delivery-challans", {
         scheme_file_id: schemeFileId,
         date: new Date().toISOString().slice(0, 10),
-        items: items.map((it, idx) => ({ ...it, sort_order: idx })),
+        items: items.map((it, idx) => ({
+          quotation_item_id: it.quotation_item_id,
+          product_id: it.product_id,
+          description: it.description,
+          quantity: it.quantity,
+          unit: it.unit,
+          sort_order: idx,
+        })),
       });
       setDrafting(false);
       setDraftItems([]);
       queryClient.invalidateQueries({ queryKey: ["delivery-challans", schemeFileId] });
+      queryClient.invalidateQueries({ queryKey: ["delivery-reconciliation", schemeFileId] });
     } catch (e: any) {
       setError(e.message || "Could not save the delivery challan.");
     } finally {
@@ -75,7 +100,7 @@ export function DeliveryChallanPanel({ schemeFileId, boqItems }: { schemeFileId:
           Delivery Challan
         </div>
         {!drafting && (
-          <button className="pk-btn secondary" type="button" onClick={startDraft} disabled={boqItems.length === 0}>
+          <button className="pk-btn secondary" type="button" onClick={startDraft} disabled={pendingLines.length === 0}>
             + New Delivery Challan
           </button>
         )}
@@ -85,13 +110,43 @@ export function DeliveryChallanPanel({ schemeFileId, boqItems }: { schemeFileId:
         Material delivered over more than one visit just means more than one challan below.
       </p>
 
+      {!drafting && reconciliation.data && reconciliation.data.length > 0 && (
+        <table className="pk-table" style={{ marginTop: 10 }}>
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Ordered</th>
+              <th>Delivered</th>
+              <th>Pending</th>
+            </tr>
+          </thead>
+          <tbody>
+            {reconciliation.data.map((l) => (
+              <tr key={l.quotation_item_id}>
+                <td>{l.description}</td>
+                <td>
+                  {l.ordered} {l.unit}
+                </td>
+                <td>
+                  {l.delivered} {l.unit}
+                </td>
+                <td style={{ color: l.balance > 0 ? "var(--pk-amber)" : "var(--pk-teal-dark)" }}>
+                  {l.balance} {l.unit}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
       {drafting && (
         <div style={{ marginTop: 10 }}>
           <table className="pk-table">
             <thead>
               <tr>
                 <th>Item</th>
-                <th>Qty</th>
+                <th>Pending</th>
+                <th>Deliver now</th>
                 <th>Unit</th>
                 <th />
               </tr>
@@ -99,18 +154,17 @@ export function DeliveryChallanPanel({ schemeFileId, boqItems }: { schemeFileId:
             <tbody>
               {draftItems.map((item, index) => (
                 <tr key={index}>
+                  <td>{item.description}</td>
                   <td>
-                    <input
-                      value={item.description}
-                      onChange={(e) => updateDraft(index, { description: e.target.value })}
-                      style={{ width: "100%" }}
-                    />
+                    {item.balance} {item.unit}
                   </td>
                   <td>
                     <input
                       type="number"
                       value={item.quantity}
-                      onChange={(e) => updateDraft(index, { quantity: Number(e.target.value) })}
+                      max={item.balance}
+                      min={0}
+                      onChange={(e) => updateDraft(index, Math.min(Number(e.target.value), item.balance))}
                       style={{ width: 80 }}
                     />
                   </td>
@@ -122,6 +176,13 @@ export function DeliveryChallanPanel({ schemeFileId, boqItems }: { schemeFileId:
                   </td>
                 </tr>
               ))}
+              {draftItems.length === 0 && (
+                <tr>
+                  <td colSpan={5} style={{ color: "var(--pk-text-muted)" }}>
+                    Nothing left to deliver on this quotation.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
           {error && (

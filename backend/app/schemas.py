@@ -151,6 +151,30 @@ class SchemeFileIn(BaseModel):
 PRESANCTION_VALIDITY_DAYS = 30
 
 
+# ---- Required documents / document checklist ----
+class RequiredDocumentTypeIn(BaseModel):
+    scheme_id: int | None = None
+    doc_type: str
+    label: str
+    gates_delivery: bool = True
+    sort_order: int = 0
+
+
+class RequiredDocumentTypeOut(RequiredDocumentTypeIn, ORMModel):
+    id: int
+
+
+class DocumentChecklistItemOut(ORMModel):
+    doc_type: str
+    label: str
+    gates_delivery: bool
+    uploaded: bool
+    verification_status: str | None = None
+    verification_date: str | None = None
+    rejection_reason: str | None = None
+    document_id: int | None = None
+
+
 class StatusAdvanceIn(BaseModel):
     date: str | None = None
     # Only meaningful for the subsidy_claimed/subsidy_received stages --
@@ -396,6 +420,11 @@ class InvoiceOut(ORMModel):
 # the Quotation/Invoice).
 class DeliveryChallanItemIn(BaseModel):
     product_id: int | None = None
+    # Which quotation line this is actually delivering against -- lets
+    # the delivered-vs-ordered reconciliation work, and is checked
+    # server-side so a challan can never deliver more than what's left
+    # un-delivered on that line.
+    quotation_item_id: int | None = None
     description: str
     quantity: float
     unit: str = "No."
@@ -410,6 +439,11 @@ class DeliveryChallanIn(BaseModel):
     scheme_file_id: int
     date: str
     note: str | None = None
+    # An owner can explicitly push a challan through even when it would
+    # take a product negative -- off by default (Settings.allow_negative_
+    # stock already governs the default; this lets one specific challan
+    # override it without changing the shop-wide setting).
+    allow_negative_stock: bool = False
     items: list[DeliveryChallanItemIn] = []
 
 
@@ -421,6 +455,16 @@ class DeliveryChallanOut(ORMModel):
     date: str
     note: str | None
     items: list[DeliveryChallanItemOut] = []
+
+
+class DeliveryReconciliationLineOut(ORMModel):
+    quotation_item_id: int
+    product_id: int | None = None
+    description: str
+    unit: str
+    ordered: float
+    delivered: float
+    balance: float
 
 
 # ---- Suppliers / purchases ----
@@ -547,6 +591,7 @@ class SettingsOut(ORMModel):
     bank_ifsc: str | None
     survey_lookup_provider: str | None
     survey_lookup_api_key: str | None
+    allow_negative_stock: bool
 
 
 class SettingsIn(BaseModel):
@@ -566,6 +611,7 @@ class SettingsIn(BaseModel):
     bank_ifsc: str | None = None
     survey_lookup_provider: str | None = None
     survey_lookup_api_key: str | None = None
+    allow_negative_stock: bool | None = None
 
 
 # ---- Quotation Settings ----

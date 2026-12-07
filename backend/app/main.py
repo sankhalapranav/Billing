@@ -26,6 +26,7 @@ from app.routers import (
     quotation_settings,
     quotations,
     reports,
+    required_documents,
     sales,
     scheme_files,
     schemes,
@@ -110,6 +111,7 @@ app.include_router(sales.router)
 app.include_router(stock.router)
 app.include_router(schemes.router)
 app.include_router(reports.router)
+app.include_router(required_documents.router)
 app.include_router(settings.router)
 app.include_router(vouchers.router)
 app.include_router(credit_debit_notes.router)

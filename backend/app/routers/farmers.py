@@ -2,13 +2,15 @@ import shutil
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from pydantic import BaseModel
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from datetime import date as date_cls
 
 from app.db import get_db
-from app.models import District, Farmer, FarmerDocument, Invoice, Payment, Quotation, Taluka, Village
+from app.models import District, Farmer, FarmerDocument, Invoice, Payment, Quotation, Taluka, User, Village
+from app.routers.auth import current_user
 from app.schemas import FarmerIn, FarmerOut
 
 router = APIRouter(prefix="/api/farmers", tags=["farmers"])
@@ -219,6 +221,62 @@ def list_documents(farmer_id: int, scheme_file_id: int | None = None, db: Sessio
         q = q.filter(FarmerDocument.scheme_file_id == scheme_file_id)
     docs = q.all()
     return [
-        {"id": d.id, "doc_type": d.doc_type, "file_path": d.file_path, "status": d.status, "scheme_file_id": d.scheme_file_id}
+        {
+            "id": d.id,
+            "doc_type": d.doc_type,
+            "file_path": d.file_path,
+            "status": d.status,
+            "scheme_file_id": d.scheme_file_id,
+            "verification_status": d.verification_status,
+            "verification_date": d.verification_date,
+            "rejection_reason": d.rejection_reason,
+        }
         for d in docs
     ]
+
+
+class DocumentVerifyIn(BaseModel):
+    date: str | None = None
+
+
+class DocumentRejectIn(BaseModel):
+    reason: str
+    date: str | None = None
+
+
+@router.post("/{farmer_id}/documents/{document_id}/verify")
+def verify_document(
+    farmer_id: int,
+    document_id: int,
+    payload: DocumentVerifyIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    doc = db.get(FarmerDocument, document_id)
+    if not doc or doc.farmer_id != farmer_id:
+        raise HTTPException(404, "Document not found")
+    doc.verification_status = "verified"
+    doc.verification_date = payload.date or date_cls.today().isoformat()
+    doc.rejection_reason = None
+    doc.verified_by_user_id = user.id
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/{farmer_id}/documents/{document_id}/reject")
+def reject_document(
+    farmer_id: int,
+    document_id: int,
+    payload: DocumentRejectIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    doc = db.get(FarmerDocument, document_id)
+    if not doc or doc.farmer_id != farmer_id:
+        raise HTTPException(404, "Document not found")
+    doc.verification_status = "rejected"
+    doc.verification_date = payload.date or date_cls.today().isoformat()
+    doc.rejection_reason = payload.reason
+    doc.verified_by_user_id = user.id
+    db.commit()
+    return {"ok": True}

@@ -4,17 +4,34 @@ document (costing stays on the Quotation/Invoice). A real, persisted,
 numbered document (DC/{fy}/{seq:04d}), same as Quotation/Invoice, and a
 scheme file can have more than one of these over time -- material
 delivered across several visits.
+
+These tests build a file with its required documents already verified
+(see _verify_required_docs) -- the document-checklist gate on DC
+creation has its own dedicated tests in test_document_checklist.py.
 """
+import io
 from datetime import date
+
+
+def _verify_required_docs(client, farmer_id):
+    required = client.get("/api/required-documents").json()
+    for req in required:
+        upload = client.post(
+            f"/api/farmers/{farmer_id}/documents?doc_type={req['doc_type']}",
+            files={"file": (f"{req['doc_type']}.pdf", io.BytesIO(b"%PDF-1.4 fake"), "application/pdf")},
+        ).json()
+        client.post(f"/api/farmers/{farmer_id}/documents/{upload['id']}/verify", json={})
 
 
 def _build_scheme_file(client):
     farmer = client.post("/api/farmers", json={"name": "Delivery Challan Farmer", "mobile": "9666666666"}).json()
     pocra = next(s for s in client.get("/api/schemes").json() if s["code"] == "POCRA")
-    return client.post(
+    sf = client.post(
         "/api/scheme-files",
         json={"farmer_id": farmer["id"], "scheme_id": pocra["id"], "irrigation_area_ha": 1.0},
     ).json()
+    _verify_required_docs(client, sf["farmer_id"])
+    return sf
 
 
 def test_create_delivery_challan_has_no_pricing_fields(client):

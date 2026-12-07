@@ -18,6 +18,7 @@ from app.models import (
     Product,
     ProductCategory,
     QuotationSettings,
+    RequiredDocumentType,
     Scheme,
     SchemeSettings,
     SchemeSubsidyRate,
@@ -59,6 +60,7 @@ def seed(db: Session) -> None:
     _seed_govt_links(db)
     _seed_schemes(db)
     _seed_catalog(db)
+    _seed_required_documents(db)
     _seed_admin_user(db)
     db.commit()
 
@@ -257,6 +259,30 @@ def _seed_crops(db: Session) -> None:
             Crop,
             name_en=name_en,
             defaults={"name_mr": name_mr, "default_row_spacing_m": row, "default_plant_spacing_m": plant},
+        )
+
+
+def _seed_required_documents(db: Session) -> None:
+    """The documents a filing needs verified before a Delivery Challan can
+    be created -- a starting default, not a fixed list: Settings ->
+    Required Documents lets an owner add/remove types as the real process
+    changes, per-scheme or applying to every scheme (scheme_id null)."""
+    # doc_type values match DocumentsPanel.tsx's own DOC_TYPES exactly --
+    # a required type that can never actually be uploaded under a matching
+    # name would silently never clear.
+    docs = [
+        ("application_receipt", "Application Receipt"),
+        ("aadhaar", "Aadhaar Card"),
+        ("farmer_id", "Farmer ID"),
+        ("bank_passbook", "Bank Passbook"),
+    ]
+    for order, (doc_type, label) in enumerate(docs):
+        _get_or_create(
+            db,
+            RequiredDocumentType,
+            scheme_id=None,
+            doc_type=doc_type,
+            defaults={"label": label, "gates_delivery": True, "sort_order": order},
         )
 
 
