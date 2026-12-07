@@ -6,12 +6,25 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Farmer, Invoice, InvoiceItem, Quotation, QuotationItem, Settings
+from app.models import (
+    BoqItem,
+    Farmer,
+    Invoice,
+    InvoiceItem,
+    LandParcel,
+    Quotation,
+    QuotationItem,
+    Scheme,
+    SchemeFile,
+    SchemeSubsidyRate,
+    Settings,
+)
 from app.schemas import QuotationIn, QuotationItemIn, QuotationOut
 from app.services import pipe_lookup
 from app.services.catalog_lookup import find_lateral_product, find_product
+from app.services.lateral_rule import enforce_lateral_size
 from app.services.ledger import current_financial_year
-from app.services.numbering import next_invoice_number, next_quotation_number
+from app.services.numbering import next_invoice_number, next_quotation_number, next_scheme_file_number
 from app.services.quotation_engine import LineItem, compute_totals
 from app.services.subsidy_cost_limit import indicative_cost_paise as lookup_indicative_cost
 
@@ -74,6 +87,7 @@ def create_quotation(payload: QuotationIn, db: Session = Depends(get_db)):
 
     data = payload.model_dump()
     items_data = data.pop("items")
+    data["lateral_size"] = enforce_lateral_size(data.get("area_ha"), data.get("lateral_size"))
     quotation = Quotation(
         **data,
         quotation_number=number,
@@ -187,6 +201,7 @@ def update_quotation(quotation_id: int, payload: QuotationIn, db: Session = Depe
         raise HTTPException(404, "Quotation not found")
     data = payload.model_dump()
     items_data = data.pop("items")
+    data["lateral_size"] = enforce_lateral_size(data.get("area_ha"), data.get("lateral_size"))
     for k, v in data.items():
         setattr(quotation, k, v)
     quotation.items.clear()
@@ -255,3 +270,97 @@ def convert_to_invoice(quotation_id: int, db: Session = Depends(get_db)):
     db.refresh(invoice)
     post_invoice_stock_out(db, invoice)
     return {"invoice_id": invoice.id, "invoice_number": invoice.invoice_number}
+
+
+@router.post("/{quotation_id}/convert-to-filing")
+def convert_to_filing(quotation_id: int, db: Session = Depends(get_db)):
+    """The quotation-first workflow: a quotation is drafted standalone
+    (no SchemeFile/LandParcel needed yet) at intake, and only once the
+    farmer actually confirms does this turn it into a real filing --
+    finding-or-creating the LandParcel from the quotation's own land
+    fields and carrying the farmer/scheme/area/lateral size/items
+    forward, never asking for any of it a second time. Idempotent: an
+    already-converted quotation just returns the filing it already made,
+    so opening/editing a converted quotation again (or double-clicking
+    the button) never creates a second filing."""
+    quotation = db.get(Quotation, quotation_id)
+    if not quotation:
+        raise HTTPException(404, "Quotation not found")
+    if quotation.scheme_file_id:
+        return {"scheme_file_id": quotation.scheme_file_id, "already_converted": True}
+    if not quotation.scheme_id:
+        raise HTTPException(400, "Pick a scheme on the quotation before converting it to a filing.")
+
+    scheme = db.get(Scheme, quotation.scheme_id)
+    if not scheme:
+        raise HTTPException(404, "Scheme not found")
+
+    land_parcel = None
+    if quotation.land_village_id or quotation.survey_gat_no:
+        land_parcel = (
+            db.query(LandParcel)
+            .filter(
+                LandParcel.farmer_id == quotation.farmer_id,
+                LandParcel.village_id == quotation.land_village_id,
+                LandParcel.survey_gat_no == quotation.survey_gat_no,
+            )
+            .first()
+        )
+        if not land_parcel:
+            land_parcel = LandParcel(
+                farmer_id=quotation.farmer_id,
+                district_id=quotation.land_district_id,
+                taluka_id=quotation.land_taluka_id,
+                village_id=quotation.land_village_id,
+                survey_gat_no=quotation.survey_gat_no,
+                area_712_ha=quotation.land_area_ha,
+            )
+            db.add(land_parcel)
+            db.flush()
+
+    year = datetime.now().year
+    file_number = next_scheme_file_number(db, scheme.code, year)
+    active_rate = (
+        db.query(SchemeSubsidyRate)
+        .filter(SchemeSubsidyRate.scheme_id == scheme.id, SchemeSubsidyRate.is_active.is_(True))
+        .order_by(SchemeSubsidyRate.effective_from.desc())
+        .first()
+    )
+
+    scheme_file = SchemeFile(
+        farmer_id=quotation.farmer_id,
+        land_parcel_id=land_parcel.id if land_parcel else None,
+        scheme_id=scheme.id,
+        crop_id=quotation.crop_id,
+        irrigation_area_ha=quotation.area_ha,
+        lateral_size=quotation.lateral_size,
+        irrigation_set_type=quotation.irrigation_set_type,
+        file_number=file_number,
+        financial_year=f"{year}-{str(year + 1)[-2:]}",
+        subsidy_rate_id=active_rate.id if active_rate else None,
+        last_saved_at=datetime.now(timezone.utc).isoformat(),
+    )
+    db.add(scheme_file)
+    db.flush()
+
+    # Carries the already-quoted material list straight into the BOQ --
+    # the shop never re-enters what was already agreed with the farmer.
+    for i, item in enumerate(quotation.items):
+        db.add(
+            BoqItem(
+                scheme_file_id=scheme_file.id,
+                product_id=item.product_id,
+                name=item.description,
+                quantity=item.quantity,
+                unit=item.unit,
+                rate_paise=item.rate_paise,
+                amount_paise=item.amount_paise,
+                section="fixed_cost",
+                sort_order=i,
+            )
+        )
+
+    quotation.scheme_file_id = scheme_file.id
+    db.commit()
+    db.refresh(scheme_file)
+    return {"scheme_file_id": scheme_file.id, "already_converted": False}

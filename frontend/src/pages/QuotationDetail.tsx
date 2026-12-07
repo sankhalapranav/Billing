@@ -3,7 +3,8 @@ import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
-import type { Farmer, Quotation, QuotationItem, QuotationSettings } from "../api/types";
+import type { District, Farmer, Quotation, QuotationItem, QuotationSettings, Taluka, Village } from "../api/types";
+import { enforceLateralSize, LARGE_AREA_THRESHOLD_HA } from "../lib/lateralRule";
 
 function rupees(paise: number) {
   return (paise / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -64,8 +65,35 @@ export default function QuotationDetail() {
   const [generating, setGenerating] = useState(false);
   const [generateError, setGenerateError] = useState<string | null>(null);
 
+  // The land itself -- captured here, before any LandParcel/SchemeFile
+  // exists, so "Convert to Filing" can find-or-create the real parcel
+  // from these instead of asking for them again.
+  const [landDistrictId, setLandDistrictId] = useState<number | null>(null);
+  const [landTalukaId, setLandTalukaId] = useState<number | null>(null);
+  const [landVillageId, setLandVillageId] = useState<number | null>(null);
+  const [surveyGatNo, setSurveyGatNo] = useState("");
+  const [landAreaHa, setLandAreaHa] = useState("");
+  const [converting, setConverting] = useState(false);
+  const [convertError, setConvertError] = useState<string | null>(null);
+
+  // "Search existing farmer by mobile" -- typing a mobile already on file
+  // surfaces it so the operator can pick it instead of creating a
+  // duplicate farmer record for the same person.
+  const [mobileMatch, setMobileMatch] = useState<Farmer | null>(null);
+
   const farmers = useQuery({ queryKey: ["farmers"], queryFn: () => api.get<Farmer[]>("/api/farmers") });
   const schemes = useQuery({ queryKey: ["schemes"], queryFn: () => api.get<any[]>("/api/schemes") });
+  const districts = useQuery({ queryKey: ["districts"], queryFn: () => api.get<District[]>("/api/locations/districts") });
+  const talukas = useQuery({
+    queryKey: ["talukas", landDistrictId],
+    queryFn: () => api.get<Taluka[]>(`/api/locations/talukas?district_id=${landDistrictId}`),
+    enabled: !!landDistrictId,
+  });
+  const villages = useQuery({
+    queryKey: ["villages", landTalukaId],
+    queryFn: () => api.get<Village[]>(`/api/locations/villages?taluka_id=${landTalukaId}`),
+    enabled: !!landTalukaId,
+  });
   const quotationDefaults = useQuery({
     queryKey: ["quotation-settings"],
     queryFn: () => api.get<QuotationSettings>("/api/quotation-settings"),
@@ -97,9 +125,54 @@ export default function QuotationDetail() {
         setSubsidy(q.subsidy_pct);
         setFileExpense(String(q.file_expense_paise / 100));
         setAmountDeposited(String(q.amount_deposited_paise / 100));
+        setLandDistrictId(q.land_district_id);
+        setLandTalukaId(q.land_taluka_id);
+        setLandVillageId(q.land_village_id);
+        setSurveyGatNo(q.survey_gat_no || "");
+        setLandAreaHa(q.land_area_ha != null ? String(q.land_area_ha) : "");
+        setLateralSize(q.lateral_size || "");
       });
     }
   }, [isNew, params.id]);
+
+  // Debounced so every keystroke doesn't fire a search -- matches on
+  // mobile only (never a name substring, which could surface an
+  // unrelated farmer and invite picking the wrong one).
+  useEffect(() => {
+    if (!isNew || farmerMode !== "new" || newFarmerMobile.trim().length < 7) {
+      setMobileMatch(null);
+      return;
+    }
+    const handle = setTimeout(() => {
+      api
+        .get<Farmer[]>(`/api/farmers?search=${encodeURIComponent(newFarmerMobile.trim())}`)
+        .then((results) => setMobileMatch(results.find((f) => f.mobile === newFarmerMobile.trim()) || null))
+        .catch(() => setMobileMatch(null));
+    }, 400);
+    return () => clearTimeout(handle);
+  }, [isNew, farmerMode, newFarmerMobile]);
+
+  function useExistingFarmer(farmer: Farmer) {
+    setFarmerMode("existing");
+    setFarmerId(farmer.id);
+    setMobileMatch(null);
+  }
+
+  async function convertToFiling() {
+    if (!quotation) return;
+    setConverting(true);
+    setConvertError(null);
+    try {
+      const result = await api.post<{ scheme_file_id: number; already_converted: boolean }>(
+        `/api/quotations/${quotation.id}/convert-to-filing`
+      );
+      navigate(`/farmer-filing/${result.scheme_file_id}`);
+    } catch (e: any) {
+      setConvertError(e.message || "Could not convert this quotation to a filing.");
+    } finally {
+      setConverting(false);
+    }
+  }
 
   async function onSchemeChange(id: number | null) {
     setSchemeId(id);
@@ -153,13 +226,20 @@ export default function QuotationDetail() {
       setFarmerId(farmer.id);
     }
     if (!effectiveFarmerId) return;
+    const effectiveAreaHa = isNew && farmerMode === "new" ? Number(areaHa) || null : quotation?.area_ha ?? null;
     const payload = {
       farmer_id: effectiveFarmerId,
       scheme_file_id: quotation?.scheme_file_id ?? null,
       scheme_id: schemeId,
       date: quotation?.date || new Date().toISOString().slice(0, 10),
-      area_ha: isNew && farmerMode === "new" ? Number(areaHa) || null : quotation?.area_ha ?? null,
+      area_ha: effectiveAreaHa,
       spacing_label: isNew && farmerMode === "new" ? lateralSpacing : quotation?.spacing_label ?? null,
+      land_district_id: landDistrictId,
+      land_taluka_id: landTalukaId,
+      land_village_id: landVillageId,
+      survey_gat_no: surveyGatNo.trim() || null,
+      land_area_ha: Number(landAreaHa) || null,
+      lateral_size: enforceLateralSize(effectiveAreaHa, lateralSize || null),
       cgst_pct: cgst,
       sgst_pct: sgst,
       subsidy_pct: subsidy,
@@ -219,9 +299,99 @@ export default function QuotationDetail() {
                 <label>{t("farmer.mobile")}</label>
                 <input value={newFarmerMobile} onChange={(e) => setNewFarmerMobile(e.target.value)} />
               </div>
+            </div>
+            {mobileMatch && (
+              <div
+                className="pk-checklist-item"
+                style={{ background: "var(--pk-amber-light)", color: "#92400e", margin: "8px 0", display: "flex", justifyContent: "space-between", alignItems: "center" }}
+              >
+                <span>
+                  {t("quotation.mobileAlreadyKnown", { name: mobileMatch.name, mobile: mobileMatch.mobile })}
+                </span>
+                <button className="pk-btn secondary" type="button" onClick={() => useExistingFarmer(mobileMatch)}>
+                  {t("quotation.useThisFarmer")}
+                </button>
+              </div>
+            )}
+
+            <div className="pk-card-title" style={{ marginTop: 14 }}>
+              {t("quotation.landSectionTitle")}
+            </div>
+            <div className="pk-field-grid">
               <div className="pk-field">
-                <label>{t("farmer.area")}</label>
-                <input type="number" value={areaHa} onChange={(e) => setAreaHa(e.target.value)} />
+                <label>{t("farmer.district")}</label>
+                <select
+                  value={landDistrictId ?? ""}
+                  onChange={(e) => {
+                    setLandDistrictId(e.target.value ? Number(e.target.value) : null);
+                    setLandTalukaId(null);
+                    setLandVillageId(null);
+                  }}
+                >
+                  <option value="">--</option>
+                  {(districts.data || []).map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name_en}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="pk-field">
+                <label>{t("farmer.taluka")}</label>
+                <select
+                  value={landTalukaId ?? ""}
+                  disabled={!landDistrictId}
+                  onChange={(e) => {
+                    setLandTalukaId(e.target.value ? Number(e.target.value) : null);
+                    setLandVillageId(null);
+                  }}
+                >
+                  <option value="">--</option>
+                  {(talukas.data || []).map((t2) => (
+                    <option key={t2.id} value={t2.id}>
+                      {t2.name_en}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="pk-field">
+                <label>{t("farmer.village")}</label>
+                <select
+                  value={landVillageId ?? ""}
+                  disabled={!landTalukaId}
+                  onChange={(e) => setLandVillageId(e.target.value ? Number(e.target.value) : null)}
+                >
+                  <option value="">--</option>
+                  {(villages.data || []).map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name_en}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="pk-field">
+                <label>{t("farmer.surveyGatNo")}</label>
+                <input value={surveyGatNo} onChange={(e) => setSurveyGatNo(e.target.value)} />
+              </div>
+              <div className="pk-field">
+                <label>{t("quotation.totalLandArea")}</label>
+                <input type="number" value={landAreaHa} onChange={(e) => setLandAreaHa(e.target.value)} />
+              </div>
+              <div className="pk-field">
+                <label>{t("quotation.dripArea")}</label>
+                <input
+                  type="number"
+                  value={areaHa}
+                  onChange={(e) => {
+                    const newArea = Number(e.target.value) || null;
+                    setAreaHa(e.target.value);
+                    // "Automatically select 16mm" per the rule, not just
+                    // disable 12mm -- a blank/unset lateral size at or
+                    // above the threshold gets picked for the operator,
+                    // not left for them to notice 12mm is now disabled.
+                    if (newArea != null && newArea >= LARGE_AREA_THRESHOLD_HA) setLateralSize("16mm");
+                  }}
+                />
               </div>
               <div className="pk-field">
                 <label>{t("quotation.lateralSpacing")}</label>
@@ -235,11 +405,21 @@ export default function QuotationDetail() {
               </div>
               <div className="pk-field">
                 <label>{t("farmer.lateralSize")}</label>
-                <select value={lateralSize} onChange={(e) => setLateralSize(e.target.value)}>
+                <select
+                  value={lateralSize}
+                  onChange={(e) => setLateralSize(e.target.value)}
+                >
                   <option value="">--</option>
-                  <option value="12mm">12mm</option>
+                  <option value="12mm" disabled={Number(areaHa) >= LARGE_AREA_THRESHOLD_HA}>
+                    12mm
+                  </option>
                   <option value="16mm">16mm</option>
                 </select>
+                {Number(areaHa) >= LARGE_AREA_THRESHOLD_HA && (
+                  <span style={{ fontSize: 11, color: "var(--pk-text-muted)" }}>
+                    {t("quotation.largeAreaRequires16mm", { threshold: LARGE_AREA_THRESHOLD_HA })}
+                  </span>
+                )}
               </div>
             </div>
             {generateError && (
@@ -438,12 +618,31 @@ export default function QuotationDetail() {
         </div>
       )}
 
+      {convertError && (
+        <div className="pk-checklist-item" style={{ background: "#fdeaea", color: "#a83a3a", marginBottom: 8, textAlign: "right" }}>
+          {convertError}
+        </div>
+      )}
       <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
         {quotation && (
           <>
             <button className="pk-btn secondary" onClick={() => window.open(api.printUrl(`/api/quotations/${quotation.id}/print`), "_blank")}>
               {t("common.preview")} / {t("common.print")}
             </button>
+            {!quotation.scheme_file_id && (
+              <button className="pk-btn secondary" type="button" onClick={convertToFiling} disabled={converting || !quotation.scheme_id}>
+                {converting ? t("quotation.converting") : t("quotation.convertToFiling")}
+              </button>
+            )}
+            {quotation.scheme_file_id && (
+              <button
+                className="pk-btn secondary"
+                type="button"
+                onClick={() => navigate(`/farmer-filing/${quotation.scheme_file_id}`)}
+              >
+                {t("quotation.openFiling")}
+              </button>
+            )}
             <button
               className="pk-btn secondary"
               onClick={async () => {

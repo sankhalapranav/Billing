@@ -323,6 +323,14 @@ class QuotationIn(BaseModel):
     spacing_label: str | None = None
     irrigation_set_type: str | None = None
     area_ha: float | None = None
+    # Land location + total land area, captured at intake before any
+    # LandParcel/SchemeFile exists -- see Quotation's own model docstring.
+    land_district_id: int | None = None
+    land_taluka_id: int | None = None
+    land_village_id: int | None = None
+    survey_gat_no: str | None = None
+    land_area_ha: float | None = None
+    lateral_size: str | None = None
     cgst_pct: float = 2.5
     sgst_pct: float = 2.5
     subsidy_pct: float = 0.0
@@ -342,6 +350,12 @@ class QuotationOut(ORMModel):
     spacing_label: str | None
     irrigation_set_type: str | None
     area_ha: float | None
+    land_district_id: int | None = None
+    land_taluka_id: int | None = None
+    land_village_id: int | None = None
+    survey_gat_no: str | None = None
+    land_area_ha: float | None = None
+    lateral_size: str | None = None
     cgst_pct: float
     sgst_pct: float
     subsidy_pct: float

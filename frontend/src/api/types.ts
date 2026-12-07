@@ -205,6 +205,12 @@ export interface Quotation {
   spacing_label: string | null;
   irrigation_set_type: string | null;
   area_ha: number | null;
+  land_district_id: number | null;
+  land_taluka_id: number | null;
+  land_village_id: number | null;
+  survey_gat_no: string | null;
+  land_area_ha: number | null;
+  lateral_size: string | null;
   cgst_pct: number;
   sgst_pct: number;
   subsidy_pct: number;

@@ -17,8 +17,24 @@ class Quotation(TimestampedBase):
     irrigation_set_type: Mapped[str | None] = mapped_column(String, nullable=True)
     # Set on a Quick Quotation (no scheme file / land parcel exists yet to
     # read an area from) so the printed paper still has a real area to
-    # show, instead of a blank dash.
+    # show, instead of a blank dash. This is the proposed DRIP irrigation
+    # area, not the farmer's total landholding (see land_area_ha below) --
+    # the 12mm/16mm lateral-size rule is deliberately based on this one.
     area_ha: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # The land location + total land area, captured at quotation intake
+    # time (before any LandParcel/SchemeFile exists) so a standalone
+    # quotation can still carry a real Gat/survey number and village --
+    # convert-to-filing finds-or-creates the matching LandParcel from
+    # these fields rather than asking for them a second time.
+    land_district_id: Mapped[int | None] = mapped_column(ForeignKey("districts.id"), nullable=True)
+    land_taluka_id: Mapped[int | None] = mapped_column(ForeignKey("talukas.id"), nullable=True)
+    land_village_id: Mapped[int | None] = mapped_column(ForeignKey("villages.id"), nullable=True)
+    survey_gat_no: Mapped[str | None] = mapped_column(String, nullable=True)
+    land_area_ha: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # 12mm/16mm, fixed at intake and carried onto the SchemeFile once
+    # converted -- see app/services/lateral_rule.py for the >=2ha-forces-
+    # 16mm business rule (based on area_ha, the drip area, above).
+    lateral_size: Mapped[str | None] = mapped_column(String, nullable=True)
     cgst_pct: Mapped[float] = mapped_column(Float, default=2.5)
     sgst_pct: Mapped[float] = mapped_column(Float, default=2.5)
     subsidy_pct: Mapped[float] = mapped_column(Float, default=0.0)

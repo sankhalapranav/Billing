@@ -10,6 +10,7 @@ from app.db import get_db
 from app.models import Farmer, FarmerDocument, LandParcel, Scheme, SchemeFile, SchemeSubsidyRate, User
 from app.routers.auth import current_user
 from app.routers.schemes import STATUS_STAGES
+from app.services.lateral_rule import enforce_lateral_size
 from app.schemas import SchemeFileIn, SchemeFileOut, StatusAdvanceIn
 from app.services.numbering import next_scheme_file_number
 
@@ -100,7 +101,9 @@ def update_scheme_file(file_id: int, payload: SchemeFileIn, db: Session = Depend
     sf = db.get(SchemeFile, file_id)
     if not sf:
         raise HTTPException(404, "Scheme file not found")
-    for k, v in payload.model_dump().items():
+    data = payload.model_dump()
+    data["lateral_size"] = enforce_lateral_size(data.get("irrigation_area_ha"), data.get("lateral_size"))
+    for k, v in data.items():
         setattr(sf, k, v)
     sf.last_saved_at = datetime.now(timezone.utc).isoformat()
     db.commit()

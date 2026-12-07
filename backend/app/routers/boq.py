@@ -8,6 +8,7 @@ from app.services import pipe_lookup
 from app.services.boq_engine import suggest_boq_lines
 from app.services.catalog_lookup import find_lateral_product, find_product as _find_product
 from app.services.design_engine import DesignResult
+from app.services.lateral_rule import enforce_lateral_size
 
 router = APIRouter(prefix="/api/scheme-files/{file_id}/boq", tags=["boq"])
 
@@ -59,7 +60,7 @@ def from_area_lookup(file_id: int, lateral_spacing: str, lateral_size: str | Non
         raise HTTPException(400, "Set the Drip Installation Area (ha) first.")
 
     if lateral_size and not sf.lateral_size:
-        sf.lateral_size = lateral_size
+        sf.lateral_size = enforce_lateral_size(sf.irrigation_area_ha, lateral_size)
     lateral_size = sf.lateral_size
 
     try:
