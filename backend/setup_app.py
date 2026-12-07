@@ -155,17 +155,27 @@ def launch_detached(exe_path: Path) -> None:
     # default, so the instant this installer exits, Windows tears the app
     # down right along with it. DETACHED_PROCESS + CREATE_NEW_PROCESS_GROUP
     # give it its own console/process group, and CREATE_BREAKAWAY_FROM_JOB
-    # is the specific flag that excuses it from the installer's job
-    # entirely -- without all three, the app's lifetime stays wrongly tied
-    # to this installer's own, instead of running independently like any
-    # other launched desktop app.
-    creationflags = (
-        getattr(subprocess, "DETACHED_PROCESS", 0)
-        | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-        | getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0)
-    )
-    _debug_log(f"launch_detached: Popen({exe_path})")
-    proc = subprocess.Popen([str(exe_path)], creationflags=creationflags, close_fds=True)
+    # is the specific flag that excuses it from that job entirely.
+    #
+    # CREATE_BREAKAWAY_FROM_JOB itself can fail outright with
+    # ERROR_ACCESS_DENIED (confirmed in CI: GitHub Actions' own runner
+    # wraps every step's processes in a job that doesn't permit
+    # breakaway at all, so Popen() never even launches the child) -- a
+    # job can simply refuse to allow it, which is a real possibility on
+    # some real end-user machines too (an EDR/antivirus sandboxing the
+    # process tree the same way), not only in CI. Falling back to a
+    # plain detached launch when that happens means the app still gets
+    # launched either way -- it just stays tied to whatever job already
+    # refused breakaway, the same as before this fix existed, rather
+    # than never launching at all.
+    base_flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    breakaway_flag = getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0)
+    try:
+        _debug_log(f"launch_detached: Popen({exe_path}) with breakaway")
+        proc = subprocess.Popen([str(exe_path)], creationflags=base_flags | breakaway_flag, close_fds=True)
+    except OSError as exc:
+        _debug_log(f"launch_detached: breakaway launch failed ({exc!r}), retrying without it")
+        proc = subprocess.Popen([str(exe_path)], creationflags=base_flags, close_fds=True)
     _debug_log(f"launch_detached: Popen returned, pid={proc.pid}")
 
 
