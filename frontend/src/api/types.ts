@@ -151,6 +151,10 @@ export interface Product {
   unit: string;
   govt_rate_paise: number | null;
   default_rate_paise: number;
+  // Purchase-side GST suggestion only (what the shop is charged buying
+  // this product) -- never used on the sale/quotation side, which stays
+  // at its own flat rate regardless of product.
+  gst_pct: number;
   sort_order: number;
   is_active: boolean;
 }

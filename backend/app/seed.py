@@ -436,14 +436,32 @@ def _seed_catalog(db: Session) -> None:
         # Backfill on a re-run too, so an existing database picks up the
         # mapping without needing to be deleted and recreated.
         category.component_category = component_category_by_name.get(cat_name)
+        # Purchase-side GST suggestion (Product.gst_pct) -- 18% is the real
+        # rate the shop is actually charged buying Pipe/PVC Fittings from a
+        # supplier. This is never the sale-side rate charged to the farmer
+        # (that stays flat on the Quotation regardless of product -- see
+        # Product.gst_pct's own docstring in models/catalog.py); everything
+        # else is left at 0 (no suggestion) since no other category's real
+        # purchase rate has been confirmed.
+        purchase_gst_pct = 18.0 if cat_name == "Pipe" or section == "pvc_fittings" else 0.0
         for s_order, (size_spec, unit, rate_rupees) in enumerate(sizes):
-            _get_or_create(
+            product, _ = _get_or_create(
                 db,
                 Product,
                 category_id=category.id,
                 size_spec=size_spec,
-                defaults={"unit": unit, "default_rate_paise": round(rate_rupees * 100), "sort_order": s_order},
+                defaults={
+                    "unit": unit,
+                    "default_rate_paise": round(rate_rupees * 100),
+                    "sort_order": s_order,
+                    "gst_pct": purchase_gst_pct,
+                },
             )
+            # Backfill on a re-run too, so an existing database's Pipe/PVC
+            # Fittings products pick up the 18% suggestion without needing
+            # to be deleted and recreated.
+            if purchase_gst_pct and not product.gst_pct:
+                product.gst_pct = purchase_gst_pct
 
 
 def run() -> None:

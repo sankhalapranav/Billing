@@ -27,6 +27,18 @@ class Product(TimestampedBase):
     unit: Mapped[str] = mapped_column(String, default="No.")
     govt_rate_paise: Mapped[int | None] = mapped_column(Integer, nullable=True)
     default_rate_paise: Mapped[int] = mapped_column(Integer, default=0)
+    # The combined (CGST+SGST) GST rate the shop is actually charged when
+    # IT buys this product from a supplier -- an input/purchase-side rate,
+    # never the sale-side rate charged to the farmer. Those two legitimately
+    # differ for subsidized drip-irrigation equipment: Pipe and PVC
+    # Fittings purchases are taxed at 18%, while a Quotation/Invoice to the
+    # farmer stays at its own flat rate regardless of product (unchanged --
+    # see quotation_engine.py, never varied per item). This field only
+    # pre-fills Purchase entry's own per-line GST% field (still freely
+    # editable there); it is never read anywhere in the sale/quotation
+    # path. Defaults to 0 (no suggestion) for anything not seeded
+    # explicitly, matching PurchaseItem.gst_pct's own existing default.
+    gst_pct: Mapped[float] = mapped_column(Float, default=0.0)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 

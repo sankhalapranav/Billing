@@ -8,17 +8,18 @@ export default function QuotationSettings() {
     queryKey: ["product-categories"],
     queryFn: () => api.get<ProductCategory[]>("/api/products/categories"),
   });
-  const [rates, setRates] = useState<Record<number, { rate?: number; govtRate?: number }>>({});
+  const [rates, setRates] = useState<Record<number, { rate?: number; govtRate?: number; gstPct?: number }>>({});
   const [saved, setSaved] = useState<number | null>(null);
 
   async function saveRate(product: Product) {
     const patch = rates[product.id] || {};
     const rupeesValue = patch.rate ?? product.default_rate_paise / 100;
     const govtRupeesValue = patch.govtRate ?? (product.govt_rate_paise ?? 0) / 100;
+    const gstPctValue = patch.gstPct ?? product.gst_pct;
     await api.put(
       `/api/products/${product.id}?default_rate_paise=${Math.round(rupeesValue * 100)}&govt_rate_paise=${Math.round(
         govtRupeesValue * 100
-      )}`
+      )}&gst_pct=${gstPctValue}`
     );
     setSaved(product.id);
     setTimeout(() => setSaved(null), 1200);
@@ -28,6 +29,11 @@ export default function QuotationSettings() {
     <div>
       <div className="pk-card">
         <div className="pk-card-title">Rate card — what the shop charges, and the government rate, for each size</div>
+        <p style={{ fontSize: 11.5, color: "var(--pk-text-muted)", marginTop: -6, marginBottom: 10 }}>
+          Purchase GST % is only a suggestion pre-filled into Purchase entry's own GST field for this product (still
+          editable per bill there) — it's the rate the shop is charged buying this product, never the rate charged to
+          the farmer, which stays on the Quotation itself regardless of product.
+        </p>
         <table className="pk-table">
           <thead>
             <tr>
@@ -35,6 +41,7 @@ export default function QuotationSettings() {
               <th>Size</th>
               <th>Government Rate</th>
               <th>Shop Price</th>
+              <th>Purchase GST %</th>
               <th />
             </tr>
           </thead>
@@ -60,6 +67,14 @@ export default function QuotationSettings() {
                       defaultValue={p.default_rate_paise / 100}
                       style={{ width: 100 }}
                       onChange={(e) => setRates({ ...rates, [p.id]: { ...rates[p.id], rate: Number(e.target.value) } })}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      type="number"
+                      defaultValue={p.gst_pct}
+                      style={{ width: 70 }}
+                      onChange={(e) => setRates({ ...rates, [p.id]: { ...rates[p.id], gstPct: Number(e.target.value) } })}
                     />
                   </td>
                   <td>

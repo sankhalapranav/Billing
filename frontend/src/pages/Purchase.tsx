@@ -550,7 +550,18 @@ function AddBillForm({
                   <td>
                     <select
                       value={row.product_id}
-                      onChange={(e) => updateStockRow(i, { product_id: e.target.value ? Number(e.target.value) : "" })}
+                      onChange={(e) => {
+                        const productId = e.target.value ? Number(e.target.value) : "";
+                        const patch: Partial<StockInRow> = { product_id: productId };
+                        // Suggest the product's own purchase GST% -- only
+                        // when the operator hasn't already typed one in,
+                        // so picking a product never clobbers a manual edit.
+                        if (productId && !row.gst_pct) {
+                          const product = productCategories.flatMap((cat) => cat.products).find((p) => p.id === productId);
+                          if (product && product.gst_pct) patch.gst_pct = String(product.gst_pct);
+                        }
+                        updateStockRow(i, patch);
+                      }}
                     >
                       <option value="">--</option>
                       {productCategories.map((cat) => (

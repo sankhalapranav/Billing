@@ -283,6 +283,9 @@ class ProductOut(ORMModel):
     unit: str
     govt_rate_paise: int | None
     default_rate_paise: int
+    # Purchase-side GST suggestion only -- never read on the sale/quotation
+    # path, which stays at its own flat rate regardless of product.
+    gst_pct: float
     sort_order: int
     is_active: bool
 
