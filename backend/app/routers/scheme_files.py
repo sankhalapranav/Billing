@@ -13,6 +13,7 @@ from app.services.document_checklist import document_checklist, pending_gating_d
 from app.services.lateral_rule import enforce_lateral_size
 from app.schemas import (
     DocumentChecklistItemOut,
+    FilingStatusSummaryOut,
     JointHolderIn,
     JointHolderOut,
     SchemeFileIn,
@@ -20,6 +21,7 @@ from app.schemas import (
     StatusAdvanceIn,
     StatusPipelineStageOut,
 )
+from app.services.filing_summary import filing_status_summary
 from app.services.numbering import next_scheme_file_number
 from app.services.status_pipeline import STAGE_DATE_FIELD, STAGE_LABELS, stages_for_scheme_code
 
@@ -246,6 +248,19 @@ def advance_status(
     db.commit()
     db.refresh(sf)
     return sf
+
+
+@router.get("/{file_id}/status-summary", response_model=FilingStatusSummaryOut)
+def get_status_summary(file_id: int, db: Session = Depends(get_db)):
+    """7 independent status dimensions (Quotation/Filing/Documents/
+    Delivery/Invoice/Payment/Subsidy) plus a financial summary -- see
+    app/services/filing_summary.py. filing_status is still the single
+    SchemeFile.status pipeline from status-pipeline above; this endpoint
+    composes it with everything that isn't on SchemeFile at all."""
+    sf = db.get(SchemeFile, file_id)
+    if not sf:
+        raise HTTPException(404, "Scheme file not found")
+    return filing_status_summary(db, sf)
 
 
 @router.get("/{file_id}/status-pipeline", response_model=list[StatusPipelineStageOut])

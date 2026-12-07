@@ -188,6 +188,31 @@ class DocumentChecklistItemOut(ORMModel):
     document_id: int | None = None
 
 
+class FilingStatusSummaryOut(BaseModel):
+    """7 independent status dimensions + a financial summary for one
+    filing -- see app/services/filing_summary.py for how each is derived.
+    filing_status is the same value as SchemeFileOut.status; it's
+    repeated here so this one response is a complete at-a-glance view."""
+
+    quotation_status: str
+    filing_status: str
+    filing_status_label: str
+    documents_status: str
+    delivery_status: str
+    invoice_status: str
+    payment_status: str
+    subsidy_status: str
+
+    quotation_amount_paise: int | None = None
+    tax_invoice_amount_paise: int | None = None
+    farmer_payment_received_paise: int | None = None
+    farmer_balance_paise: int | None = None
+    expected_subsidy_paise: int | None = None
+    subsidy_claimed_paise: int | None = None
+    subsidy_received_paise: int | None = None
+    subsidy_pending_paise: int | None = None
+
+
 class StatusPipelineStageOut(BaseModel):
     status: str
     label: str

@@ -100,6 +100,25 @@ export interface JointHolder {
   consent_status: string;
 }
 
+export interface FilingStatusSummary {
+  quotation_status: string;
+  filing_status: string;
+  filing_status_label: string;
+  documents_status: string;
+  delivery_status: string;
+  invoice_status: string;
+  payment_status: string;
+  subsidy_status: string;
+  quotation_amount_paise: number | null;
+  tax_invoice_amount_paise: number | null;
+  farmer_payment_received_paise: number | null;
+  farmer_balance_paise: number | null;
+  expected_subsidy_paise: number | null;
+  subsidy_claimed_paise: number | null;
+  subsidy_received_paise: number | null;
+  subsidy_pending_paise: number | null;
+}
+
 export interface DeliveryChallanItem {
   id: number;
   product_id: number | null;

@@ -26,6 +26,7 @@ import { RequiredDocumentChecklist } from "../features/farmer-filing/RequiredDoc
 import { PapersPanel } from "../features/farmer-filing/PapersPanel";
 import { PresanctionPanel } from "../features/farmer-filing/PresanctionPanel";
 import { ApplicationStatusPanel } from "../features/farmer-filing/ApplicationStatusPanel";
+import { FilingStatusSummaryPanel } from "../features/farmer-filing/FilingStatusSummaryPanel";
 import { DeliveryChallanPanel } from "../features/farmer-filing/DeliveryChallanPanel";
 import { JointHoldersPanel } from "../features/farmer-filing/JointHoldersPanel";
 
@@ -945,6 +946,8 @@ export default function FarmerFilingWizard() {
               </>
             )}
           </div>
+
+          {schemeFile.id && <FilingStatusSummaryPanel schemeFileId={schemeFile.id} />}
 
           {schemeFile.id && (
             <PresanctionPanel schemeFile={schemeFile as SchemeFile} onUpdated={(sf) => setSchemeFile(sf)} />
