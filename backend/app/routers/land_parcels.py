@@ -1,19 +1,15 @@
 import shutil
-from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
-from app.db import get_db
+from app.db import UPLOAD_DIR, get_db
 from app.models import District, GovtRecordLink, LandParcel, LandParcelCorner, Settings, Taluka, Village
 from app.schemas import CornerIn, GovtRecordLinkOut, LandParcelIn, LandParcelOut
 from app.services import geometry
 from app.services.survey_lookup import SurveyLookupError, lookup_survey_number
 
 router = APIRouter(prefix="/api/land-parcels", tags=["land-parcels"])
-
-UPLOAD_DIR = Path(__file__).resolve().parent.parent.parent / "uploads"
-UPLOAD_DIR.mkdir(exist_ok=True)
 
 
 @router.post("", response_model=LandParcelOut)

@@ -1,5 +1,4 @@
 import shutil
-from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from pydantic import BaseModel
@@ -8,15 +7,13 @@ from sqlalchemy.orm import Session
 
 from datetime import date as date_cls
 
-from app.db import get_db
+from app.db import UPLOAD_DIR, get_db
 from app.models import District, Farmer, FarmerDocument, Invoice, Payment, Quotation, Taluka, User, Village
 from app.routers.auth import current_user
 from app.schemas import FarmerIn, FarmerOut
 
 router = APIRouter(prefix="/api/farmers", tags=["farmers"])
 
-UPLOAD_DIR = Path(__file__).resolve().parent.parent.parent / "uploads"
-UPLOAD_DIR.mkdir(exist_ok=True)
 
 
 @router.get("", response_model=list[FarmerOut])

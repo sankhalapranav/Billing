@@ -8,9 +8,10 @@ per-user data directory, seeds/migrates the database, serves the (already
 built and bundled) frontend + API on one local port, and opens it in its
 own window.
 
-Order matters here: PUSHKAR_DB_PATH / PUSHKAR_FRONTEND_DIST must be set
-*before* `app.db` / `app.main` are imported, since both read them as
-module-level constants at import time.
+Order matters here: PUSHKAR_DB_PATH / PUSHKAR_FRONTEND_DIST /
+PUSHKAR_UPLOAD_DIR must be set *before* `app.db` / `app.main` are
+imported, since all three are read as module-level constants at import
+time.
 """
 from __future__ import annotations
 
@@ -81,6 +82,13 @@ DATA_DIR = _data_dir()
 
 os.environ.setdefault("PUSHKAR_DB_PATH", str(DATA_DIR / "pushkar.db"))
 os.environ.setdefault("PUSHKAR_FRONTEND_DIST", str(BASE_DIR / "frontend_dist"))
+# Without this, every router that saves an upload (farmer documents,
+# 7/12 PDFs, presanction letters, the shop logo) falls back to a
+# Path(__file__)-relative default that resolves inside PyInstaller's
+# per-launch temp extraction folder in this frozen build -- wiped on
+# every restart, silently losing every uploaded file while the DB row
+# pointing at it survives. See app/db.py's own UPLOAD_DIR comment.
+os.environ.setdefault("PUSHKAR_UPLOAD_DIR", str(DATA_DIR / "uploads"))
 
 sys.path.insert(0, str(BASE_DIR))
 

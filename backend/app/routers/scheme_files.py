@@ -1,12 +1,11 @@
 import shutil
 from datetime import datetime, timezone
-from pathlib import Path
 
 from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
-from app.db import get_db
+from app.db import UPLOAD_DIR, get_db
 from app.models import Farmer, FarmerDocument, JointHolder, LandParcel, Scheme, SchemeFile, SchemeSubsidyRate, User
 from app.routers.auth import current_user
 from app.services.document_checklist import document_checklist, pending_gating_documents
@@ -40,9 +39,6 @@ _STATUS_ADVANCE_AMOUNT_FIELD = {
     "subsidy_claimed": "subsidy_claimed_amount_paise",
     "subsidy_received": "subsidy_received_amount_paise",
 }
-
-UPLOAD_DIR = Path(__file__).resolve().parent.parent.parent / "uploads"
-UPLOAD_DIR.mkdir(exist_ok=True)
 
 
 @router.get("", response_model=list[SchemeFileOut])

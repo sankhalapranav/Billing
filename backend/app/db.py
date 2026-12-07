@@ -10,6 +10,19 @@ logger = logging.getLogger(__name__)
 DB_PATH = Path(os.environ.get("PUSHKAR_DB_PATH", Path(__file__).resolve().parent.parent / "pushkar.db"))
 DATABASE_URL = f"sqlite:///{DB_PATH}"
 
+# Farmer documents, 7/12 PDFs, presanction letters, and (once uploaded) a
+# shop's own logo all land here. Every router that saves an upload must
+# import this rather than computing its own `Path(__file__)`-relative
+# default: in the frozen desktop build, a router module's __file__ lives
+# inside PyInstaller's per-launch temp extraction folder, which is wiped
+# on every restart -- a file saved there would silently vanish the next
+# time the app opens, even though the DB row pointing at it (durably
+# stored, see DB_PATH above) survives. desktop_app.py sets
+# PUSHKAR_UPLOAD_DIR to a real persistent folder before app.main is ever
+# imported, the same way it already does for PUSHKAR_DB_PATH.
+UPLOAD_DIR = Path(os.environ.get("PUSHKAR_UPLOAD_DIR", Path(__file__).resolve().parent.parent / "uploads"))
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+
 engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
 
 
