@@ -74,7 +74,11 @@ export function TopBar() {
       >
         ☰
       </button>
-      <button type="button" className="pk-topbar-icon-btn" aria-label="Home" onClick={() => navigate("/")}>
+      {/* Hidden on phone widths (see index.css) -- redundant there with the
+          drawer's own Dashboard link, and dropping it is what keeps the
+          title/language/user cluster fitting on one tidy row instead of
+          wrapping into the cramped, disjointed layout this used to have. */}
+      <button type="button" className="pk-topbar-icon-btn pk-topbar-home-btn" aria-label="Home" onClick={() => navigate("/")}>
         🏠
       </button>
       <div className="pk-topbar-title">
@@ -82,7 +86,7 @@ export function TopBar() {
         {titleSub && <span className="sub">{titleSub}</span>}
       </div>
 
-      <form onSubmit={onSearch} style={{ flex: 1, display: "flex" }}>
+      <form onSubmit={onSearch} className="pk-topbar-search-form">
         <input
           className="pk-search"
           placeholder={t("common.search") + "..."}

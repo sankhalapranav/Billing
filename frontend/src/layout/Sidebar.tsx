@@ -167,6 +167,19 @@ export function Sidebar() {
           <div className="subtitle">{t("app.version")}</div>
         </div>
       </NavLink>
+      {/* Only shown on phone widths (see index.css), absolutely positioned
+          over the brand row -- the backdrop tap and navigate-to-close
+          behaviors both still work, but a visible close affordance is the
+          discoverable one for anyone who hasn't used an off-canvas drawer
+          before. */}
+      <button
+        type="button"
+        className="pk-sidebar-close-btn"
+        aria-label="Close menu"
+        onClick={() => document.body.classList.add("pk-sidebar-collapsed")}
+      >
+        ✕
+      </button>
 
       <div className="pk-nav-scroll">
         <NavLink

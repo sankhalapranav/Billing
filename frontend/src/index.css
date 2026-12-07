@@ -115,6 +115,12 @@ textarea:focus-visible, [tabindex]:focus-visible {
 }
 .pk-sidebar-brand:hover { opacity: 0.9; }
 
+/* Only ever shown on phone widths -- see the max-width: 860px block
+   below, which switches it to display: flex once the sidebar is a
+   dismissible drawer rather than a permanent column with nothing to
+   dismiss. */
+.pk-sidebar-close-btn { display: none; }
+
 .pk-brand-tile {
   flex-shrink: 0;
   width: 40px;
@@ -282,6 +288,8 @@ textarea:focus-visible, [tabindex]:focus-visible {
 }
 .pk-topbar-icon-btn:hover { background: var(--pk-teal-light); border-color: #a9e3dc; transform: translateY(-1px); }
 
+.pk-topbar-search-form { flex: 1; display: flex; }
+
 .pk-topbar-title {
   display: flex;
   align-items: baseline;
@@ -379,18 +387,78 @@ body.pk-sidebar-collapsed .pk-sidebar { width: 0; padding: 18px 0; overflow: hid
   }
   body:not(.pk-sidebar-collapsed) .pk-sidebar-backdrop { display: block; }
 
+  /* A rounded, floating-card look for the drawer instead of the desktop
+     column's flush, square-edged one -- reads as an overlay you summon
+     and dismiss, not a panel that's just always there. */
+  .pk-sidebar { border-radius: 0 18px 18px 0; }
+  body.pk-sidebar-collapsed .pk-sidebar { border-radius: 0; }
+
+  .pk-sidebar-brand { position: relative; padding-right: 44px; }
+  .pk-sidebar-close-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: absolute;
+    top: 10px;
+    right: 14px;
+    width: 30px;
+    height: 30px;
+    border-radius: 999px;
+    border: none;
+    background: var(--pk-slate-light);
+    color: var(--pk-text-muted);
+    font-size: 13px;
+  }
+  .pk-sidebar-close-btn:active { background: var(--pk-teal-light); color: var(--pk-teal-dark); }
+
+  /* Redundant with the drawer's own Dashboard link once the sidebar is a
+     drawer rather than a permanent column -- dropping it is what leaves
+     enough room for title/language/user to share one tidy topbar row
+     instead of wrapping into three cramped ones. */
+  .pk-topbar-home-btn { display: none; }
+
   .pk-topbar {
     padding: 10px 12px;
-    gap: 6px;
+    gap: 8px;
     flex-wrap: wrap;
+    row-gap: 10px;
+  }
+  .pk-topbar-title { flex: 1 1 auto; min-width: 0; margin-right: 0; }
+  .pk-topbar-title .main {
+    display: block;
+    font-size: 15px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .pk-topbar-title .sub { display: none; }
   .pk-topbar-date { display: none; }
-  .pk-topbar-select { padding: 6px 8px; }
-  .pk-search { margin: 0 6px; max-width: none; }
+  .pk-topbar-select { order: 3; padding: 7px 8px; font-size: 12px; flex-shrink: 0; }
+  .pk-user-chip { order: 4; margin-left: 0; }
+  .pk-user-chip .pk-btn.secondary { padding: 7px 12px; font-size: 11.5px; }
   .pk-user-name { display: none; }
+  /* Pushed onto its own full-width row below the title/language/user
+     cluster above, rather than squeezed in between them (or, on a page
+     with a longer title, pushed down onto its own line anyway only
+     some of the time) -- a fixed, predictable two-row header on every
+     page is the single biggest fix for the old layout's "desktop
+     squashed into a phone" look. Targeting the form itself (not just
+     the input inside it) is what makes this deterministic regardless
+     of title length: the title shrinks/ellipsizes to make room instead
+     of ever pushing this to a third row. */
+  .pk-topbar-search-form { order: 10; flex: 1 1 100%; }
+  .pk-search { margin: 0; max-width: none; }
 
   .pk-content { padding: 14px 12px 32px; }
+
+  .pk-setup-banner { flex-direction: column; align-items: stretch; padding: 12px 14px; }
+  .pk-setup-banner .pk-btn-small { display: block; width: 100%; text-align: center; box-sizing: border-box; }
+
+  /* Comfortable touch targets -- the desktop sizing below this point was
+     tuned for a mouse pointer, not a fingertip. */
+  .pk-field input, .pk-field select, .pk-field textarea { padding: 10px 12px; font-size: 14px; }
+  .pk-btn { padding: 11px 20px; }
+  .pk-btn-small { padding: 8px 14px; }
 
   /* :has() scopes this to a card that actually holds a wide table --
      deliberately not every .pk-card, several of which position a
