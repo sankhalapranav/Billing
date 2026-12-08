@@ -77,6 +77,13 @@ export default function FarmerFilingWizard() {
   const navigate = useNavigate();
   const params = useParams();
   const isNew = params.id === "new" || !params.id;
+  // A negative id is a placeholder from an offline create (see
+  // lib/offlineOutbox.ts) -- it doesn't exist on the server yet, so the
+  // load-from-server effect below must leave it alone rather than
+  // fetching a scheme file that, as far as the server knows, was never
+  // created. The state saveStep1() already set locally is what's shown
+  // until this syncs and the real id takes over.
+  const isLocalOnlyId = !!params.id && Number(params.id) < 0;
 
   const [step, setStep] = useState(1);
   const [farmer, setFarmer] = useState<Partial<Farmer>>({ name: "", mobile: "", category: "General" });
@@ -147,7 +154,7 @@ export default function FarmerFilingWizard() {
   const schemes = useQuery({ queryKey: ["schemes"], queryFn: () => api.get<any[]>("/api/schemes") });
 
   useEffect(() => {
-    if (!isNew && params.id) {
+    if (!isNew && !isLocalOnlyId && params.id) {
       (async () => {
         const sf = await api.get<SchemeFile>(`/api/scheme-files/${params.id}`);
         setSchemeFile(sf);
@@ -174,9 +181,16 @@ export default function FarmerFilingWizard() {
     try {
       let f: Farmer;
       if (farmer.id) {
-        f = await api.put<Farmer>(`/api/farmers/${farmer.id}`, farmer);
+        f = await api.put<Farmer>(`/api/farmers/${farmer.id}`, farmer, {
+          queueOffline: true,
+          label: `Update farmer: ${farmer.name || farmer.id}`,
+        });
       } else {
-        f = await api.post<Farmer>("/api/farmers", farmer);
+        f = await api.post<Farmer>("/api/farmers", farmer, {
+          queueOffline: true,
+          isCreate: true,
+          label: `New farmer: ${farmer.name || "(unnamed)"}`,
+        });
       }
       setFarmer(f);
 
@@ -184,10 +198,20 @@ export default function FarmerFilingWizard() {
       if (parcel.district_id || parcel.survey_gat_no || parcel.area_712_ha) {
         const payload = { ...parcel, farmer_id: f.id };
         p = parcel.id
-          ? await api.put<LandParcel>(`/api/land-parcels/${parcel.id}`, payload)
-          : await api.post<LandParcel>("/api/land-parcels", payload);
+          ? await api.put<LandParcel>(`/api/land-parcels/${parcel.id}`, payload, {
+              queueOffline: true,
+              label: `Update land parcel: ${parcel.survey_gat_no || parcel.id}`,
+            })
+          : await api.post<LandParcel>("/api/land-parcels", payload, {
+              queueOffline: true,
+              isCreate: true,
+              label: `New land parcel: ${parcel.survey_gat_no || "(no Gat no.)"}`,
+            });
         if (parcel.corners?.length) {
-          p = await api.put<LandParcel>(`/api/land-parcels/${p.id}/corners`, parcel.corners);
+          p = await api.put<LandParcel>(`/api/land-parcels/${p.id}/corners`, parcel.corners, {
+            queueOffline: true,
+            label: `Land parcel corners: ${parcel.survey_gat_no || p.id}`,
+          });
         }
         setParcel(p);
       }
@@ -200,8 +224,15 @@ export default function FarmerFilingWizard() {
         scheme_id: schemeFile.scheme_id ?? pocra?.id,
       };
       const sf = schemeFile.id
-        ? await api.put<SchemeFile>(`/api/scheme-files/${schemeFile.id}`, sfPayload)
-        : await api.post<SchemeFile>("/api/scheme-files", sfPayload);
+        ? await api.put<SchemeFile>(`/api/scheme-files/${schemeFile.id}`, sfPayload, {
+            queueOffline: true,
+            label: `Update scheme file: ${farmer.name || schemeFile.id}`,
+          })
+        : await api.post<SchemeFile>("/api/scheme-files", sfPayload, {
+            queueOffline: true,
+            isCreate: true,
+            label: `New scheme file: ${farmer.name || "(unnamed farmer)"}`,
+          });
       setSchemeFile(sf);
       setLastSaved(sf.last_saved_at);
       if (isNew) navigate(`/farmer-filing/${sf.id}`, { replace: true });
@@ -217,22 +248,34 @@ export default function FarmerFilingWizard() {
     if (!schemeFile.id) return;
     setSaving(true);
     try {
-      const sf = await api.put<SchemeFile>(`/api/scheme-files/${schemeFile.id}`, schemeFile);
+      const sf = await api.put<SchemeFile>(`/api/scheme-files/${schemeFile.id}`, schemeFile, {
+        queueOffline: true,
+        label: `Update scheme file: ${farmer.name || schemeFile.id}`,
+      });
       setSchemeFile(sf);
       setLastSaved(sf.last_saved_at);
       if (exit) {
         navigate("/farmer-filing");
         return;
       }
-      const cl = await api.get<{ items: string[] }>(`/api/scheme-files/${sf.id}/checklist`);
-      setChecklist(cl.items);
+      // Nothing to re-check against yet if this save is still queued
+      // offline (a negative id, or this same save just got optimistically
+      // queued) -- skip rather than fail a GET the outbox can't help with.
+      if (sf.id > 0) {
+        const cl = await api.get<{ items: string[] }>(`/api/scheme-files/${sf.id}/checklist`);
+        setChecklist(cl.items);
+      }
     } finally {
       setSaving(false);
     }
   }
 
   useEffect(() => {
-    if (step === 3 && schemeFile.id) {
+    // schemeFile.id < 0 means Step 1's own save is still queued offline
+    // (see lib/offlineOutbox.ts) -- there's nothing to fetch from the
+    // server yet for a file it doesn't know exists, so this waits for a
+    // real id rather than failing against a placeholder one.
+    if (step === 3 && schemeFile.id && schemeFile.id > 0) {
       api.get<{ items: string[] }>(`/api/scheme-files/${schemeFile.id}/checklist`).then((r) => setChecklist(r.items));
     }
   }, [step, schemeFile.id]);
@@ -242,7 +285,7 @@ export default function FarmerFilingWizard() {
   // on a second visit, and so the real subsidy-deducted amount (not a client
   // guess) is what's shown before Tax Invoice becomes reachable.
   useEffect(() => {
-    if (step === 3 && schemeFile.id) {
+    if (step === 3 && schemeFile.id && schemeFile.id > 0) {
       api
         .get<Quotation[]>(`/api/quotations?scheme_file_id=${schemeFile.id}`)
         .then((list) => setLinkedQuotation(list[0] || null));
@@ -258,7 +301,11 @@ export default function FarmerFilingWizard() {
   useEffect(() => {
     const spacingKey = lateralSpacingKey(schemeFile.row_spacing_m, schemeFile.plant_spacing_m);
     const area = schemeFile.irrigation_area_ha;
-    if (step !== 2 || !schemeFile.id || !area || !spacingKey) return;
+    // schemeFile.id < 0 means Step 1's save is still queued offline -- this
+    // server-side area/spacing lookup can't run against a file the server
+    // doesn't know exists yet, so it waits for the real id after sync; the
+    // material list stays manually editable in the meantime.
+    if (step !== 2 || !schemeFile.id || schemeFile.id < 0 || !area || !spacingKey) return;
 
     const key = `${schemeFile.id}:${area}:${spacingKey}:${schemeFile.lateral_size || ""}`;
     if (lastAutoBoqKey.current === key) return;
@@ -288,7 +335,10 @@ export default function FarmerFilingWizard() {
   async function saveBoq(items: BoqItem[]) {
     setBoqItems(items);
     if (!schemeFile.id) return;
-    await api.put(`/api/scheme-files/${schemeFile.id}/boq`, items.map((i) => ({ ...i })));
+    await api.put(`/api/scheme-files/${schemeFile.id}/boq`, items.map((i) => ({ ...i })), {
+      queueOffline: true,
+      label: `Material list: ${farmer.name || schemeFile.id}`,
+    });
   }
 
   async function createQuotationFromBoq() {
@@ -303,17 +353,21 @@ export default function FarmerFilingWizard() {
         rate_paise: i.rate_paise,
         sort_order: idx,
       }));
-      const quote = await api.post<Quotation>("/api/quotations", {
-        farmer_id: farmer.id,
-        scheme_file_id: schemeFile.id,
-        scheme_id: schemeFile.scheme_id,
-        date: new Date().toISOString().slice(0, 10),
-        crop_id: schemeFile.crop_id,
-        cgst_pct: 2.5,
-        sgst_pct: 2.5,
-        subsidy_pct: 80,
-        items,
-      });
+      const quote = await api.post<Quotation>(
+        "/api/quotations",
+        {
+          farmer_id: farmer.id,
+          scheme_file_id: schemeFile.id,
+          scheme_id: schemeFile.scheme_id,
+          date: new Date().toISOString().slice(0, 10),
+          crop_id: schemeFile.crop_id,
+          cgst_pct: 2.5,
+          sgst_pct: 2.5,
+          subsidy_pct: 80,
+          items,
+        },
+        { queueOffline: true, isCreate: true, label: `New quotation: ${farmer.name || "(unnamed farmer)"}` }
+      );
       // Stay on this step and show the real, server-computed amount rather
       // than navigating away -- the shop wants to see subtotal -> grand
       // total -> subsidy-deducted farmer payable here, before Tax Invoice.
@@ -888,7 +942,12 @@ export default function FarmerFilingWizard() {
 
           <div className="pk-card">
             <div className="pk-card-title">{t("dashboard.newQuotation")}</div>
-            {linkedQuotation ? (
+            {linkedQuotation && linkedQuotation.id < 0 ? (
+              // Queued offline (see lib/offlineOutbox.ts) -- its totals are
+              // computed server-side (GST, subsidy cap), so there's nothing
+              // real to show yet; the Sync Status page tracks it meanwhile.
+              <p style={{ color: "var(--pk-text-muted)" }}>{t("quotation.pendingSync")}</p>
+            ) : linkedQuotation ? (
               <>
                 <table className="pk-table" style={{ maxWidth: 420 }}>
                   <tbody>

@@ -383,6 +383,7 @@
   "quotation.indicativeCost": "Govt. Indicative Cost",
   "quotation.subsidyCapped": "Capped at Indicative Cost",
   "quotation.farmerPayable": "Farmer Payable",
+  "quotation.pendingSync": "Quotation saved -- its total will show once this syncs (see Sync Status). You're offline right now.",
   "quotation.fileExpense": "File Expense",
   "quotation.amountDeposited": "Amount Deposited by Farmer",
   "quotation.balanceDue": "Balance Due",

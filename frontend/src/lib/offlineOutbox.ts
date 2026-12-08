@@ -159,13 +159,26 @@ export async function getPendingEntries(): Promise<OutboxEntry[]> {
 }
 
 export async function updateEntry(seq: number, patch: Partial<OutboxEntry>): Promise<void> {
-  await withStore<void>(OUTBOX_STORE, "readwrite", (store) => {
-    const getReq = store.get(seq) as IDBRequest<OutboxEntry>;
-    getReq.onsuccess = () => {
-      if (getReq.result) store.put({ ...getReq.result, ...patch });
-    };
-    return getReq as unknown as IDBRequest<void>;
-  });
+  // One transaction, read then write -- NOT withStore (its promisifyRequest
+  // would overwrite an onsuccess handler set up here before it ever fires,
+  // which is exactly what silently dropped every status update this
+  // function tried to make, so an entry stayed "pending" forever and got
+  // resent on every later sync pass no matter how many times it actually
+  // succeeded -- only this module's own idempotency key kept that from
+  // creating a duplicate record each time).
+  const db = await openDb();
+  try {
+    const tx = db.transaction(OUTBOX_STORE, "readwrite");
+    const store = tx.objectStore(OUTBOX_STORE);
+    const existing = await promisifyRequest(store.get(seq) as IDBRequest<OutboxEntry | undefined>);
+    if (existing) store.put({ ...existing, ...patch });
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
   notify();
 }
 
