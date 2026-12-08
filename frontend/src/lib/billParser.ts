@@ -64,9 +64,29 @@ export interface ProductChoice {
 
 const TOTAL_LINE_WORDS = /\b(total|subtotal|grand total|sub total|amount payable|net amount|balance due|terms|bank)\b/i;
 
+// A supplier's own wording often runs a size straight into its unit with
+// no space ("63mmx4kg Pvc Pipe", confirmed on a real pipe-supplier
+// invoice), while the shop's own catalog spells the same product out
+// with spaces ("63mm X 4 KG"). Token-overlap matching only works once
+// both sides tokenize the same way, so a letter immediately touching a
+// digit (either direction: "63mm", "mm4") is split into separate tokens
+// before comparing -- this never affects a pure-digit or pure-letter
+// run, only the boundary between the two, so "mm" and "63" still come
+// out as their own tokens either way.
+//
+// The "x" dimension separator needs its own rule on top of that: in
+// "63mmx4kg", the generic digit boundary already splits the trailing
+// "x4" (x is a letter, 4 is a digit), but "mm" and "x" are both letters
+// so nothing separates them, leaving a stray "mmx" token that matches
+// neither the catalog's "mm" nor its "x". Since "x" immediately before a
+// digit is always this multiplier, not a letter that happens to start a
+// word, it's split off first.
 function normalize(s: string): string[] {
   return s
     .toLowerCase()
+    .replace(/([a-z])x(\d)/g, "$1 x $2")
+    .replace(/([a-z])(\d)/g, "$1 $2")
+    .replace(/(\d)([a-z])/g, "$1 $2")
     .replace(/[^a-z0-9\s]/g, " ")
     .split(/\s+/)
     .filter(Boolean);
