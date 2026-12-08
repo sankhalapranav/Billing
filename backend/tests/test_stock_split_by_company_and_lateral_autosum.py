@@ -1,4 +1,4 @@
-"""Two things the shop asked for after buying lateral pipe from two real
+"""Three things the shop asked for after buying lateral pipe from two real
 suppliers on the same day (Basant Agro Tech and Paragon Irrigation):
 
 1. The same catalog size bought from two different authorised companies
@@ -9,6 +9,10 @@ suppliers on the same day (Basant Agro Tech and Paragon Irrigation):
    never hand-typed when the bill's own product lines are themselves
    Lateral-category products -- it's summed straight from the real
    12mm/16mm variants actually bought (see routers/purchases.py).
+3. Empty stock doesn't show: a catalog size never actually bought gets no
+   row at all (not a permanent "0" filler line), and a size that WAS
+   bought but is now fully used up drops off Current Stock too -- it
+   still appears in Low Stock, where a zero balance is the warning.
 """
 from app.db import SessionLocal
 from app.models import Product, ProductCategory
@@ -69,12 +73,60 @@ def test_same_product_bought_from_two_companies_keeps_separate_balances(client):
     assert names[paragon] == "Paragon Irrigation Pvt Ltd"
 
 
-def test_untouched_product_still_lists_once_at_zero_balance(client):
+def test_untouched_product_is_not_listed_at_all(client):
     product_id = _lateral_product_id("12mm X 4 X 50cm X 2 Class")
-    rows = [r for r in client.get("/api/stock").json() if r["product_id"] == product_id]
-    assert len(rows) == 1
-    assert rows[0]["balance"] == 0
-    assert rows[0]["manufacturing_company_id"] is None
+    assert not [r for r in client.get("/api/stock").json() if r["product_id"] == product_id]
+    assert not [r for r in client.get("/api/stock/low").json() if r["product_id"] == product_id]
+
+
+def test_sold_out_to_zero_drops_off_current_stock_but_stays_on_low_stock(client):
+    supplier = client.post("/api/suppliers", json={"name": "Sold Out Supplier"}).json()["id"]
+    company = client.post("/api/manufacturing-companies", json={"name": "Sold Out Company"}).json()["id"]
+    product_id = _lateral_product_id("12mm X 4 X 60cm X 2 Class")
+
+    r1 = _purchase(
+        client, supplier, company, "SOLDOUT-IN",
+        items=[{"product_id": product_id, "quantity": 100, "rate_paise": 1000, "gst_pct": 5}],
+    )
+    assert r1.status_code == 200, r1.text
+    assert any(
+        r["product_id"] == product_id and r["manufacturing_company_id"] == company
+        for r in client.get("/api/stock").json()
+    )
+
+    farmer = client.post("/api/farmers", json={"name": "Sold Out Farmer", "mobile": "9811100099"}).json()
+    quote = client.post(
+        "/api/quotations",
+        json={
+            "farmer_id": farmer["id"],
+            "date": "2026-11-19",
+            "cgst_pct": 2.5,
+            "sgst_pct": 2.5,
+            "subsidy_pct": 0,
+            "manufacturing_company_id": company,
+            "items": [
+                {
+                    "product_id": product_id,
+                    "description": "Sold out test item",
+                    "quantity": 100,
+                    "unit": "m",
+                    "rate_paise": 1000,
+                    "sort_order": 0,
+                }
+            ],
+        },
+    ).json()
+    invoice_id = client.post(f"/api/quotations/{quote['id']}/convert-to-invoice").json()["invoice_id"]
+    assert invoice_id
+
+    current = [r for r in client.get("/api/stock").json() if r["product_id"] == product_id]
+    assert not current  # balance is now 0 -- drops off Current Stock
+    low = [
+        r
+        for r in client.get("/api/stock/low").json()
+        if r["product_id"] == product_id and r["manufacturing_company_id"] == company
+    ]
+    assert low and low[0]["balance"] == 0  # but still flagged as low/out of stock
 
 
 def test_lateral_component_quantity_is_summed_from_the_products_actually_bought(client):

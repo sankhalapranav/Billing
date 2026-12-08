@@ -13,37 +13,35 @@ router = APIRouter(prefix="/api/stock", tags=["stock"])
 LOW_STOCK_THRESHOLD = 10
 
 
-@router.get("")
-def current_stock(db: Session = Depends(get_db)):
-    """One row per product PER manufacturing company it's ever been
-    stocked against -- a size_spec bought from two different companies
-    (e.g. a 16mm lateral from both Basant and Paragon) shows as two
-    separate balances, never pooled into one, matching how the
-    regulatory Stock Book already keeps each company's figures apart.
-    Stock moved before this split existed (or an invoice/challan with no
-    company of its own) shows under company_id/company_name = None, its
-    own "unassigned" bucket rather than merged into a real company's row."""
+def _stocked_rows(db: Session) -> list[dict]:
+    """One row per (product, manufacturing company) that has actually had
+    at least one real stock movement -- a product still sitting unbought
+    in the catalog isn't "stock", so it gets no row at all here, in
+    Current Stock or in Low Stock, rather than a wall of zero/"Unassigned"
+    filler for every catalog size the shop has never purchased. A size
+    bought from two different companies (e.g. a 16mm lateral from both
+    Basant and Paragon) keeps two separate rows/balances here, never
+    pooled into one, matching how the regulatory Stock Book already keeps
+    each company's figures apart. A movement recorded before this split
+    existed (or an invoice/challan with no company of its own) groups
+    under manufacturing_company_id/name = None, its own "unassigned"
+    bucket rather than merged into a real company's balance."""
     products = {p.id: p for p in db.query(Product).filter(Product.is_active.is_(True)).all()}
     categories = {c.id: c for c in db.query(ProductCategory).all()}
     companies = {c.id: c.name for c in db.query(ManufacturingCompany).all()}
 
-    pairs = set(
+    pairs = (
         db.query(StockMovement.product_id, StockMovement.manufacturing_company_id)
         .filter(StockMovement.product_id.in_(products.keys()))
         .distinct()
         .all()
     )
-    # A product never purchased in yet still shows, at a zero balance --
-    # same as before this company split existed -- rather than vanishing
-    # from the list just because it has no stock movements at all.
-    moved_product_ids = {product_id for product_id, _ in pairs}
-    for product_id in products:
-        if product_id not in moved_product_ids:
-            pairs.add((product_id, None))
 
     out = []
     for product_id, company_id in pairs:
-        p = products[product_id]
+        p = products.get(product_id)
+        if p is None:
+            continue  # the product itself was deactivated since this movement was posted
         last = (
             db.query(StockMovement)
             .filter(
@@ -69,10 +67,18 @@ def current_stock(db: Session = Depends(get_db)):
     return out
 
 
+@router.get("")
+def current_stock(db: Session = Depends(get_db)):
+    """Only what's actually on hand -- a balance of exactly zero (fully
+    sold/delivered out) drops off this list rather than sitting on it as
+    permanent "0" clutter; it still shows up in Low Stock below, where a
+    zero balance is the warning, not noise."""
+    return [r for r in _stocked_rows(db) if abs(r["balance"]) > 1e-9]
+
+
 @router.get("/low")
 def low_stock(db: Session = Depends(get_db)):
-    rows = current_stock(db)
-    return [r for r in rows if r["balance"] < LOW_STOCK_THRESHOLD]
+    return [r for r in _stocked_rows(db) if r["balance"] < LOW_STOCK_THRESHOLD]
 
 
 @router.get("/companies-overview")
