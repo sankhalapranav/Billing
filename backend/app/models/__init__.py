@@ -21,7 +21,15 @@ from app.models.scheme_files import JointHolder, SchemeFile  # noqa: F401
 from app.models.required_document import RequiredDocumentType  # noqa: F401
 from app.models.design import Design, DesignComponent, DesignLine, DesignZone  # noqa: F401
 from app.models.catalog import BoqItem, Product, ProductCategory, ProductRate  # noqa: F401
-from app.models.billing import Invoice, InvoiceItem, Payment, Quotation, QuotationItem  # noqa: F401
+from app.models.billing import (  # noqa: F401
+    CashSale,
+    CashSaleItem,
+    Invoice,
+    InvoiceItem,
+    Payment,
+    Quotation,
+    QuotationItem,
+)
 from app.models.delivery_challan import DeliveryChallan, DeliveryChallanItem  # noqa: F401
 from app.models.voucher import Voucher  # noqa: F401
 from app.models.credit_debit_note import CreditDebitNote, CreditDebitNoteItem  # noqa: F401

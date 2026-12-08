@@ -17,6 +17,7 @@ import QuotationDrafting from "./pages/QuotationDrafting";
 import Quotations from "./pages/Quotations";
 import QuotationDetail from "./pages/QuotationDetail";
 import QuotationSettings from "./pages/QuotationSettings";
+import CashSale from "./pages/CashSale";
 import InvoiceDetail from "./pages/InvoiceDetail";
 import SchemeDashboard from "./pages/SchemeDashboard";
 import SchemeSettings from "./pages/SchemeSettings";
@@ -85,6 +86,7 @@ export default function App() {
               <Route path="/quotations" element={<Quotations />} />
               <Route path="/quotations/:id" element={<QuotationDetail />} />
               <Route path="/quotation-settings" element={<QuotationSettings />} />
+              <Route path="/cash-sale" element={<CashSale />} />
               <Route path="/invoices/:id" element={<InvoiceDetail />} />
               <Route path="/scheme-dashboard" element={<SchemeDashboard />} />
               <Route path="/purchase" element={<Purchase />} />

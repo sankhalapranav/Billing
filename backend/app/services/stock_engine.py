@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from app.models import DeliveryChallan, Invoice, Purchase, StockMovement
+from app.models import CashSale, DeliveryChallan, Invoice, Purchase, StockMovement
 from app.services.ledger import current_financial_year
 
 
@@ -71,6 +71,35 @@ def post_invoice_stock_out(db: Session, invoice: Invoice) -> None:
                 balance_after=balance,
                 financial_year=fy,
                 moved_at=invoice.date,
+            )
+        )
+    db.commit()
+
+
+def post_cash_sale_stock_out(db: Session, cash_sale: CashSale) -> None:
+    """A cash-and-carry line with no product_id (a one-off typed item,
+    e.g. a service charge) never touches stock -- only lines actually
+    picked from Products do. Not tied to any manufacturing company (a
+    counter sale of misc goods has none of its own), so this always posts
+    against the same null-company bucket legacy/unassigned stock already
+    uses, matching Invoice's own permissive (non-blocking) behavior
+    rather than Delivery Challan's stricter one."""
+    fy = current_financial_year()
+    for item in cash_sale.items:
+        if item.product_id is None:
+            continue
+        balance = _current_balance(db, item.product_id, None) - item.quantity
+        db.add(
+            StockMovement(
+                product_id=item.product_id,
+                manufacturing_company_id=None,
+                movement_type="out",
+                reference_type="cash_sale",
+                reference_id=cash_sale.id,
+                quantity=item.quantity,
+                balance_after=balance,
+                financial_year=fy,
+                moved_at=cash_sale.date,
             )
         )
     db.commit()

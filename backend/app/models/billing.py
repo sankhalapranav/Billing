@@ -150,6 +150,50 @@ class InvoiceItem(TimestampedBase):
     invoice: Mapped[Invoice] = relationship(back_populates="items")
 
 
+class CashSale(TimestampedBase):
+    """A walk-in, pay-now-take-now bill for miscellaneous products --
+    separate from Quotation/Invoice because it has no farmer, no scheme
+    file, and nothing owed afterwards (paid in full at the counter).
+    Customer details are a plain optional label, never a Farmer record."""
+
+    __tablename__ = "cash_sales"
+
+    bill_number: Mapped[str] = mapped_column(String, unique=True)
+    date: Mapped[str] = mapped_column(String)
+    customer_name: Mapped[str | None] = mapped_column(String, nullable=True)
+    customer_mobile: Mapped[str | None] = mapped_column(String, nullable=True)
+    payment_mode: Mapped[str] = mapped_column(String, default="Cash")
+    cgst_pct: Mapped[float] = mapped_column(Float, default=0.0)
+    sgst_pct: Mapped[float] = mapped_column(Float, default=0.0)
+    subtotal_paise: Mapped[int] = mapped_column(Integer, default=0)
+    cgst_paise: Mapped[int] = mapped_column(Integer, default=0)
+    sgst_paise: Mapped[int] = mapped_column(Integer, default=0)
+    total_paise: Mapped[int] = mapped_column(Integer, default=0)
+
+    items: Mapped[list["CashSaleItem"]] = relationship(
+        back_populates="cash_sale", cascade="all, delete-orphan", order_by="CashSaleItem.sort_order"
+    )
+
+
+class CashSaleItem(TimestampedBase):
+    __tablename__ = "cash_sale_items"
+
+    cash_sale_id: Mapped[int] = mapped_column(ForeignKey("cash_sales.id"))
+    # Null for a one-off typed line (e.g. a service charge or a product
+    # not worth catalogu-ing) -- present for a line picked from Products,
+    # which is also the only kind that moves stock (see
+    # stock_engine.post_cash_sale_stock_out).
+    product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id"), nullable=True)
+    description: Mapped[str] = mapped_column(String)
+    quantity: Mapped[float] = mapped_column(Float, default=0.0)
+    unit: Mapped[str] = mapped_column(String, default="No.")
+    rate_paise: Mapped[int] = mapped_column(Integer, default=0)
+    amount_paise: Mapped[int] = mapped_column(Integer, default=0)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+
+    cash_sale: Mapped[CashSale] = relationship(back_populates="items")
+
+
 class Payment(TimestampedBase):
     """One instalment a farmer pays toward an invoice -- genuinely new.
     Invoice.paid_paise/balance_paise existed before this (set at

@@ -13,6 +13,7 @@ from app.models import Base, IdempotencyRecord
 from app.routers import (
     auth,
     boq,
+    cash_sales,
     credit_debit_notes,
     crops,
     delivery_challans,
@@ -227,6 +228,7 @@ app.include_router(settings.router)
 app.include_router(vouchers.router)
 app.include_router(credit_debit_notes.router)
 app.include_router(delivery_challans.router)
+app.include_router(cash_sales.router)
 
 
 @app.get("/api/health")

@@ -544,6 +544,52 @@ class DeliveryChallanOut(ORMModel):
     items: list[DeliveryChallanItemOut] = []
 
 
+class CashSaleItemIn(BaseModel):
+    # Set only for a line picked from Products -- the only kind that
+    # moves stock (see stock_engine.post_cash_sale_stock_out). A free-
+    # typed line (no product_id) is priced and described on the spot.
+    product_id: int | None = None
+    description: str
+    quantity: float
+    unit: str = "No."
+    rate_paise: int = 0
+    sort_order: int = 0
+
+
+class CashSaleItemOut(CashSaleItemIn, ORMModel):
+    id: int
+    amount_paise: int
+
+
+class CashSaleIn(BaseModel):
+    date: str
+    customer_name: str | None = None
+    customer_mobile: str | None = None
+    payment_mode: str = "Cash"
+    # Defaults to the shop's Settings.default_cgst_pct/sgst_pct when left
+    # out, same as a Quotation -- freely overridable per bill (e.g. a
+    # bill made entirely of zero-rated items).
+    cgst_pct: float | None = None
+    sgst_pct: float | None = None
+    items: list[CashSaleItemIn] = []
+
+
+class CashSaleOut(ORMModel):
+    id: int
+    bill_number: str
+    date: str
+    customer_name: str | None
+    customer_mobile: str | None
+    payment_mode: str
+    cgst_pct: float
+    sgst_pct: float
+    subtotal_paise: int
+    cgst_paise: int
+    sgst_paise: int
+    total_paise: int
+    items: list[CashSaleItemOut] = []
+
+
 class DeliveryReconciliationLineOut(ORMModel):
     quotation_item_id: int
     product_id: int | None = None
@@ -672,6 +718,7 @@ class SettingsOut(ORMModel):
     invoice_prefix: str
     quotation_prefix: str
     delivery_challan_prefix: str
+    cash_sale_prefix: str
     ui_language: str
     bill_terms: str | None
     show_bank_details: bool
@@ -696,6 +743,7 @@ class SettingsIn(BaseModel):
     invoice_prefix: str | None = None
     quotation_prefix: str | None = None
     delivery_challan_prefix: str | None = None
+    cash_sale_prefix: str | None = None
     ui_language: str | None = None
     bill_terms: str | None = None
     show_bank_details: bool | None = None

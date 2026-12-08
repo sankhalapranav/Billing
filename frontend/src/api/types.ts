@@ -228,6 +228,33 @@ export interface ProductCategory {
   products: Product[];
 }
 
+export interface CashSaleItem {
+  id: number;
+  product_id: number | null;
+  description: string;
+  quantity: number;
+  unit: string;
+  rate_paise: number;
+  amount_paise: number;
+  sort_order: number;
+}
+
+export interface CashSale {
+  id: number;
+  bill_number: string;
+  date: string;
+  customer_name: string | null;
+  customer_mobile: string | null;
+  payment_mode: string;
+  cgst_pct: number;
+  sgst_pct: number;
+  subtotal_paise: number;
+  cgst_paise: number;
+  sgst_paise: number;
+  total_paise: number;
+  items: CashSaleItem[];
+}
+
 export interface QuotationSettings {
   id: number;
   terms_text: string | null;

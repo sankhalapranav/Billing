@@ -37,6 +37,7 @@ const GROUPS: NavGroup[] = [
     items: [
       { to: "/quotation-drafting", labelKey: "nav.quotationDrafting", icon: "🧾" },
       { to: "/quotations", labelKey: "nav.quotations", icon: "📋" },
+      { to: "/cash-sale", labelKey: "nav.cashSale", icon: "🛍️" },
       { to: "/quotation-settings", labelKey: "nav.quotationSettings", icon: "💲" },
       { to: "/print-documents", labelKey: "nav.printDocuments", icon: "🖨️" },
     ],

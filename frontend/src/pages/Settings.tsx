@@ -262,10 +262,17 @@ export default function Settings() {
               onChange={(e) => setSettings({ ...settings, delivery_challan_prefix: e.target.value })}
             />
           </div>
+          <div className="pk-field">
+            <label>Cash Bill Prefix</label>
+            <input
+              value={settings.cash_sale_prefix}
+              onChange={(e) => setSettings({ ...settings, cash_sale_prefix: e.target.value })}
+            />
+          </div>
         </div>
         <p style={{ fontSize: 11.5, color: "var(--pk-text-muted)", marginTop: 8 }}>
           Each prints as its own series, e.g. a Quotation Prefix of "QUO" numbers quotations QUO/2026-27/0001,
-          independently of the Tax Invoice and Delivery Challan series.
+          independently of the Tax Invoice, Delivery Challan and Cash Bill series.
         </p>
       </div>
 

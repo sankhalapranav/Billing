@@ -38,6 +38,10 @@ class Settings(TimestampedBase):
     # already-printed challan numbers keep looking the same after this
     # became configurable, not just a default dreamed up for new ones.
     delivery_challan_prefix: Mapped[str] = mapped_column(String, default="DC")
+    # Walk-in cash-and-carry bills for miscellaneous products -- its own
+    # series, same reasoning as the other three (never shares a prefix
+    # with Quotation/Invoice/Delivery Challan).
+    cash_sale_prefix: Mapped[str] = mapped_column(String, default="CASH")
     ui_language: Mapped[str] = mapped_column(String, default="mr")
     # Bill Format -- what prints at the foot of every Tax Invoice (the
     # reference app's own Bill Format screen), separate from

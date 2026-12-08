@@ -67,6 +67,16 @@ def next_delivery_challan_number(db: Session, fy_label: str, prefix: str = "DC")
     return f"{stub}{count + 1:04d}"
 
 
+def next_cash_sale_number(db: Session, prefix: str, fy_label: str) -> str:
+    from app.models import CashSale
+
+    stub = f"{prefix}/{fy_label}/"
+    count = (
+        db.query(func.count(CashSale.id)).filter(CashSale.bill_number.like(f"{stub}%")).scalar() or 0
+    )
+    return f"{stub}{count + 1:04d}"
+
+
 def next_voucher_number(db: Session, voucher_type: str, fy_label: str) -> str:
     from app.models import Voucher
 

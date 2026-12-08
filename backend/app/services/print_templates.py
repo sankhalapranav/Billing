@@ -11,6 +11,7 @@ import mimetypes
 from sqlalchemy.orm import Session
 
 from app.models import (
+    CashSale,
     Crop,
     DeliveryChallan,
     District,
@@ -512,6 +513,48 @@ def render_invoice(invoice: Invoice, db: Session) -> str:
 <div class="amount-in-words"><b>Amount in words:</b> {amount_in_words(invoice.total_paise, "en")}</div>
 {footer}
 {_signature_block_html()}
+</body></html>"""
+
+
+def render_cash_sale(cash_sale: CashSale, db: Session) -> str:
+    """A plain counter receipt -- no farmer, no scheme fields, paid in
+    full on the spot, so none of the Tax Invoice's balance/payment
+    machinery applies here."""
+    settings = db.query(Settings).first()
+
+    rows = "".join(
+        f"<tr><td>{i+1}</td><td>{item.description}</td><td class='right'>{item.quantity:g}</td>"
+        f"<td>{item.unit}</td><td class='right'>{rupees(item.rate_paise)}</td>"
+        f"<td class='right'>{rupees(item.amount_paise)}</td></tr>"
+        for i, item in enumerate(cash_sale.items)
+    )
+    customer_bits = [b for b in [cash_sale.customer_name, cash_sale.customer_mobile] if b]
+    customer_line = " · ".join(customer_bits) or "Walk-in customer"
+
+    return f"""<!doctype html><html><head><meta charset="utf-8">
+<title>Cash Bill {cash_sale.bill_number}</title>
+<style>{PRINT_CSS}</style></head><body>
+<div class="no-print">
+  <button class="btn" onclick="window.print()">Print</button>
+  <button class="btn" onclick="window.print()">Save PDF</button>
+</div>
+{shop_header_html(settings, f"CASH BILL — {cash_sale.bill_number}")}
+<table>
+<tr><td><b>Customer</b><br>{customer_line}</td>
+<td><b>Date</b><br>{cash_sale.date}</td>
+<td><b>Payment Mode</b><br>{cash_sale.payment_mode}</td></tr>
+</table>
+<table>
+<thead><tr><th>#</th><th>Item</th><th>Qty</th><th>Unit</th><th>Rate</th><th>Amount</th></tr></thead>
+<tbody>{rows}</tbody>
+</table>
+<table class="totals" style="width:260px;margin-left:auto;">
+<tr><td>Subtotal</td><td class="right">{rupees(cash_sale.subtotal_paise)}</td></tr>
+<tr><td>CGST ({cash_sale.cgst_pct:g}%)</td><td class="right">{rupees(cash_sale.cgst_paise)}</td></tr>
+<tr><td>SGST ({cash_sale.sgst_pct:g}%)</td><td class="right">{rupees(cash_sale.sgst_paise)}</td></tr>
+<tr><td><b>Total</b></td><td class="right"><b>{rupees(cash_sale.total_paise)}</b></td></tr>
+</table>
+<div class="terms" style="margin-top:14px;">Goods once sold will not be taken back or exchanged.</div>
 </body></html>"""
 
 
