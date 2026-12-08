@@ -13,6 +13,7 @@
     "@capacitor/android": "^9.1.1",
     "@capacitor/camera": "^9.0.0",
     "@capacitor/core": "^9.1.1",
+    "@capacitor/splash-screen": "^9.0.2",
     "@capgo/capacitor-native-biometric": "^9.0.0",
     "@fontsource/inter": "^5.3.1",
     "@tanstack/query-sync-storage-persister": "^5.108.6",

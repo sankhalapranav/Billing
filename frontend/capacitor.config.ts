@@ -20,6 +20,23 @@ const config: CapacitorConfig = {
   server: {
     url: 'https://pushkar-irrigation-5cgv.onrender.com',
     cleartext: false
+  },
+  plugins: {
+    // The free Render plan this backend runs on spins the service down
+    // after ~15 minutes idle; the first request after that wakes it back
+    // up, which can take 30-60s. Without this, Capacitor's own splash
+    // auto-hides almost immediately and that whole wait plays out as a
+    // blank/loading page served by Render itself underneath -- confirmed
+    // reported as "showing the render page" (it shouldn't). Keeping the
+    // branded native splash up (launchAutoHide: false) until
+    // nativeBootstrap.ts's own health-check round-trip actually succeeds
+    // means the shop only ever sees this app's own logo, never Render's.
+    SplashScreen: {
+      launchShowDuration: 0,
+      launchAutoHide: false,
+      backgroundColor: '#ffffffff',
+      androidScaleType: 'CENTER_INSIDE'
+    }
   }
 };
 

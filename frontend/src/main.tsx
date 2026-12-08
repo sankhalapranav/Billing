@@ -15,6 +15,7 @@ import "@fontsource/inter/800.css";
 import "./index.css";
 import "leaflet/dist/leaflet.css";
 import App from "./App.tsx";
+import { hideNativeSplashAfterFirstPaint } from "./lib/nativeSplash";
 
 // Narrow (phone) screens default to the sidebar closed -- it's an
 // off-canvas drawer there (see index.css's max-width: 860px block), not
@@ -30,3 +31,4 @@ createRoot(document.getElementById("root")!).render(
     <App />
   </StrictMode>
 );
+hideNativeSplashAfterFirstPaint();
