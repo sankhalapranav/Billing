@@ -108,6 +108,20 @@ def rupees(paise: int) -> str:
     return f"{paise / 100:,.2f}"
 
 
+def _round_off_to_nearest_rupee(paise: int) -> tuple[int, int]:
+    """(rounded_paise, round_off_paise) for a printed total -- Quotation/
+    Invoice totals are deliberately kept paise-exact everywhere they're
+    actually used (subsidy %, farmer payable, balance, GST summary, Tally
+    export: see quotation_engine.py's docstring, validated against the
+    reference recording's own printed example, which itself carries paise
+    on its Grand Total). Only the printed page rounds to a whole rupee,
+    the way a real tax invoice's own "Round Off" line does -- this was
+    previously hardcoded to "0.00" regardless of the actual total, which
+    was simply wrong whenever the total wasn't already a whole rupee."""
+    rounded = round(paise / 100) * 100
+    return rounded, rounded - paise
+
+
 def logo_data_uri(settings: Settings | None) -> str | None:
     """The shop's uploaded logo (Settings -> Shop Logo) as a base64 data
     URI, so a printed or Saved-as-PDF document is fully self-contained --
@@ -370,6 +384,7 @@ def render_quotation(quotation: Quotation, db: Session) -> str:
         )
 
     item_rows, fixed_total, fitting_total = _item_sections_html(quotation.items)
+    quotation_rounded_total, quotation_round_off = _round_off_to_nearest_rupee(quotation.grand_total_paise)
 
     from app.models import QuotationSettings
 
@@ -415,15 +430,15 @@ def render_quotation(quotation: Quotation, db: Session) -> str:
 <tr><td colspan="4"></td><td>Total Amt.</td><td class="right">{rupees(quotation.subtotal_paise)}</td></tr>
 <tr><td colspan="4"></td><td>CGST ({quotation.cgst_pct:g}%)</td><td class="right">{rupees(quotation.cgst_paise)}</td></tr>
 <tr><td colspan="4"></td><td>SGST ({quotation.sgst_pct:g}%)</td><td class="right">{rupees(quotation.sgst_paise)}</td></tr>
-<tr><td colspan="4"></td><td>Round Off</td><td class="right">0.00</td></tr>
-<tr><td colspan="4"></td><td><b>Grand Total</b></td><td class="right"><b>{rupees(quotation.grand_total_paise)}</b></td></tr>
+<tr><td colspan="4"></td><td>Round Off</td><td class="right">{rupees(quotation_round_off)}</td></tr>
+<tr><td colspan="4"></td><td><b>Grand Total</b></td><td class="right"><b>{rupees(quotation_rounded_total)}</b></td></tr>
 {f'<tr><td colspan="4"></td><td>Govt. Indicative Cost</td><td class="right">{rupees(quotation.indicative_cost_paise)}</td></tr>' if quotation.indicative_cost_paise else ''}
 <tr><td colspan="4"></td><td>Subsidy ({quotation.subsidy_pct:g}%{' · capped at Indicative Cost' if quotation.subsidy_capped else ''})</td><td class="right">{rupees(quotation.subsidy_paise)}</td></tr>
 {f'<tr><td colspan="4"></td><td>File Expense</td><td class="right">{rupees(quotation.file_expense_paise)}</td></tr>' if quotation.file_expense_paise else ''}
 <tr><td colspan="4"></td><td><b>Farmer Payable</b></td><td class="right"><b>{rupees(quotation.farmer_payable_paise)}</b></td></tr>
 {f'<tr><td colspan="4"></td><td>Deposited by Farmer</td><td class="right">{rupees(quotation.amount_deposited_paise)}</td></tr><tr><td colspan="4"></td><td><b>Balance Due</b></td><td class="right"><b>{rupees(quotation.farmer_payable_paise - quotation.amount_deposited_paise)}</b></td></tr>' if quotation.amount_deposited_paise else ''}
 </table>
-<div class="amount-in-words"><b>Amount in words:</b> {amount_in_words(quotation.grand_total_paise, "en")}</div>
+<div class="amount-in-words"><b>Amount in words:</b> {amount_in_words(quotation_rounded_total, "en")}</div>
 <div class="terms">{terms_html}</div>
 {_signature_block_html()}
 </body></html>"""
@@ -458,6 +473,7 @@ def render_invoice(invoice: Invoice, db: Session) -> str:
     batch_numbers = invoice_batch_numbers(invoice)
     cgst_pct = round(invoice.cgst_paise * 100 / invoice.subtotal_paise, 2) if invoice.subtotal_paise else 0.0
     sgst_pct = round(invoice.sgst_paise * 100 / invoice.subtotal_paise, 2) if invoice.subtotal_paise else 0.0
+    invoice_rounded_total, invoice_round_off = _round_off_to_nearest_rupee(invoice.total_paise)
 
     footer = ""
     if settings and settings.bill_terms:
@@ -506,11 +522,11 @@ def render_invoice(invoice: Invoice, db: Session) -> str:
 <tr><td colspan="4"></td><td>Total Amt.</td><td class="right">{rupees(invoice.subtotal_paise)}</td></tr>
 <tr><td colspan="4"></td><td>CGST ({cgst_pct:g}%)</td><td class="right">{rupees(invoice.cgst_paise)}</td></tr>
 <tr><td colspan="4"></td><td>SGST ({sgst_pct:g}%)</td><td class="right">{rupees(invoice.sgst_paise)}</td></tr>
-<tr><td colspan="4"></td><td>Round Off</td><td class="right">0.00</td></tr>
-<tr><td colspan="4"></td><td><b>Grand Total</b></td><td class="right"><b>{rupees(invoice.total_paise)}</b></td></tr>
-<tr><td colspan="4"></td><td>Balance Due</td><td class="right">{rupees(invoice.balance_paise)}</td></tr>
+<tr><td colspan="4"></td><td>Round Off</td><td class="right">{rupees(invoice_round_off)}</td></tr>
+<tr><td colspan="4"></td><td><b>Grand Total</b></td><td class="right"><b>{rupees(invoice_rounded_total)}</b></td></tr>
+<tr><td colspan="4"></td><td>Balance Due</td><td class="right">{rupees(invoice.balance_paise + invoice_round_off)}</td></tr>
 </table>
-<div class="amount-in-words"><b>Amount in words:</b> {amount_in_words(invoice.total_paise, "en")}</div>
+<div class="amount-in-words"><b>Amount in words:</b> {amount_in_words(invoice_rounded_total, "en")}</div>
 {footer}
 {_signature_block_html()}
 </body></html>"""
