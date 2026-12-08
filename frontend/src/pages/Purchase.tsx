@@ -4,11 +4,25 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { CompanyPicker } from "../components/CompanyPicker";
 import { SupplierPicker } from "../components/SupplierPicker";
+import { ScanBillPanel } from "../components/ScanBillPanel";
+import type { ParsedBill } from "../lib/billParser";
 import { currentFinancialYear, financialYearOptions } from "../utils/fiscalYear";
 import type { ProductCategory } from "../api/types";
 
 type Category = { code: string; label: string; bis_note: string | null; unit: string; group: string };
-type StockInRow = { product_id: number | ""; quantity: string; rate_paise: string; gst_pct: string; batch_no: string };
+type StockInRow = {
+  product_id: number | "";
+  quantity: string;
+  rate_paise: string;
+  gst_pct: string;
+  batch_no: string;
+  // Set only for a row pre-filled by ScanBillPanel that OCR couldn't
+  // confidently match to a real product -- shown under the dropdown so
+  // the operator knows what the bill actually said while picking one by
+  // hand. Never sent to the backend (save() below only maps the fields
+  // the API actually accepts).
+  ocrHint?: string;
+};
 
 function qty(n: number) {
   if (!n) return "—";
@@ -441,6 +455,7 @@ function AddBillForm({
   const [stockRows, setStockRows] = useState<StockInRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const settingsQuery = useQuery({ queryKey: ["settings"], queryFn: () => api.get<any>("/api/settings") });
 
   // The Lateral BIS-category total is never typed by hand here -- it's
   // summed straight from whatever Lateral-category product rows are
@@ -471,6 +486,27 @@ function AddBillForm({
 
   function addStockRow() {
     setStockRows([...stockRows, { product_id: "", quantity: "", rate_paise: "", gst_pct: "", batch_no: "" }]);
+  }
+
+  const productChoices = productCategories.flatMap((cat) =>
+    cat.products.map((p) => ({ id: p.id, label: `${cat.name} — ${p.size_spec}` }))
+  );
+
+  function handleScanned(parsed: ParsedBill) {
+    if (parsed.billNo && !billNo) setBillNo(parsed.billNo);
+    if (parsed.billDate) setBillDate(parsed.billDate);
+    const newRows: StockInRow[] = parsed.items.map((item) => {
+      const product = item.matchedProductId ? productById.get(item.matchedProductId) : undefined;
+      return {
+        product_id: item.matchedProductId ?? "",
+        quantity: item.quantity != null ? String(item.quantity) : "",
+        rate_paise: item.ratePaise != null ? String(item.ratePaise / 100) : "",
+        gst_pct: product?.gst_pct ? String(product.gst_pct) : "",
+        batch_no: "",
+        ocrHint: item.matchedProductId ? undefined : item.description,
+      };
+    });
+    setStockRows([...stockRows, ...newRows]);
   }
 
   function updateStockRow(i: number, patch: Partial<StockInRow>) {
@@ -531,6 +567,13 @@ function AddBillForm({
 
   return (
     <div style={{ marginTop: 14, borderTop: "1px solid var(--pk-border)", paddingTop: 14 }}>
+      <ScanBillPanel
+        products={productChoices}
+        suppliers={suppliers}
+        shopGstin={settingsQuery.data?.gstin}
+        onParsed={handleScanned}
+        onSupplierDetected={(id) => setSupplierId(id)}
+      />
       <div className="pk-field-grid">
         <SupplierPicker suppliers={suppliers} value={supplierId} onChange={setSupplierId} />
         <div className="pk-field">
@@ -641,6 +684,11 @@ function AddBillForm({
                         </optgroup>
                       ))}
                     </select>
+                    {row.ocrHint && !row.product_id && (
+                      <div style={{ fontSize: 10.5, color: "var(--pk-text-muted)", marginTop: 2 }}>
+                        {t("scanBill.ocrRead", { text: row.ocrHint })}
+                      </div>
+                    )}
                   </td>
                   <td>
                     <input
