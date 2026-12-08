@@ -34,5 +34,6 @@ from app.models.stock import (  # noqa: F401
     StockMovement,
     Supplier,
 )
+from app.models.sync import IdempotencyRecord  # noqa: F401
 
 __all__ = ["Base"]

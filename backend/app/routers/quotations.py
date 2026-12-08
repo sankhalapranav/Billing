@@ -22,6 +22,7 @@ from app.models import (
 from app.schemas import QuotationIn, QuotationItemIn, QuotationOut
 from app.services import pipe_lookup
 from app.services.catalog_lookup import find_lateral_product, find_product
+from app.services.conflict import check_not_modified_since
 from app.services.lateral_rule import enforce_lateral_size
 from app.services.ledger import current_financial_year
 from app.services.numbering import next_invoice_number, next_quotation_number, next_scheme_file_number
@@ -196,10 +197,13 @@ def get_quotation(quotation_id: int, db: Session = Depends(get_db)):
 
 
 @router.put("/{quotation_id}", response_model=QuotationOut)
-def update_quotation(quotation_id: int, payload: QuotationIn, db: Session = Depends(get_db)):
+def update_quotation(quotation_id: int, payload: QuotationIn, expected_updated_at: str | None = None, db: Session = Depends(get_db)):
     quotation = db.get(Quotation, quotation_id)
     if not quotation:
         raise HTTPException(404, "Quotation not found")
+    check_not_modified_since(
+        quotation.updated_at, expected_updated_at, QuotationOut.model_validate(quotation).model_dump(mode="json")
+    )
     data = payload.model_dump()
     items_data = data.pop("items")
     data["lateral_size"] = enforce_lateral_size(data.get("area_ha"), data.get("lateral_size"))

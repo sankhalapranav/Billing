@@ -72,6 +72,9 @@ class FarmerIn(BaseModel):
 
 class FarmerOut(FarmerIn, ORMModel):
     id: int
+    # The offline outbox's own conflict check sends this straight back as
+    # expected_updated_at on its next PUT -- see app/services/conflict.py.
+    updated_at: datetime
 
 
 # ---- Land parcel ----
@@ -449,6 +452,9 @@ class QuotationOut(ORMModel):
     farmer_payable_paise: int
     status: str
     items: list[QuotationItemOut] = []
+    # The offline outbox's own conflict check sends this straight back as
+    # expected_updated_at on its next PUT -- see app/services/conflict.py.
+    updated_at: datetime
 
 
 # ---- Invoice ----

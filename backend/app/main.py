@@ -2,13 +2,14 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.exc import IntegrityError
 
 from app.db import SessionLocal, engine, run_light_migrations
-from app.models import Base
+from app.models import Base, IdempotencyRecord
 from app.routers import (
     auth,
     boq,
@@ -64,6 +65,70 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="Pushkar Irrigation", lifespan=lifespan)
+
+
+# Registered before require_session (below), which in turn is registered
+# before CORSMiddleware (further below) -- Starlette wraps middleware in
+# reverse of add order (the last one added runs first), so execution
+# order per request is CORS -> require_session -> this one -> the route.
+# Running after require_session means an unauthenticated retry never
+# consumes or checks an idempotency key; running before the route means
+# a replayed write never re-executes it.
+#
+# Lets the offline outbox (frontend/src/lib/offlineOutbox.ts) safely
+# resend a queued write it isn't sure actually reached the server (the
+# connection could have dropped after the server committed but before
+# the client read the reply) without applying it twice -- a numbered
+# document created twice, or a stock decrement posted twice, from one
+# real offline action. Opt-in: a request with no Idempotency-Key header
+# behaves exactly as it always has, so every existing caller (the normal
+# online case) is unaffected.
+@app.middleware("http")
+async def idempotency_guard(request: Request, call_next):
+    key = request.headers.get("idempotency-key")
+    if not key or request.method not in ("POST", "PUT", "PATCH", "DELETE"):
+        return await call_next(request)
+
+    db = SessionLocal()
+    try:
+        existing = db.query(IdempotencyRecord).filter_by(key=key).first()
+        if existing:
+            return Response(
+                content=existing.response_body,
+                status_code=existing.response_status,
+                media_type=existing.response_content_type,
+            )
+
+        response = await call_next(request)
+        if response.status_code >= 400:
+            # Not cached -- a failed attempt (validation error, 404, etc.)
+            # should be free to actually retry, not play back the same
+            # failure forever.
+            return response
+
+        body = b"".join([chunk async for chunk in response.body_iterator])
+        try:
+            db.add(
+                IdempotencyRecord(
+                    key=key,
+                    method=request.method,
+                    path=request.url.path,
+                    response_status=response.status_code,
+                    response_body=body.decode("utf-8"),
+                    response_content_type=response.headers.get("content-type", "application/json"),
+                )
+            )
+            db.commit()
+        except IntegrityError:
+            # Two requests with the same key raced each other -- the
+            # first one through already recorded it; this one's own
+            # route already ran and committed its own side effects once,
+            # which is the real guarantee this middleware exists for, so
+            # let this response through rather than erroring on it.
+            db.rollback()
+        return Response(content=body, status_code=response.status_code, media_type=response.headers.get("content-type"))
+    finally:
+        db.close()
 
 
 # Registered before CORSMiddleware below so that middleware ends up

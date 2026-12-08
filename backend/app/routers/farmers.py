@@ -10,6 +10,7 @@ from app.models import District, Farmer, FarmerDocument, Invoice, Payment, Quota
 from app.routers.auth import current_user
 from app.schemas import FarmerIn, FarmerOut
 from app.services.application_receipt_parser import extract_pdf_text, parse_mahadbt_application_receipt
+from app.services.conflict import check_not_modified_since
 
 router = APIRouter(prefix="/api/farmers", tags=["farmers"])
 
@@ -181,10 +182,11 @@ def get_farmer(farmer_id: int, db: Session = Depends(get_db)):
 
 
 @router.put("/{farmer_id}", response_model=FarmerOut)
-def update_farmer(farmer_id: int, payload: FarmerIn, db: Session = Depends(get_db)):
+def update_farmer(farmer_id: int, payload: FarmerIn, expected_updated_at: str | None = None, db: Session = Depends(get_db)):
     farmer = db.get(Farmer, farmer_id)
     if not farmer:
         raise HTTPException(404, "Farmer not found")
+    check_not_modified_since(farmer.updated_at, expected_updated_at, FarmerOut.model_validate(farmer).model_dump(mode="json"))
     for k, v in payload.model_dump().items():
         setattr(farmer, k, v)
     db.commit()
