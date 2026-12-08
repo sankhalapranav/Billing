@@ -124,6 +124,36 @@ def _open_app_window(url: str) -> subprocess.Popen | None:
     return None
 
 
+def _shell_folder(name: str, fallback: Path) -> Path:
+    # See setup_app.py's own copy of this (duplicated rather than shared,
+    # since each is frozen as its own independent PyInstaller --onefile
+    # .exe) for the full story: %USERPROFILE%\Desktop is wrong whenever
+    # OneDrive's "Known Folder Move" has redirected it elsewhere (the
+    # default on most Windows 11 PCs set up with a Microsoft account) --
+    # this registry value is what Explorer itself actually uses, so
+    # uninstall removes the shortcut from wherever it really is.
+    try:
+        import importlib
+
+        winreg = importlib.import_module("winreg")
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER,
+            r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders",
+        ) as key:
+            raw, _ = winreg.QueryValueEx(key, name)
+        # ntpath specifically -- see setup_app.py's own copy of this for why
+        # (os.path.expandvars silently no-ops on Windows' %VAR% syntax when
+        # run on a non-Windows host).
+        import ntpath
+
+        expanded = ntpath.expandvars(raw)
+        if expanded:
+            return Path(expanded)
+    except Exception:
+        pass
+    return fallback
+
+
 def _cloud_is_awake(url: str) -> bool:
     try:
         with urllib.request.urlopen(url.rstrip("/") + "/api/health", timeout=4) as resp:
@@ -320,18 +350,14 @@ def _uninstall() -> None:
     except Exception:
         pass
 
-    start_menu_dir = (
-        Path(os.environ.get("APPDATA", str(Path.home())))
-        / "Microsoft"
-        / "Windows"
-        / "Start Menu"
-        / "Programs"
-        / "Pushkar Irrigation"
-    )
+    start_menu_dir = _shell_folder(
+        "Programs",
+        Path(os.environ.get("APPDATA", str(Path.home()))) / "Microsoft" / "Windows" / "Start Menu" / "Programs",
+    ) / "Pushkar Irrigation"
     shutil.rmtree(start_menu_dir, ignore_errors=True)
 
-    desktop_link = Path(os.environ.get("USERPROFILE", str(Path.home()))) / "Desktop" / "Pushkar Irrigation.lnk"
-    desktop_link.unlink(missing_ok=True)
+    desktop_dir = _shell_folder("Desktop", Path(os.environ.get("USERPROFILE", str(Path.home()))) / "Desktop")
+    (desktop_dir / "Pushkar Irrigation.lnk").unlink(missing_ok=True)
 
     # This very .exe is running from inside the install directory, so it
     # can't delete that directory (or itself) while still executing. Hand

@@ -110,12 +110,49 @@ def _install_dir() -> Path:
     return root / "Programs" / "PushkarIrrigation"
 
 
+def _shell_folder(name: str, fallback: Path) -> Path:
+    # %USERPROFILE%\Desktop (or the equivalent guess for Start Menu\
+    # Programs) is wrong whenever that folder has actually been relocated
+    # -- most commonly OneDrive's "Known Folder Move" feature, which is on
+    # by default for most Windows 11 PCs set up with a Microsoft account
+    # and moves Desktop under %USERPROFILE%\OneDrive\Desktop instead.
+    # Confirmed the actual cause of a real "the installer says it worked
+    # but no shortcut ever shows up" report: the .lnk was being written to
+    # the old, un-redirected path, which isn't what File Explorer (or the
+    # real Desktop on screen) shows any more. This registry value is what
+    # Explorer itself reads for the same thing, so it reflects any such
+    # redirection correctly; falls back to the plain guess if the key or
+    # value is ever missing (never actually observed, but cheap to guard).
+    try:
+        winreg = importlib.import_module("winreg")
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER,
+            r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders",
+        ) as key:
+            raw, _ = winreg.QueryValueEx(key, name)
+        # ntpath specifically (not the plain os.path alias) -- the stored
+        # value always uses Windows' %VAR% syntax regardless of which OS
+        # this happens to run on, and only ntpath.expandvars understands
+        # that syntax (os.path.expandvars silently no-ops on it on a
+        # non-Windows host, e.g. this project's own Linux dev sandbox).
+        import ntpath
+
+        expanded = ntpath.expandvars(raw)
+        if expanded:
+            return Path(expanded)
+    except Exception:
+        pass
+    return fallback
+
+
 def _start_menu_dir() -> Path:
-    return Path(os.environ.get("APPDATA", str(Path.home()))) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / APP_NAME
+    fallback = Path(os.environ.get("APPDATA", str(Path.home()))) / "Microsoft" / "Windows" / "Start Menu" / "Programs"
+    return _shell_folder("Programs", fallback) / APP_NAME
 
 
 def _desktop_dir() -> Path:
-    return Path(os.environ.get("USERPROFILE", str(Path.home()))) / "Desktop"
+    fallback = Path(os.environ.get("USERPROFILE", str(Path.home()))) / "Desktop"
+    return _shell_folder("Desktop", fallback)
 
 
 def _create_shortcut(link_path: Path, target: Path, icon: Path, workdir: Path) -> None:
