@@ -1,7 +1,8 @@
 // Top-level build file where you can add configuration options common to all sub-projects/modules.
 
 buildscript {
-    
+    ext.kotlinVersion = '2.0.21'
+
     repositories {
         google()
         mavenCentral()
@@ -9,6 +10,7 @@ buildscript {
     dependencies {
         classpath 'com.android.tools.build:gradle:8.13.0'
         classpath 'com.google.gms:google-services:4.4.4'
+        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlinVersion"
 
         // NOTE: Do not place your application dependencies here; they belong
         // in the individual module build.gradle files
@@ -21,6 +23,26 @@ allprojects {
     repositories {
         google()
         mavenCentral()
+    }
+}
+
+// Some Capacitor plugin modules (e.g. @capacitor/camera, which this app
+// uses for Scan Bill's live-camera capture) ship real Kotlin source and
+// their own `kotlin { jvmToolchain(...) }` config block, but never apply
+// the Kotlin Android plugin themselves within that build.gradle -- so
+// without this, Gradle fails evaluating that module with "Could not find
+// method kotlin() ... of type org.gradle.api.Project" the moment such a
+// plugin is added to the project (confirmed: broke this app's Android CI
+// build the moment @capacitor/camera was added, silently -- nothing
+// re-ran the native build again until this was tracked down). Applying
+// the Kotlin Android plugin here, to every "capacitor-*" subproject,
+// fixes this for whichever Capacitor plugin needs it, present or future,
+// without editing that plugin's own build.gradle under node_modules
+// (unversioned, reinstalled fresh on every checkout, so a fix there
+// could never be committed or survive a reinstall anyway).
+subprojects { subproject ->
+    if (subproject.name.startsWith('capacitor-')) {
+        subproject.apply plugin: 'org.jetbrains.kotlin.android'
     }
 }
 
