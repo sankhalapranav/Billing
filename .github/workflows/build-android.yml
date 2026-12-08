@@ -79,6 +79,23 @@ jobs:
       - name: Point the Gradle project at the SDK
         run: echo "sdk.dir=$ANDROID_HOME" > frontend/android/local.properties
 
+      - name: Use a stable debug signing key
+        # Gradle's debug build type auto-generates ~/.android/debug.keystore
+        # the first time it's needed if one doesn't already exist -- harmless
+        # on a real dev machine (it's generated once and reused forever
+        # after), but this runner is a fresh VM every single run, so without
+        # this step every build got its own random signature. Android treats
+        # two APKs of the same app with different signatures as unrelated
+        # packages: installing a newer build over an older one silently
+        # failed ("package conflicts with an existing package"), which is
+        # why a phone with an older build installed saw no update (and no
+        # launcher icon change) at all. frontend/android/debug.keystore is
+        # committed to the repo specifically so every build -- past and
+        # future -- shares the same key and installs as a clean update.
+        run: |
+          mkdir -p ~/.android
+          cp frontend/android/debug.keystore ~/.android/debug.keystore
+
       - name: Build debug APK
         working-directory: frontend/android
         run: ./gradlew assembleDebug --no-daemon
@@ -112,11 +129,12 @@ jobs:
             Download **app-debug.apk** below, copy it to your Android
             phone, and open it to install (you'll need to allow
             "install from this source" once, since this isn't published
-            on the Play Store).
+            on the Play Store). If you already have an older build
+            installed, this installs over it as a normal update -- no
+            need to uninstall first.
 
-            Before opening the app: on your shop computer, open Pushkar
-            Irrigation, go to Settings, and find the address under
-            "Phone App" -- the app will ask for it the first time it
-            opens. Your phone and the shop computer need to be on the
-            same WiFi network.
+            Open the app and sign in with the same username and
+            password you use on the shop computer. Farmers, quotations,
+            invoices and stock are shared automatically -- no setup, no
+            WiFi requirement, no address to type in.
           generate_release_notes: true
