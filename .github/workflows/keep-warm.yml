@@ -1,0 +1,28 @@
+name: Keep cloud backend warm
+
+# Render's free plan spins the backend down after a period with no
+# traffic, and the first request after that needs 30-60s to cold-start it
+# back up -- during which Render itself serves its own "waking up" page
+# instead of our app (see desktop_app.py's own CLOUD_URL and its
+# _wait_for_cloud_to_wake, added specifically to cope with that there).
+# A ping often enough to outrun Render's own idle timeout keeps the
+# instance warm essentially all the time, so every real visit -- desktop
+# app, Android app, or a plain browser -- lands on the real login screen
+# immediately instead of waiting out a cold start.
+#
+# Scheduled workflows only ever run the copy of this file committed to
+# the repository's default branch, regardless of what's on other
+# branches, so this one only takes effect once merged/copied to main.
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping /api/health
+        run: |
+          curl -fsS --max-time 60 https://pushkar-irrigation-5cgv.onrender.com/api/health
