@@ -3,7 +3,18 @@ from fastapi.responses import HTMLResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import BoqItem, CreditDebitNote, Purchase, PurchaseComponentItem, PurchaseItem, Settings, Supplier, Voucher
+from app.models import (
+    BoqItem,
+    CreditDebitNote,
+    Product,
+    ProductCategory,
+    Purchase,
+    PurchaseComponentItem,
+    PurchaseItem,
+    Settings,
+    Supplier,
+    Voucher,
+)
 from app.schemas import (
     GstrFilingIn,
     OpeningBalancesIn,
@@ -158,6 +169,32 @@ def create_purchase(payload: PurchaseIn, db: Session = Depends(get_db)):
     for item in items_data:
         amount = round(item["quantity"] * item["rate_paise"])
         db.add(PurchaseItem(purchase_id=purchase.id, amount_paise=amount, **item))
+
+    # The Lateral BIS-category quantity is never hand-typed once this
+    # same bill's own product lines are themselves Lateral-category
+    # products (ProductCategory.component_category == "lateral") --
+    # summing the exact 12mm/16mm variants actually bought here is
+    # strictly more accurate than a separately hand-added total, and
+    # matches this module's "stock is a derived ledger" rule (see
+    # stock_engine.py's own docstring). Left as whatever was typed when
+    # this bill has no such product lines at all (e.g. a historical bill
+    # entered without using the product rows below).
+    lateral_category_ids = {
+        row[0] for row in db.query(ProductCategory.id).filter(ProductCategory.component_category == "lateral").all()
+    }
+    if lateral_category_ids:
+        product_ids = {item["product_id"] for item in items_data}
+        category_id_by_product_id = dict(
+            db.query(Product.id, Product.category_id).filter(Product.id.in_(product_ids)).all()
+        )
+        lateral_total = sum(
+            item["quantity"]
+            for item in items_data
+            if category_id_by_product_id.get(item["product_id"]) in lateral_category_ids
+        )
+        if lateral_total:
+            component_quantities["lateral"] = lateral_total
+
     for code, qty in component_quantities.items():
         if code in BIS_CATEGORY_CODES and qty:
             db.add(PurchaseComponentItem(purchase_id=purchase.id, category_code=code, quantity=qty))

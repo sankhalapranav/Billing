@@ -55,6 +55,18 @@ class StockMovement(TimestampedBase):
     __tablename__ = "stock_movements"
 
     product_id: Mapped[int] = mapped_column(ForeignKey("products.id"))
+    # Which authorised company this stock is held against -- a shop
+    # selling the "same" catalog variant sourced from two different
+    # manufacturers (e.g. a 16mm lateral bought from both Basant and
+    # Paragon) keeps their balances separate, never pooled into one
+    # number, matching how the regulatory Stock Book is already kept
+    # one-per-company. Null for stock moved before this field existed,
+    # or for an invoice/challan with no company of its own -- that
+    # legacy/unassigned stock is its own bucket, never silently merged
+    # into a real company's balance.
+    manufacturing_company_id: Mapped[int | None] = mapped_column(
+        ForeignKey("manufacturing_companies.id"), nullable=True
+    )
     movement_type: Mapped[str] = mapped_column(String)  # in / out
     reference_type: Mapped[str] = mapped_column(String)  # purchase / invoice / adjustment
     reference_id: Mapped[int | None] = mapped_column(Integer, nullable=True)

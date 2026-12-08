@@ -15,16 +15,45 @@ LOW_STOCK_THRESHOLD = 10
 
 @router.get("")
 def current_stock(db: Session = Depends(get_db)):
-    products = db.query(Product).filter(Product.is_active.is_(True)).all()
+    """One row per product PER manufacturing company it's ever been
+    stocked against -- a size_spec bought from two different companies
+    (e.g. a 16mm lateral from both Basant and Paragon) shows as two
+    separate balances, never pooled into one, matching how the
+    regulatory Stock Book already keeps each company's figures apart.
+    Stock moved before this split existed (or an invoice/challan with no
+    company of its own) shows under company_id/company_name = None, its
+    own "unassigned" bucket rather than merged into a real company's row."""
+    products = {p.id: p for p in db.query(Product).filter(Product.is_active.is_(True)).all()}
+    categories = {c.id: c for c in db.query(ProductCategory).all()}
+    companies = {c.id: c.name for c in db.query(ManufacturingCompany).all()}
+
+    pairs = set(
+        db.query(StockMovement.product_id, StockMovement.manufacturing_company_id)
+        .filter(StockMovement.product_id.in_(products.keys()))
+        .distinct()
+        .all()
+    )
+    # A product never purchased in yet still shows, at a zero balance --
+    # same as before this company split existed -- rather than vanishing
+    # from the list just because it has no stock movements at all.
+    moved_product_ids = {product_id for product_id, _ in pairs}
+    for product_id in products:
+        if product_id not in moved_product_ids:
+            pairs.add((product_id, None))
+
     out = []
-    for p in products:
+    for product_id, company_id in pairs:
+        p = products[product_id]
         last = (
             db.query(StockMovement)
-            .filter(StockMovement.product_id == p.id)
+            .filter(
+                StockMovement.product_id == product_id,
+                StockMovement.manufacturing_company_id == company_id,
+            )
             .order_by(StockMovement.id.desc())
             .first()
         )
-        category = db.get(ProductCategory, p.category_id)
+        category = categories.get(p.category_id)
         out.append(
             {
                 "product_id": p.id,
@@ -32,8 +61,11 @@ def current_stock(db: Session = Depends(get_db)):
                 "size_spec": p.size_spec,
                 "unit": p.unit,
                 "balance": last.balance_after if last else 0.0,
+                "manufacturing_company_id": company_id,
+                "manufacturing_company_name": companies.get(company_id),
             }
         )
+    out.sort(key=lambda r: (r["manufacturing_company_name"] or "", r["category"], r["size_spec"]))
     return out
 
 
@@ -98,8 +130,21 @@ def stock_book_csv(company_id: int, financial_year: str | None = None, db: Sessi
 
 
 @router.get("/ledger")
-def stock_ledger(product_id: int, financial_year: str | None = None, db: Session = Depends(get_db)):
+def stock_ledger(
+    product_id: int,
+    manufacturing_company_id: int | None = None,
+    financial_year: str | None = None,
+    db: Session = Depends(get_db),
+):
+    """manufacturing_company_id is optional but should normally be given:
+    balance_after is a running total within one company's own bucket (see
+    StockMovement.manufacturing_company_id), so without it this mixes two
+    companies' separately-running balances into one id-ordered list,
+    where balance_after would jump around rather than read as one real
+    ledger."""
     q = db.query(StockMovement).filter(StockMovement.product_id == product_id)
+    if manufacturing_company_id is not None:
+        q = q.filter(StockMovement.manufacturing_company_id == manufacturing_company_id)
     if financial_year:
         q = q.filter(StockMovement.financial_year == financial_year)
     movements = q.order_by(StockMovement.id).all()
@@ -111,6 +156,7 @@ def stock_ledger(product_id: int, financial_year: str | None = None, db: Session
             "quantity": m.quantity,
             "balance_after": m.balance_after,
             "moved_at": m.moved_at,
+            "manufacturing_company_id": m.manufacturing_company_id,
         }
         for m in movements
     ]

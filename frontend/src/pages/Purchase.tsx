@@ -442,6 +442,33 @@ function AddBillForm({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  // The Lateral BIS-category total is never typed by hand here -- it's
+  // summed straight from whatever Lateral-category product rows are
+  // added below (the real 12mm/16mm/Class/LPM variants actually bought),
+  // the same rule the backend enforces on save (see routers/purchases.py).
+  // Every other BIS category has no such per-variant breakdown to derive
+  // from, so those stay as typed numbers.
+  const lateralCategoryIds = new Set(
+    productCategories.filter((c) => c.component_category === "lateral").map((c) => c.id)
+  );
+  const productById = new Map(productCategories.flatMap((c) => c.products.map((p) => [p.id, p])));
+  const nonLateralCategories = categories.filter((c) => c.code !== "lateral");
+  const lateralBisCategory = categories.find((c) => c.code === "lateral");
+
+  const lateralBreakdown = stockRows.reduce(
+    (acc, row) => {
+      const qty = Number(row.quantity);
+      if (!row.product_id || !(qty > 0)) return acc;
+      const product = productById.get(Number(row.product_id));
+      if (!product || !lateralCategoryIds.has(product.category_id)) return acc;
+      const family = product.size_spec.startsWith("12mm") ? "12mm" : product.size_spec.startsWith("16mm") ? "16mm" : "other";
+      acc[family] = (acc[family] || 0) + qty;
+      acc.total += qty;
+      return acc;
+    },
+    { "12mm": 0, "16mm": 0, other: 0, total: 0 } as Record<string, number>
+  );
+
   function addStockRow() {
     setStockRows([...stockRows, { product_id: "", quantity: "", rate_paise: "", gst_pct: "", batch_no: "" }]);
   }
@@ -465,10 +492,15 @@ function AddBillForm({
       return;
     }
     const component_quantities: Record<string, number> = {};
-    for (const c of categories) {
+    for (const c of nonLateralCategories) {
       const v = Number(quantities[c.code] || 0);
       if (v) component_quantities[c.code] = v;
     }
+    // Sent as a starting value only -- the backend re-derives and
+    // overrides this from the product rows below whenever this bill has
+    // any Lateral-category products, so it's never double-counted or
+    // stale against what's actually in the table.
+    if (lateralBreakdown.total) component_quantities["lateral"] = lateralBreakdown.total;
     const items = stockRows
       .filter((r) => r.product_id && Number(r.quantity) > 0)
       .map((r) => ({
@@ -511,7 +543,7 @@ function AddBillForm({
         </div>
       </div>
       <div className="pk-field-grid" style={{ marginTop: 8 }}>
-        {categories.map((c) => (
+        {nonLateralCategories.map((c) => (
           <div className="pk-field" key={c.code}>
             <label>
               {c.label} ({c.unit})
@@ -523,6 +555,41 @@ function AddBillForm({
             />
           </div>
         ))}
+        {lateralBisCategory && (
+          <div className="pk-field">
+            <label>
+              {lateralBisCategory.label} ({lateralBisCategory.unit})
+            </label>
+            <div
+              style={{
+                padding: "8px 10px",
+                borderRadius: 6,
+                background: "var(--pk-teal-light)",
+                fontSize: 12.5,
+                lineHeight: 1.5,
+              }}
+            >
+              {lateralBreakdown.total ? (
+                <>
+                  <b>{t("purchase.lateralTotal", { total: lateralBreakdown.total })}</b>
+                  <div style={{ color: "var(--pk-text-muted)" }}>
+                    {t("purchase.lateralBreakdown12", { qty: lateralBreakdown["12mm"] })}
+                    {" · "}
+                    {t("purchase.lateralBreakdown16", { qty: lateralBreakdown["16mm"] })}
+                    {lateralBreakdown.other > 0 && (
+                      <>
+                        {" · "}
+                        {t("purchase.lateralBreakdownOther", { qty: lateralBreakdown.other })}
+                      </>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <span style={{ color: "var(--pk-text-muted)" }}>{t("purchase.lateralFromProductsHint")}</span>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       <div style={{ marginTop: 16 }}>

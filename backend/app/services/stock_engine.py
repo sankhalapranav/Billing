@@ -20,10 +20,13 @@ class NegativeStockError(Exception):
         super().__init__(f"Not enough stock for product {product_id} (short by {shortfall:g}).")
 
 
-def _current_balance(db: Session, product_id: int) -> float:
+def _current_balance(db: Session, product_id: int, manufacturing_company_id: int | None) -> float:
     last = (
         db.query(StockMovement)
-        .filter(StockMovement.product_id == product_id)
+        .filter(
+            StockMovement.product_id == product_id,
+            StockMovement.manufacturing_company_id == manufacturing_company_id,
+        )
         .order_by(StockMovement.id.desc())
         .first()
     )
@@ -31,11 +34,13 @@ def _current_balance(db: Session, product_id: int) -> float:
 
 
 def post_purchase_stock_in(db: Session, purchase: Purchase) -> None:
+    company_id = purchase.manufacturing_company_id
     for item in purchase.items:
-        balance = _current_balance(db, item.product_id) + item.quantity
+        balance = _current_balance(db, item.product_id, company_id) + item.quantity
         db.add(
             StockMovement(
                 product_id=item.product_id,
+                manufacturing_company_id=company_id,
                 movement_type="in",
                 reference_type="purchase",
                 reference_id=purchase.id,
@@ -50,13 +55,15 @@ def post_purchase_stock_in(db: Session, purchase: Purchase) -> None:
 
 def post_invoice_stock_out(db: Session, invoice: Invoice) -> None:
     fy = current_financial_year()
+    company_id = invoice.manufacturing_company_id
     for item in invoice.items:
         if item.product_id is None:
             continue
-        balance = _current_balance(db, item.product_id) - item.quantity
+        balance = _current_balance(db, item.product_id, company_id) - item.quantity
         db.add(
             StockMovement(
                 product_id=item.product_id,
+                manufacturing_company_id=company_id,
                 movement_type="out",
                 reference_type="invoice",
                 reference_id=invoice.id,
@@ -77,7 +84,11 @@ def post_delivery_challan_stock_out(db: Session, challan: DeliveryChallan, allow
     NegativeStockError and posts nothing at all if any line would go
     negative and the exception isn't on -- an all-or-nothing challan,
     never a half-posted one."""
+    from app.models import SchemeFile
+
     fy = current_financial_year()
+    scheme_file = db.get(SchemeFile, challan.scheme_file_id)
+    company_id = scheme_file.manufacturing_company_id if scheme_file else None
     if not allow_negative:
         # A running projection per product, not an independent check per
         # line -- two lines for the same product in one challan must not
@@ -87,7 +98,7 @@ def post_delivery_challan_stock_out(db: Session, challan: DeliveryChallan, allow
             if item.product_id is None:
                 continue
             if item.product_id not in projected_balance:
-                projected_balance[item.product_id] = _current_balance(db, item.product_id)
+                projected_balance[item.product_id] = _current_balance(db, item.product_id, company_id)
             projected_balance[item.product_id] -= item.quantity
             if projected_balance[item.product_id] < 0:
                 raise NegativeStockError(item.product_id, -projected_balance[item.product_id])
@@ -95,10 +106,11 @@ def post_delivery_challan_stock_out(db: Session, challan: DeliveryChallan, allow
     for item in challan.items:
         if item.product_id is None:
             continue
-        balance = _current_balance(db, item.product_id) - item.quantity
+        balance = _current_balance(db, item.product_id, company_id) - item.quantity
         db.add(
             StockMovement(
                 product_id=item.product_id,
+                manufacturing_company_id=company_id,
                 movement_type="out",
                 reference_type="delivery_challan",
                 reference_id=challan.id,

@@ -75,8 +75,13 @@ export default function StockRegister() {
             {t("stock.lowStock")}
           </div>
           {low.data.map((r) => (
-            <div key={r.product_id} className="pk-checklist-item" style={{ background: "#fdeaea", color: "#a83a3a" }}>
-              {r.category} — {r.size_spec}: {r.balance} {r.unit}
+            <div
+              key={`${r.product_id}-${r.manufacturing_company_id ?? "none"}`}
+              className="pk-checklist-item"
+              style={{ background: "#fdeaea", color: "#a83a3a" }}
+            >
+              {r.category} — {r.size_spec}
+              {r.manufacturing_company_name ? ` (${r.manufacturing_company_name})` : ""}: {r.balance} {r.unit}
             </div>
           ))}
         </div>
@@ -86,6 +91,7 @@ export default function StockRegister() {
         <table className="pk-table">
           <thead>
             <tr>
+              <th>{t("common.companyName")}</th>
               <th>{t("stock.category")}</th>
               <th>{t("stock.size")}</th>
               <th>{t("stock.balance")}</th>
@@ -94,7 +100,8 @@ export default function StockRegister() {
           </thead>
           <tbody>
             {(stock.data || []).map((r) => (
-              <tr key={r.product_id}>
+              <tr key={`${r.product_id}-${r.manufacturing_company_id ?? "none"}`}>
+                <td>{r.manufacturing_company_name || t("stock.unassignedCompany")}</td>
                 <td>{r.category}</td>
                 <td>{r.size_spec}</td>
                 <td>{r.balance}</td>
