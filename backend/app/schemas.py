@@ -614,6 +614,17 @@ class SupplierOut(SupplierIn, ORMModel):
     id: int
 
 
+class SupplierScanTemplateIn(BaseModel):
+    qty_x_frac: float
+    rate_x_frac: float | None = None
+    amount_x_frac: float | None = None
+
+
+class SupplierScanTemplateOut(SupplierScanTemplateIn, ORMModel):
+    id: int
+    supplier_id: int
+
+
 class PurchaseItemIn(BaseModel):
     product_id: int
     quantity: float

@@ -46,7 +46,7 @@ export interface OcrLine {
 // tested against turned out to be. OCR is only actually needed for a
 // photographed bill or a scanned image-only PDF, so this is tried first
 // and OCR (scanBillFile below) is the fallback, not the default.
-async function extractPdfTextLayer(file: File): Promise<{ text: string; lines: OcrLine[] } | null> {
+async function extractPdfTextLayer(file: File): Promise<{ text: string; lines: OcrLine[]; pageWidth: number } | null> {
   const buf = await file.arrayBuffer();
   const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
   const pageCount = Math.min(pdf.numPages, 5);
@@ -54,10 +54,12 @@ async function extractPdfTextLayer(file: File): Promise<{ text: string; lines: O
   const allLines: OcrLine[] = [];
   let combinedText = "";
   let yOffset = 0;
+  let pageWidth = 0;
 
   for (let i = 1; i <= pageCount; i++) {
     const page = await pdf.getPage(i);
     const viewport = page.getViewport({ scale: 2.0 }); // same scale as the OCR image path, so tuning (tolerances) stays comparable
+    if (i === 1) pageWidth = viewport.width;
     const content = await page.getTextContent();
 
     // Raw items aren't grouped into rows -- cluster them by vertical
@@ -126,10 +128,10 @@ async function extractPdfTextLayer(file: File): Promise<{ text: string; lines: O
   // A scanned image-only PDF has an empty (or near-empty) text layer --
   // signal the caller to fall back to rendering + OCR instead.
   if (combinedText.trim().length < 40) return null;
-  return { text: combinedText, lines: allLines };
+  return { text: combinedText, lines: allLines, pageWidth };
 }
 
-async function pdfToImages(file: File): Promise<Blob[]> {
+async function pdfToImages(file: File): Promise<{ blobs: Blob[]; pageWidth: number }> {
   const buf = await file.arrayBuffer();
   const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
   const blobs: Blob[] = [];
@@ -137,9 +139,11 @@ async function pdfToImages(file: File): Promise<Blob[]> {
   // so a stray 100-page PDF someone picks by mistake doesn't lock up the
   // phone running OCR on all of it.
   const pageCount = Math.min(pdf.numPages, 5);
+  let pageWidth = 0;
   for (let i = 1; i <= pageCount; i++) {
     const page = await pdf.getPage(i);
     const viewport = page.getViewport({ scale: 2.0 }); // 2x for sharper OCR input
+    if (i === 1) pageWidth = viewport.width;
     const canvas = document.createElement("canvas");
     canvas.width = viewport.width;
     canvas.height = viewport.height;
@@ -148,7 +152,7 @@ async function pdfToImages(file: File): Promise<Blob[]> {
     const blob: Blob = await new Promise((resolve) => canvas.toBlob((b) => resolve(b!), "image/png"));
     blobs.push(blob);
   }
-  return blobs;
+  return { blobs, pageWidth };
 }
 
 // Reads every page of an image or PDF file and returns its lines, each
@@ -159,7 +163,7 @@ async function pdfToImages(file: File): Promise<Blob[]> {
 export async function scanBillFile(
   file: File,
   onProgress?: (p: OcrProgress) => void
-): Promise<{ text: string; lines: OcrLine[] }> {
+): Promise<{ text: string; lines: OcrLine[]; pageWidth: number }> {
   if (file.type === "application/pdf") {
     onProgress?.({ stage: "Reading PDF text", pct: 0 });
     const textLayer = await extractPdfTextLayer(file).catch(() => null);
@@ -167,7 +171,18 @@ export async function scanBillFile(
     // Falls through to OCR below -- a scanned/image-only PDF with no
     // real text layer.
   }
-  const images: Blob[] = file.type === "application/pdf" ? await pdfToImages(file) : [file];
+  let images: Blob[];
+  let pageWidth: number;
+  if (file.type === "application/pdf") {
+    const rendered = await pdfToImages(file);
+    images = rendered.blobs;
+    pageWidth = rendered.pageWidth;
+  } else {
+    images = [file];
+    const bitmap = await createImageBitmap(file);
+    pageWidth = bitmap.width;
+    bitmap.close();
+  }
 
   const worker = await createWorker("eng", 1, {
     workerPath: "/tesseract/worker.min.js",
@@ -206,7 +221,7 @@ export async function scanBillFile(
       yOffset += maxY1 + 50; // a gap so the next page's lines always sort after this one
     }
     allLines.sort((a, b) => a.y0 - b.y0);
-    return { text: combinedText, lines: allLines };
+    return { text: combinedText, lines: allLines, pageWidth };
   } finally {
     await worker.terminate();
   }

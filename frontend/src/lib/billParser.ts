@@ -28,11 +28,33 @@ export interface ParsedBillItem {
   matchConfidence: number; // 0..1, purely for the UI to flag low-confidence matches
 }
 
+export interface ScanTemplate {
+  qtyXFrac: number;
+  rateXFrac: number | null;
+  amountXFrac: number | null;
+}
+
 export interface ParsedBill {
   billNo: string | null;
   billDate: string | null; // YYYY-MM-DD
   supplierGstin: string | null;
+  poNumber: string | null;
+  roundOffPaise: number | null;
+  grandTotalPaise: number | null;
+  // The bill's own printed subtotal/taxable value, vs. what summing the
+  // parsed items (qty x rate, less any per-line Disc.% this invoice
+  // itself prints) comes to -- two real supplier invoices this was
+  // tested against print that figure under different labels ("Taxable
+  // Amount" vs "Sub Total Amt."), so this is a best-effort match, never
+  // a guarantee every invoice format is covered.
+  extractedSubtotalPaise: number | null;
+  computedSubtotalPaise: number;
   items: ParsedBillItem[];
+  // Only set when the item-table header was actually found this time
+  // (never from the template-fallback path) -- the caller persists this
+  // per supplier so a future bill from them can fall back to it if its
+  // own header ever isn't cleanly machine-findable.
+  detectedTemplate: ScanTemplate | null;
 }
 
 export interface ProductChoice {
@@ -99,11 +121,40 @@ export function extractSupplierGstin(text: string, shopGstin: string | null | un
   return matches.find((g) => g !== (shopGstin || "").toUpperCase()) || null;
 }
 
+function extractPoNumber(text: string): string | null {
+  const m = text.match(/\b(?:p\.?\s*o\.?\s*no\.?|purchase\s*order(?:\s*no\.?|\s*number)?|sales\s*order(?:\s*no\.?|\s*number)?)\s*[:\-]?\s*([A-Za-z0-9\/\-]{3,20})/i);
+  return m ? m[1] : null;
+}
+
+function extractRoundOff(text: string): number | null {
+  const m = text.match(/\bround(?:ing)?(?:\s*off)?\b\s*(?:\([-+]\))?\s*[:\-]?\s*(-?[\d,]*\.?\d+)/i);
+  return m ? parseNumber(m[1]) : null;
+}
+
+// The final amount payable -- taken as the *last* such keyword match in
+// the document, since a bill prints this once, at the very end, after
+// any earlier subtotal the item table itself shows.
+function extractGrandTotal(text: string): number | null {
+  const matches = [...text.matchAll(/\b(?:net amount|grand total|total amount|amount payable)\b\s*(?:rs\.?)?\s*[:\-]?\s*([\d,]*\.?\d+)/gi)];
+  if (matches.length === 0) return null;
+  return parseNumber(matches[matches.length - 1][1]);
+}
+
+// The bill's own pre-GST subtotal, used only to sanity-check the parsed
+// items against -- see ParsedBill.extractedSubtotalPaise's own comment
+// for why this is best-effort, not a guarantee.
+function extractPrintedSubtotal(text: string): number | null {
+  const matches = [...text.matchAll(/\b(?:sub\s*total(?:\s*amt\.?)?|taxable\s*(?:value|amount)|total\s*assessable\s*value)\b\s*(?:rs\.?)?\s*[:\-]?\s*([\d,]*\.?\d+)/gi)];
+  if (matches.length === 0) return null;
+  return parseNumber(matches[0][1]);
+}
+
 // --- Column-anchored table parsing -----------------------------------
 
 const QTY_KEYWORDS = ["QTY", "QUANTITY"];
 const RATE_KEYWORDS = ["RATE", "PRICE"];
 const AMOUNT_KEYWORDS = ["AMOUNT", "AMT"];
+const DISC_KEYWORDS = ["DISC", "DISCOUNT"];
 
 function wordKey(w: OcrWord): string {
   return w.text.toUpperCase().replace(/[^A-Z]/g, "");
@@ -163,23 +214,61 @@ function nearestNumericWord(line: OcrLine, anchorX: number | null, tolerance: nu
   return best;
 }
 
-function parseTable(lines: OcrLine[], products: ProductChoice[]): ParsedBillItem[] | null {
-  const headerBlock = findHeaderBlock(lines);
-  if (!headerBlock) return null;
-  const headerIdx = headerBlock.endIdx;
+interface TableParseResult {
+  items: ParsedBillItem[];
+  computedSubtotalPaise: number;
+  detectedTemplate: ScanTemplate | null;
+}
 
-  const qtyX = columnAnchorX(headerBlock.words, QTY_KEYWORDS);
-  const rateX = columnAnchorX(headerBlock.words, RATE_KEYWORDS);
-  const amountX = columnAnchorX(headerBlock.words, AMOUNT_KEYWORDS);
+function parseTable(
+  lines: OcrLine[],
+  products: ProductChoice[],
+  pageWidth: number,
+  template: ScanTemplate | null
+): TableParseResult | null {
+  const headerBlock = findHeaderBlock(lines);
+
+  let qtyX: number | null;
+  let rateX: number | null;
+  let amountX: number | null;
+  let discX: number | null = null;
+  let startIdx: number;
+  let detectedTemplate: ScanTemplate | null = null;
+
+  if (headerBlock) {
+    qtyX = columnAnchorX(headerBlock.words, QTY_KEYWORDS);
+    rateX = columnAnchorX(headerBlock.words, RATE_KEYWORDS);
+    amountX = columnAnchorX(headerBlock.words, AMOUNT_KEYWORDS);
+    discX = columnAnchorX(headerBlock.words, DISC_KEYWORDS);
+    startIdx = headerBlock.endIdx + 1;
+    if (qtyX != null && pageWidth > 0) {
+      detectedTemplate = {
+        qtyXFrac: qtyX / pageWidth,
+        rateXFrac: rateX != null ? rateX / pageWidth : null,
+        amountXFrac: amountX != null ? amountX / pageWidth : null,
+      };
+    }
+  } else if (template) {
+    // No machine-findable header this time (an inconsistent wording, or
+    // a noisier text layer) -- fall back to this supplier's last-known
+    // column positions rather than give up and dump the whole document
+    // into the far less reliable no-header heuristic.
+    qtyX = template.qtyXFrac * pageWidth;
+    rateX = template.rateXFrac != null ? template.rateXFrac * pageWidth : null;
+    amountX = template.amountXFrac != null ? template.amountXFrac * pageWidth : null;
+    startIdx = 0;
+  } else {
+    return null;
+  }
   if (qtyX == null) return null; // no usable Qty column -- nothing to anchor on
 
-  const anchors = [qtyX, rateX, amountX].filter((x): x is number => x != null).sort((a, b) => a - b);
+  const anchors = [qtyX, rateX, amountX, discX].filter((x): x is number => x != null).sort((a, b) => a - b);
   let tolerance = 120;
   for (let i = 1; i < anchors.length; i++) tolerance = Math.min(tolerance, (anchors[i] - anchors[i - 1]) / 2);
   tolerance = Math.max(40, tolerance);
 
   let endIdx = lines.length;
-  for (let i = headerIdx + 1; i < lines.length; i++) {
+  for (let i = startIdx; i < lines.length; i++) {
     if (TOTAL_LINE_WORDS.test(lines[i].text)) {
       endIdx = i;
       break;
@@ -187,18 +276,28 @@ function parseTable(lines: OcrLine[], products: ProductChoice[]): ParsedBillItem
   }
 
   const items: ParsedBillItem[] = [];
+  let computedSubtotalPaise = 0;
   let pendingDescription = "";
   let pendingQty: number | null = null;
   let pendingRate: number | null = null;
+  let pendingDisc: number | null = null;
 
   const flush = () => {
     const description = pendingDescription.replace(/^\d{1,3}\s+/, "").trim(); // drop a leading Sr.No.
     if (pendingQty != null && description.replace(/[^a-zA-Z]/g, "").length >= 3) {
       const match = bestProductMatch(description, products);
+      // A per-line Disc.% (some GST invoices apply it per item, not just
+      // once on the whole bill) is folded straight into the recorded
+      // rate -- the shop's stock-in rate should be what was actually
+      // paid per unit, same as the invoice's own Amount column, not the
+      // pre-discount unit price next to it.
+      const effectiveRate = pendingRate != null && pendingDisc != null ? pendingRate * (1 - pendingDisc / 100) : pendingRate;
+      const ratePaise = effectiveRate != null ? Math.round(effectiveRate * 100) : null;
+      if (ratePaise != null) computedSubtotalPaise += Math.round(pendingQty * ratePaise);
       items.push({
         description,
         quantity: pendingQty,
-        ratePaise: pendingRate != null ? Math.round(pendingRate * 100) : null,
+        ratePaise,
         matchedProductId: match.score >= 0.34 ? match.id : null,
         matchConfidence: match.score,
       });
@@ -206,20 +305,24 @@ function parseTable(lines: OcrLine[], products: ProductChoice[]): ParsedBillItem
     pendingDescription = "";
     pendingQty = null;
     pendingRate = null;
+    pendingDisc = null;
   };
 
-  for (let i = headerIdx + 1; i < endIdx; i++) {
+  for (let i = startIdx; i < endIdx; i++) {
     const line = lines[i];
     const claimed = new Set<OcrWord>();
     const qtyWord = nearestNumericWord(line, qtyX, tolerance, claimed);
     if (qtyWord) claimed.add(qtyWord);
     const rateWord = nearestNumericWord(line, rateX, tolerance, claimed);
     if (rateWord) claimed.add(rateWord);
+    const discWord = nearestNumericWord(line, discX, tolerance, claimed);
+    if (discWord) claimed.add(discWord);
     const amountWord = nearestNumericWord(line, amountX, tolerance, claimed);
     if (amountWord) claimed.add(amountWord);
 
     const qtyVal = qtyWord ? parseNumber(qtyWord.text) : null;
     const rateVal = rateWord ? parseNumber(rateWord.text) : null;
+    const discVal = discWord ? parseNumber(discWord.text) : null;
 
     // A new item's quantity showing up before the pending one ever got a
     // rate -- cut losses on the pending one rather than merging two
@@ -234,12 +337,13 @@ function parseTable(lines: OcrLine[], products: ProductChoice[]): ParsedBillItem
     if (descText) pendingDescription = (pendingDescription + " " + descText).trim();
     if (qtyVal != null) pendingQty = qtyVal;
     if (rateVal != null) pendingRate = rateVal;
+    if (discVal != null) pendingDisc = discVal;
 
     if (pendingQty != null && pendingRate != null) flush();
   }
   flush();
 
-  return items;
+  return { items, computedSubtotalPaise, detectedTemplate };
 }
 
 // --- Fallback for a bill with no clear tabular header -----------------
@@ -247,13 +351,14 @@ function parseTable(lines: OcrLine[], products: ProductChoice[]): ParsedBillItem
 const HEADER_LINE_WORDS = /\b(sr\.?\s*no|description|particulars|item|qty|quantity|rate|amount|unit)\b.*\b(qty|quantity|rate|amount)\b/i;
 const NUMBER_TOKEN = /\d[\d,]*(?:\.\d+)?/g;
 
-function parseFlatText(rawText: string, products: ProductChoice[]): ParsedBillItem[] {
+function parseFlatText(rawText: string, products: ProductChoice[]): { items: ParsedBillItem[]; computedSubtotalPaise: number } {
   const lines = rawText
     .split("\n")
     .map((l) => l.trim())
     .filter(Boolean);
 
   const items: ParsedBillItem[] = [];
+  let computedSubtotalPaise = 0;
   for (const line of lines) {
     if (TOTAL_LINE_WORDS.test(line) || HEADER_LINE_WORDS.test(line)) continue;
 
@@ -277,27 +382,50 @@ function parseFlatText(rawText: string, products: ProductChoice[]): ParsedBillIt
     if (!quantity || quantity <= 0) continue;
 
     const match = bestProductMatch(description, products);
+    const ratePaise = rate != null ? Math.round(rate * 100) : null;
+    if (ratePaise != null) computedSubtotalPaise += Math.round(quantity * ratePaise);
     items.push({
       description,
       quantity,
-      ratePaise: rate != null ? Math.round(rate * 100) : null,
+      ratePaise,
       matchedProductId: match.score >= 0.34 ? match.id : null,
       matchConfidence: match.score,
     });
   }
-  return items;
+  return { items, computedSubtotalPaise };
 }
 
 export function parseBillOcr(
-  ocr: { text: string; lines: OcrLine[] },
+  ocr: { text: string; lines: OcrLine[]; pageWidth: number },
   products: ProductChoice[],
-  shopGstin?: string | null
+  shopGstin?: string | null,
+  existingTemplate?: ScanTemplate | null
 ): ParsedBill {
-  const items = parseTable(ocr.lines, products) ?? parseFlatText(ocr.text, products);
+  const tableResult = parseTable(ocr.lines, products, ocr.pageWidth, existingTemplate ?? null);
+  const { items, computedSubtotalPaise, detectedTemplate } = tableResult ?? {
+    ...parseFlatText(ocr.text, products),
+    detectedTemplate: null,
+  };
+
   return {
     billNo: extractBillNo(ocr.text),
     billDate: extractDate(ocr.text),
     supplierGstin: extractSupplierGstin(ocr.text, shopGstin),
+    poNumber: extractPoNumber(ocr.text),
+    roundOffPaise: (() => {
+      const r = extractRoundOff(ocr.text);
+      return r != null ? Math.round(r * 100) : null;
+    })(),
+    grandTotalPaise: (() => {
+      const g = extractGrandTotal(ocr.text);
+      return g != null ? Math.round(g * 100) : null;
+    })(),
+    extractedSubtotalPaise: (() => {
+      const s = extractPrintedSubtotal(ocr.text);
+      return s != null ? Math.round(s * 100) : null;
+    })(),
+    computedSubtotalPaise,
     items,
+    detectedTemplate,
   };
 }

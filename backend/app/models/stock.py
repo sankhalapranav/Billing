@@ -15,6 +15,29 @@ class Supplier(TimestampedBase):
     contact_person: Mapped[str | None] = mapped_column(String, nullable=True)
 
 
+class SupplierScanTemplate(TimestampedBase):
+    """The Qty/Rate/Amount column positions a Scan Bill parse last found
+    for this supplier, as a fraction of the page width (resolution-
+    independent, so it still applies to a bill scanned at a different
+    size/zoom). One row per supplier, kept up to date with whatever
+    parse most recently succeeded by finding the header itself.
+
+    The real payoff is for a supplier whose invoices *don't* have a
+    cleanly machine-findable header every time (inconsistent wording, a
+    scanned bill with a noisier text layer, ...): when the header search
+    fails outright, these remembered positions are tried as a fallback
+    instead of giving up and dumping the whole document into the no-
+    header free-text heuristic, which found nothing useful at all on the
+    two real multi-column invoices this was built against."""
+
+    __tablename__ = "supplier_scan_templates"
+
+    supplier_id: Mapped[int] = mapped_column(ForeignKey("suppliers.id"), unique=True)
+    qty_x_frac: Mapped[float] = mapped_column(Float)
+    rate_x_frac: Mapped[float | None] = mapped_column(Float, nullable=True)
+    amount_x_frac: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+
 class Purchase(TimestampedBase):
     __tablename__ = "purchases"
 

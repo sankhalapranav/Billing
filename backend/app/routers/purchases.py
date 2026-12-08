@@ -13,6 +13,7 @@ from app.models import (
     PurchaseItem,
     Settings,
     Supplier,
+    SupplierScanTemplate,
     Voucher,
 )
 from app.schemas import (
@@ -22,6 +23,8 @@ from app.schemas import (
     PurchaseOut,
     SupplierIn,
     SupplierOut,
+    SupplierScanTemplateIn,
+    SupplierScanTemplateOut,
 )
 from app.services import ledger
 from app.services.bis_categories import BIS_CATEGORY_CODES
@@ -39,6 +42,34 @@ def list_suppliers(search: str | None = None, db: Session = Depends(get_db)):
     if search:
         q = q.filter(Supplier.name.ilike(f"%{search}%"))
     return q.order_by(Supplier.name).all()
+
+
+@suppliers_router.get("/{supplier_id}/scan-template", response_model=SupplierScanTemplateOut)
+def get_supplier_scan_template(supplier_id: int, db: Session = Depends(get_db)):
+    template = db.query(SupplierScanTemplate).filter_by(supplier_id=supplier_id).first()
+    if not template:
+        raise HTTPException(404, "No scan template saved for this supplier yet")
+    return template
+
+
+@suppliers_router.put("/{supplier_id}/scan-template", response_model=SupplierScanTemplateOut)
+def put_supplier_scan_template(supplier_id: int, payload: SupplierScanTemplateIn, db: Session = Depends(get_db)):
+    """Scan Bill calls this itself, silently, every time a parse finds
+    the item table's header -- there is no separate "save template"
+    button. Always just the most recently successful column positions
+    for this supplier, upserted (one row per supplier)."""
+    if not db.get(Supplier, supplier_id):
+        raise HTTPException(404, "Supplier not found")
+    template = db.query(SupplierScanTemplate).filter_by(supplier_id=supplier_id).first()
+    if template:
+        for k, v in payload.model_dump().items():
+            setattr(template, k, v)
+    else:
+        template = SupplierScanTemplate(supplier_id=supplier_id, **payload.model_dump())
+        db.add(template)
+    db.commit()
+    db.refresh(template)
+    return template
 
 
 @suppliers_router.post("", response_model=SupplierOut)
@@ -145,12 +176,19 @@ def supplier_account_ledger(supplier_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/api/purchases", response_model=list[PurchaseOut])
-def list_purchases(financial_year: str | None = None, company_id: int | None = None, db: Session = Depends(get_db)):
+def list_purchases(
+    financial_year: str | None = None,
+    company_id: int | None = None,
+    supplier_id: int | None = None,
+    db: Session = Depends(get_db),
+):
     q = db.query(Purchase)
     if financial_year:
         q = q.filter(Purchase.financial_year == financial_year)
     if company_id:
         q = q.filter(Purchase.manufacturing_company_id == company_id)
+    if supplier_id:
+        q = q.filter(Purchase.supplier_id == supplier_id)
     return q.order_by(Purchase.id.desc()).all()
 
 

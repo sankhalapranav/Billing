@@ -455,7 +455,22 @@ function AddBillForm({
   const [stockRows, setStockRows] = useState<StockInRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [duplicateAck, setDuplicateAck] = useState(false);
   const settingsQuery = useQuery({ queryKey: ["settings"], queryFn: () => api.get<any>("/api/settings") });
+
+  // The same supplier filing the same bill number twice is almost always
+  // a mistake (a re-scanned bill, or one already entered by hand earlier)
+  // -- never blocked outright since a supplier could in principle reuse a
+  // number, but flagged so the operator has to notice and acknowledge it
+  // rather than silently double-posting a purchase.
+  const supplierPurchases = useQuery({
+    queryKey: ["purchases-by-supplier", supplierId],
+    queryFn: () => api.get<any[]>(`/api/purchases?supplier_id=${supplierId}`),
+    enabled: !!supplierId,
+  });
+  const isDuplicateBillNo =
+    !!billNo.trim() &&
+    (supplierPurchases.data || []).some((p) => (p.bill_no || "").trim().toLowerCase() === billNo.trim().toLowerCase());
 
   // The Lateral BIS-category total is never typed by hand here -- it's
   // summed straight from whatever Lateral-category product rows are
@@ -527,6 +542,10 @@ function AddBillForm({
       setError(t("purchase.enterBillNoFirst"));
       return;
     }
+    if (isDuplicateBillNo && !duplicateAck) {
+      setError(t("purchase.duplicateBillNoAck"));
+      return;
+    }
     const component_quantities: Record<string, number> = {};
     for (const c of nonLateralCategories) {
       const v = Number(quantities[c.code] || 0);
@@ -571,6 +590,7 @@ function AddBillForm({
         products={productChoices}
         suppliers={suppliers}
         shopGstin={settingsQuery.data?.gstin}
+        supplierId={supplierId}
         onParsed={handleScanned}
         onSupplierDetected={(id) => setSupplierId(id)}
       />
@@ -578,13 +598,36 @@ function AddBillForm({
         <SupplierPicker suppliers={suppliers} value={supplierId} onChange={setSupplierId} />
         <div className="pk-field">
           <label>{t("common.billNo")}</label>
-          <input value={billNo} onChange={(e) => setBillNo(e.target.value)} />
+          <input
+            value={billNo}
+            onChange={(e) => {
+              setBillNo(e.target.value);
+              setDuplicateAck(false);
+            }}
+          />
         </div>
         <div className="pk-field">
           <label>{t("common.billDate")}</label>
           <input type="date" value={billDate} onChange={(e) => setBillDate(e.target.value)} />
         </div>
       </div>
+      {isDuplicateBillNo && (
+        <div
+          style={{
+            marginTop: 8,
+            padding: "8px 10px",
+            borderRadius: 6,
+            background: "var(--pk-danger-light, #fde8e8)",
+            fontSize: 12.5,
+          }}
+        >
+          <div style={{ color: "var(--pk-danger)", fontWeight: 600 }}>{t("purchase.duplicateBillNoWarning")}</div>
+          <label style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6, fontWeight: 400 }}>
+            <input type="checkbox" checked={duplicateAck} onChange={(e) => setDuplicateAck(e.target.checked)} />
+            {t("purchase.duplicateBillNoAckLabel")}
+          </label>
+        </div>
+      )}
       <div className="pk-field-grid" style={{ marginTop: 8 }}>
         {nonLateralCategories.map((c) => (
           <div className="pk-field" key={c.code}>

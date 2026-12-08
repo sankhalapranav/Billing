@@ -41,6 +41,7 @@ from app.models.stock import (  # noqa: F401
     PurchaseItem,
     StockMovement,
     Supplier,
+    SupplierScanTemplate,
 )
 from app.models.sync import IdempotencyRecord  # noqa: F401
 
