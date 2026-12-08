@@ -1,5 +1,6 @@
 import { getAuthToken, getServerBaseUrl } from "./serverConfig";
-import { reportNetworkFailure, reportNetworkSuccess } from "../lib/offlineStatus";
+import { isOffline, reportNetworkFailure, reportNetworkSuccess } from "../lib/offlineStatus";
+import { enqueueWrite } from "../lib/offlineOutbox";
 
 // Thrown instead of the raw fetch error on an actual network failure
 // (no response arrived at all -- DNS, connection refused, timeout),
@@ -18,7 +19,63 @@ export class OfflineError extends Error {
   }
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+// Opt-in per call site (see offlineOutbox.ts's own header comment for
+// why this isn't inferred from the URL): only a write explicitly marked
+// `queueOffline` is ever queued instead of failing outright when there's
+// no connection. Everything else keeps today's "edit online" behaviour
+// unchanged, including every endpoint this hasn't been wired up for yet.
+export interface OfflineQueueOptions {
+  queueOffline: true;
+  // True for a POST that creates a new record -- the queued optimistic
+  // response gets a negative placeholder `id` so calling code that does
+  // `const f = await api.post(...); use(f.id)` keeps working against a
+  // real-looking object until the real one comes back from a sync.
+  isCreate?: boolean;
+  // Shown in the Sync Status screen, e.g. "New farmer: Ramesh Patil".
+  label: string;
+}
+
+// A record born from a queued write carries this so a page can show a
+// "pending sync" badge without having to separately look the outbox up
+// -- a negative `id` is the other, equally reliable signal (see
+// offlineOutbox.ts's resolveLocalIds), needed for the case where this
+// record's own id is real but one of its fields was just queued for
+// update.
+export interface PendingSyncMarker {
+  _pendingSync?: true;
+}
+
+async function queueOfflineWrite<T>(
+  method: "POST" | "PUT",
+  path: string,
+  body: unknown,
+  idempotencyKey: string,
+  opts: OfflineQueueOptions
+): Promise<T> {
+  const { localId } = await enqueueWrite({
+    method,
+    path,
+    body,
+    isCreate: opts.isCreate,
+    label: opts.label,
+    idempotencyKey,
+  });
+  const now = new Date().toISOString();
+  const optimistic: Record<string, unknown> =
+    body && typeof body === "object" && !Array.isArray(body) ? { ...(body as Record<string, unknown>) } : {};
+  optimistic.created_at = optimistic.created_at ?? now;
+  optimistic.updated_at = now;
+  optimistic._pendingSync = true;
+  if (opts.isCreate) optimistic.id = localId;
+  return optimistic as T;
+}
+
+async function request<T>(
+  path: string,
+  options: RequestInit = {},
+  rawBody?: unknown,
+  queueOpts?: OfflineQueueOptions
+): Promise<T> {
   // Relative ("") on desktop/web: works both when the built frontend is
   // served by the backend itself on one port (desktop app / production)
   // and in `npm run dev`, where vite.config.ts proxies /api to the
@@ -33,6 +90,22 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const method = (options.method || "GET").toUpperCase();
   const isWrite = method !== "GET";
 
+  // Generated before the very first attempt, not only when actually
+  // queuing: if this "online" attempt times out or drops after the
+  // server already committed it but before the response arrived, the
+  // eventual offline-outbox replay reuses this same key, so the server
+  // recognises it as the same write (see app/main.py's idempotency_guard)
+  // instead of applying it twice.
+  let idempotencyKey: string | undefined;
+  if (isWrite && queueOpts?.queueOffline) {
+    idempotencyKey = crypto.randomUUID();
+    headers["Idempotency-Key"] = idempotencyKey;
+  }
+
+  if (isWrite && queueOpts?.queueOffline && isOffline()) {
+    return queueOfflineWrite<T>(method as "POST" | "PUT", path, rawBody, idempotencyKey!, queueOpts);
+  }
+
   let res: Response;
   try {
     res = await fetch(`${baseUrl}${path}`, {
@@ -46,6 +119,9 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     // below. Reaching here means the request never got a response at
     // all, the actual definition of "offline" this app cares about.
     reportNetworkFailure();
+    if (isWrite && queueOpts?.queueOffline) {
+      return queueOfflineWrite<T>(method as "POST" | "PUT", path, rawBody, idempotencyKey!, queueOpts);
+    }
     throw new OfflineError(isWrite);
   }
   reportNetworkSuccess();
@@ -82,10 +158,10 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
 export const api = {
   get: <T>(path: string) => request<T>(path),
-  post: <T>(path: string, body?: unknown) =>
-    request<T>(path, { method: "POST", body: body ? JSON.stringify(body) : undefined }),
-  put: <T>(path: string, body?: unknown) =>
-    request<T>(path, { method: "PUT", body: body ? JSON.stringify(body) : undefined }),
+  post: <T>(path: string, body?: unknown, queueOpts?: OfflineQueueOptions) =>
+    request<T>(path, { method: "POST", body: body ? JSON.stringify(body) : undefined }, body, queueOpts),
+  put: <T>(path: string, body?: unknown, queueOpts?: OfflineQueueOptions) =>
+    request<T>(path, { method: "PUT", body: body ? JSON.stringify(body) : undefined }, body, queueOpts),
   delete: <T>(path: string) => request<T>(path, { method: "DELETE" }),
   printUrl: (path: string) => {
     // Every call site opens this in a new tab/window (window.open), a

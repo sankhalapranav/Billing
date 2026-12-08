@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { usePendingSyncCount } from "../lib/useOutbox";
 
 type NavItem = { to: string; labelKey: string; icon: string };
 type NavGroup = { key: string; labelKey: string; icon: string; items: NavItem[] };
@@ -129,6 +130,7 @@ function BrandMark() {
 export function Sidebar() {
   const { t } = useTranslation();
   const location = useLocation();
+  const pendingSyncCount = usePendingSyncCount();
 
   const activeGroupKey =
     GROUPS.find((g) => g.items.some((i) => location.pathname.startsWith(i.to)))?.key ?? null;
@@ -235,6 +237,21 @@ export function Sidebar() {
         })}
 
         <div className="pk-nav-divider" />
+        <NavLink
+          to="/sync-status"
+          className={({ isActive }) => "pk-nav-link" + (isActive ? " active" : "")}
+          onClick={closeDrawerOnMobile}
+        >
+          <span className="pk-nav-icon" aria-hidden="true">
+            🔄
+          </span>
+          {t("nav.syncStatus")}
+          {pendingSyncCount > 0 && (
+            <span className="pk-badge pk-badge--amber" style={{ marginLeft: "auto" }}>
+              {pendingSyncCount}
+            </span>
+          )}
+        </NavLink>
         <NavLink
           to="/settings"
           className={({ isActive }) => "pk-nav-link" + (isActive ? " active" : "")}

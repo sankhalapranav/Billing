@@ -4,6 +4,7 @@ import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { AppShell } from "./layout/AppShell";
 import { AuthProvider, RequireAuth } from "./auth/AuthContext";
 import { queryClient } from "./lib/queryClient";
+import { startSyncEngine } from "./lib/syncEngine";
 import { OfflineBanner } from "./layout/OfflineBanner";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
@@ -25,6 +26,7 @@ import Products from "./pages/Products";
 import Suppliers from "./pages/Suppliers";
 import Reports from "./pages/Reports";
 import Settings from "./pages/Settings";
+import SyncStatus from "./pages/SyncStatus";
 import DripLayout from "./pages/DripLayout";
 import SearchResults from "./pages/SearchResults";
 import PrintDocuments from "./pages/PrintDocuments";
@@ -53,6 +55,13 @@ const persister = createSyncStoragePersister({
   })(),
   key: "pk-query-cache",
 });
+
+// Drains any writes queued offline (lib/offlineOutbox.ts) the moment a
+// connection is available -- started once, here, rather than inside the
+// component (no React lifecycle involved, and it must already be running
+// before the first page mounts in case there's a backlog from a previous
+// offline session).
+startSyncEngine();
 
 export default function App() {
   return (
@@ -98,6 +107,7 @@ export default function App() {
               <Route path="/suppliers" element={<Suppliers />} />
               <Route path="/reports" element={<Reports />} />
               <Route path="/settings" element={<Settings />} />
+              <Route path="/sync-status" element={<SyncStatus />} />
               <Route path="/search" element={<SearchResults />} />
             </Route>
           </Routes>
