@@ -58,7 +58,8 @@ def create_delivery_challan(payload: DeliveryChallanIn, db: Session = Depends(ge
             )
 
     fy = current_financial_year()
-    number = next_delivery_challan_number(db, fy)
+    settings = db.query(Settings).first()
+    number = next_delivery_challan_number(db, fy, settings.delivery_challan_prefix if settings else "DC")
 
     data = payload.model_dump()
     items_data = data.pop("items")

@@ -179,10 +179,28 @@ export default function Settings() {
             />
           </div>
           <div className="pk-field">
-            <label>Invoice Prefix</label>
+            <label>Tax Invoice Prefix</label>
             <input value={settings.invoice_prefix} onChange={(e) => setSettings({ ...settings, invoice_prefix: e.target.value })} />
           </div>
+          <div className="pk-field">
+            <label>Quotation Prefix</label>
+            <input
+              value={settings.quotation_prefix}
+              onChange={(e) => setSettings({ ...settings, quotation_prefix: e.target.value })}
+            />
+          </div>
+          <div className="pk-field">
+            <label>Delivery Challan Prefix</label>
+            <input
+              value={settings.delivery_challan_prefix}
+              onChange={(e) => setSettings({ ...settings, delivery_challan_prefix: e.target.value })}
+            />
+          </div>
         </div>
+        <p style={{ fontSize: 11.5, color: "var(--pk-text-muted)", marginTop: 8 }}>
+          Each prints as its own series, e.g. a Quotation Prefix of "QUO" numbers quotations QUO/2026-27/0001,
+          independently of the Tax Invoice and Delivery Challan series.
+        </p>
       </div>
 
       <div className="pk-card">

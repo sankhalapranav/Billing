@@ -670,6 +670,8 @@ class SettingsOut(ORMModel):
     default_sgst_pct: float
     fy_start_month: int
     invoice_prefix: str
+    quotation_prefix: str
+    delivery_challan_prefix: str
     ui_language: str
     bill_terms: str | None
     show_bank_details: bool
@@ -692,6 +694,8 @@ class SettingsIn(BaseModel):
     default_sgst_pct: float | None = None
     fy_start_month: int | None = None
     invoice_prefix: str | None = None
+    quotation_prefix: str | None = None
+    delivery_challan_prefix: str | None = None
     ui_language: str | None = None
     bill_terms: str | None = None
     show_bank_details: bool | None = None

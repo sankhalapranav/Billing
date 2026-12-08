@@ -25,7 +25,19 @@ class Settings(TimestampedBase):
     default_cgst_pct: Mapped[float] = mapped_column(Float, default=6.0)
     default_sgst_pct: Mapped[float] = mapped_column(Float, default=6.0)
     fy_start_month: Mapped[int] = mapped_column(Integer, default=4)
+    # Tax Invoice's own prefix -- e.g. "PSH" -> "PSH/2026-27/0001" (see
+    # app/services/numbering.py). Quotation and Delivery Challan each
+    # have their own prefix below rather than sharing this one: a dealer
+    # printing a Quotation badge reading "PSH/..." when PSH is really the
+    # invoice series reads as a typo, not a design choice, to a farmer
+    # comparing the two papers side by side.
     invoice_prefix: Mapped[str] = mapped_column(String, default="PSH")
+    quotation_prefix: Mapped[str] = mapped_column(String, default="QUO")
+    # Matches the fixed "DC" this used to be hardcoded as (see
+    # next_delivery_challan_number's own history) -- an existing shop's
+    # already-printed challan numbers keep looking the same after this
+    # became configurable, not just a default dreamed up for new ones.
+    delivery_challan_prefix: Mapped[str] = mapped_column(String, default="DC")
     ui_language: Mapped[str] = mapped_column(String, default="mr")
     # Bill Format -- what prints at the foot of every Tax Invoice (the
     # reference app's own Bill Format screen), separate from

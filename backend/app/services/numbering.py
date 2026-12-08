@@ -1,9 +1,16 @@
-"""File / quotation / invoice number sequences.
+"""File / quotation / invoice / delivery challan number sequences.
 
 Formats validated against the reference recording (REFERENCE_ANALYSIS.md):
-scheme file  -> {SchemeCode}/{Year}/{seq:03d}         e.g. POCRA/2026/001
-quotation    -> {Prefix}/{FYshort}/{seq:04d}          e.g. PSH/2026-27/0001
-invoice      -> {Prefix}/{FYshort}/{seq:04d}
+scheme file       -> {SchemeCode}/{Year}/{seq:03d}         e.g. POCRA/2026/001
+quotation         -> {Prefix}/{FYshort}/{seq:04d}          e.g. QUO/2026-27/0001
+invoice           -> {Prefix}/{FYshort}/{seq:04d}          e.g. PSH/2026-27/0001
+delivery challan  -> {Prefix}/{FYshort}/{seq:04d}          e.g. DC/2026-27/0001
+
+Quotation, Invoice and Delivery Challan each have their own configurable
+prefix (Settings.quotation_prefix / invoice_prefix / delivery_challan_prefix)
+-- never shared, so a dealer printing a quotation that happens to carry the
+invoice series' own prefix doesn't read as a typo to a farmer comparing the
+two papers side by side.
 """
 from __future__ import annotations
 
@@ -47,10 +54,10 @@ def next_invoice_number(db: Session, prefix: str, fy_label: str) -> str:
     return f"{stub}{count + 1:04d}"
 
 
-def next_delivery_challan_number(db: Session, fy_label: str) -> str:
+def next_delivery_challan_number(db: Session, fy_label: str, prefix: str = "DC") -> str:
     from app.models import DeliveryChallan
 
-    stub = f"DC/{fy_label}/"
+    stub = f"{prefix}/{fy_label}/"
     count = (
         db.query(func.count(DeliveryChallan.id))
         .filter(DeliveryChallan.challan_number.like(f"{stub}%"))

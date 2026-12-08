@@ -85,7 +85,7 @@ def create_quotation(payload: QuotationIn, db: Session = Depends(get_db)):
         raise HTTPException(404, "Farmer not found")
     settings = db.query(Settings).first()
     fy = current_financial_year()
-    number = next_quotation_number(db, settings.invoice_prefix if settings else "PSH", fy)
+    number = next_quotation_number(db, settings.quotation_prefix if settings else "QUO", fy)
 
     data = payload.model_dump()
     items_data = data.pop("items")
