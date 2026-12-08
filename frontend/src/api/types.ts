@@ -267,6 +267,9 @@ export interface Quotation {
   survey_gat_no: string | null;
   land_area_ha: number | null;
   lateral_size: string | null;
+  // Drives the printed "AUTHORIZED DEALER" badge -- see
+  // print_templates.py's render_quotation.
+  manufacturing_company_id: number | null;
   cgst_pct: number;
   sgst_pct: number;
   subsidy_pct: number;
@@ -282,11 +285,6 @@ export interface Quotation {
   farmer_payable_paise: number;
   status: string;
   items: QuotationItem[];
-  // Label -> batch number, one label per distinct "fixed_cost"-section
-  // item description -- see backend's app/services/batch_categories.py.
-  // Typed in by hand (via PUT .../batch-numbers), since there's no real
-  // stock allocation yet to read one from at Quotation stage.
-  batch_numbers: Record<string, string> | null;
 }
 
 export interface QuotationItem {
@@ -322,6 +320,7 @@ export interface Invoice {
   quotation_id: number | null;
   scheme_file_id: number | null;
   farmer_id: number;
+  manufacturing_company_id: number | null;
   invoice_number: string;
   date: string;
   subtotal_paise: number;

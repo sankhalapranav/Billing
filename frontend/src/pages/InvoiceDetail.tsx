@@ -62,12 +62,12 @@ export default function InvoiceDetail() {
   if (!invoice) return <div>Loading...</div>;
 
   // Label -> batch number(s), derived straight from each item's own real
-  // batch_no rather than stored separately -- same label rule as the
-  // Quotation's own batch_numbers (one per "fixed_cost"-section
-  // description, never for a fitting/accessory). More than one distinct
-  // batch_no under the same description (two deliveries from different
-  // purchase batches) joins with "/" -- this is "more than one batch
-  // number" actually showing, not one silently picked over the other.
+  // batch_no (one per "fixed_cost"-section description, never for a
+  // fitting/accessory -- Quotation has no batch numbers at all). More
+  // than one distinct batch_no under the same description (two
+  // deliveries from different purchase batches) joins with "/" -- this
+  // is "more than one batch number" actually showing, not one silently
+  // picked over the other.
   const batchSummary: Record<string, string[]> = {};
   for (const it of invoice.items || []) {
     if ((it.section ?? "fixed_cost") !== "fixed_cost") continue;

@@ -407,18 +407,13 @@ class QuotationIn(BaseModel):
     survey_gat_no: str | None = None
     land_area_ha: float | None = None
     lateral_size: str | None = None
+    manufacturing_company_id: int | None = None
     cgst_pct: float = 2.5
     sgst_pct: float = 2.5
     subsidy_pct: float = 0.0
     file_expense_paise: int = 0
     amount_deposited_paise: int = 0
     items: list[QuotationItemIn] = []
-    # Not normally set directly on create/update -- see the dedicated
-    # PUT /api/quotations/{id}/batch-numbers below, which merges into
-    # whatever's already there rather than requiring the whole dict be
-    # resent. Accepted here too since QuotationIn's own fields already
-    # flow straight into the Quotation(**data) constructor either way.
-    batch_numbers: dict[str, str] | None = None
 
 
 class QuotationOut(ORMModel):
@@ -438,6 +433,7 @@ class QuotationOut(ORMModel):
     survey_gat_no: str | None = None
     land_area_ha: float | None = None
     lateral_size: str | None = None
+    manufacturing_company_id: int | None = None
     cgst_pct: float
     sgst_pct: float
     subsidy_pct: float
@@ -453,7 +449,6 @@ class QuotationOut(ORMModel):
     farmer_payable_paise: int
     status: str
     items: list[QuotationItemOut] = []
-    batch_numbers: dict[str, str] | None = None
 
 
 # ---- Invoice ----
@@ -483,6 +478,7 @@ class InvoiceOut(ORMModel):
     quotation_id: int | None
     scheme_file_id: int | None
     farmer_id: int
+    manufacturing_company_id: int | None = None
     invoice_number: str
     date: str
     subtotal_paise: int

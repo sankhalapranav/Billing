@@ -43,6 +43,8 @@ export default function QuotationDetail() {
   const [items, setItems] = useState<QuotationItem[]>([]);
   const [farmerId, setFarmerId] = useState<number | null>(null);
   const [schemeId, setSchemeId] = useState<number | null>(null);
+  const [cropId, setCropId] = useState<number | null>(null);
+  const [manufacturingCompanyId, setManufacturingCompanyId] = useState<number | null>(null);
   const [cgst, setCgst] = useState(2.5);
   const [sgst, setSgst] = useState(2.5);
   const [subsidy, setSubsidy] = useState(0);
@@ -83,6 +85,15 @@ export default function QuotationDetail() {
 
   const farmers = useQuery({ queryKey: ["farmers"], queryFn: () => api.get<Farmer[]>("/api/farmers") });
   const schemes = useQuery({ queryKey: ["schemes"], queryFn: () => api.get<any[]>("/api/schemes") });
+  const crops = useQuery({ queryKey: ["crops"], queryFn: () => api.get<any[]>("/api/crops") });
+  const companies = useQuery({ queryKey: ["manufacturing-companies"], queryFn: () => api.get<any[]>("/api/manufacturing-companies") });
+  // The real catalog's own Lateral products (Class 2/3, 40/50/60cm, ...)
+  // -- offering exactly what's actually in stock instead of a generic
+  // 12mm/16mm choice, per the shop's own feedback that a farmer needs to
+  // pick the specific one, not just the pipe diameter.
+  const productCategories = useQuery({ queryKey: ["product-categories"], queryFn: () => api.get<any[]>("/api/products/categories") });
+  const lateralProducts: { size_spec: string }[] =
+    productCategories.data?.find((c: any) => c.name === "Lateral")?.products || [];
   const districts = useQuery({ queryKey: ["districts"], queryFn: () => api.get<District[]>("/api/locations/districts") });
   const talukas = useQuery({
     queryKey: ["talukas", landDistrictId],
@@ -120,6 +131,8 @@ export default function QuotationDetail() {
         setItems(q.items);
         setFarmerId(q.farmer_id);
         setSchemeId(q.scheme_id);
+        setCropId(q.crop_id);
+        setManufacturingCompanyId(q.manufacturing_company_id);
         setCgst(q.cgst_pct);
         setSgst(q.sgst_pct);
         setSubsidy(q.subsidy_pct);
@@ -198,32 +211,13 @@ export default function QuotationDetail() {
     setItems(items.map((it, idx) => (idx === i ? { ...it, ...patch } : it)));
   }
 
-  // One label per distinct main-item ("fixed_cost") description, in the
-  // order they first appear -- a fitting/accessory item never gets a
-  // batch-number line of its own. Mirrors the backend's own
-  // app/services/batch_categories.py rule exactly, so what's shown here
-  // to fill in always matches what the printed Quotation shows.
-  const batchLabels: string[] = [];
-  for (const item of items) {
-    const label = (item.description || "").trim();
-    if ((item.section ?? "fixed_cost") === "fixed_cost" && label && !batchLabels.includes(label)) {
-      batchLabels.push(label);
-    }
-  }
-
-  async function saveBatchNumber(label: string, value: string) {
-    if (!quotation) return;
-    const saved = await api.put<Quotation>(`/api/quotations/${quotation.id}/batch-numbers`, { [label]: value });
-    setQuotation(saved);
-  }
-
   async function generateFromArea() {
     setGenerateError(null);
     const area = Number(areaHa);
     if (!area || area <= 0) return;
     setGenerating(true);
     try {
-      const sizeParam = lateralSize ? `&lateral_size=${lateralSize}` : "";
+      const sizeParam = lateralSize ? `&lateral_size=${encodeURIComponent(lateralSize)}` : "";
       const materials = await api.get<QuotationItem[]>(
         `/api/quotations/materials-by-area?area_ha=${area}&lateral_spacing=${lateralSpacing}${sizeParam}`
       );
@@ -253,6 +247,8 @@ export default function QuotationDetail() {
       farmer_id: effectiveFarmerId,
       scheme_file_id: quotation?.scheme_file_id ?? null,
       scheme_id: schemeId,
+      crop_id: cropId,
+      manufacturing_company_id: manufacturingCompanyId,
       date: quotation?.date || new Date().toISOString().slice(0, 10),
       area_ha: effectiveAreaHa,
       spacing_label: isNew && farmerMode === "new" ? lateralSpacing : quotation?.spacing_label ?? null,
@@ -432,10 +428,24 @@ export default function QuotationDetail() {
                   onChange={(e) => setLateralSize(e.target.value)}
                 >
                   <option value="">--</option>
-                  <option value="12mm" disabled={Number(areaHa) >= LARGE_AREA_THRESHOLD_HA}>
-                    12mm
-                  </option>
-                  <option value="16mm">16mm</option>
+                  <optgroup label="12mm">
+                    {lateralProducts
+                      .filter((p) => p.size_spec.startsWith("12mm"))
+                      .map((p) => (
+                        <option key={p.size_spec} value={p.size_spec} disabled={Number(areaHa) >= LARGE_AREA_THRESHOLD_HA}>
+                          {p.size_spec}
+                        </option>
+                      ))}
+                  </optgroup>
+                  <optgroup label="16mm">
+                    {lateralProducts
+                      .filter((p) => p.size_spec.startsWith("16mm"))
+                      .map((p) => (
+                        <option key={p.size_spec} value={p.size_spec}>
+                          {p.size_spec}
+                        </option>
+                      ))}
+                  </optgroup>
                 </select>
                 {Number(areaHa) >= LARGE_AREA_THRESHOLD_HA && (
                   <span style={{ fontSize: 11, color: "var(--pk-text-muted)" }}>
@@ -496,6 +506,32 @@ export default function QuotationDetail() {
             {quotation?.scheme_file_id && (
               <span style={{ fontSize: 11, color: "var(--pk-text-muted)" }}>Set by the scheme file this came from</span>
             )}
+          </div>
+          <div className="pk-field">
+            <label>{t("farmer.crop")}</label>
+            <select value={cropId ?? ""} onChange={(e) => setCropId(e.target.value ? Number(e.target.value) : null)}>
+              <option value="">--</option>
+              {(crops.data || []).map((c: any) => (
+                <option key={c.id} value={c.id}>
+                  {c.name_en}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="pk-field">
+            <label>{t("review.manufacturingCompany")}</label>
+            <select
+              value={manufacturingCompanyId ?? ""}
+              onChange={(e) => setManufacturingCompanyId(e.target.value ? Number(e.target.value) : null)}
+            >
+              <option value="">--</option>
+              {(companies.data || []).map((c: any) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <span style={{ fontSize: 11, color: "var(--pk-text-muted)" }}>Prints as the AUTHORIZED DEALER badge</span>
           </div>
           <div className="pk-field">
             <label>{t("quotation.cgst")} %</label>
@@ -577,27 +613,6 @@ export default function QuotationDetail() {
           {t("quotation.subtotal")}: ₹{rupees(subtotal)}
         </div>
       </div>
-
-      {quotation && batchLabels.length > 0 && (
-        <div className="pk-card">
-          <div className="pk-card-title">Batch Numbers</div>
-          <p style={{ fontSize: 11.5, color: "var(--pk-text-muted)", marginTop: -4, marginBottom: 10 }}>
-            One per main component (not fittings/accessories) -- printed on the Quotation as a labelled blank to
-            fill in by hand when left empty.
-          </p>
-          <div className="pk-field-grid">
-            {batchLabels.map((label) => (
-              <div className="pk-field" key={label}>
-                <label>{label}</label>
-                <input
-                  defaultValue={quotation.batch_numbers?.[label] || ""}
-                  onBlur={(e) => saveBatchNumber(label, e.target.value)}
-                />
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
 
       {quotation && (
         <div className="pk-card">

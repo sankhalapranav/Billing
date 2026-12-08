@@ -11,6 +11,7 @@ import type {
   GovtRecordLink,
   LandParcel,
   ManufacturingCompany,
+  Product,
   ProductCategory,
   Quotation,
   SchemeFile,
@@ -138,6 +139,10 @@ export default function FarmerFilingWizard() {
     queryKey: ["product-categories"],
     queryFn: () => api.get<ProductCategory[]>("/api/products/categories"),
   });
+  // The real catalog's own Lateral products (Class 2/3, 40/50/60cm, ...)
+  // -- offering exactly what's actually in stock instead of a generic
+  // 12mm/16mm choice.
+  const lateralProducts: Product[] = productCategories.data?.find((c) => c.name === "Lateral")?.products || [];
   const govtLinks = useQuery({ queryKey: ["govt-links"], queryFn: () => api.get<GovtRecordLink[]>("/api/govt-record-links") });
   const schemes = useQuery({ queryKey: ["schemes"], queryFn: () => api.get<any[]>("/api/schemes") });
 
@@ -259,7 +264,7 @@ export default function FarmerFilingWizard() {
     if (lastAutoBoqKey.current === key) return;
     lastAutoBoqKey.current = key;
 
-    const lateralSizeParam = schemeFile.lateral_size ? `&lateral_size=${schemeFile.lateral_size}` : "";
+    const lateralSizeParam = schemeFile.lateral_size ? `&lateral_size=${encodeURIComponent(schemeFile.lateral_size)}` : "";
     api
       .post<BoqItem[]>(
         `/api/scheme-files/${schemeFile.id}/boq/from-area-lookup?lateral_spacing=${spacingKey}${lateralSizeParam}`
@@ -517,8 +522,24 @@ export default function FarmerFilingWizard() {
                   onChange={(e) => setSchemeFile({ ...schemeFile, lateral_size: e.target.value || null })}
                 >
                   <option value="">--</option>
-                  <option value="12mm">12mm</option>
-                  <option value="16mm">16mm</option>
+                  <optgroup label="12mm">
+                    {lateralProducts
+                      .filter((p) => p.size_spec.startsWith("12mm"))
+                      .map((p) => (
+                        <option key={p.size_spec} value={p.size_spec}>
+                          {p.size_spec}
+                        </option>
+                      ))}
+                  </optgroup>
+                  <optgroup label="16mm">
+                    {lateralProducts
+                      .filter((p) => p.size_spec.startsWith("16mm"))
+                      .map((p) => (
+                        <option key={p.size_spec} value={p.size_spec}>
+                          {p.size_spec}
+                        </option>
+                      ))}
+                  </optgroup>
                 </select>
               </div>
             </div>

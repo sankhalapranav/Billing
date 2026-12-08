@@ -202,16 +202,9 @@ def update_quotation(quotation_id: int, payload: QuotationIn, db: Session = Depe
         raise HTTPException(404, "Quotation not found")
     data = payload.model_dump()
     items_data = data.pop("items")
-    # None here means "not included in this save" (the item-editing form
-    # never sends it), not "clear it" -- otherwise every ordinary item
-    # edit would silently wipe out whatever was saved via the dedicated
-    # PUT .../batch-numbers endpoint below.
-    batch_numbers = data.pop("batch_numbers")
     data["lateral_size"] = enforce_lateral_size(data.get("area_ha"), data.get("lateral_size"))
     for k, v in data.items():
         setattr(quotation, k, v)
-    if batch_numbers is not None:
-        quotation.batch_numbers = batch_numbers
     quotation.items.clear()
     db.flush()
     for i, item in enumerate(items_data):
@@ -220,25 +213,6 @@ def update_quotation(quotation_id: int, payload: QuotationIn, db: Session = Depe
     db.commit()
     db.refresh(quotation)
     _recompute_and_save(quotation, db)
-    return quotation
-
-
-@router.put("/{quotation_id}/batch-numbers", response_model=QuotationOut)
-def set_quotation_batch_numbers(quotation_id: int, payload: dict[str, str], db: Session = Depends(get_db)):
-    """Merges into whatever's already saved rather than replacing it
-    outright -- a label no longer present on the quotation's current
-    items is harmless to keep around (it just won't be read back for
-    anything, see batch_categories.py), and this way the UI only ever
-    has to send the one label the operator just typed into, not the
-    whole dict every time."""
-    quotation = db.get(Quotation, quotation_id)
-    if not quotation:
-        raise HTTPException(404, "Quotation not found")
-    merged = dict(quotation.batch_numbers or {})
-    merged.update(payload)
-    quotation.batch_numbers = merged
-    db.commit()
-    db.refresh(quotation)
     return quotation
 
 
@@ -265,6 +239,7 @@ def convert_to_invoice(quotation_id: int, db: Session = Depends(get_db)):
         quotation_id=quotation.id,
         scheme_file_id=quotation.scheme_file_id,
         farmer_id=quotation.farmer_id,
+        manufacturing_company_id=quotation.manufacturing_company_id,
         invoice_number=number,
         date=datetime.now().date().isoformat(),
         subtotal_paise=quotation.subtotal_paise,

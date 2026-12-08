@@ -25,7 +25,7 @@ from app.models import (
     Taluka,
     Village,
 )
-from app.services.batch_categories import invoice_batch_numbers, quotation_batch_numbers
+from app.services.batch_categories import invoice_batch_numbers
 
 # Font stack: Calibri first (a real Windows/Office font, present on
 # every customer PC this desktop build actually ships to -- see
@@ -348,11 +348,13 @@ def render_quotation(quotation: Quotation, db: Session) -> str:
     parcel = db.get(LandParcel, scheme_file.land_parcel_id) if scheme_file and scheme_file.land_parcel_id else None
     scheme_id = quotation.scheme_id or (scheme_file.scheme_id if scheme_file else None)
     scheme = db.get(Scheme, scheme_id) if scheme_id else None
-    company = (
-        db.get(ManufacturingCompany, scheme_file.manufacturing_company_id)
-        if scheme_file and scheme_file.manufacturing_company_id
-        else None
-    )
+    # The quotation's own pick takes priority -- a standalone quotation
+    # (no scheme file yet) can declare a brand directly; one drafted from
+    # a filing falls back to that filing's own manufacturing_company_id
+    # so older filings (set before Quotation had this field of its own)
+    # still show the right badge.
+    company_id = quotation.manufacturing_company_id or (scheme_file.manufacturing_company_id if scheme_file else None)
+    company = db.get(ManufacturingCompany, company_id) if company_id else None
     settings = db.query(Settings).first()
 
     gat_no = (parcel.survey_gat_no if parcel else None) or quotation.survey_gat_no or "-"
@@ -367,7 +369,6 @@ def render_quotation(quotation: Quotation, db: Session) -> str:
         )
 
     item_rows, fixed_total, fitting_total = _item_sections_html(quotation.items)
-    batch_numbers = quotation_batch_numbers(quotation)
 
     from app.models import QuotationSettings
 
@@ -409,7 +410,6 @@ def render_quotation(quotation: Quotation, db: Session) -> str:
 <th colspan="2">Company Rate for Govt.</th><th>Amount</th></tr></thead>
 <tbody>{item_rows}</tbody>
 </table>
-{_batch_block_html(batch_numbers)}
 <table class="totals">
 <tr><td colspan="4"></td><td>Total Amt.</td><td class="right">{rupees(quotation.subtotal_paise)}</td></tr>
 <tr><td colspan="4"></td><td>CGST ({quotation.cgst_pct:g}%)</td><td class="right">{rupees(quotation.cgst_paise)}</td></tr>
@@ -434,6 +434,8 @@ def render_invoice(invoice: Invoice, db: Session) -> str:
     quotation = db.get(Quotation, invoice.quotation_id) if invoice.quotation_id else None
     scheme_file = db.get(SchemeFile, invoice.scheme_file_id) if invoice.scheme_file_id else None
     parcel = db.get(LandParcel, scheme_file.land_parcel_id) if scheme_file and scheme_file.land_parcel_id else None
+    company_id = invoice.manufacturing_company_id or (scheme_file.manufacturing_company_id if scheme_file else None)
+    company = db.get(ManufacturingCompany, company_id) if company_id else None
 
     crop = db.get(Crop, quotation.crop_id) if quotation and quotation.crop_id else None
     gat_no = (parcel.survey_gat_no if parcel else None) or (quotation.survey_gat_no if quotation else None) or "-"
@@ -475,6 +477,7 @@ def render_invoice(invoice: Invoice, db: Session) -> str:
   <button class="btn" onclick="window.print()">Print</button>
   <button class="btn" onclick="window.print()">Save PDF</button>
 </div>
+{f'''<div class="dealer-badge"><span>AUTHORIZED DEALER</span><div>अधिकृत वितरक: {company.name}</div></div>''' if company else ''}
 {shop_header_html(settings, "TAX INVOICE")}
 {_doc_top_strip_html(invoice.invoice_number, settings)}
 <table style="margin-top:0;">

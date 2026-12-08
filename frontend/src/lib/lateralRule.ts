@@ -5,9 +5,14 @@
 // accepting a pick the save would correct anyway.
 export const LARGE_AREA_THRESHOLD_HA = 2.0;
 
+// Matches backend's own DEFAULT_16MM_LATERAL -- the real catalog has no
+// bare "16mm" product, only specific variants (40/50/60cm), so the
+// auto-correction has to land on one that actually exists.
+export const DEFAULT_16MM_LATERAL = "16mm X 4 X 40cm";
+
 export function enforceLateralSize(areaHa: number | null, lateralSize: string | null): string | null {
-  if (areaHa != null && areaHa >= LARGE_AREA_THRESHOLD_HA && lateralSize === "12mm") {
-    return "16mm";
+  if (areaHa != null && areaHa >= LARGE_AREA_THRESHOLD_HA && lateralSize?.startsWith("12mm")) {
+    return DEFAULT_16MM_LATERAL;
   }
   return lateralSize;
 }

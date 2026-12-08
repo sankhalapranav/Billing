@@ -10,11 +10,22 @@ from __future__ import annotations
 LARGE_AREA_THRESHOLD_HA = 2.0
 
 
+# The real catalog carries several distinct 12mm lateral products (see
+# app/seed.py's own catalog -- Class 2/3, 40/50/60cm dripper spacing),
+# never just a bare "12mm" -- this rule only cares which *family* was
+# picked, so it checks the prefix rather than requiring an exact match.
+# When correcting a 12mm pick on a >=2ha filing, there's no single
+# "right" 16mm variant to fall back to, so this picks the first one in
+# the real catalog (see catalog_lookup.find_lateral_product) rather than
+# a bare "16mm" that would never actually match a real product.
+DEFAULT_16MM_LATERAL = "16mm X 4 X 40cm"
+
+
 def enforce_lateral_size(area_ha: float | None, lateral_size: str | None) -> str | None:
     """Silently corrects an out-of-policy 12mm pick on a >=2ha filing to
     16mm, the same "automatically select, don't just reject" rule the
     frontend's own disabled-option UI implements -- this is the
     server-side backstop so the rule holds even for a direct API call."""
-    if area_ha is not None and area_ha >= LARGE_AREA_THRESHOLD_HA and lateral_size == "12mm":
-        return "16mm"
+    if area_ha is not None and area_ha >= LARGE_AREA_THRESHOLD_HA and lateral_size and lateral_size.startswith("12mm"):
+        return DEFAULT_16MM_LATERAL
     return lateral_size

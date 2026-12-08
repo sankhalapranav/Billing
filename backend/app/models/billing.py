@@ -1,4 +1,4 @@
-from sqlalchemy import JSON, Boolean, Float, ForeignKey, Integer, String
+from sqlalchemy import Boolean, Float, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import TimestampedBase
@@ -61,17 +61,12 @@ class Quotation(TimestampedBase):
     farmer_payable_paise: Mapped[int] = mapped_column(Integer, default=0)
     status: Mapped[str] = mapped_column(String, default="open")
     expires_at: Mapped[str | None] = mapped_column(String, nullable=True)
-    # One batch number per distinct main-item description (see
-    # app/services/batch_categories.py) -- keyed freely by whatever
-    # description text the operator typed on a "fixed_cost"-section item,
-    # e.g. {"Inline ISI 12/16": "..."}. Typed in by hand here (unlike
-    # Invoice, below, there's no real stock allocation yet to read a
-    # batch from) and printed as a labelled-blank-to-fill-in block when
-    # empty, matching a real pre-printed Quotation form. A plain dict
-    # rather than a child table: the key set is always re-derived fresh
-    # from the current items, never something that itself needs its own
-    # rows, foreign keys, or ordering.
-    batch_numbers: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Which brand this quotation is being written for -- drives the
+    # printed "AUTHORIZED DEALER" badge (see print_templates.py). Settable
+    # directly on a standalone quotation (not only inherited from a scheme
+    # file's own manufacturing_company_id, which doesn't exist until a
+    # filing does), and carried onto the Invoice on convert-to-invoice.
+    manufacturing_company_id: Mapped[int | None] = mapped_column(ForeignKey("manufacturing_companies.id"), nullable=True)
 
     items: Mapped[list["QuotationItem"]] = relationship(
         back_populates="quotation", cascade="all, delete-orphan", order_by="QuotationItem.sort_order"
@@ -112,6 +107,10 @@ class Invoice(TimestampedBase):
     quotation_id: Mapped[int | None] = mapped_column(ForeignKey("quotations.id"), nullable=True)
     scheme_file_id: Mapped[int | None] = mapped_column(ForeignKey("scheme_files.id"), nullable=True)
     farmer_id: Mapped[int] = mapped_column(ForeignKey("farmers.id"))
+    # Copied from Quotation.manufacturing_company_id on convert-to-invoice --
+    # drives the printed "AUTHORIZED DEALER" badge the same way as on the
+    # Quotation (see print_templates.py).
+    manufacturing_company_id: Mapped[int | None] = mapped_column(ForeignKey("manufacturing_companies.id"), nullable=True)
     invoice_number: Mapped[str] = mapped_column(String, unique=True)
     date: Mapped[str] = mapped_column(String)
     subtotal_paise: Mapped[int] = mapped_column(Integer, default=0)
