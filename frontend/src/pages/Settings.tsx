@@ -3,6 +3,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import type { AppUser } from "../api/types";
+import {
+  isNativeAndroid,
+  isBiometricSupported,
+  isBiometricLockEnabled,
+  setBiometricLockEnabled,
+  verifyBiometric,
+} from "../lib/biometricLock";
 
 export default function Settings() {
   const { user, refresh } = useAuth();
@@ -14,6 +21,40 @@ export default function Settings() {
   const [changingPassword, setChangingPassword] = useState(false);
   const [logoBusy, setLogoBusy] = useState(false);
   const [logoCacheBust, setLogoCacheBust] = useState(0);
+  const [biometricSupported, setBiometricSupported] = useState(false);
+  const [biometricEnabled, setBiometricEnabled] = useState(isBiometricLockEnabled());
+  const [biometricBusy, setBiometricBusy] = useState(false);
+  const [biometricMessage, setBiometricMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isNativeAndroid()) return;
+    isBiometricSupported().then(setBiometricSupported);
+  }, []);
+
+  async function toggleBiometric() {
+    setBiometricMessage(null);
+    if (biometricEnabled) {
+      // Turning it off never needs a fingerprint check -- only turning it
+      // on (below) does, so a lost/changed fingerprint can't trap someone.
+      setBiometricLockEnabled(false);
+      setBiometricEnabled(false);
+      return;
+    }
+    setBiometricBusy(true);
+    try {
+      const outcome = await verifyBiometric("Confirm your fingerprint or face to turn this on");
+      if (outcome === "success") {
+        setBiometricLockEnabled(true);
+        setBiometricEnabled(true);
+      } else if (outcome === "unavailable") {
+        setBiometricMessage("No fingerprint or face is set up on this phone yet. Add one in your phone's settings first.");
+      } else {
+        setBiometricMessage("That didn't go through -- try again.");
+      }
+    } finally {
+      setBiometricBusy(false);
+    }
+  }
 
   async function changePassword() {
     setPasswordMessage(null);
@@ -157,6 +198,31 @@ export default function Settings() {
           password you use here. No setup or WiFi connection needed -- farmers, quotations, invoices and stock
           are shared automatically between this computer and the phone.
         </p>
+        {biometricSupported && (
+          <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 14 }}>
+            <input
+              type="checkbox"
+              id="biometric-lock-toggle"
+              checked={biometricEnabled}
+              disabled={biometricBusy}
+              onChange={toggleBiometric}
+            />
+            <label htmlFor="biometric-lock-toggle" style={{ fontSize: 13 }}>
+              Unlock with fingerprint / face
+            </label>
+          </div>
+        )}
+        {biometricSupported && (
+          <p style={{ fontSize: 12, color: "var(--pk-text-muted)", marginTop: 4, marginBottom: 0 }}>
+            When on, opening the app on this phone asks for your fingerprint or face before showing any data.
+            Your sign-in itself doesn't change -- if the check ever fails, you can still use your password.
+          </p>
+        )}
+        {biometricMessage && (
+          <p style={{ fontSize: 12, color: "var(--pk-red, #c0392b)", marginTop: 6, marginBottom: 0 }}>
+            {biometricMessage}
+          </p>
+        )}
       </div>
 
       <div className="pk-card">

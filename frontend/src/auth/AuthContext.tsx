@@ -4,6 +4,8 @@ import { Navigate } from "react-router-dom";
 import { api } from "../api/client";
 import { setAuthToken } from "../api/serverConfig";
 import { queryClient } from "../lib/queryClient";
+import { isBiometricLockEnabled } from "../lib/biometricLock";
+import { BiometricLockScreen } from "../layout/BiometricLockScreen";
 
 export type AuthUser = {
   id: number;
@@ -127,9 +129,17 @@ function InitialLoadingScreen() {
 
 export function RequireAuth({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
+  // Re-checked, not just read once, on every mount of this component --
+  // which happens exactly once per real app launch for this route's own
+  // shared layout (see App.tsx), so this prompts once per cold start,
+  // not on every page navigation underneath it; logging out and back in
+  // remounts it too, which is a reasonable point to re-lock as well.
+  const [unlocked, setUnlocked] = useState(() => !isBiometricLockEnabled());
+
   if (loading) {
     return <InitialLoadingScreen />;
   }
   if (!user) return <Navigate to="/login" replace />;
+  if (!unlocked) return <BiometricLockScreen onUnlocked={() => setUnlocked(true)} />;
   return <>{children}</>;
 }
