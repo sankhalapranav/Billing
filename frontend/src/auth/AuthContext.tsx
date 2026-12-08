@@ -88,10 +88,47 @@ export function useAuth(): AuthState {
   return ctx;
 }
 
+function InitialLoadingScreen() {
+  // Plain "Loading..." forever with no explanation reads as the app
+  // being stuck, especially on the one request in a while that catches
+  // the cloud backend's free-tier instance cold (see
+  // .github/workflows/keep-warm.yml, which exists specifically to make
+  // that rare in practice) -- after a few seconds this swaps to a
+  // message that at least says why, instead of leaving it a mystery.
+  const [showSlowMessage, setShowSlowMessage] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setShowSlowMessage(true), 4000);
+    return () => clearTimeout(timer);
+  }, []);
+
+  return (
+    <div style={{ padding: 60, textAlign: "center", color: "var(--pk-text-muted)" }}>
+      <div
+        style={{
+          width: 28,
+          height: 28,
+          margin: "0 auto 14px",
+          border: "3px solid var(--pk-border)",
+          borderTopColor: "var(--pk-teal)",
+          borderRadius: "50%",
+          animation: "pk-spin 0.8s linear infinite",
+        }}
+      />
+      {showSlowMessage ? (
+        <div style={{ fontSize: 13 }}>
+          Still connecting ... this can take a little longer the first time today.
+        </div>
+      ) : (
+        <div style={{ fontSize: 13 }}>Loading…</div>
+      )}
+    </div>
+  );
+}
+
 export function RequireAuth({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
   if (loading) {
-    return <div style={{ padding: 60, textAlign: "center", color: "var(--pk-text-muted)" }}>Loading…</div>;
+    return <InitialLoadingScreen />;
   }
   if (!user) return <Navigate to="/login" replace />;
   return <>{children}</>;

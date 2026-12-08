@@ -66,7 +66,18 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     throw new Error(detail);
   }
   if (res.status === 204) return undefined as T;
-  return res.json();
+  try {
+    return await res.json();
+  } catch {
+    // A 200/OK response that isn't valid JSON only ever happens here when
+    // the cloud host's own interim page (e.g. Render's "waking up" page
+    // for a free-tier instance that's cold) answered instead of the real
+    // app -- the actual request succeeded at the network level (no
+    // OfflineError), it just hasn't reached our backend yet. keep-warm.yml
+    // exists specifically to make this rare; this message is what a user
+    // sees on the rare miss instead of a raw "Unexpected token '<'".
+    throw new Error("The server is still starting up -- please try again in a few seconds.");
+  }
 }
 
 export const api = {
