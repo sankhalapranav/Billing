@@ -71,20 +71,28 @@ export function DeliveryChallanPanel({ schemeFileId }: { schemeFileId: number })
     setSaving(true);
     setError(null);
     try {
-      await api.post("/api/delivery-challans", {
-        scheme_file_id: schemeFileId,
-        date: new Date().toISOString().slice(0, 10),
-        items: items.map((it, idx) => ({
-          quotation_item_id: it.quotation_item_id,
-          product_id: it.product_id,
-          description: it.description,
-          quantity: it.quantity,
-          unit: it.unit,
-          sort_order: idx,
-          batch_no: it.batch_no,
-          cml_no: it.cml_no,
-        })),
-      });
+      await api.post(
+        "/api/delivery-challans",
+        {
+          scheme_file_id: schemeFileId,
+          date: new Date().toISOString().slice(0, 10),
+          items: items.map((it, idx) => ({
+            quotation_item_id: it.quotation_item_id,
+            product_id: it.product_id,
+            description: it.description,
+            quantity: it.quantity,
+            unit: it.unit,
+            sort_order: idx,
+            batch_no: it.batch_no,
+            cml_no: it.cml_no,
+          })),
+        },
+        {
+          queueOffline: true,
+          isCreate: true,
+          label: `Delivery challan: ${items.length} item${items.length === 1 ? "" : "s"}`,
+        }
+      );
       setDrafting(false);
       setDraftItems([]);
       queryClient.invalidateQueries({ queryKey: ["delivery-challans", schemeFileId] });

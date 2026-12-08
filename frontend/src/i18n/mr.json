@@ -384,6 +384,7 @@
   "quotation.subsidyCapped": "निर्देशित खर्चापर्यंत मर्यादित",
   "quotation.farmerPayable": "शेतकऱ्याने भरावयाची रक्कम",
   "quotation.pendingSync": "कोटेशन जतन झाले -- सिंक झाल्यावर एकूण रक्कम दिसेल (सिंक स्थिती पहा). तुम्ही सध्या ऑफलाइन आहात.",
+  "quotation.pendingSyncActions": "हे कोटेशन सिंक झाल्यावर प्रिंट, फायलिंगमध्ये रूपांतर आणि इनव्हॉईसमध्ये रूपांतर उपलब्ध होईल.",
   "quotation.fileExpense": "फाईल खर्च",
   "quotation.amountDeposited": "शेतकऱ्याने भरलेली रक्कम",
   "quotation.balanceDue": "शिल्लक रक्कम",

@@ -45,6 +45,21 @@ export interface PendingSyncMarker {
   _pendingSync?: true;
 }
 
+// A PUT whose body still carries the `updated_at` it was loaded with
+// (true of Farmer/Quotation -- see their *Out schemas) asks the server to
+// check that nothing else saved a newer edit first (app/services/
+// conflict.py). Applied to the actual request path -- both the immediate
+// online attempt and, since it's baked into what the outbox stores, the
+// eventual offline-queued replay -- so a conflict is caught either way,
+// not only when this specific save happened to be made offline.
+function withExpectedUpdatedAt(path: string, method: string, body: unknown): string {
+  if (method !== "PUT" || !body || typeof body !== "object") return path;
+  const updatedAt = (body as Record<string, unknown>).updated_at;
+  if (!updatedAt || typeof updatedAt !== "string") return path;
+  const sep = path.includes("?") ? "&" : "?";
+  return `${path}${sep}expected_updated_at=${encodeURIComponent(updatedAt)}`;
+}
+
 async function queueOfflineWrite<T>(
   method: "POST" | "PUT",
   path: string,
@@ -89,6 +104,7 @@ async function request<T>(
 
   const method = (options.method || "GET").toUpperCase();
   const isWrite = method !== "GET";
+  const effectivePath = queueOpts?.queueOffline ? withExpectedUpdatedAt(path, method, rawBody) : path;
 
   // Generated before the very first attempt, not only when actually
   // queuing: if this "online" attempt times out or drops after the
@@ -103,12 +119,12 @@ async function request<T>(
   }
 
   if (isWrite && queueOpts?.queueOffline && isOffline()) {
-    return queueOfflineWrite<T>(method as "POST" | "PUT", path, rawBody, idempotencyKey!, queueOpts);
+    return queueOfflineWrite<T>(method as "POST" | "PUT", effectivePath, rawBody, idempotencyKey!, queueOpts);
   }
 
   let res: Response;
   try {
-    res = await fetch(`${baseUrl}${path}`, {
+    res = await fetch(`${baseUrl}${effectivePath}`, {
       ...options,
       credentials: "include",
       headers,
@@ -120,7 +136,7 @@ async function request<T>(
     // all, the actual definition of "offline" this app cares about.
     reportNetworkFailure();
     if (isWrite && queueOpts?.queueOffline) {
-      return queueOfflineWrite<T>(method as "POST" | "PUT", path, rawBody, idempotencyKey!, queueOpts);
+      return queueOfflineWrite<T>(method as "POST" | "PUT", effectivePath, rawBody, idempotencyKey!, queueOpts);
     }
     throw new OfflineError(isWrite);
   }

@@ -19,8 +19,19 @@ const PERIODIC_SYNC_MS = 30_000;
 
 let syncing = false;
 
+// A path may carry a query string (api/client.ts's withExpectedUpdatedAt
+// appends ?expected_updated_at=... to a queueOffline PUT) -- split it off
+// before walking "/"-segments, or the last path segment (id, possibly
+// still a negative placeholder) would have that query string glued onto
+// it and never parse as a clean integer.
+function splitQuery(path: string): [string, string] {
+  const i = path.indexOf("?");
+  return i === -1 ? [path, ""] : [path.slice(0, i), path.slice(i)];
+}
+
 function resolvePathLocalIds(path: string, map: Record<number, number>): string {
-  return path
+  const [base, query] = splitQuery(path);
+  const resolvedBase = base
     .split("/")
     .map((segment) => {
       const n = Number(segment);
@@ -30,10 +41,12 @@ function resolvePathLocalIds(path: string, map: Record<number, number>): string 
       return segment;
     })
     .join("/");
+  return resolvedBase + query;
 }
 
 function pathHasUnresolvedLocalId(path: string, map: Record<number, number>): boolean {
-  return path.split("/").some((segment) => {
+  const [base] = splitQuery(path);
+  return base.split("/").some((segment) => {
     const n = Number(segment);
     return Number.isInteger(n) && n < 0 && !(n in map);
   });

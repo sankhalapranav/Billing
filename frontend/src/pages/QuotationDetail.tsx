@@ -39,6 +39,12 @@ export default function QuotationDetail() {
   const params = useParams();
   const navigate = useNavigate();
   const isNew = params.id === "new";
+  // A negative id is a placeholder from an offline create (see
+  // lib/offlineOutbox.ts) -- the server doesn't know this quotation
+  // exists yet, so the load-from-server effect below leaves it alone
+  // rather than fetching one that, as far as the server knows, was
+  // never created; save()'s own local state is what's shown until sync.
+  const isLocalOnlyId = !isNew && !!params.id && Number(params.id) < 0;
   const [quotation, setQuotation] = useState<Quotation | null>(null);
   const [items, setItems] = useState<QuotationItem[]>([]);
   const [farmerId, setFarmerId] = useState<number | null>(null);
@@ -125,7 +131,7 @@ export default function QuotationDetail() {
   }, [isNew, quotationDefaults.data]);
 
   useEffect(() => {
-    if (!isNew && params.id) {
+    if (!isNew && !isLocalOnlyId && params.id) {
       api.get<Quotation>(`/api/quotations/${params.id}`).then((q) => {
         setQuotation(q);
         setItems(q.items);
@@ -233,17 +239,27 @@ export default function QuotationDetail() {
     let effectiveFarmerId = farmerId;
     if (isNew && farmerMode === "new") {
       if (!newFarmerName.trim()) return;
-      const farmer = await api.post<Farmer>("/api/farmers", {
-        name: newFarmerName.trim(),
-        mobile: newFarmerMobile.trim() || null,
-        address: newFarmerVillage.trim() || null,
-      });
+      const farmer = await api.post<Farmer>(
+        "/api/farmers",
+        {
+          name: newFarmerName.trim(),
+          mobile: newFarmerMobile.trim() || null,
+          address: newFarmerVillage.trim() || null,
+        },
+        { queueOffline: true, isCreate: true, label: `New farmer: ${newFarmerName.trim()}` }
+      );
       effectiveFarmerId = farmer.id;
       setFarmerId(farmer.id);
     }
     if (!effectiveFarmerId) return;
     const effectiveAreaHa = isNew && farmerMode === "new" ? Number(areaHa) || null : quotation?.area_ha ?? null;
     const payload = {
+      // Read (and only read) by api/client.ts's withExpectedUpdatedAt to
+      // ask the server to reject this save (409) if someone else's edit
+      // landed first -- QuotationIn itself has no such field, so this is
+      // ignored by the request schema on an update and harmless on a
+      // create (quotation is null then, so this is simply absent).
+      updated_at: quotation?.updated_at,
       farmer_id: effectiveFarmerId,
       scheme_file_id: quotation?.scheme_file_id ?? null,
       scheme_id: schemeId,
@@ -265,9 +281,10 @@ export default function QuotationDetail() {
       amount_deposited_paise: Math.round(Number(amountDeposited || 0) * 100),
       items,
     };
+    const label = `Quotation: ${quotation?.quotation_number || newFarmerName.trim() || effectiveFarmerId}`;
     const saved = quotation
-      ? await api.put<Quotation>(`/api/quotations/${quotation.id}`, payload)
-      : await api.post<Quotation>("/api/quotations", payload);
+      ? await api.put<Quotation>(`/api/quotations/${quotation.id}`, payload, { queueOffline: true, label })
+      : await api.post<Quotation>("/api/quotations", payload, { queueOffline: true, isCreate: true, label });
     setQuotation(saved);
     setItems(saved.items);
     if (isNew) navigate(`/quotations/${saved.id}`, { replace: true });
@@ -614,7 +631,15 @@ export default function QuotationDetail() {
         </div>
       </div>
 
-      {quotation && (
+      {quotation && quotation.id < 0 && (
+        // Queued offline (see lib/offlineOutbox.ts) -- GST/subsidy totals
+        // are computed server-side, so there's nothing real to show until
+        // this syncs; the Sync Status page tracks it meanwhile.
+        <div className="pk-card">
+          <p style={{ color: "var(--pk-text-muted)" }}>{t("quotation.pendingSync")}</p>
+        </div>
+      )}
+      {quotation && quotation.id > 0 && (
         <div className="pk-card">
           <table className="pk-table" style={{ maxWidth: 360, marginLeft: "auto" }}>
             <tbody>
@@ -696,7 +721,14 @@ export default function QuotationDetail() {
         </div>
       )}
       <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
-        {quotation && (
+        {quotation && quotation.id < 0 && (
+          // Still queued offline -- none of these actions have a real
+          // quotation to act on yet (see lib/offlineOutbox.ts).
+          <span style={{ color: "var(--pk-text-muted)", fontSize: 12.5, alignSelf: "center" }}>
+            {t("quotation.pendingSyncActions")}
+          </span>
+        )}
+        {quotation && quotation.id > 0 && (
           <>
             <button className="pk-btn secondary" onClick={() => window.open(api.printUrl(`/api/quotations/${quotation.id}/print`), "_blank")}>
               {t("common.preview")} / {t("common.print")}

@@ -4,6 +4,10 @@ export interface Village { id: number; taluka_id: number; name_mr: string; name_
 
 export interface Farmer {
   id: number;
+  // Sent back as expected_updated_at on the next save so the server can
+  // reject (409) an edit that's gone stale against someone else's --
+  // see api/client.ts's withExpectedUpdatedAt and app/services/conflict.py.
+  updated_at: string;
   name: string;
   mobile: string | null;
   alt_mobile: string | null;
@@ -252,6 +256,10 @@ export interface ManufacturingCompany {
 
 export interface Quotation {
   id: number;
+  // Sent back as expected_updated_at on the next save so the server can
+  // reject (409) an edit that's gone stale against someone else's --
+  // see api/client.ts's withExpectedUpdatedAt and app/services/conflict.py.
+  updated_at: string;
   scheme_file_id: number | null;
   scheme_id: number | null;
   farmer_id: number;
