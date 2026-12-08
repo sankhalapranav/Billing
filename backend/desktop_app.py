@@ -20,7 +20,9 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
+import urllib.request
 import webbrowser
 from pathlib import Path
 
@@ -120,6 +122,81 @@ def _open_app_window(url: str) -> subprocess.Popen | None:
                 )
     webbrowser.open(url)
     return None
+
+
+def _cloud_is_awake(url: str) -> bool:
+    try:
+        with urllib.request.urlopen(url.rstrip("/") + "/api/health", timeout=4) as resp:
+            return resp.status == 200
+    except Exception:
+        return False
+
+
+def _wait_for_cloud_to_wake(url: str, timeout: float = 90.0) -> None:
+    # Render's free plan spins the backend down after a period with no
+    # traffic -- the first open of the day commonly needs 30-60s to cold-
+    # start it back up, during which Render itself serves its own
+    # branded "waking up" page for any request, ours included. Opening
+    # the browser window straight at CLOUD_URL during that window means
+    # the shop owner's first sight of "their app" is someone else's
+    # splash screen instead of the login page. Polling here first, with
+    # a small branded window of our own to wait in, means the window
+    # that finally opens always lands straight on the real login screen.
+    # Skipped near-instantly on every other open, since only the one
+    # that actually wakes the instance ever needs this.
+    if _cloud_is_awake(url):
+        return
+
+    try:
+        import tkinter as tk
+        from tkinter import ttk
+    except Exception:
+        return  # no Tkinter available for some reason -- fail open, not closed
+
+    try:
+        root = tk.Tk()
+        root.title("Pushkar Irrigation")
+        root.resizable(False, False)
+        root.attributes("-topmost", True)
+        width, height = 360, 160
+        root.update_idletasks()
+        screen_w, screen_h = root.winfo_screenwidth(), root.winfo_screenheight()
+        root.geometry(f"{width}x{height}+{(screen_w - width) // 2}+{(screen_h - height) // 2}")
+
+        tk.Label(root, text="Pushkar Irrigation", font=("Segoe UI", 13, "bold")).pack(pady=(24, 6))
+        tk.Label(
+            root,
+            text="Starting up ... this can take under a\nminute the first time today.",
+            font=("Segoe UI", 9),
+            justify="center",
+        ).pack()
+        bar = ttk.Progressbar(root, mode="indeterminate", length=240)
+        bar.pack(pady=18)
+        bar.start(12)
+
+        ready = threading.Event()
+
+        def _poll() -> None:
+            deadline = time.time() + timeout
+            while time.time() < deadline and not ready.is_set():
+                if _cloud_is_awake(url):
+                    break
+                time.sleep(2)
+            ready.set()
+
+        threading.Thread(target=_poll, daemon=True).start()
+
+        def _check() -> None:
+            if ready.is_set():
+                bar.stop()  # cancels its internal after()-driven animation first, or it fires once post-destroy
+                root.destroy()
+            else:
+                root.after(200, _check)
+
+        root.after(200, _check)
+        root.mainloop()
+    except Exception as exc:
+        print(f"[WARN] Startup splash failed, continuing without it: {exc!r}")
 
 
 def _show_fatal_error(message: str) -> None:
@@ -280,6 +357,9 @@ def main() -> None:
     _hide_console()
 
     print(f"\n--- Pushkar Irrigation starting: {time.strftime('%Y-%m-%d %H:%M:%S')} ---")
+
+    _wait_for_cloud_to_wake(CLOUD_URL)
+
     print(f"Opening {CLOUD_URL}")
 
     try:
