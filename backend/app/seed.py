@@ -142,7 +142,7 @@ def _csv_row_count(name: str) -> int:
 
 
 def _seed_locations(db: Session) -> None:
-    """All 36 Maharashtra districts, all ~355 talukas and all ~44,600
+    """All 36 Maharashtra districts, all ~355 talukas and all ~44,880
     villages, sourced from `app/data/mh_{districts,talukas,villages}.csv`
     -- a real government dataset (India's Local Government Directory,
     mirrored as CSV under the Government Open Data License – India at
@@ -154,21 +154,39 @@ def _seed_locations(db: Session) -> None:
     Sambhajinagar, Osmanabad -> Dharashiv, Ahmednagar -> Ahilyanagar),
     keyed onto the dataset's LGD district codes.
 
+    The ~44,600-row base dataset is rural "Village" entities only, which
+    legitimately excludes a taluka's own headquarters whenever that's a
+    town/city -- LGD tracks those as a separate "Urban Local Body" entity
+    type (Municipal Corporation/Council/Nagar Panchayat), not a village.
+    A farmer who lives in the headquarters town itself (confirmed reported:
+    Jamner town in Jamner taluka, Jalgaon city in Jalgaon taluka -- both
+    district HQ-named talukas, so this hits often) had nowhere to pick
+    from. Fixed by merging in every Maharashtra row of that same repo's
+    own `municipal-directory.csv` (Urban Local Body -> district/taluka
+    LGD-code linkage) and `municipal/urban-local-body.csv` (the body's
+    English/Marathi name) as additional village-table rows, deduplicated
+    against the existing village list by (taluka, name) so a town that's
+    *also* separately listed as a rural village (some are, e.g. a Nagar
+    Panchayat upgrade that kept its old village record) isn't double-
+    added. Added ~289 rows this way, closing the gap on 175 of 239 affected
+    talukas outright -- the rest are cases where the taluka's own name is
+    an administrative disambiguator with no matching place name at all
+    (e.g. "Pune City", "Nagpur (Rural)"/"(Urban)", "Solapur North"/"South"),
+    not a real missing entry, so there is nothing there to add.
+
     Taluka Marathi names are trickier: the LGD directory itself only
     carries English taluka names. Where a taluka's name matches a real
     village's name exactly (LGD village names are real government data,
     Marathi included), that village's spelling is borrowed -- true for
-    about 60% of talukas. For the rest (mostly taluka headquarters that
-    are towns/cities, not villages, so they don't appear in the village
-    list at all) `name_mr` falls back to the English spelling rather than
-    guessing a Devanagari transliteration that could be wrong on an
-    official Annexure -- exactly the same "don't fabricate government
-    data" policy already applied to the PMKSY subsidy rate. A fallback is
-    visually obvious (Latin text where Marathi is expected) and is
-    corrected the same way any wrong location name is: re-add it with the
-    right spelling using the "+ Add" control next to that dropdown (see
-    `POST /api/locations/talukas` below, which upgrades a placeholder in
-    place instead of creating a duplicate).
+    about 60% of talukas. For the rest `name_mr` falls back to the English
+    spelling rather than guessing a Devanagari transliteration that could
+    be wrong on an official Annexure -- exactly the same "don't fabricate
+    government data" policy already applied to the PMKSY subsidy rate. A
+    fallback is visually obvious (Latin text where Marathi is expected)
+    and is corrected the same way any wrong location name is: re-add it
+    with the right spelling using the "+ Add" control next to that
+    dropdown (see `POST /api/locations/talukas` below, which upgrades a
+    placeholder in place instead of creating a duplicate).
 
     This only needs to run once per machine -- the guard below compares
     the DB's current village count against the CSV's own row count (a
