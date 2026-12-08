@@ -462,12 +462,109 @@ body.pk-sidebar-collapsed .pk-sidebar { width: 0; padding: 18px 0; overflow: hid
   .pk-btn { padding: 11px 20px; }
   .pk-btn-small { padding: 8px 14px; }
 
-  /* :has() scopes this to a card that actually holds a wide table --
-     deliberately not every .pk-card, several of which position a
-     dropdown/suggestion list absolutely inside themselves and would get
-     clipped by overflow-x here. */
-  .pk-card:has(table.pk-table) { overflow-x: auto; }
-  table.pk-table { min-width: 560px; }
+  /* The actual root cause behind "always scrolling left/right": dozens of
+     rows across this app (a button row, a label next to a Preview/Print
+     control, two inputs and an "+ Add" button, ...) are built as a plain
+     inline `display: flex` div with no wrap, which only ever showed up
+     as a problem once the row's natural content stopped fitting a
+     phone's width -- a fixed desktop layout silently overflowing off the
+     right edge, sometimes clear past reach rather than merely needing a
+     scroll. Rather than hunting down and special-casing every one of
+     those shapes, this targets the one thing they all share: [style*=]
+     matches React's actual rendered style text (always real CSS,
+     "display: flex", never the JS object syntax), so it catches every
+     inline flex row in the app at once, including ones built later the
+     same way. This is safe precisely because flex-wrap only ever does
+     anything once a row's content doesn't fit one line -- a row that
+     already fits renders identically with or without it, so this can
+     only fix overflow, never change a row that wasn't a problem. */
+  [style*="display: flex"] {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  /* Once a button row wraps, each button fills its own share of the
+     line instead of shrinking to its label's bare width with a ragged
+     gap where the row used to continue. */
+  div:has(> .pk-btn):has(> .pk-btn ~ .pk-btn) > .pk-btn {
+    flex: 1 1 auto;
+  }
+
+  /* A grouped/matrix header (Stock Book, the Purchase register -- see
+     lib/responsiveTableLabels.ts, which tags these automatically) keeps
+     the old side-by-side layout: those compare many columns at once on
+     purpose, and stacking would make that harder, not easier, so they
+     still just scroll horizontally in place. :has() scopes the card
+     rule to one that actually holds such a table -- deliberately not
+     every .pk-card, several of which position a dropdown/suggestion
+     list absolutely inside themselves and would get clipped by
+     overflow-x here. */
+  .pk-card:has(table.pk-table.pk-table-grouped-header) { overflow-x: auto; }
+  table.pk-table.pk-table-grouped-header { min-width: 560px; }
+
+  /* Every other .pk-table (a single header row -- the common case: a
+     list of records, an editable item table) is stacked into one card
+     per row instead: no column is ever narrower than its own content,
+     because there are no columns here any more, only a label and its
+     value one under another -- the actual fix for a 5-7 column table
+     that can never fit a phone's width at any font size. */
+  table.pk-table:not(.pk-table-grouped-header) { width: 100%; }
+  table.pk-table:not(.pk-table-grouped-header) thead { display: none; }
+  table.pk-table:not(.pk-table-grouped-header) tbody,
+  table.pk-table:not(.pk-table-grouped-header) tr {
+    display: block;
+    width: 100%;
+  }
+  table.pk-table:not(.pk-table-grouped-header) tr {
+    border: 1px solid var(--pk-border);
+    border-radius: 10px;
+    padding: 4px 12px;
+    margin-bottom: 10px;
+    background: var(--pk-card);
+  }
+  table.pk-table:not(.pk-table-grouped-header) td,
+  table.pk-table:not(.pk-table-grouped-header) th {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 7px 0;
+    border: none;
+    border-top: 1px solid var(--pk-border);
+    text-align: right;
+  }
+  table.pk-table:not(.pk-table-grouped-header) tr > td:first-child,
+  table.pk-table:not(.pk-table-grouped-header) tr > th:first-child {
+    border-top: none;
+  }
+  /* A cell with no column header (an actions/delete-button column) has
+     no label to show -- simple right-aligned content instead of an
+     empty label slot on the left. */
+  table.pk-table:not(.pk-table-grouped-header) td:not([data-label]),
+  table.pk-table:not(.pk-table-grouped-header) th:not([data-label]) {
+    justify-content: flex-end;
+  }
+  table.pk-table:not(.pk-table-grouped-header) td[data-label]::before,
+  table.pk-table:not(.pk-table-grouped-header) th[data-label]::before {
+    content: attr(data-label);
+    font-weight: 600;
+    color: var(--pk-text-muted);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    text-align: left;
+    flex-shrink: 0;
+  }
+  /* An input/select living in a stacked cell fills the row instead of
+     keeping whatever narrow inline width (style={{width: 70}}, etc.) it
+     was given for a side-by-side column layout that no longer applies
+     here -- !important because that inline style otherwise always wins. */
+  table.pk-table:not(.pk-table-grouped-header) td input,
+  table.pk-table:not(.pk-table-grouped-header) td select {
+    width: 100% !important;
+    max-width: 220px;
+  }
 }
 
 .pk-search {

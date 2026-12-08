@@ -5,6 +5,7 @@ import { AppShell } from "./layout/AppShell";
 import { AuthProvider, RequireAuth } from "./auth/AuthContext";
 import { queryClient } from "./lib/queryClient";
 import { startSyncEngine } from "./lib/syncEngine";
+import { startResponsiveTableLabels } from "./lib/responsiveTableLabels";
 import { OfflineBanner } from "./layout/OfflineBanner";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
@@ -62,6 +63,7 @@ const persister = createSyncStoragePersister({
 // before the first page mounts in case there's a backlog from a previous
 // offline session).
 startSyncEngine();
+startResponsiveTableLabels();
 
 export default function App() {
   return (
