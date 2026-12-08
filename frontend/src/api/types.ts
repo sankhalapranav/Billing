@@ -282,6 +282,11 @@ export interface Quotation {
   farmer_payable_paise: number;
   status: string;
   items: QuotationItem[];
+  // Label -> batch number, one label per distinct "fixed_cost"-section
+  // item description -- see backend's app/services/batch_categories.py.
+  // Typed in by hand (via PUT .../batch-numbers), since there's no real
+  // stock allocation yet to read one from at Quotation stage.
+  batch_numbers: Record<string, string> | null;
 }
 
 export interface QuotationItem {
@@ -293,6 +298,10 @@ export interface QuotationItem {
   rate_paise: number;
   amount_paise?: number;
   sort_order: number;
+  cml_no?: string | null;
+  // "fixed_cost" (main drip components -- eligible for a batch number)
+  // or "pvc_fittings" (joiners/elbows/grommets/... -- never is).
+  section?: "fixed_cost" | "pvc_fittings";
 }
 
 export interface InvoiceItem {
@@ -304,6 +313,8 @@ export interface InvoiceItem {
   rate_paise: number;
   amount_paise: number;
   batch_no: string | null;
+  cml_no: string | null;
+  section: "fixed_cost" | "pvc_fittings";
 }
 
 export interface Invoice {

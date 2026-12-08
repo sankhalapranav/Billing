@@ -188,11 +188,33 @@ export default function QuotationDetail() {
   }
 
   function addItem() {
-    setItems([...items, { description: "", quantity: 0, unit: "No.", rate_paise: 0, product_id: null, sort_order: items.length }]);
+    setItems([
+      ...items,
+      { description: "", quantity: 0, unit: "No.", rate_paise: 0, product_id: null, sort_order: items.length, cml_no: "", section: "fixed_cost" },
+    ]);
   }
 
   function updateItem(i: number, patch: Partial<QuotationItem>) {
     setItems(items.map((it, idx) => (idx === i ? { ...it, ...patch } : it)));
+  }
+
+  // One label per distinct main-item ("fixed_cost") description, in the
+  // order they first appear -- a fitting/accessory item never gets a
+  // batch-number line of its own. Mirrors the backend's own
+  // app/services/batch_categories.py rule exactly, so what's shown here
+  // to fill in always matches what the printed Quotation shows.
+  const batchLabels: string[] = [];
+  for (const item of items) {
+    const label = (item.description || "").trim();
+    if ((item.section ?? "fixed_cost") === "fixed_cost" && label && !batchLabels.includes(label)) {
+      batchLabels.push(label);
+    }
+  }
+
+  async function saveBatchNumber(label: string, value: string) {
+    if (!quotation) return;
+    const saved = await api.put<Quotation>(`/api/quotations/${quotation.id}/batch-numbers`, { [label]: value });
+    setQuotation(saved);
   }
 
   async function generateFromArea() {
@@ -503,10 +525,12 @@ export default function QuotationDetail() {
           <thead>
             <tr>
               <th>Material</th>
+              <th>CML No.</th>
               <th>Qty</th>
               <th>Unit</th>
               <th>Rate</th>
               <th>Amount</th>
+              <th>Type</th>
             </tr>
           </thead>
           <tbody>
@@ -514,6 +538,9 @@ export default function QuotationDetail() {
               <tr key={i}>
                 <td>
                   <input value={item.description} onChange={(e) => updateItem(i, { description: e.target.value })} style={{ width: "100%" }} />
+                </td>
+                <td>
+                  <input value={item.cml_no || ""} onChange={(e) => updateItem(i, { cml_no: e.target.value })} style={{ width: 100 }} />
                 </td>
                 <td>
                   <input type="number" value={item.quantity} onChange={(e) => updateItem(i, { quantity: Number(e.target.value) })} style={{ width: 80 }} />
@@ -530,6 +557,15 @@ export default function QuotationDetail() {
                   />
                 </td>
                 <td>₹{rupees(item.quantity * item.rate_paise)}</td>
+                <td>
+                  <select
+                    value={item.section ?? "fixed_cost"}
+                    onChange={(e) => updateItem(i, { section: e.target.value as "fixed_cost" | "pvc_fittings" })}
+                  >
+                    <option value="fixed_cost">Main item</option>
+                    <option value="pvc_fittings">Fitting</option>
+                  </select>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -541,6 +577,27 @@ export default function QuotationDetail() {
           {t("quotation.subtotal")}: ₹{rupees(subtotal)}
         </div>
       </div>
+
+      {quotation && batchLabels.length > 0 && (
+        <div className="pk-card">
+          <div className="pk-card-title">Batch Numbers</div>
+          <p style={{ fontSize: 11.5, color: "var(--pk-text-muted)", marginTop: -4, marginBottom: 10 }}>
+            One per main component (not fittings/accessories) -- printed on the Quotation as a labelled blank to
+            fill in by hand when left empty.
+          </p>
+          <div className="pk-field-grid">
+            {batchLabels.map((label) => (
+              <div className="pk-field" key={label}>
+                <label>{label}</label>
+                <input
+                  defaultValue={quotation.batch_numbers?.[label] || ""}
+                  onBlur={(e) => saveBatchNumber(label, e.target.value)}
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {quotation && (
         <div className="pk-card">

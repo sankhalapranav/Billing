@@ -44,6 +44,13 @@ class Settings(TimestampedBase):
     # manual map-tapping flow, unaffected. Never required.
     survey_lookup_provider: Mapped[str | None] = mapped_column(String, nullable=True)
     survey_lookup_api_key: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Printed on every Quotation/Tax Invoice header when set (omitted
+    # otherwise, same as gstin/logo above) -- a shop's own HSN code for
+    # drip irrigation equipment and its own "Subject to ... jurisdiction"
+    # line are fixed per shop, never per document, so they live here
+    # rather than being re-entered on every quotation.
+    hsn_code: Mapped[str | None] = mapped_column(String, nullable=True)
+    jurisdiction: Mapped[str | None] = mapped_column(String, nullable=True)
 
 
 class District(TimestampedBase):

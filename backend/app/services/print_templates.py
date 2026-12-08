@@ -13,14 +13,19 @@ from sqlalchemy.orm import Session
 from app.models import (
     Crop,
     DeliveryChallan,
+    District,
     Farmer,
+    Invoice,
     LandParcel,
     ManufacturingCompany,
     Quotation,
     Scheme,
     SchemeFile,
     Settings,
+    Taluka,
+    Village,
 )
+from app.services.batch_categories import invoice_batch_numbers, quotation_batch_numbers
 
 # Font stack: Calibri first (a real Windows/Office font, present on
 # every customer PC this desktop build actually ships to -- see
@@ -73,6 +78,28 @@ th {{ background: #eef0f2; font-weight: bold; }}
 .doc-header .gstin {{ font-size: 11.5px; font-weight: bold; margin-top: 2px; }}
 .doc-title-banner {{ text-align: center; font-size: 14px; font-weight: bold; color: #fff; background: {GST_ACCENT};
   padding: 5px 0; margin: 8px 0 10px; letter-spacing: 0.5px; }}
+
+/* -- Quotation/Tax Invoice specific: the top info strip (jurisdiction +
+   GSTIN box on the right, document number badge on the left, the
+   crop/spacing/area/system/village/gat/date/HSN/tax-rate grid in
+   between) and the batch-number block below the item table, matching a
+   real pre-printed dealer Quotation form. -- */
+.doc-top-strip {{ display: flex; justify-content: space-between; align-items: flex-start; font-size: 11px; margin-bottom: 4px; }}
+.doc-number-badge {{ border: 2px solid {GST_ACCENT}; border-radius: 4px; padding: 2px 14px; font-size: 20px; font-weight: 800; color: {GST_ACCENT}; }}
+.doc-top-strip .jurisdiction-box {{ text-align: right; }}
+.doc-top-strip .jurisdiction-box .gstin {{ font-weight: bold; }}
+.doc-fields-grid {{ display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; font-size: 11.5px; margin: 6px 0 2px; }}
+.doc-fields-grid .field {{ display: flex; border-bottom: 1px dotted #ccc; padding: 2px 0; }}
+.doc-fields-grid .field .label {{ color: #555; min-width: 90px; }}
+.doc-fields-grid .field .value {{ font-weight: 600; }}
+.batch-block {{ margin-top: 2px; }}
+.batch-block table td {{ font-size: 11px; padding: 4px 9px; }}
+.batch-block .batch-label {{ color: #444; width: 55%; }}
+.batch-block .batch-value {{ font-weight: 600; border-bottom: 1px dotted #999; }}
+.amount-in-words {{ margin-top: 6px; font-size: 12px; }}
+.sig-row {{ display: flex; justify-content: space-between; margin-top: 40px; }}
+.sig-row .sig {{ text-align: center; width: 45%; }}
+.sig-line {{ border-top: 1px solid #333; margin-top: 40px; padding-top: 4px; font-size: 11px; }}
 """
 
 
@@ -207,6 +234,113 @@ def amount_in_words(paise: int, lang: str = "mr") -> str:
     return text + " फक्त"
 
 
+def _location_names(db: Session, district_id: int | None, taluka_id: int | None, village_id: int | None) -> tuple[str | None, str | None, str | None]:
+    district_name = db.get(District, district_id).name_en if district_id else None
+    taluka_name = db.get(Taluka, taluka_id).name_en if taluka_id else None
+    village_name = db.get(Village, village_id).name_en if village_id else None
+    return district_name, taluka_name, village_name
+
+
+def _doc_top_strip_html(doc_number: str, settings: Settings | None) -> str:
+    """The dealer form's own "Subject to ... jurisdiction" + GSTIN box
+    (top-right) and a highlighted document-number badge (top-left) --
+    both optional (see Settings.hsn_code/jurisdiction's own docstring),
+    so a shop that hasn't filled these in just gets a plainer header
+    rather than a half-empty-looking box."""
+    jurisdiction_line = f"Subject to {settings.jurisdiction} jurisdiction<br>" if settings and settings.jurisdiction else ""
+    gstin_line = f'<span class="gstin">GSTIN - {settings.gstin}</span>' if settings and settings.gstin else ""
+    return f"""<div class="doc-top-strip">
+  <div class="doc-number-badge">{doc_number}</div>
+  <div class="jurisdiction-box">{jurisdiction_line}{gstin_line}</div>
+</div>"""
+
+
+def _fields_grid_html(
+    *,
+    crop_name: str | None,
+    spacing_label: str | None,
+    area: str | None,
+    irrigation_set_type: str | None,
+    village_name: str | None,
+    gat_no: str | None,
+    date: str,
+    hsn_code: str | None,
+    tax_rate_pct: float,
+) -> str:
+    def field(label: str, value: str | None) -> str:
+        return f'<div class="field"><span class="label">{label}</span><span class="value">{value or "-"}</span></div>'
+
+    left = (
+        field("Crop", crop_name)
+        + field("Spacing", spacing_label)
+        + field("Area", area)
+        + field("System", irrigation_set_type or "Drip")
+    )
+    right = (
+        field("Shivar", village_name)
+        + field("Gat No.", gat_no)
+        + field("Date", date)
+        + (field("HSN No.", hsn_code) if hsn_code else "")
+        + field("Tax Rate", f"{tax_rate_pct:g}%")
+    )
+    return f'<div class="doc-fields-grid"><div>{left}</div><div>{right}</div></div>'
+
+
+def _item_sections_html(items: list, rupees_fn=rupees) -> tuple[str, int, int]:
+    """Splits items into the "Drip Main Item"/List of Material section
+    (section == "fixed_cost") and "Fitting & Accessories"
+    (section == "pvc_fittings"), each with its own subtotal row -- the
+    same split BoqItem's own printed papers already use (see
+    app/services/batch_categories.py for why this split exists at all,
+    not just for this cosmetic grouping)."""
+    fixed = [it for it in items if it.section != "pvc_fittings"]
+    fittings = [it for it in items if it.section == "pvc_fittings"]
+
+    def rows(items_, start):
+        html = ""
+        total = 0
+        for i, item in enumerate(items_, start):
+            total += item.amount_paise
+            html += (
+                f"<tr><td>{i}</td><td>{item.description}</td><td>{item.cml_no or ''}</td>"
+                f"<td class='right'>{item.quantity:g}</td><td>{item.unit}</td>"
+                f"<td class='right'>{rupees_fn(item.rate_paise)}</td><td class='right'>{rupees_fn(item.rate_paise)}</td>"
+                f"<td class='right'>{rupees_fn(item.amount_paise)}</td></tr>"
+            )
+        return html, total
+
+    fixed_html, fixed_total = rows(fixed, 1)
+    fitting_html, fitting_total = rows(fittings, len(fixed) + 1)
+
+    body = fixed_html
+    if fittings:
+        body += (
+            f'<tr><td colspan="7" style="text-align:right; font-weight:bold;">Drip Main Item</td>'
+            f'<td class="right" style="font-weight:bold;">{rupees_fn(fixed_total)}</td></tr>'
+            f'{fitting_html}'
+            f'<tr><td colspan="7" style="text-align:right; font-weight:bold;">Fitting &amp; Accessories</td>'
+            f'<td class="right" style="font-weight:bold;">{rupees_fn(fitting_total)}</td></tr>'
+        )
+    return body, fixed_total, fitting_total
+
+
+def _batch_block_html(batch_numbers: dict[str, str]) -> str:
+    if not batch_numbers:
+        return ""
+    rows = "".join(
+        f'<tr><td class="batch-label">Batch No. {label}</td><td class="batch-value">{value}</td></tr>'
+        for label, value in batch_numbers.items()
+    )
+    return f'<div class="batch-block"><table>{rows}</table></div>'
+
+
+def _signature_block_html(owner_label: str = "पुष्कर इरिगेशन करीता<br>(प्रोप्रायटर)") -> str:
+    return f"""<div class="sig-row">
+  <div class="sig"><div class="sig-line">शेतकऱ्याची सही / अंगठा</div></div>
+  <div class="sig"><div class="sig-line">{owner_label}</div></div>
+</div>"""
+
+
 def render_quotation(quotation: Quotation, db: Session) -> str:
     farmer = db.get(Farmer, quotation.farmer_id)
     crop = db.get(Crop, quotation.crop_id) if quotation.crop_id else None
@@ -214,23 +348,26 @@ def render_quotation(quotation: Quotation, db: Session) -> str:
     parcel = db.get(LandParcel, scheme_file.land_parcel_id) if scheme_file and scheme_file.land_parcel_id else None
     scheme_id = quotation.scheme_id or (scheme_file.scheme_id if scheme_file else None)
     scheme = db.get(Scheme, scheme_id) if scheme_id else None
-    settings = db.query(Settings).first()
     company = (
         db.get(ManufacturingCompany, scheme_file.manufacturing_company_id)
         if scheme_file and scheme_file.manufacturing_company_id
         else None
     )
+    settings = db.query(Settings).first()
 
-    rows = "".join(
-        f"<tr><td>{i+1}</td><td>{item.description}</td><td>{item.quantity:g}</td>"
-        f"<td>{item.unit}</td><td class='right'>{rupees(item.rate_paise)}</td>"
-        f"<td class='right'>{rupees(item.amount_paise)}</td></tr>"
-        for i, item in enumerate(quotation.items)
-    )
+    gat_no = (parcel.survey_gat_no if parcel else None) or quotation.survey_gat_no or "-"
+    area_ha = (parcel.area_712_ha if parcel else None) or quotation.area_ha or quotation.land_area_ha
+    area = f"{area_ha:g} ha" if area_ha else None
 
-    gat_no = parcel.survey_gat_no if parcel else "-"
-    area_ha = (parcel.area_712_ha if parcel else None) or quotation.area_ha
-    area = f"{area_ha:g} ha" if area_ha else "-"
+    if parcel:
+        district_name, taluka_name, village_name = _location_names(db, parcel.district_id, parcel.taluka_id, parcel.village_id)
+    else:
+        district_name, taluka_name, village_name = _location_names(
+            db, quotation.land_district_id, quotation.land_taluka_id, quotation.land_village_id
+        )
+
+    item_rows, fixed_total, fitting_total = _item_sections_html(quotation.items)
+    batch_numbers = quotation_batch_numbers(quotation)
 
     from app.models import QuotationSettings
 
@@ -249,23 +386,35 @@ def render_quotation(quotation: Quotation, db: Session) -> str:
   <button class="btn" onclick="window.print()">Save PDF</button>
 </div>
 {f'''<div class="dealer-badge"><span>AUTHORIZED DEALER</span><div>अधिकृत वितरक: {company.name}</div></div>''' if company else ''}
-{shop_header_html(settings, f"QUOTATION — {quotation.quotation_number}")}
-<div class="subtitle" style="margin-bottom:8px;"><b>Scheme:</b> {scheme.name_en if scheme else 'Not set'}</div>
-<table>
-<tr><td><b>Farmer</b><br>{farmer.name if farmer else ''}<br>{farmer.mobile if farmer else ''}{f'<br>{farmer.address}' if farmer and farmer.address else ''}</td>
-<td><b>Date</b><br>{quotation.date}</td>
-<td><b>Crop</b><br>{crop.name_en if crop else '-'}</td>
-<td><b>Gat/Survey No.</b><br>{gat_no}</td>
-<td><b>Area</b><br>{area}</td></tr>
+{shop_header_html(settings, "QUOTATION")}
+{_doc_top_strip_html(quotation.quotation_number, settings)}
+<div class="subtitle" style="margin-bottom:4px;"><b>Scheme:</b> {scheme.name_en if scheme else 'Not set'}</div>
+<table style="margin-top:0;">
+<tr><td><b>Farmer Name</b><br>{farmer.name if farmer else ''}</td>
+<td><b>A/P / Mobile</b><br>{farmer.address or '-' if farmer else '-'} · {farmer.mobile if farmer else ''}</td></tr>
 </table>
+{_fields_grid_html(
+    crop_name=crop.name_en if crop else None,
+    spacing_label=quotation.spacing_label,
+    area=area,
+    irrigation_set_type=quotation.irrigation_set_type,
+    village_name=village_name,
+    gat_no=gat_no,
+    date=quotation.date,
+    hsn_code=settings.hsn_code if settings else None,
+    tax_rate_pct=quotation.cgst_pct + quotation.sgst_pct,
+)}
 <table>
-<thead><tr><th>#</th><th>Material</th><th>Qty</th><th>Unit</th><th>Rate</th><th>Amount</th></tr></thead>
-<tbody>{rows}</tbody>
+<thead><tr><th>Sr.No</th><th>Drip Item Description</th><th>CML No.</th><th>Quantity</th><th>Unit</th>
+<th colspan="2">Company Rate for Govt.</th><th>Amount</th></tr></thead>
+<tbody>{item_rows}</tbody>
 </table>
+{_batch_block_html(batch_numbers)}
 <table class="totals">
-<tr><td colspan="4"></td><td>Subtotal</td><td class="right">{rupees(quotation.subtotal_paise)}</td></tr>
+<tr><td colspan="4"></td><td>Total Amt.</td><td class="right">{rupees(quotation.subtotal_paise)}</td></tr>
 <tr><td colspan="4"></td><td>CGST ({quotation.cgst_pct:g}%)</td><td class="right">{rupees(quotation.cgst_paise)}</td></tr>
 <tr><td colspan="4"></td><td>SGST ({quotation.sgst_pct:g}%)</td><td class="right">{rupees(quotation.sgst_paise)}</td></tr>
+<tr><td colspan="4"></td><td>Round Off</td><td class="right">0.00</td></tr>
 <tr><td colspan="4"></td><td><b>Grand Total</b></td><td class="right"><b>{rupees(quotation.grand_total_paise)}</b></td></tr>
 {f'<tr><td colspan="4"></td><td>Govt. Indicative Cost</td><td class="right">{rupees(quotation.indicative_cost_paise)}</td></tr>' if quotation.indicative_cost_paise else ''}
 <tr><td colspan="4"></td><td>Subsidy ({quotation.subsidy_pct:g}%{' · capped at Indicative Cost' if quotation.subsidy_capped else ''})</td><td class="right">{rupees(quotation.subsidy_paise)}</td></tr>
@@ -273,7 +422,93 @@ def render_quotation(quotation: Quotation, db: Session) -> str:
 <tr><td colspan="4"></td><td><b>Farmer Payable</b></td><td class="right"><b>{rupees(quotation.farmer_payable_paise)}</b></td></tr>
 {f'<tr><td colspan="4"></td><td>Deposited by Farmer</td><td class="right">{rupees(quotation.amount_deposited_paise)}</td></tr><tr><td colspan="4"></td><td><b>Balance Due</b></td><td class="right"><b>{rupees(quotation.farmer_payable_paise - quotation.amount_deposited_paise)}</b></td></tr>' if quotation.amount_deposited_paise else ''}
 </table>
+<div class="amount-in-words"><b>Amount in words:</b> {amount_in_words(quotation.grand_total_paise, "en")}</div>
 <div class="terms">{terms_html}</div>
+{_signature_block_html()}
+</body></html>"""
+
+
+def render_invoice(invoice: Invoice, db: Session) -> str:
+    farmer = db.get(Farmer, invoice.farmer_id)
+    settings = db.query(Settings).first()
+    quotation = db.get(Quotation, invoice.quotation_id) if invoice.quotation_id else None
+    scheme_file = db.get(SchemeFile, invoice.scheme_file_id) if invoice.scheme_file_id else None
+    parcel = db.get(LandParcel, scheme_file.land_parcel_id) if scheme_file and scheme_file.land_parcel_id else None
+
+    crop = db.get(Crop, quotation.crop_id) if quotation and quotation.crop_id else None
+    gat_no = (parcel.survey_gat_no if parcel else None) or (quotation.survey_gat_no if quotation else None) or "-"
+    area_ha = (
+        (parcel.area_712_ha if parcel else None)
+        or (quotation.area_ha if quotation else None)
+        or (quotation.land_area_ha if quotation else None)
+    )
+    area = f"{area_ha:g} ha" if area_ha else None
+
+    if parcel:
+        _, _, village_name = _location_names(db, parcel.district_id, parcel.taluka_id, parcel.village_id)
+    elif quotation:
+        _, _, village_name = _location_names(db, quotation.land_district_id, quotation.land_taluka_id, quotation.land_village_id)
+    else:
+        village_name = None
+
+    item_rows, fixed_total, fitting_total = _item_sections_html(invoice.items)
+    batch_numbers = invoice_batch_numbers(invoice)
+    cgst_pct = round(invoice.cgst_paise * 100 / invoice.subtotal_paise, 2) if invoice.subtotal_paise else 0.0
+    sgst_pct = round(invoice.sgst_paise * 100 / invoice.subtotal_paise, 2) if invoice.subtotal_paise else 0.0
+
+    footer = ""
+    if settings and settings.bill_terms:
+        footer += f'<div class="terms">{settings.bill_terms}</div>'
+    if settings and settings.show_bank_details and (settings.bank_name or settings.bank_account_number):
+        footer += (
+            '<table style="margin-top:10px;"><tr><td><b>Bank Details</b><br>'
+            f"{settings.bank_name or ''}<br>"
+            f"{'A/c: ' + settings.bank_account_number if settings.bank_account_number else ''}"
+            f"{' · IFSC: ' + settings.bank_ifsc if settings.bank_ifsc else ''}"
+            "</td></tr></table>"
+        )
+
+    return f"""<!doctype html><html><head><meta charset="utf-8">
+<title>Tax Invoice {invoice.invoice_number}</title>
+<style>{PRINT_CSS}</style></head><body>
+<div class="no-print">
+  <button class="btn" onclick="window.print()">Print</button>
+  <button class="btn" onclick="window.print()">Save PDF</button>
+</div>
+{shop_header_html(settings, "TAX INVOICE")}
+{_doc_top_strip_html(invoice.invoice_number, settings)}
+<table style="margin-top:0;">
+<tr><td><b>Farmer Name</b><br>{farmer.name if farmer else ''}</td>
+<td><b>A/P / Mobile</b><br>{farmer.address or '-' if farmer else '-'} · {farmer.mobile if farmer else ''}</td></tr>
+</table>
+{_fields_grid_html(
+    crop_name=crop.name_en if crop else None,
+    spacing_label=quotation.spacing_label if quotation else None,
+    area=area,
+    irrigation_set_type=quotation.irrigation_set_type if quotation else None,
+    village_name=village_name,
+    gat_no=gat_no,
+    date=invoice.date,
+    hsn_code=settings.hsn_code if settings else None,
+    tax_rate_pct=cgst_pct + sgst_pct,
+)}
+<table>
+<thead><tr><th>Sr.No</th><th>Drip Item Description</th><th>CML No.</th><th>Quantity</th><th>Unit</th>
+<th colspan="2">Company Rate for Govt.</th><th>Amount</th></tr></thead>
+<tbody>{item_rows}</tbody>
+</table>
+{_batch_block_html(batch_numbers)}
+<table class="totals">
+<tr><td colspan="4"></td><td>Total Amt.</td><td class="right">{rupees(invoice.subtotal_paise)}</td></tr>
+<tr><td colspan="4"></td><td>CGST ({cgst_pct:g}%)</td><td class="right">{rupees(invoice.cgst_paise)}</td></tr>
+<tr><td colspan="4"></td><td>SGST ({sgst_pct:g}%)</td><td class="right">{rupees(invoice.sgst_paise)}</td></tr>
+<tr><td colspan="4"></td><td>Round Off</td><td class="right">0.00</td></tr>
+<tr><td colspan="4"></td><td><b>Grand Total</b></td><td class="right"><b>{rupees(invoice.total_paise)}</b></td></tr>
+<tr><td colspan="4"></td><td>Balance Due</td><td class="right">{rupees(invoice.balance_paise)}</td></tr>
+</table>
+<div class="amount-in-words"><b>Amount in words:</b> {amount_in_words(invoice.total_paise, "en")}</div>
+{footer}
+{_signature_block_html()}
 </body></html>"""
 
 

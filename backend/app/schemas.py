@@ -379,6 +379,10 @@ class QuotationItemIn(BaseModel):
     unit: str = "No."
     rate_paise: int
     sort_order: int = 0
+    cml_no: str | None = None
+    # "fixed_cost" (main drip components) or "pvc_fittings" -- see
+    # app/services/batch_categories.py for why this exists.
+    section: str = "fixed_cost"
 
 
 class QuotationItemOut(QuotationItemIn, ORMModel):
@@ -409,6 +413,12 @@ class QuotationIn(BaseModel):
     file_expense_paise: int = 0
     amount_deposited_paise: int = 0
     items: list[QuotationItemIn] = []
+    # Not normally set directly on create/update -- see the dedicated
+    # PUT /api/quotations/{id}/batch-numbers below, which merges into
+    # whatever's already there rather than requiring the whole dict be
+    # resent. Accepted here too since QuotationIn's own fields already
+    # flow straight into the Quotation(**data) constructor either way.
+    batch_numbers: dict[str, str] | None = None
 
 
 class QuotationOut(ORMModel):
@@ -443,6 +453,7 @@ class QuotationOut(ORMModel):
     farmer_payable_paise: int
     status: str
     items: list[QuotationItemOut] = []
+    batch_numbers: dict[str, str] | None = None
 
 
 # ---- Invoice ----
@@ -455,10 +466,16 @@ class InvoiceItemOut(ORMModel):
     rate_paise: int
     amount_paise: int
     batch_no: str | None = None
+    cml_no: str | None = None
+    section: str = "fixed_cost"
 
 
 class InvoiceItemBatchIn(BaseModel):
     batch_no: str | None = None
+    # Both optional and independent of batch_no -- the endpoint only ever
+    # touches a field that's actually present in the request body, so an
+    # older client sending just {"batch_no": ...} still works unchanged.
+    cml_no: str | None = None
 
 
 class InvoiceOut(ORMModel):
@@ -660,6 +677,8 @@ class SettingsOut(ORMModel):
     survey_lookup_provider: str | None
     survey_lookup_api_key: str | None
     allow_negative_stock: bool
+    hsn_code: str | None
+    jurisdiction: str | None
 
 
 class SettingsIn(BaseModel):
@@ -680,6 +699,8 @@ class SettingsIn(BaseModel):
     survey_lookup_provider: str | None = None
     survey_lookup_api_key: str | None = None
     allow_negative_stock: bool | None = None
+    hsn_code: str | None = None
+    jurisdiction: str | None = None
 
 
 # ---- Quotation Settings ----

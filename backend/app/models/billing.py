@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Float, ForeignKey, Integer, String
+from sqlalchemy import JSON, Boolean, Float, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import TimestampedBase
@@ -61,6 +61,17 @@ class Quotation(TimestampedBase):
     farmer_payable_paise: Mapped[int] = mapped_column(Integer, default=0)
     status: Mapped[str] = mapped_column(String, default="open")
     expires_at: Mapped[str | None] = mapped_column(String, nullable=True)
+    # One batch number per distinct main-item description (see
+    # app/services/batch_categories.py) -- keyed freely by whatever
+    # description text the operator typed on a "fixed_cost"-section item,
+    # e.g. {"Inline ISI 12/16": "..."}. Typed in by hand here (unlike
+    # Invoice, below, there's no real stock allocation yet to read a
+    # batch from) and printed as a labelled-blank-to-fill-in block when
+    # empty, matching a real pre-printed Quotation form. A plain dict
+    # rather than a child table: the key set is always re-derived fresh
+    # from the current items, never something that itself needs its own
+    # rows, foreign keys, or ordering.
+    batch_numbers: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
     items: Mapped[list["QuotationItem"]] = relationship(
         back_populates="quotation", cascade="all, delete-orphan", order_by="QuotationItem.sort_order"
@@ -79,6 +90,18 @@ class QuotationItem(TimestampedBase):
     rate_paise: Mapped[int] = mapped_column(Integer, default=0)
     amount_paise: Mapped[int] = mapped_column(Integer, default=0)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    # Free text, same as on BoqItem/DeliveryChallanItem -- not every item
+    # has one in practice, and this is never validated against a real CML
+    # list.
+    cml_no: Mapped[str | None] = mapped_column(String, nullable=True)
+    # "fixed_cost" (the drip system's own main components -- pipe,
+    # lateral, filter, emitters) or "pvc_fittings" (joiners/elbows/tees/
+    # grommets/...), the same split BoqItem already uses for its own
+    # printed papers. Drives both the printed Quotation's two subtotalled
+    # sections and which items are even eligible for a batch number at
+    # all (see batch_categories.py) -- a shop doesn't track a batch
+    # number per elbow, only per main component.
+    section: Mapped[str] = mapped_column(String, default="fixed_cost")
 
     quotation: Mapped[Quotation] = relationship(back_populates="items")
 
@@ -120,6 +143,10 @@ class InvoiceItem(TimestampedBase):
     # allocated against it), so this is the first point in the workflow
     # a batch number can honestly exist on a line.
     batch_no: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Copied from QuotationItem on convert-to-invoice (see
+    # quotations.py::convert_to_invoice), both freely editable after.
+    cml_no: Mapped[str | None] = mapped_column(String, nullable=True)
+    section: Mapped[str] = mapped_column(String, default="fixed_cost")
 
     invoice: Mapped[Invoice] = relationship(back_populates="items")
 

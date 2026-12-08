@@ -96,7 +96,27 @@ export default function Settings() {
             <label>GSTIN</label>
             <input value={settings.gstin || ""} onChange={(e) => setSettings({ ...settings, gstin: e.target.value })} />
           </div>
+          <div className="pk-field">
+            <label>HSN No.</label>
+            <input
+              value={settings.hsn_code || ""}
+              onChange={(e) => setSettings({ ...settings, hsn_code: e.target.value })}
+              placeholder="e.g. 8424"
+            />
+          </div>
+          <div className="pk-field">
+            <label>Jurisdiction</label>
+            <input
+              value={settings.jurisdiction || ""}
+              onChange={(e) => setSettings({ ...settings, jurisdiction: e.target.value })}
+              placeholder="e.g. JAMNER"
+            />
+          </div>
         </div>
+        <p style={{ fontSize: 11, color: "var(--pk-text-muted)", marginTop: 8, marginBottom: 0 }}>
+          HSN No. and Jurisdiction print on every Quotation/Tax Invoice header when filled in -- leave either blank
+          to leave it off the printed paper entirely.
+        </p>
 
         <div style={{ marginTop: 14 }}>
           <label style={{ display: "block", fontSize: 12.5, fontWeight: 600, marginBottom: 6 }}>Shop Logo</label>

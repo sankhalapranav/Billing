@@ -32,10 +32,10 @@ export default function InvoiceDetail() {
 
   useEffect(refresh, [params.id]);
 
-  const setItemBatch = async (itemId: number, batchNo: string | null) => {
+  const setItemBatch = async (itemId: number, batchNo: string | null, cmlNo: string | null) => {
     setSavingBatchId(itemId);
     try {
-      await api.put(`/api/invoices/${params.id}/items/${itemId}/batch`, { batch_no: batchNo });
+      await api.put(`/api/invoices/${params.id}/items/${itemId}/batch`, { batch_no: batchNo, cml_no: cmlNo });
       refresh();
     } finally {
       setSavingBatchId(null);
@@ -61,6 +61,23 @@ export default function InvoiceDetail() {
 
   if (!invoice) return <div>Loading...</div>;
 
+  // Label -> batch number(s), derived straight from each item's own real
+  // batch_no rather than stored separately -- same label rule as the
+  // Quotation's own batch_numbers (one per "fixed_cost"-section
+  // description, never for a fitting/accessory). More than one distinct
+  // batch_no under the same description (two deliveries from different
+  // purchase batches) joins with "/" -- this is "more than one batch
+  // number" actually showing, not one silently picked over the other.
+  const batchSummary: Record<string, string[]> = {};
+  for (const it of invoice.items || []) {
+    if ((it.section ?? "fixed_cost") !== "fixed_cost") continue;
+    const label = (it.description || "").trim();
+    if (!label) continue;
+    const bucket = batchSummary[label] || (batchSummary[label] = []);
+    const batch = (it.batch_no || "").trim();
+    if (batch && !bucket.includes(batch)) bucket.push(batch);
+  }
+
   return (
     <div>
     <div className="pk-card">
@@ -70,6 +87,7 @@ export default function InvoiceDetail() {
           <tr>
             <th>Item</th>
             <th>Batch No.</th>
+            <th>CML No.</th>
             <th>Qty</th>
             <th>Unit</th>
             <th>Rate</th>
@@ -84,9 +102,16 @@ export default function InvoiceDetail() {
                 <BatchNoSelect
                   productId={it.product_id}
                   value={it.batch_no}
-                  onChange={(v) => setItemBatch(it.id, v)}
+                  onChange={(v) => setItemBatch(it.id, v, it.cml_no)}
                 />
                 {savingBatchId === it.id && <span style={{ fontSize: 11, color: "var(--pk-text-muted)" }}> saving...</span>}
+              </td>
+              <td>
+                <input
+                  defaultValue={it.cml_no || ""}
+                  style={{ width: 100 }}
+                  onBlur={(e) => setItemBatch(it.id, it.batch_no, e.target.value)}
+                />
               </td>
               <td>{it.quantity}</td>
               <td>{it.unit}</td>
@@ -96,6 +121,19 @@ export default function InvoiceDetail() {
           ))}
         </tbody>
       </table>
+
+      {Object.keys(batchSummary).length > 0 && (
+        <table className="pk-table" style={{ maxWidth: 420, marginBottom: 14 }}>
+          <tbody>
+            {Object.entries(batchSummary).map(([label, batches]) => (
+              <tr key={label}>
+                <td>Batch No. {label}</td>
+                <td>{batches.join("/") || <span style={{ color: "var(--pk-text-muted)" }}>-</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
       <table className="pk-table" style={{ maxWidth: 360 }}>
         <tbody>
           <tr>
