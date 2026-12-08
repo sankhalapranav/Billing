@@ -122,8 +122,18 @@ async function extractPdfTextLayer(file: File): Promise<{ text: string; lines: O
     }
     flushLine();
     yOffset += maxY1 + 50;
-    combinedText += content.items.map((it: any) => it.str).join(" ") + "\n";
   }
+
+  // Built from allLines (sorted top-to-bottom, left-to-right), not from
+  // content.items in their raw PDF content-stream order -- a form/table
+  // PDF often emits text in an arbitrary internal order that has nothing
+  // to do with visual layout (confirmed on a real invoice: "Invoice No."
+  // and its value sat nowhere near each other in content-stream order,
+  // so a regex scanning forward from "Invoice" landed on an unrelated
+  // date instead). Every regex-based extraction below (bill no., date,
+  // GSTIN, totals, ...) assumes "nearby in the text" means "nearby on
+  // the page", which only holds once the text is in reading order.
+  combinedText = allLines.map((l) => l.text).join("\n");
 
   // A scanned image-only PDF has an empty (or near-empty) text layer --
   // signal the caller to fall back to rendering + OCR instead.

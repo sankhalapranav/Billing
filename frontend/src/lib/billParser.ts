@@ -106,9 +106,37 @@ function extractDate(text: string): string | null {
   return `${y}-${mm}-${dd}`;
 }
 
+// A bill number always has at least one digit -- "bill"/"invoice" alone
+// is too loose a keyword to anchor on, since it's often followed by other
+// words before the real number (confirmed on real invoices: "Invoice No.
+// NAMRATA-1229 ... Original For Recipient" matched "Original", and "Tax
+// Invoice - Credit Memo 7423" matched "Credit" -- both pure-letter words
+// with no digit). Scanning forward for the first digit-bearing token
+// skips both false matches without special-casing every supplier's own
+// wording for "No."/"Credit Memo"/etc.
+//
+// Two tiers, tried in order:
+//  1) An explicit "Invoice No."/"Bill Number" label, allowed to cross one
+//     line break -- a grid-laid-out header often prints "Invoice No. :
+//     Date :" as its own label row, with the actual values only on the
+//     next line down (confirmed on a real Paragon invoice: "Invoice No.
+//     : Date :\nPushkar Irrigation MH/26-27/1229 07/11/2026"). This tier
+//     is deliberately strict (requires the label, not just the bare
+//     word) so it doesn't also match a generic "Tax Invoice" document
+//     title several lines above the real field and then wander into
+//     unrelated text below it (confirmed on a real Rainmaker invoice,
+//     whose letterhead reads "...PIPE DIVISION Tax Invoice" with no
+//     "No." attached, followed by an unrelated "Survey No. 73, 74...").
+//  2) The bare keyword, same line only -- for an invoice with no "No."
+//     label at all, just the number folded straight into the title
+//     (confirmed on a real invoice reading "Tax Invoice - Credit Memo
+//     7423", where 7423 *is* the invoice number). Restricted to one line
+//     since, without the label's anchor, crossing a line break risks
+//     exactly the false match tier 1 avoids.
 function extractBillNo(text: string): string | null {
-  const m = text.match(/\b(?:bill|invoice)\s*(?:no\.?|number|#)?\s*[:\-]?\s*([A-Za-z0-9\/\-]{4,20})/i);
-  return m && m[1].replace(/[^A-Za-z0-9]/g, "").length >= 3 ? m[1] : null;
+  const strict = text.match(/\b(?:bill|invoice)\s*(?:no\.?|number|#)\b[\s\S]{0,70}?\b([A-Za-z0-9\/\-]*\d[A-Za-z0-9\/\-]*)\b/i);
+  const m = strict || text.match(/\b(?:bill|invoice)\b[^\n]{0,40}?\b([A-Za-z0-9\/\-]*\d[A-Za-z0-9\/\-]*)\b/i);
+  return m && m[1].replace(/[^A-Za-z0-9]/g, "").length >= 2 ? m[1] : null;
 }
 
 const GSTIN_PATTERN = /\b\d{2}[A-Z]{5}\d{4}[A-Z]\d[A-Z\d]Z[A-Z\d]\b/g;
