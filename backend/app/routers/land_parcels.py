@@ -2,17 +2,28 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import District, GovtRecordLink, LandParcel, LandParcelCorner, Settings, Taluka, Village
+from app.models import Business, District, Farmer, GovtRecordLink, LandParcel, LandParcelCorner, Settings, Taluka, Village
 from app.schemas import CornerIn, GovtRecordLinkOut, LandParcelIn, LandParcelOut
 from app.services import geometry
 from app.services.survey_lookup import SurveyLookupError, lookup_survey_number
+from app.services.tenancy import get_active_business
 
 router = APIRouter(prefix="/api/land-parcels", tags=["land-parcels"])
 
 
+def _get_owned_parcel(db: Session, parcel_id: int, business: Business) -> LandParcel:
+    parcel = db.get(LandParcel, parcel_id)
+    if not parcel or parcel.business_id != business.id:
+        raise HTTPException(404, "Land parcel not found")
+    return parcel
+
+
 @router.post("", response_model=LandParcelOut)
-def create_land_parcel(payload: LandParcelIn, db: Session = Depends(get_db)):
-    parcel = LandParcel(**payload.model_dump())
+def create_land_parcel(payload: LandParcelIn, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    farmer = db.get(Farmer, payload.farmer_id)
+    if not farmer or farmer.business_id != business.id:
+        raise HTTPException(404, "Farmer not found")
+    parcel = LandParcel(**payload.model_dump(), business_id=business.id)
     db.add(parcel)
     db.commit()
     db.refresh(parcel)
@@ -26,6 +37,7 @@ def survey_lookup(
     village_id: int,
     survey_no: str,
     db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
 ):
     """Optional shortcut (Settings > Survey Number Lookup) that fetches a
     plot's 4 corners from an external land-records lookup instead of
@@ -39,7 +51,7 @@ def survey_lookup(
     if not district or not taluka or not village:
         raise HTTPException(404, "District, taluka or village not found")
 
-    settings = db.query(Settings).first()
+    settings = db.query(Settings).filter(Settings.business_id == business.id).first()
     try:
         result = lookup_survey_number(
             settings.survey_lookup_provider if settings else None,
@@ -55,18 +67,13 @@ def survey_lookup(
 
 
 @router.get("/{parcel_id}", response_model=LandParcelOut)
-def get_land_parcel(parcel_id: int, db: Session = Depends(get_db)):
-    parcel = db.get(LandParcel, parcel_id)
-    if not parcel:
-        raise HTTPException(404, "Land parcel not found")
-    return parcel
+def get_land_parcel(parcel_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    return _get_owned_parcel(db, parcel_id, business)
 
 
 @router.put("/{parcel_id}", response_model=LandParcelOut)
-def update_land_parcel(parcel_id: int, payload: LandParcelIn, db: Session = Depends(get_db)):
-    parcel = db.get(LandParcel, parcel_id)
-    if not parcel:
-        raise HTTPException(404, "Land parcel not found")
+def update_land_parcel(parcel_id: int, payload: LandParcelIn, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    parcel = _get_owned_parcel(db, parcel_id, business)
     for k, v in payload.model_dump().items():
         setattr(parcel, k, v)
     db.commit()
@@ -75,10 +82,8 @@ def update_land_parcel(parcel_id: int, payload: LandParcelIn, db: Session = Depe
 
 
 @router.put("/{parcel_id}/corners", response_model=LandParcelOut)
-def set_corners(parcel_id: int, corners: list[CornerIn], db: Session = Depends(get_db)):
-    parcel = db.get(LandParcel, parcel_id)
-    if not parcel:
-        raise HTTPException(404, "Land parcel not found")
+def set_corners(parcel_id: int, corners: list[CornerIn], db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    parcel = _get_owned_parcel(db, parcel_id, business)
 
     db.query(LandParcelCorner).filter(LandParcelCorner.land_parcel_id == parcel_id).delete()
     for c in corners:
@@ -99,10 +104,8 @@ def set_corners(parcel_id: int, corners: list[CornerIn], db: Session = Depends(g
 
 
 @router.get("/{parcel_id}/geometry")
-def get_geometry(parcel_id: int, db: Session = Depends(get_db)):
-    parcel = db.get(LandParcel, parcel_id)
-    if not parcel:
-        raise HTTPException(404, "Land parcel not found")
+def get_geometry(parcel_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    parcel = _get_owned_parcel(db, parcel_id, business)
     corners = [{"latitude": c.latitude, "longitude": c.longitude} for c in parcel.corners]
     if len(corners) < 3:
         return {
@@ -123,10 +126,8 @@ def get_geometry(parcel_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/{parcel_id}/seven-twelve")
-def upload_seven_twelve(parcel_id: int, file: UploadFile, db: Session = Depends(get_db)):
-    parcel = db.get(LandParcel, parcel_id)
-    if not parcel:
-        raise HTTPException(404, "Land parcel not found")
+def upload_seven_twelve(parcel_id: int, file: UploadFile, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    parcel = _get_owned_parcel(db, parcel_id, business)
     parcel.seven_twelve_pdf_path = file.filename or "7_12.pdf"
     parcel.seven_twelve_pdf_data = file.file.read()
     parcel.seven_twelve_pdf_content_type = file.content_type

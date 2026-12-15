@@ -280,11 +280,16 @@ def _seed_crops(db: Session) -> None:
         )
 
 
-def _seed_required_documents(db: Session) -> None:
+def _seed_required_documents(db: Session, business_id: int | None = None) -> None:
     """The documents a filing needs verified before a Delivery Challan can
     be created -- a starting default, not a fixed list: Settings ->
     Required Documents lets an owner add/remove types as the real process
-    changes, per-scheme or applying to every scheme (scheme_id null)."""
+    changes, per-scheme or applying to every scheme (scheme_id null).
+
+    business_id=None is the legacy/startup path (see seed()'s own
+    docstring on why) -- app/routers/businesses.py passes a real id so a
+    newly registered business gets this same starting default instead of
+    an empty list, without reaching into another business's rows."""
     # doc_type values match DocumentsPanel.tsx's own DOC_TYPES exactly --
     # a required type that can never actually be uploaded under a matching
     # name would silently never clear.
@@ -300,6 +305,7 @@ def _seed_required_documents(db: Session) -> None:
             RequiredDocumentType,
             scheme_id=None,
             doc_type=doc_type,
+            business_id=business_id,
             defaults={"label": label, "gates_delivery": True, "sort_order": order},
         )
 
@@ -422,7 +428,13 @@ def _seed_schemes(db: Session) -> None:
     )
 
 
-def _seed_catalog(db: Session) -> None:
+def _seed_catalog(db: Session, business_id: int | None = None) -> None:
+    """business_id=None is the legacy/startup path, scoped to a real
+    business only once app startup's backfill runs (see seed()'s own
+    docstring). app/routers/businesses.py calls this again with a real
+    id on registration, so a brand new business starts with the same
+    generic product catalog instead of an empty one -- its own
+    independent rows, never a reference to another business's."""
     # (category name, section, [(size_spec, unit, default_rate_rupees), ...])
     catalog: list[tuple[str, str, list[tuple[str, str, float]]]] = [
         ("Pipe", "fixed_cost", [
@@ -475,6 +487,7 @@ def _seed_catalog(db: Session) -> None:
             ProductCategory,
             name=cat_name,
             section=section,
+            business_id=business_id,
             defaults={"sort_order": order, "component_category": component_category_by_name.get(cat_name)},
         )
         # Backfill on a re-run too, so an existing database picks up the
@@ -499,6 +512,7 @@ def _seed_catalog(db: Session) -> None:
                     "default_rate_paise": round(rate_rupees * 100),
                     "sort_order": s_order,
                     "gst_pct": purchase_gst_pct,
+                    "business_id": business_id,
                 },
             )
             # Backfill on a re-run too, so an existing database's Pipe/PVC
@@ -506,6 +520,19 @@ def _seed_catalog(db: Session) -> None:
             # to be deleted and recreated.
             if purchase_gst_pct and not product.gst_pct:
                 product.gst_pct = purchase_gst_pct
+
+
+def seed_business_defaults(db: Session, business_id: int) -> None:
+    """Called once, by POST /api/businesses, right after a new Business
+    row is created -- its own copy of the generic reference data every
+    business needs to actually function from day one (brief §2.1's "no
+    real shop identity leaks into a new install," same reasoning as the
+    very first business getting this at app startup, just scoped). Never
+    reads or copies another business's own rows; every row this creates
+    is independent and freshly generic."""
+    _seed_catalog(db, business_id=business_id)
+    _seed_required_documents(db, business_id=business_id)
+    db.commit()
 
 
 def run() -> None:

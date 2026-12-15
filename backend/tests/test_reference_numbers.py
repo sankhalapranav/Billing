@@ -135,6 +135,18 @@ def test_full_workflow(client):
     supplier = client.post("/api/suppliers", json={"name": "Jain Irrigation Depot"}).json()
     products = client.get("/api/products").json()
     product_id = products[0]["id"]
+    # This test runs inside the shared, session-scoped `client` fixture
+    # alongside the rest of the suite (see conftest.py) -- other tests
+    # earlier in the run can (and do, via GET /api/products/categories's
+    # own products[0][0]) legitimately touch this exact same product's
+    # stock first. Asserting the balance *increases by* 500 is the
+    # correct check; asserting it *equals* 500 assumes this product's
+    # stock was untouched before this test ever ran, which was never a
+    # guarantee `Product.sort_order` (which repeats per category, not a
+    # total order) actually gave.
+    balance_before = next(
+        (r["balance"] for r in client.get("/api/stock").json() if r["product_id"] == product_id), 0
+    )
     client.post(
         "/api/purchases",
         json={
@@ -147,4 +159,4 @@ def test_full_workflow(client):
     )
     stock = client.get("/api/stock").json()
     row = next(r for r in stock if r["product_id"] == product_id)
-    assert row["balance"] == 500
+    assert row["balance"] == balance_before + 500

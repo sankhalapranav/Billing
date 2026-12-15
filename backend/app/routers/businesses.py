@@ -66,6 +66,15 @@ def register_business(payload: BusinessRegisterIn, user: User = Depends(_current
         )
 
     db.commit()
+
+    # Product catalog + required-document types -- its own independent
+    # copy of the same generic defaults the very first business got at
+    # app startup, not a reference to another business's rows (see
+    # app/seed.py::seed_business_defaults).
+    from app.seed import seed_business_defaults
+
+    seed_business_defaults(db, business.id)
+
     db.refresh(business)
     return business
 
