@@ -121,10 +121,12 @@ export default function CashSalePage() {
 
   return (
     <div>
-      <div className="pk-card">
-        <div className="pk-card-title">{t("cashSale.title")}</div>
-        <p style={{ fontSize: 12.5, color: "var(--pk-text-muted)", marginTop: -4 }}>{t("cashSale.subtitle")}</p>
+      <div className="pk-page-header">
+        <h1>{t("cashSale.title")}</h1>
+      </div>
+      <div className="pk-page-summary">{t("cashSale.subtitle")}</div>
 
+      <div className="pk-card">
         <div className="pk-field-grid">
           <div className="pk-field">
             <label>{t("cashSale.customerName")}</label>

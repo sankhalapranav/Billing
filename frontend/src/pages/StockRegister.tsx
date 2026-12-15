@@ -36,6 +36,10 @@ export default function StockRegister() {
 
   return (
     <div>
+      <div className="pk-page-header">
+        <h1>{t("nav.stockRegister")}</h1>
+      </div>
+
       {/* माझा स्टॉक -- one row per authorised company with stock
           activity this year, highlighted when any of its BIS categories
           has gone negative. Picking a row scrolls straight to that

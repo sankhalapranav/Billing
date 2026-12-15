@@ -27,6 +27,10 @@ export default function QuotationSettings() {
 
   return (
     <div>
+      <div className="pk-page-header">
+        <h1>Quotation Settings</h1>
+      </div>
+
       <div className="pk-card">
         <div className="pk-card-title">Rate card — what the shop charges, and the government rate, for each size</div>
         <p style={{ fontSize: 11.5, color: "var(--pk-text-muted)", marginTop: -6, marginBottom: 10 }}>

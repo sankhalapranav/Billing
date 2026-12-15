@@ -15,7 +15,10 @@ export default function QuotationDrafting() {
 
   return (
     <div>
-      <div style={{ fontWeight: 700, marginBottom: 12 }}>
+      <div className="pk-page-header">
+        <h1>Quotation Drafting</h1>
+      </div>
+      <div className="pk-page-summary">
         {list.length === 0
           ? "No quotations written yet."
           : `${list.length} quotation${list.length === 1 ? "" : "s"} written, ${billed.length} billed.`}

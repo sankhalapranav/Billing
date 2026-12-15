@@ -35,8 +35,11 @@ export default function BillFormat() {
 
   return (
     <div>
+      <div className="pk-page-header">
+        <h1>{t("billFormat.title")}</h1>
+      </div>
+
       <div className="pk-card">
-        <div className="pk-card-title">{t("billFormat.title")}</div>
         <div className="pk-field" style={{ maxWidth: 600 }}>
           <label>{t("billFormat.terms")}</label>
           <textarea

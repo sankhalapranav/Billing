@@ -1,13 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import { api } from "../api/client";
 import type { ProductCategory } from "../api/types";
 
 export default function Products() {
+  const { t } = useTranslation();
   const categories = useQuery({ queryKey: ["product-categories"], queryFn: () => api.get<ProductCategory[]>("/api/products/categories") });
 
   return (
-    <div className="pk-card">
-      <div className="pk-card-title">Products</div>
+    <div>
+      <div className="pk-page-header">
+        <h1>{t("nav.products")}</h1>
+      </div>
+
+      <div className="pk-card">
       <table className="pk-table">
         <thead>
           <tr>
@@ -30,6 +36,7 @@ export default function Products() {
           )}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }

@@ -97,6 +97,10 @@ input, select, textarea {
   font-size: 13px;
 }
 
+input[type="checkbox"], input[type="radio"] {
+  accent-color: var(--pk-teal);
+}
+
 /* Currency, invoice numbers, quantities, dates and balances all read
    faster with tabular (fixed-width) digits -- PART 4.3. */
 .pk-tabular-nums,

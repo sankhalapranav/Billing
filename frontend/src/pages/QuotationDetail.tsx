@@ -294,9 +294,11 @@ export default function QuotationDetail() {
 
   return (
     <div>
-      <div className="pk-card">
-        <div className="pk-card-title">{quotation ? quotation.quotation_number : t("dashboard.newQuotation")}</div>
+      <div className="pk-page-header">
+        <h1>{quotation ? quotation.quotation_number : t("dashboard.newQuotation")}</h1>
+      </div>
 
+      <div className="pk-card">
         {isNew && (
           <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
             <button

@@ -22,6 +22,13 @@ export default function Quotations() {
 
   return (
     <div>
+      <div className="pk-page-header">
+        <h1>{t("nav.quotations")}</h1>
+      </div>
+      <div className="pk-page-summary">
+        <b>{list.length}</b> {t("nav.quotations").toLowerCase()}, <b>₹{rupees(totalQuoted)}</b> total quoted
+      </div>
+
       <div className="pk-stat-grid">
         <div className="pk-stat-card">
           <div className="pk-stat-label">Quotations</div>

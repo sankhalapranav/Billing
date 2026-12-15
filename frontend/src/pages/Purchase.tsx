@@ -76,16 +76,15 @@ export default function Purchase() {
 
   return (
     <div>
+      <div className="pk-page-header">
+        <h1>{t("nav.purchase")}</h1>
+      </div>
+      <div className="pk-page-summary">
+        {t("purchase.annexureLabel", { fy: financialYear })} · {t("purchase.title")}
+      </div>
+
       <div className="pk-card">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
-          <div>
-            <div style={{ color: "var(--pk-teal)", fontWeight: 700, fontSize: 12.5, letterSpacing: 0.03 }}>
-              {t("purchase.annexureLabel", { fy: financialYear })}
-            </div>
-            <div className="pk-card-title" style={{ marginTop: 2 }}>
-              {t("purchase.title")}
-            </div>
-          </div>
+        <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "flex-start" }}>
           <div style={{ display: "flex", gap: 8 }}>
             <button
               className="pk-btn secondary"

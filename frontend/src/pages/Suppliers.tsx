@@ -1,8 +1,10 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 
 export default function Suppliers() {
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const suppliers = useQuery({ queryKey: ["suppliers"], queryFn: () => api.get<any[]>("/api/suppliers") });
   const [name, setName] = useState("");
@@ -20,6 +22,11 @@ export default function Suppliers() {
 
   return (
     <div>
+      <div className="pk-page-header">
+        <h1>{t("nav.suppliers")}</h1>
+      </div>
+      <div className="pk-page-summary">{(suppliers.data || []).length} supplier(s)</div>
+
       <div className="pk-card">
         <div className="pk-card-title">Add supplier</div>
         <div className="pk-field-grid">

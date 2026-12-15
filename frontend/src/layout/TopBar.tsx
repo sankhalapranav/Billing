@@ -25,6 +25,9 @@ const PAGE_TITLES: Record<string, [string, string]> = {
   "/quotation-drafting": ["nav.quotationDrafting", "Quotation Drafting"],
   "/quotations": ["nav.quotations", "Quotations"],
   "/quotation-settings": ["nav.quotationSettings", "Quotation Settings"],
+  "/cash-sale": ["nav.cashSale", "Cash Bill"],
+  "/invoices": ["nav.sales", "Tax Invoice"],
+  "/sync-status": ["nav.syncStatus", "Sync Status"],
   "/stock-register": ["nav.stockRegister", "Stock Book"],
   "/scheme-dashboard": ["nav.schemeDashboard", "Scheme Dashboard"],
   "/purchase": ["nav.purchase", "Purchase"],
@@ -34,6 +37,7 @@ const PAGE_TITLES: Record<string, [string, string]> = {
   "/products": ["nav.products", "Products"],
   "/reports": ["nav.reports", "Reports"],
   "/settings": ["nav.settings", "Settings"],
+  "/search": ["common.search", "Search"],
 };
 
 function pageTitleFor(pathname: string): [string, string] {
