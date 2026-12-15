@@ -123,6 +123,10 @@ export default function CreditDebitNotes() {
 
   return (
     <div>
+      <div className="pk-page-header">
+        <h1>{t("nav.creditDebitNotes")}</h1>
+      </div>
+
       <div className="pk-card">
         <div style={{ display: "flex", justifyContent: "space-between", gap: 10, marginBottom: 12, flexWrap: "wrap" }}>
           <input

@@ -48,6 +48,10 @@ export default function GstSummary() {
 
   return (
     <div>
+      <div className="pk-page-header">
+        <h1>{t("nav.gstSummary")}</h1>
+      </div>
+
       <div className="pk-card">
         <div className="pk-field" style={{ maxWidth: 220 }}>
           <label>{t("gstSummary.month")}</label>

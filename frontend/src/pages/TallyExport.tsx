@@ -24,10 +24,14 @@ export default function TallyExport() {
   }
 
   return (
-    <div className="pk-card">
-      <div className="pk-card-title">{t("tallyExport.title")}</div>
-      <p style={{ color: "var(--pk-text-muted)", fontSize: 13 }}>{t("tallyExport.description")}</p>
-      <div className="pk-field" style={{ maxWidth: 220 }}>
+    <div>
+      <div className="pk-page-header">
+        <h1>{t("tallyExport.title")}</h1>
+      </div>
+      <div className="pk-page-summary">{t("tallyExport.description")}</div>
+
+      <div className="pk-card">
+        <div className="pk-field" style={{ maxWidth: 220 }}>
         <label>{t("gstSummary.month")}</label>
         <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
       </div>
@@ -35,6 +39,7 @@ export default function TallyExport() {
         <button className="pk-btn" type="button" onClick={download}>
           {t("tallyExport.download")}
         </button>
+      </div>
       </div>
     </div>
   );

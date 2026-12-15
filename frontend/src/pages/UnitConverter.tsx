@@ -94,6 +94,10 @@ export default function UnitConverter() {
 
   return (
     <div>
+      <div className="pk-page-header">
+        <h1>{t("nav.unitConverter")}</h1>
+      </div>
+
       <div className="pk-card">
         <div className="pk-filter-tabs">
           {CATEGORIES.map((c) => (

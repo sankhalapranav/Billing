@@ -60,6 +60,10 @@ export default function PrintDocuments() {
 
   return (
     <div>
+      <div className="pk-page-header">
+        <h1>{t("nav.printDocuments")}</h1>
+      </div>
+
       <div className="pk-card">
         <input
           className="pk-search"

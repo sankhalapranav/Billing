@@ -50,6 +50,10 @@ export default function CompanyAccount() {
 
   return (
     <div>
+      <div className="pk-page-header">
+        <h1>{t("nav.companyAccount")}</h1>
+      </div>
+
       <div className="pk-card">
         <table className="pk-table">
           <thead>

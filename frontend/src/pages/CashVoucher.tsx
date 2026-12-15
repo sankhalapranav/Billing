@@ -56,8 +56,11 @@ export default function CashVoucher() {
 
   return (
     <div>
+      <div className="pk-page-header">
+        <h1>{t("cashVoucher.title")}</h1>
+      </div>
+
       <div className="pk-card">
-        <div className="pk-card-title">{t("cashVoucher.title")}</div>
         <div className="pk-filter-tabs" style={{ marginBottom: 12 }}>
           <button
             type="button"

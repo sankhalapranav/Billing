@@ -39,8 +39,12 @@ export default function Reports() {
   }
 
   return (
-    <div className="pk-card">
-      <div className="pk-card-title">{t("nav.reports")}</div>
+    <div>
+      <div className="pk-page-header">
+        <h1>{t("nav.reports")}</h1>
+      </div>
+
+      <div className="pk-card">
       {REPORTS.map((r) => {
         const range = ranges[r.key] || { from: "", to: "" };
         return (
@@ -90,6 +94,7 @@ export default function Reports() {
           </div>
         );
       })}
+      </div>
     </div>
   );
 }
