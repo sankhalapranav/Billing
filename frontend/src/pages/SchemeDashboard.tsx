@@ -14,6 +14,10 @@ export default function SchemeDashboard() {
 
   return (
     <div>
+      <div className="pk-page-header">
+        <h1>Scheme Dashboard</h1>
+      </div>
+
       {dashboard.data && (
         <div className="pk-card">
           <div className="pk-stat-grid">

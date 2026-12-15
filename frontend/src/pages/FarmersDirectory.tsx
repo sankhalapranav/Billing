@@ -64,19 +64,22 @@ export default function FarmersDirectory() {
 
   return (
     <div>
+      <div className="pk-page-header">
+        <h1>{t("nav.farmersDirectory")}</h1>
+        <Link className="pk-btn" to="/farmer-filing/new">
+          + {t("farmersDirectory.newFarmer")}
+        </Link>
+      </div>
+      <div className="pk-page-summary">{t("farmersDirectory.total", { count: rows.length })}</div>
+
       <div className="pk-card">
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 10, marginBottom: 12 }}>
-          <input
-            className="pk-search"
-            style={{ margin: 0, maxWidth: 420 }}
-            placeholder={t("farmersDirectory.searchPlaceholder") || ""}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          <Link className="pk-btn" to="/farmer-filing/new">
-            + {t("farmersDirectory.newFarmer")}
-          </Link>
-        </div>
+        <input
+          className="pk-search"
+          style={{ margin: 0, maxWidth: 420, marginBottom: 12 }}
+          placeholder={t("farmersDirectory.searchPlaceholder") || ""}
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
 
         <div className="pk-filter-tabs">
           {tabs.map((tab) => (
@@ -147,9 +150,6 @@ export default function FarmersDirectory() {
             )}
           </tbody>
         </table>
-        <div style={{ fontSize: 12, color: "var(--pk-text-muted)", marginTop: 8 }}>
-          {t("farmersDirectory.total", { count: filtered.length })}
-        </div>
       </div>
     </div>
   );

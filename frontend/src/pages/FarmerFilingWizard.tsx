@@ -385,19 +385,19 @@ export default function FarmerFilingWizard() {
 
   return (
     <div>
-      <div style={{ marginBottom: 10, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <div>
-          <div style={{ fontWeight: 700, fontSize: 16 }}>
-            {farmer.name || t("dashboard.newFarmer")}{" "}
-            {schemeFile.file_number && <span style={{ color: "var(--pk-text-muted)", fontWeight: 400 }}>{schemeFile.file_number}</span>}
-          </div>
-          <div style={{ fontSize: 12, color: "var(--pk-text-muted)" }}>
-            {parcel.village_id ? `Village · ${t("farmer.surveyGatNo")} ${parcel.survey_gat_no || "-"}` : ""}
-          </div>
-        </div>
+      <div className="pk-page-header" style={{ marginBottom: 2 }}>
+        <h1 style={{ fontSize: 20 }}>
+          {farmer.name || t("dashboard.newFarmer")}{" "}
+          {schemeFile.file_number && (
+            <span style={{ color: "var(--pk-text-muted)", fontWeight: 400, fontSize: 15 }}>{schemeFile.file_number}</span>
+          )}
+        </h1>
         <div style={{ fontSize: 11, color: "var(--pk-text-muted)" }}>
           {lastSaved ? `${t("common.lastSaved")}: ${new Date(lastSaved).toLocaleTimeString()}` : t("common.notSavedYet")}
         </div>
+      </div>
+      <div className="pk-page-summary" style={{ marginBottom: 10 }}>
+        {parcel.village_id ? `Village · ${t("farmer.surveyGatNo")} ${parcel.survey_gat_no || "-"}` : ""}
       </div>
 
       <div className="pk-workflow-bar">

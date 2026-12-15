@@ -16,6 +16,11 @@ export default function FarmerFilingList() {
 
   return (
     <div>
+      <div className="pk-page-header">
+        <h1>{t("nav.farmerFiling")}</h1>
+      </div>
+      <div className="pk-page-summary">{t("farmersDirectory.total", { count: files.data?.length || 0 })}</div>
+
       <div className="pk-card">
         <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
           <input

@@ -951,6 +951,32 @@ table.pk-table th { text-align: left; font-size: 11.5px; text-transform: upperca
   background: var(--pk-slate-light); border-bottom: 1px solid var(--pk-border); padding: 9px 10px; font-weight: 600; letter-spacing: 0.02em; }
 table.pk-table td { padding: 9px 10px; border-bottom: 1px solid var(--pk-border); }
 table.pk-table tbody tr:hover { background: var(--pk-slate-light); }
+/* An inline-editable table cell (a product row, a company row) is still
+   a form field and must look like one -- unstyled, it falls back to the
+   browser's own default black-bordered input/select. */
+table.pk-table td input,
+table.pk-table td select {
+  height: var(--pk-input-height-compact);
+  padding: 0 8px;
+  font-size: 12.5px;
+  border: 1px solid var(--pk-border);
+  border-radius: var(--pk-radius-sm);
+  background: var(--pk-card);
+  color: var(--pk-text);
+}
+
+/* A bare <select> used directly on a page (no wrapper, no utility class --
+   e.g. Scheme Settings' subsidy-rate scheme picker) gets the same
+   treatment so it doesn't stand out with the browser's default border.
+   [class] excludes anything already styled (.pk-field select, .pk-topbar-select, ...). */
+select:not([class]) {
+  height: var(--pk-input-height-compact);
+  padding: 0 10px;
+  border: 1px solid var(--pk-border);
+  border-radius: var(--pk-radius-sm);
+  background: var(--pk-card);
+  color: var(--pk-text);
+}
 
 .pk-badge { font-size: 10px; padding: 3px 10px; border-radius: 999px; background: var(--pk-teal-light); color: var(--pk-teal);
   font-weight: 650; text-transform: uppercase; letter-spacing: 0.02em; }

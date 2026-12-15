@@ -61,6 +61,10 @@ export default function SchemeSettings() {
 
   return (
     <div>
+      <div className="pk-page-header">
+        <h1>Scheme Settings</h1>
+      </div>
+
       <div className="pk-card">
         <div className="pk-card-title">File Defaults</div>
         <div className="pk-field-grid">

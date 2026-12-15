@@ -73,6 +73,13 @@ export default function FarmerLedger() {
 
   return (
     <div>
+      <div className="pk-page-header">
+        <h1>{t("nav.farmerLedger")}</h1>
+      </div>
+      <div className="pk-page-summary">
+        {t("farmerLedger.balance")}: <b>₹{rupees(totals.balance)}</b>
+      </div>
+
       <div className="pk-stat-grid">
         {tiles.map((tile) => (
           <div key={tile.labelKey} className={`pk-stat-card pk-stat-card--${tile.variant}`}>
