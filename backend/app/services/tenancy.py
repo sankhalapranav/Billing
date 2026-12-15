@@ -110,6 +110,22 @@ def backfill_default_business(db: Session) -> None:
     logger.info("multi-business backfill: created %r (id=%s), assigned all existing data to it", business.name, business.id)
 
 
+def get_owned_company(db: Session, company_id: int, business: Business):
+    """Raises 404 (never 403, so probing another business's company id
+    doesn't even confirm existence) unless the given ManufacturingCompany
+    belongs to the active business. Every router that hands a bare
+    company_id into app/services/ledger.py's functions calls this first:
+    ledger.py's own queries filter only by company_id, which is safe once
+    the id is verified here (a ManufacturingCompany row belongs to
+    exactly one business)."""
+    from app.models import ManufacturingCompany
+
+    company = db.get(ManufacturingCompany, company_id)
+    if not company or company.business_id != business.id:
+        raise HTTPException(404, "Company not found")
+    return company
+
+
 def get_active_business(request: Request, db: Session = Depends(get_db)) -> Business:
     """The business this request acts on. A client sends which one via
     the X-Business-Id header (set from whichever business the Business

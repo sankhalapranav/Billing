@@ -8,7 +8,7 @@ the Sales and Purchase registers already use.
 import itertools
 
 from app.db import SessionLocal
-from app.models import Invoice
+from app.models import Farmer, Invoice
 
 _seq = itertools.count(1)
 
@@ -25,6 +25,7 @@ def _insert_invoice(farmer_id, date_str, subtotal_rupees, cgst_rupees, sgst_rupe
         cgst = cgst_rupees * 100
         sgst = sgst_rupees * 100
         invoice = Invoice(
+            business_id=db.get(Farmer, farmer_id).business_id,
             farmer_id=farmer_id,
             invoice_number=f"GST-TEST-{next(_seq)}",
             date=date_str,

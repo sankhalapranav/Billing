@@ -23,12 +23,17 @@ def _verify_required_docs(client, farmer_id):
         client.post(f"/api/farmers/{farmer_id}/documents/{upload['id']}/verify", json={})
 
 
-def _fresh_product(name_suffix: str) -> int:
+def _fresh_product(client, name_suffix: str) -> int:
+    business_id = int(client.headers["X-Business-Id"])
     db = SessionLocal()
     try:
-        category = db.query(ProductCategory).filter_by(name="Pipe").first()
+        category = db.query(ProductCategory).filter_by(name="Pipe", business_id=business_id).first()
         product = Product(
-            category_id=category.id, size_spec=f"Reconciliation Test {name_suffix}", unit="m", default_rate_paise=5000
+            business_id=business_id,
+            category_id=category.id,
+            size_spec=f"Reconciliation Test {name_suffix}",
+            unit="m",
+            default_rate_paise=5000,
         )
         db.add(product)
         db.commit()
@@ -91,7 +96,7 @@ def _product_balance(client, product_id):
 
 
 def test_reconciliation_tracks_ordered_delivered_and_balance(client):
-    product_id = _fresh_product("A")
+    product_id = _fresh_product(client, "A")
     _stock_in(client, product_id, 20, "RECON-BILL-1")
     sf, item = _build_filing_with_quotation_item(client, product_id, ordered_qty=10, mobile="9811100001")
 
@@ -115,7 +120,7 @@ def test_reconciliation_tracks_ordered_delivered_and_balance(client):
 
 
 def test_cannot_deliver_more_than_ordered(client):
-    product_id = _fresh_product("B")
+    product_id = _fresh_product(client, "B")
     _stock_in(client, product_id, 20, "RECON-BILL-2")
     sf, item = _build_filing_with_quotation_item(client, product_id, ordered_qty=10, mobile="9811100002")
 
@@ -131,7 +136,7 @@ def test_cannot_deliver_more_than_ordered(client):
 
 
 def test_delivery_challan_decrements_stock_by_delivered_quantity_only(client):
-    product_id = _fresh_product("C")
+    product_id = _fresh_product(client, "C")
     _stock_in(client, product_id, 20, "RECON-BILL-3")
     sf, item = _build_filing_with_quotation_item(client, product_id, ordered_qty=10, mobile="9811100003")
 
@@ -148,7 +153,7 @@ def test_delivery_challan_decrements_stock_by_delivered_quantity_only(client):
 
 
 def test_negative_stock_is_blocked_by_default(client):
-    product_id = _fresh_product("D")
+    product_id = _fresh_product(client, "D")
     _stock_in(client, product_id, 5, "RECON-BILL-4")
     sf, item = _build_filing_with_quotation_item(client, product_id, ordered_qty=10, mobile="9811100004")
 
@@ -169,7 +174,7 @@ def test_negative_stock_is_blocked_by_default(client):
 
 
 def test_negative_stock_allowed_with_shop_wide_setting(client):
-    product_id = _fresh_product("E")
+    product_id = _fresh_product(client, "E")
     _stock_in(client, product_id, 5, "RECON-BILL-5")
     sf, item = _build_filing_with_quotation_item(client, product_id, ordered_qty=10, mobile="9811100005")
 
@@ -190,7 +195,7 @@ def test_negative_stock_allowed_with_shop_wide_setting(client):
 
 
 def test_negative_stock_allowed_with_per_challan_override(client):
-    product_id = _fresh_product("F")
+    product_id = _fresh_product(client, "F")
     _stock_in(client, product_id, 5, "RECON-BILL-6")
     sf, item = _build_filing_with_quotation_item(client, product_id, ordered_qty=10, mobile="9811100006")
 

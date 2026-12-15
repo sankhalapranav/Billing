@@ -6,7 +6,7 @@ import itertools
 from xml.etree import ElementTree
 
 from app.db import SessionLocal
-from app.models import Invoice, Product, ProductCategory, Purchase, PurchaseItem, Supplier
+from app.models import Farmer, Invoice, Product, ProductCategory, Purchase, PurchaseItem, Supplier
 
 _seq = itertools.count(1)
 
@@ -20,6 +20,7 @@ def _insert_invoice(farmer_id, date_str):
     db = SessionLocal()
     try:
         invoice = Invoice(
+            business_id=db.get(Farmer, farmer_id).business_id,
             farmer_id=farmer_id,
             invoice_number=f"TALLY-TEST-{next(_seq)}",
             date=date_str,
@@ -50,6 +51,7 @@ def test_tally_export_is_valid_xml_with_sales_voucher(client):
     db = SessionLocal()
     try:
         invoice = Invoice(
+            business_id=db.get(Farmer, farmer_id).business_id,
             farmer_id=farmer_id, invoice_number=invoice_number, date="2026-07-01",
             subtotal_paise=100000, cgst_paise=2500, sgst_paise=2500,
             total_paise=105000, balance_paise=105000, status="unpaid",
@@ -73,18 +75,22 @@ def test_tally_export_is_valid_xml_with_sales_voucher(client):
 
 
 def test_tally_export_includes_purchase_and_voucher_entries(client):
+    business_id = int(client.headers["X-Business-Id"])
     db = SessionLocal()
     try:
-        supplier = Supplier(name="Tally Test Supplier")
+        supplier = Supplier(business_id=business_id, name="Tally Test Supplier")
         db.add(supplier)
         db.commit()
         db.refresh(supplier)
-        category = db.query(ProductCategory).first()
-        product = Product(category_id=category.id, size_spec="Tally Test Item", unit="No.", default_rate_paise=1000)
+        category = db.query(ProductCategory).filter_by(business_id=business_id).first()
+        product = Product(
+            business_id=business_id, category_id=category.id, size_spec="Tally Test Item", unit="No.", default_rate_paise=1000
+        )
         db.add(product)
         db.commit()
         db.refresh(product)
         purchase = Purchase(
+            business_id=business_id,
             supplier_id=supplier.id, bill_no="TALLY-BILL-1", bill_date="2026-07-05",
             financial_year="2026-27", total_paise=118000,
         )

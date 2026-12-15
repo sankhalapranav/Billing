@@ -3,7 +3,8 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import ComponentOpeningBalance, Crop, GstrFiling, ManufacturingCompany, Purchase, SchemeFile
+from app.models import Business, ComponentOpeningBalance, Crop, GstrFiling, ManufacturingCompany, Purchase, SchemeFile
+from app.services.tenancy import get_active_business
 
 router = APIRouter(prefix="/api", tags=["crops"])
 
@@ -54,15 +55,29 @@ def list_crops(db: Session = Depends(get_db)):
     ]
 
 
+def _get_owned_company(db: Session, company_id: int, business: Business) -> ManufacturingCompany:
+    company = db.get(ManufacturingCompany, company_id)
+    if not company or company.business_id != business.id:
+        raise HTTPException(404, "Manufacturing company not found")
+    return company
+
+
 @router.get("/manufacturing-companies")
-def list_companies(db: Session = Depends(get_db)):
-    companies = db.query(ManufacturingCompany).order_by(ManufacturingCompany.name).all()
+def list_companies(db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    companies = (
+        db.query(ManufacturingCompany)
+        .filter(ManufacturingCompany.business_id == business.id)
+        .order_by(ManufacturingCompany.name)
+        .all()
+    )
     return [_company_dict(c) for c in companies]
 
 
 @router.post("/manufacturing-companies")
-def create_company(payload: ManufacturingCompanyIn, db: Session = Depends(get_db)):
-    company = ManufacturingCompany(**payload.model_dump())
+def create_company(
+    payload: ManufacturingCompanyIn, db: Session = Depends(get_db), business: Business = Depends(get_active_business)
+):
+    company = ManufacturingCompany(business_id=business.id, **payload.model_dump())
     db.add(company)
     db.commit()
     db.refresh(company)
@@ -70,10 +85,13 @@ def create_company(payload: ManufacturingCompanyIn, db: Session = Depends(get_db
 
 
 @router.put("/manufacturing-companies/{company_id}")
-def update_company(company_id: int, payload: ManufacturingCompanyIn, db: Session = Depends(get_db)):
-    company = db.get(ManufacturingCompany, company_id)
-    if not company:
-        raise HTTPException(404, "Manufacturing company not found")
+def update_company(
+    company_id: int,
+    payload: ManufacturingCompanyIn,
+    db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
+):
+    company = _get_owned_company(db, company_id, business)
     for k, v in payload.model_dump().items():
         setattr(company, k, v)
     db.commit()
@@ -82,10 +100,8 @@ def update_company(company_id: int, payload: ManufacturingCompanyIn, db: Session
 
 
 @router.delete("/manufacturing-companies/{company_id}")
-def delete_company(company_id: int, db: Session = Depends(get_db)):
-    company = db.get(ManufacturingCompany, company_id)
-    if not company:
-        raise HTTPException(404, "Manufacturing company not found")
+def delete_company(company_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    company = _get_owned_company(db, company_id, business)
     # Only ever needed to remove a company nobody's actually used yet (e.g.
     # this app's own previously-seeded "Jain Irrigation" / "Finolex
     # Plasson" demo rows, still sitting in an install that already had a

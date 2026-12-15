@@ -6,9 +6,10 @@ from fastapi.responses import HTMLResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Farmer, Invoice, Purchase, PurchaseItem, Quotation, Settings, Supplier, Village, Voucher
+from app.models import Business, Farmer, Invoice, Purchase, PurchaseItem, Quotation, Settings, Supplier, Village, Voucher
 from app.services.reports_print import render_tabular_report
 from app.services.tally_export import render_tally_export
+from app.services.tenancy import get_active_business
 
 router = APIRouter(prefix="/api/reports", tags=["reports"])
 
@@ -45,8 +46,9 @@ def sales_report(
     date_to: str | None = None,
     format: str = "json",
     db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
 ):
-    q = _apply_date_range(db.query(Invoice), Invoice.date, date_from, date_to)
+    q = _apply_date_range(db.query(Invoice).filter(Invoice.business_id == business.id), Invoice.date, date_from, date_to)
     invoices = q.order_by(Invoice.date).all()
     rows = []
     for i in invoices:
@@ -78,8 +80,9 @@ def purchase_report(
     date_to: str | None = None,
     format: str = "json",
     db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
 ):
-    q = _apply_date_range(db.query(Purchase), Purchase.bill_date, date_from, date_to)
+    q = _apply_date_range(db.query(Purchase).filter(Purchase.business_id == business.id), Purchase.bill_date, date_from, date_to)
     purchases = q.order_by(Purchase.bill_date).all()
     rows = []
     for p in purchases:
@@ -106,8 +109,13 @@ def purchase_report(
 
 
 @router.get("/farmers")
-def farmers_report(village_id: int | None = None, format: str = "json", db: Session = Depends(get_db)):
-    q = db.query(Farmer)
+def farmers_report(
+    village_id: int | None = None,
+    format: str = "json",
+    db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
+):
+    q = db.query(Farmer).filter(Farmer.business_id == business.id)
     if village_id:
         q = q.filter(Farmer.village_id == village_id)
     farmers = q.all()
@@ -130,8 +138,9 @@ def quotations_report(
     date_to: str | None = None,
     format: str = "json",
     db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
 ):
-    q = db.query(Quotation)
+    q = db.query(Quotation).filter(Quotation.business_id == business.id)
     if status:
         q = q.filter(Quotation.status == status)
     q = _apply_date_range(q, Quotation.date, date_from, date_to)
@@ -158,10 +167,10 @@ def quotations_report(
 
 
 @router.get("/stock")
-def stock_report(format: str = "json", db: Session = Depends(get_db)):
+def stock_report(format: str = "json", db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
     from app.routers.stock import current_stock
 
-    rows = current_stock(db)
+    rows = current_stock(db, business)
     if format == "csv":
         return _csv_response(rows, "stock_report.csv")
     if format == "print":
@@ -176,14 +185,19 @@ def stock_report(format: str = "json", db: Session = Depends(get_db)):
 
 
 @router.get("/scheme")
-def scheme_report(scheme_id: int, db: Session = Depends(get_db)):
+def scheme_report(scheme_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
     from app.routers.schemes import dashboard
 
-    return dashboard(scheme_id, db)
+    return dashboard(scheme_id, db, business)
 
 
 @router.get("/gst-summary")
-def gst_summary(date_from: str | None = None, date_to: str | None = None, db: Session = Depends(get_db)):
+def gst_summary(
+    date_from: str | None = None,
+    date_to: str | None = None,
+    db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
+):
     """Output GST (from Invoices -- already split CGST/SGST at creation
     time) against Input GST / ITC (from PurchaseItem, which only stores
     a combined gst_pct per line -- split evenly into CGST/SGST the same
@@ -191,12 +205,16 @@ def gst_summary(date_from: str | None = None, date_to: str | None = None, db: Se
     Net payable = output - input, floored at the real possibility of a
     negative figure (an ITC carry-forward), which is a true value, not
     an error state."""
-    invoices = _apply_date_range(db.query(Invoice), Invoice.date, date_from, date_to).all()
+    invoices = _apply_date_range(
+        db.query(Invoice).filter(Invoice.business_id == business.id), Invoice.date, date_from, date_to
+    ).all()
     output_taxable_paise = sum(i.subtotal_paise for i in invoices)
     output_cgst_paise = sum(i.cgst_paise for i in invoices)
     output_sgst_paise = sum(i.sgst_paise for i in invoices)
 
-    purchases = _apply_date_range(db.query(Purchase), Purchase.bill_date, date_from, date_to).all()
+    purchases = _apply_date_range(
+        db.query(Purchase).filter(Purchase.business_id == business.id), Purchase.bill_date, date_from, date_to
+    ).all()
     purchase_ids = [p.id for p in purchases]
     input_taxable_paise = 0
     input_gst_paise = 0
@@ -234,13 +252,26 @@ def gst_summary(date_from: str | None = None, date_to: str | None = None, db: Se
 
 
 @router.get("/tally-export")
-def tally_export(date_from: str | None = None, date_to: str | None = None, db: Session = Depends(get_db)):
-    invoices = _apply_date_range(db.query(Invoice), Invoice.date, date_from, date_to).order_by(Invoice.date).all()
-    farmers = {f.id: f.name for f in db.query(Farmer).all()}
+def tally_export(
+    date_from: str | None = None,
+    date_to: str | None = None,
+    db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
+):
+    invoices = (
+        _apply_date_range(db.query(Invoice).filter(Invoice.business_id == business.id), Invoice.date, date_from, date_to)
+        .order_by(Invoice.date)
+        .all()
+    )
+    farmers = {f.id: f.name for f in db.query(Farmer).filter(Farmer.business_id == business.id).all()}
     invoices_with_farmer = [(i, farmers.get(i.farmer_id, "Unknown Farmer")) for i in invoices]
 
-    purchases = _apply_date_range(db.query(Purchase), Purchase.bill_date, date_from, date_to).order_by(Purchase.bill_date).all()
-    suppliers = {s.id: s.name for s in db.query(Supplier).all()}
+    purchases = (
+        _apply_date_range(db.query(Purchase).filter(Purchase.business_id == business.id), Purchase.bill_date, date_from, date_to)
+        .order_by(Purchase.bill_date)
+        .all()
+    )
+    suppliers = {s.id: s.name for s in db.query(Supplier).filter(Supplier.business_id == business.id).all()}
     purchases_with_supplier_and_gst = []
     for p in purchases:
         taxable_paise = 0
@@ -254,9 +285,13 @@ def tally_export(date_from: str | None = None, date_to: str | None = None, db: S
         sgst_paise = gst_paise - cgst_paise
         purchases_with_supplier_and_gst.append((p, suppliers.get(p.supplier_id, "Unknown Supplier"), taxable_paise, cgst_paise, sgst_paise))
 
-    vouchers = _apply_date_range(db.query(Voucher), Voucher.date, date_from, date_to).order_by(Voucher.date).all()
+    vouchers = (
+        _apply_date_range(db.query(Voucher).filter(Voucher.business_id == business.id), Voucher.date, date_from, date_to)
+        .order_by(Voucher.date)
+        .all()
+    )
 
-    settings = db.query(Settings).first()
+    settings = db.query(Settings).filter(Settings.business_id == business.id).first()
     company_name = (settings.shop_name if settings else "") or "Pushkar Irrigation"
 
     xml = render_tally_export(invoices_with_farmer, purchases_with_supplier_and_gst, vouchers, company_name)
@@ -268,10 +303,15 @@ def tally_export(date_from: str | None = None, date_to: str | None = None, db: S
 
 
 @router.get("/design-materials")
-def design_materials_report(design_id: int, db: Session = Depends(get_db)):
-    from app.models import BoqItem
+def design_materials_report(design_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    from app.models import BoqItem, SchemeFile
 
-    items = db.query(BoqItem).filter(BoqItem.design_id == design_id).all()
+    items = (
+        db.query(BoqItem)
+        .join(SchemeFile, SchemeFile.id == BoqItem.scheme_file_id)
+        .filter(BoqItem.design_id == design_id, SchemeFile.business_id == business.id)
+        .all()
+    )
     return [
         {"name": i.name, "quantity": i.quantity, "unit": i.unit, "amount_rupees": i.amount_paise / 100}
         for i in items

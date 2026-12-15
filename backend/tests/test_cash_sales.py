@@ -7,12 +7,17 @@ from app.db import SessionLocal
 from app.models import Product, ProductCategory
 
 
-def _fresh_product(name_suffix: str) -> int:
+def _fresh_product(client, name_suffix: str) -> int:
+    business_id = int(client.headers["X-Business-Id"])
     db = SessionLocal()
     try:
-        category = db.query(ProductCategory).filter_by(name="Pipe").first()
+        category = db.query(ProductCategory).filter_by(name="Pipe", business_id=business_id).first()
         product = Product(
-            category_id=category.id, size_spec=f"Cash Sale Test {name_suffix}", unit="No.", default_rate_paise=5000
+            business_id=business_id,
+            category_id=category.id,
+            size_spec=f"Cash Sale Test {name_suffix}",
+            unit="No.",
+            default_rate_paise=5000,
         )
         db.add(product)
         db.commit()
@@ -64,7 +69,7 @@ def test_defaults_to_cash_prefix_and_shop_gst_defaults(client):
 
 
 def test_mixed_product_and_free_text_lines(client):
-    product_id = _fresh_product("A")
+    product_id = _fresh_product(client, "A")
     _stock_in(client, product_id, 20, "CASHTEST-BILL-1")
     before = _product_balance(client, product_id)
 

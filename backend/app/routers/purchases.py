@@ -5,12 +5,14 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.models import (
     BoqItem,
+    Business,
     CreditDebitNote,
     Product,
     ProductCategory,
     Purchase,
     PurchaseComponentItem,
     PurchaseItem,
+    SchemeFile,
     Settings,
     Supplier,
     SupplierScanTemplate,
@@ -31,21 +33,30 @@ from app.services.bis_categories import BIS_CATEGORY_CODES
 from app.services.register_csv import PurchaseCsvError, parse_purchase_import_csv, render_purchase_register_csv
 from app.services.register_print import render_purchase_register
 from app.services.stock_engine import post_purchase_stock_in
+from app.services.tenancy import get_active_business, get_owned_company
 
 router = APIRouter(tags=["purchases"])
 suppliers_router = APIRouter(prefix="/api/suppliers", tags=["suppliers"])
 
 
+def _get_owned_supplier(db: Session, supplier_id: int, business: Business) -> Supplier:
+    supplier = db.get(Supplier, supplier_id)
+    if not supplier or supplier.business_id != business.id:
+        raise HTTPException(404, "Supplier not found")
+    return supplier
+
+
 @suppliers_router.get("", response_model=list[SupplierOut])
-def list_suppliers(search: str | None = None, db: Session = Depends(get_db)):
-    q = db.query(Supplier)
+def list_suppliers(search: str | None = None, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    q = db.query(Supplier).filter(Supplier.business_id == business.id)
     if search:
         q = q.filter(Supplier.name.ilike(f"%{search}%"))
     return q.order_by(Supplier.name).all()
 
 
 @suppliers_router.get("/{supplier_id}/scan-template", response_model=SupplierScanTemplateOut)
-def get_supplier_scan_template(supplier_id: int, db: Session = Depends(get_db)):
+def get_supplier_scan_template(supplier_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    _get_owned_supplier(db, supplier_id, business)
     template = db.query(SupplierScanTemplate).filter_by(supplier_id=supplier_id).first()
     if not template:
         raise HTTPException(404, "No scan template saved for this supplier yet")
@@ -53,13 +64,12 @@ def get_supplier_scan_template(supplier_id: int, db: Session = Depends(get_db)):
 
 
 @suppliers_router.put("/{supplier_id}/scan-template", response_model=SupplierScanTemplateOut)
-def put_supplier_scan_template(supplier_id: int, payload: SupplierScanTemplateIn, db: Session = Depends(get_db)):
+def put_supplier_scan_template(supplier_id: int, payload: SupplierScanTemplateIn, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
     """Scan Bill calls this itself, silently, every time a parse finds
     the item table's header -- there is no separate "save template"
     button. Always just the most recently successful column positions
     for this supplier, upserted (one row per supplier)."""
-    if not db.get(Supplier, supplier_id):
-        raise HTTPException(404, "Supplier not found")
+    _get_owned_supplier(db, supplier_id, business)
     template = db.query(SupplierScanTemplate).filter_by(supplier_id=supplier_id).first()
     if template:
         for k, v in payload.model_dump().items():
@@ -73,8 +83,8 @@ def put_supplier_scan_template(supplier_id: int, payload: SupplierScanTemplateIn
 
 
 @suppliers_router.post("", response_model=SupplierOut)
-def create_supplier(payload: SupplierIn, db: Session = Depends(get_db)):
-    supplier = Supplier(**payload.model_dump())
+def create_supplier(payload: SupplierIn, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    supplier = Supplier(**payload.model_dump(), business_id=business.id)
     db.add(supplier)
     db.commit()
     db.refresh(supplier)
@@ -82,7 +92,7 @@ def create_supplier(payload: SupplierIn, db: Session = Depends(get_db)):
 
 
 @suppliers_router.get("/account-summary")
-def suppliers_account_summary(db: Session = Depends(get_db)):
+def suppliers_account_summary(db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
     """Company Account -- the reference app's own running account per
     supplier/dealer: what we've bought from them (debit) against what
     we've paid them (Voucher rows, party_type="supplier") and any debit
@@ -91,7 +101,7 @@ def suppliers_account_summary(db: Session = Depends(get_db)):
     farmers.py::farmer_ledger) but for the purchase side, and reuses
     the same Voucher/CreditDebitNote tables rather than a parallel
     payments store."""
-    suppliers = db.query(Supplier).order_by(Supplier.name).all()
+    suppliers = db.query(Supplier).filter(Supplier.business_id == business.id).order_by(Supplier.name).all()
     if not suppliers:
         return []
     supplier_ids = [s.id for s in suppliers]
@@ -137,10 +147,8 @@ def suppliers_account_summary(db: Session = Depends(get_db)):
 
 
 @suppliers_router.get("/{supplier_id}/account")
-def supplier_account_ledger(supplier_id: int, db: Session = Depends(get_db)):
-    supplier = db.get(Supplier, supplier_id)
-    if not supplier:
-        raise HTTPException(404, "Supplier not found")
+def supplier_account_ledger(supplier_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    supplier = _get_owned_supplier(db, supplier_id, business)
 
     entries = []
     for p in db.query(Purchase).filter(Purchase.supplier_id == supplier_id).all():
@@ -181,8 +189,9 @@ def list_purchases(
     company_id: int | None = None,
     supplier_id: int | None = None,
     db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
 ):
-    q = db.query(Purchase)
+    q = db.query(Purchase).filter(Purchase.business_id == business.id)
     if financial_year:
         q = q.filter(Purchase.financial_year == financial_year)
     if company_id:
@@ -193,15 +202,13 @@ def list_purchases(
 
 
 @router.post("/api/purchases", response_model=PurchaseOut)
-def create_purchase(payload: PurchaseIn, db: Session = Depends(get_db)):
-    supplier = db.get(Supplier, payload.supplier_id)
-    if not supplier:
-        raise HTTPException(404, "Supplier not found")
+def create_purchase(payload: PurchaseIn, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    supplier = _get_owned_supplier(db, payload.supplier_id, business)
     data = payload.model_dump()
     items_data = data.pop("items")
     component_quantities = data.pop("component_quantities")
     total = sum(round(i["quantity"] * i["rate_paise"] * (1 + i["gst_pct"] / 100)) for i in items_data)
-    purchase = Purchase(**data, total_paise=total)
+    purchase = Purchase(**data, total_paise=total, business_id=business.id)
     db.add(purchase)
     db.flush()
     for item in items_data:
@@ -243,7 +250,7 @@ def create_purchase(payload: PurchaseIn, db: Session = Depends(get_db)):
 
 
 @router.get("/api/purchases/batches")
-def list_batches(product_id: int | None = None, db: Session = Depends(get_db)):
+def list_batches(product_id: int | None = None, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
     """Real, already-recorded batch numbers -- for the Tax Invoice's Batch
     No. picker (app/services/papers.py). Never a free-invented value:
     a batch only shows up here once it's actually been purchased in.
@@ -262,7 +269,7 @@ def list_batches(product_id: int | None = None, db: Session = Depends(get_db)):
     spoken for", not an exact sold count.
     """
     q = db.query(PurchaseItem.batch_no, Purchase.bill_date).join(Purchase, Purchase.id == PurchaseItem.purchase_id)
-    q = q.filter(PurchaseItem.batch_no.isnot(None), PurchaseItem.batch_no != "")
+    q = q.filter(PurchaseItem.batch_no.isnot(None), PurchaseItem.batch_no != "", Purchase.business_id == business.id)
     if product_id:
         q = q.filter(PurchaseItem.product_id == product_id)
     rows = q.order_by(Purchase.bill_date.desc()).all()
@@ -273,8 +280,19 @@ def list_batches(product_id: int | None = None, db: Session = Depends(get_db)):
 
     out = []
     for batch_no in ordered_batches:
-        total_q = db.query(PurchaseItem).filter(PurchaseItem.batch_no == batch_no)
-        allocated_q = db.query(BoqItem).filter(BoqItem.batch_no == batch_no)
+        total_q = db.query(PurchaseItem).join(Purchase, Purchase.id == PurchaseItem.purchase_id).filter(
+            PurchaseItem.batch_no == batch_no, Purchase.business_id == business.id
+        )
+        # A BOQ row's own business comes from its SchemeFile, not a
+        # direct column (BoqItem is a pure child table -- see
+        # app/models/base.py's TenantBase docstring on which tables
+        # opted in) -- joined the same way for this one filter instead
+        # of adding a column only this query would ever read.
+        allocated_q = (
+            db.query(BoqItem)
+            .join(SchemeFile, SchemeFile.id == BoqItem.scheme_file_id)
+            .filter(BoqItem.batch_no == batch_no, SchemeFile.business_id == business.id)
+        )
         if product_id:
             total_q = total_q.filter(PurchaseItem.product_id == product_id)
             allocated_q = allocated_q.filter(BoqItem.product_id == product_id)
@@ -292,15 +310,27 @@ def list_batches(product_id: int | None = None, db: Session = Depends(get_db)):
 
 
 @router.get("/api/purchases/annexure-5a")
-def annexure_5a(company_id: int, financial_year: str | None = None, db: Session = Depends(get_db)):
+def annexure_5a(
+    company_id: int,
+    financial_year: str | None = None,
+    db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
+):
+    get_owned_company(db, company_id, business)
     fy = financial_year or ledger.current_financial_year()
     return ledger.purchase_register(db, company_id, fy)
 
 
 @router.get("/api/purchases/annexure-5a/print", response_class=HTMLResponse)
-def annexure_5a_print(company_id: int, financial_year: str | None = None, db: Session = Depends(get_db)):
+def annexure_5a_print(
+    company_id: int,
+    financial_year: str | None = None,
+    db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
+):
+    get_owned_company(db, company_id, business)
     fy = financial_year or ledger.current_financial_year()
-    settings = db.query(Settings).first()
+    settings = db.query(Settings).filter(Settings.business_id == business.id).first()
     return render_purchase_register(
         ledger.purchase_register(db, company_id, fy),
         settings.shop_name if settings else None,
@@ -310,7 +340,13 @@ def annexure_5a_print(company_id: int, financial_year: str | None = None, db: Se
 
 
 @router.get("/api/purchases/annexure-5a/csv")
-def annexure_5a_csv(company_id: int, financial_year: str | None = None, db: Session = Depends(get_db)):
+def annexure_5a_csv(
+    company_id: int,
+    financial_year: str | None = None,
+    db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
+):
+    get_owned_company(db, company_id, business)
     fy = financial_year or ledger.current_financial_year()
     reg = ledger.purchase_register(db, company_id, fy)
     purchase_ids = [b["id"] for m in reg["months"] for b in m["bills"]]
@@ -338,6 +374,7 @@ async def annexure_5a_import(
     file: UploadFile,
     financial_year: str | None = None,
     db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
 ):
     """Bulk-entry for historical Annexure 5(A) bills, at the
     category-quantity level the register itself tracks -- see
@@ -348,9 +385,8 @@ async def annexure_5a_import(
     guess one from the CSV. A bill_no already on file for this company +
     financial year is skipped, not duplicated, so re-uploading the same
     file (or one with a few new rows appended) is always safe."""
-    supplier = db.get(Supplier, supplier_id)
-    if not supplier:
-        raise HTTPException(404, "Supplier not found")
+    supplier = _get_owned_supplier(db, supplier_id, business)
+    get_owned_company(db, company_id, business)
     fy = financial_year or ledger.current_financial_year()
 
     raw = await file.read()
@@ -367,7 +403,11 @@ async def annexure_5a_import(
     existing_bill_nos = {
         p.bill_no
         for p in db.query(Purchase)
-        .filter(Purchase.manufacturing_company_id == company_id, Purchase.financial_year == fy)
+        .filter(
+            Purchase.manufacturing_company_id == company_id,
+            Purchase.financial_year == fy,
+            Purchase.business_id == business.id,
+        )
         .all()
     }
     created = 0
@@ -377,6 +417,7 @@ async def annexure_5a_import(
             skipped += 1
             continue
         purchase = Purchase(
+            business_id=business.id,
             supplier_id=supplier_id,
             manufacturing_company_id=company_id,
             bill_no=row.bill_no,
@@ -395,20 +436,38 @@ async def annexure_5a_import(
 
 
 @router.get("/api/purchases/opening-balance")
-def get_opening_balance(company_id: int, financial_year: str | None = None, db: Session = Depends(get_db)):
+def get_opening_balance(
+    company_id: int,
+    financial_year: str | None = None,
+    db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
+):
+    get_owned_company(db, company_id, business)
     fy = financial_year or ledger.current_financial_year()
     quantities, is_explicit = ledger.get_opening_balances(db, company_id, fy)
     return {"company_id": company_id, "financial_year": fy, "quantities": quantities, "is_explicit": is_explicit}
 
 
 @router.put("/api/purchases/opening-balance")
-def put_opening_balance(payload: OpeningBalancesIn, db: Session = Depends(get_db)):
+def put_opening_balance(
+    payload: OpeningBalancesIn,
+    db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
+):
+    get_owned_company(db, payload.company_id, business)
     ledger.set_opening_balances(db, payload.company_id, payload.financial_year, payload.quantities)
     return {"company_id": payload.company_id, "financial_year": payload.financial_year, "quantities": payload.quantities, "is_explicit": True}
 
 
 @router.get("/api/purchases/gstr-filing")
-def get_gstr_filing(company_id: int, financial_year: str, month: int, db: Session = Depends(get_db)):
+def get_gstr_filing(
+    company_id: int,
+    financial_year: str,
+    month: int,
+    db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
+):
+    get_owned_company(db, company_id, business)
     row = ledger.get_gstr_filing(db, company_id, financial_year, month)
     return {
         "company_id": company_id,
@@ -420,7 +479,12 @@ def get_gstr_filing(company_id: int, financial_year: str, month: int, db: Sessio
 
 
 @router.put("/api/purchases/gstr-filing")
-def put_gstr_filing(payload: GstrFilingIn, db: Session = Depends(get_db)):
+def put_gstr_filing(
+    payload: GstrFilingIn,
+    db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
+):
+    get_owned_company(db, payload.company_id, business)
     row = ledger.set_gstr_filing(
         db, payload.company_id, payload.financial_year, payload.month, payload.gstr3b_filed_on, payload.gstr1_filed_on
     )

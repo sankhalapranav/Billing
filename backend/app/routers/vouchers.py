@@ -4,12 +4,20 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Settings, Voucher
+from app.models import Business, Voucher
 from app.schemas import VoucherIn, VoucherOut
 from app.services.ledger import current_financial_year
 from app.services.numbering import next_voucher_number
+from app.services.tenancy import get_active_business
 
 router = APIRouter(prefix="/api/vouchers", tags=["vouchers"])
+
+
+def _get_owned_voucher(db: Session, voucher_id: int, business: Business) -> Voucher:
+    voucher = db.get(Voucher, voucher_id)
+    if not voucher or voucher.business_id != business.id:
+        raise HTTPException(404, "Voucher not found")
+    return voucher
 
 
 @router.get("", response_model=list[VoucherOut])
@@ -17,8 +25,9 @@ def list_vouchers(
     search: str | None = None,
     voucher_type: str | None = None,
     db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
 ):
-    q = db.query(Voucher)
+    q = db.query(Voucher).filter(Voucher.business_id == business.id)
     if voucher_type:
         q = q.filter(Voucher.voucher_type == voucher_type)
     if search:
@@ -28,15 +37,14 @@ def list_vouchers(
 
 
 @router.post("", response_model=VoucherOut)
-def create_voucher(payload: VoucherIn, db: Session = Depends(get_db)):
+def create_voucher(payload: VoucherIn, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
     if payload.voucher_type not in ("receipt", "payment"):
         raise HTTPException(400, "voucher_type must be 'receipt' or 'payment'")
     if payload.amount_paise <= 0:
         raise HTTPException(400, "Amount must be greater than zero")
-    settings = db.query(Settings).first()
     fy = current_financial_year()
     number = next_voucher_number(db, payload.voucher_type, fy)
-    voucher = Voucher(voucher_number=number, **payload.model_dump())
+    voucher = Voucher(voucher_number=number, business_id=business.id, **payload.model_dump())
     db.add(voucher)
     db.commit()
     db.refresh(voucher)
@@ -44,18 +52,13 @@ def create_voucher(payload: VoucherIn, db: Session = Depends(get_db)):
 
 
 @router.get("/{voucher_id}", response_model=VoucherOut)
-def get_voucher(voucher_id: int, db: Session = Depends(get_db)):
-    voucher = db.get(Voucher, voucher_id)
-    if not voucher:
-        raise HTTPException(404, "Voucher not found")
-    return voucher
+def get_voucher(voucher_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    return _get_owned_voucher(db, voucher_id, business)
 
 
 @router.get("/{voucher_id}/print", response_class=HTMLResponse)
-def print_voucher(voucher_id: int, db: Session = Depends(get_db)):
-    voucher = db.get(Voucher, voucher_id)
-    if not voucher:
-        raise HTTPException(404, "Voucher not found")
+def print_voucher(voucher_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    voucher = _get_owned_voucher(db, voucher_id, business)
     from app.services.print_templates import PRINT_CSS, rupees
 
     title = "पावती (Receipt)" if voucher.voucher_type == "receipt" else "देयक (Payment Voucher)"

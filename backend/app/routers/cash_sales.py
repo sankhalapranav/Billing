@@ -4,18 +4,28 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import CashSale, CashSaleItem, Settings
+from app.models import Business, CashSale, CashSaleItem, Settings
 from app.schemas import CashSaleIn, CashSaleOut
 from app.services.ledger import current_financial_year
 from app.services.numbering import next_cash_sale_number
 from app.services.stock_engine import post_cash_sale_stock_out
+from app.services.tenancy import get_active_business
 
 router = APIRouter(prefix="/api/cash-sales", tags=["cash-sales"])
 
 
+def _get_owned_cash_sale(db: Session, cash_sale_id: int, business: Business) -> CashSale:
+    cash_sale = db.get(CashSale, cash_sale_id)
+    if not cash_sale or cash_sale.business_id != business.id:
+        raise HTTPException(404, "Cash bill not found")
+    return cash_sale
+
+
 @router.get("", response_model=list[CashSaleOut])
-def list_cash_sales(search: str | None = None, db: Session = Depends(get_db)):
-    q = db.query(CashSale)
+def list_cash_sales(
+    search: str | None = None, db: Session = Depends(get_db), business: Business = Depends(get_active_business)
+):
+    q = db.query(CashSale).filter(CashSale.business_id == business.id)
     if search:
         like = f"%{search}%"
         q = q.filter(or_(CashSale.bill_number.ilike(like), CashSale.customer_name.ilike(like)))
@@ -23,18 +33,18 @@ def list_cash_sales(search: str | None = None, db: Session = Depends(get_db)):
 
 
 @router.post("", response_model=CashSaleOut)
-def create_cash_sale(payload: CashSaleIn, db: Session = Depends(get_db)):
+def create_cash_sale(payload: CashSaleIn, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
     if not payload.items:
         raise HTTPException(400, "Add at least one item.")
 
-    settings = db.query(Settings).first()
+    settings = db.query(Settings).filter(Settings.business_id == business.id).first()
     cgst_pct = payload.cgst_pct if payload.cgst_pct is not None else (settings.default_cgst_pct if settings else 0.0)
     sgst_pct = payload.sgst_pct if payload.sgst_pct is not None else (settings.default_sgst_pct if settings else 0.0)
     fy = current_financial_year()
     bill_number = next_cash_sale_number(db, settings.cash_sale_prefix if settings else "CASH", fy)
 
     data = payload.model_dump(exclude={"items", "cgst_pct", "sgst_pct"})
-    cash_sale = CashSale(**data, bill_number=bill_number, cgst_pct=cgst_pct, sgst_pct=sgst_pct)
+    cash_sale = CashSale(**data, business_id=business.id, bill_number=bill_number, cgst_pct=cgst_pct, sgst_pct=sgst_pct)
     db.add(cash_sale)
     db.flush()
 
@@ -68,18 +78,13 @@ def create_cash_sale(payload: CashSaleIn, db: Session = Depends(get_db)):
 
 
 @router.get("/{cash_sale_id}", response_model=CashSaleOut)
-def get_cash_sale(cash_sale_id: int, db: Session = Depends(get_db)):
-    cash_sale = db.get(CashSale, cash_sale_id)
-    if not cash_sale:
-        raise HTTPException(404, "Cash bill not found")
-    return cash_sale
+def get_cash_sale(cash_sale_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    return _get_owned_cash_sale(db, cash_sale_id, business)
 
 
 @router.get("/{cash_sale_id}/print", response_class=HTMLResponse)
-def print_cash_sale(cash_sale_id: int, db: Session = Depends(get_db)):
-    cash_sale = db.get(CashSale, cash_sale_id)
-    if not cash_sale:
-        raise HTTPException(404, "Cash bill not found")
+def print_cash_sale(cash_sale_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    cash_sale = _get_owned_cash_sale(db, cash_sale_id, business)
     from app.services.print_templates import render_cash_sale
 
     return render_cash_sale(cash_sale, db)
