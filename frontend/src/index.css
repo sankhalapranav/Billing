@@ -308,7 +308,11 @@ textarea:focus-visible, [tabindex]:focus-visible {
   justify-content: space-between;
   gap: 10px;
   min-height: var(--pk-topbar-height);
-  padding: 10px 24px;
+  /* env(safe-area-inset-top) is 0 on the web and only non-zero on a
+     native Android build that draws edge-to-edge behind the status bar
+     (enforced from Android 15 on an app targeting SDK 35+, which this
+     app's targetSdkVersion 36 does) -- harmless everywhere else. */
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 24px 10px;
   background: var(--pk-card);
   border-bottom: 1px solid var(--pk-border);
   position: sticky;
@@ -434,6 +438,11 @@ body.pk-sidebar-collapsed .pk-nav-group-children { display: none; }
     transform: translateX(0);
     transition: transform 0.2s ease;
     box-shadow: var(--pk-shadow-lg);
+    /* The drawer is a fixed overlay, not part of normal flow, so it needs
+       its own top safe-area clearance -- the topbar's padding doesn't
+       help it, since it isn't inside the topbar. Keeps the base rule's
+       18px top padding, just adds the inset on top of it. */
+    padding-top: calc(18px + env(safe-area-inset-top, 0px));
   }
   body.pk-sidebar-collapsed .pk-sidebar {
     /* Same "collapsed = hidden" meaning as the desktop rule above, just
@@ -473,6 +482,11 @@ body.pk-sidebar-collapsed .pk-nav-group-children { display: none; }
   }
   .pk-sidebar-close-btn:active { background: var(--pk-teal-light); color: var(--pk-teal-dark); }
 
+  /* 44px minimum touch target (PART 9) -- 36px/30px is fine for a mouse
+     pointer on desktop but too small to reliably tap with a fingertip. */
+  .pk-topbar-icon-btn { width: 44px; height: 44px; }
+  .pk-sidebar-close-btn { width: 44px; height: 44px; }
+
   /* Redundant with the drawer's own Dashboard link once the sidebar is a
      drawer rather than a permanent column -- dropping it is what leaves
      enough room for title/language/user to share one tidy topbar row
@@ -480,7 +494,7 @@ body.pk-sidebar-collapsed .pk-nav-group-children { display: none; }
   .pk-topbar-home-btn { display: none; }
 
   .pk-topbar {
-    padding: 10px 12px;
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px;
     gap: 8px;
     flex-wrap: wrap;
     row-gap: 10px;
