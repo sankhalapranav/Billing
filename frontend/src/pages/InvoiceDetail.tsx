@@ -47,11 +47,15 @@ export default function InvoiceDetail() {
     const amountPaise = Math.round(parseFloat(amount) * 100);
     if (!amountPaise || amountPaise <= 0) return;
     try {
-      await api.post(`/api/invoices/${params.id}/payments`, {
-        amount_paise: amountPaise,
-        date: new Date().toISOString().slice(0, 10),
-        method,
-      });
+      await api.post(
+        `/api/invoices/${params.id}/payments`,
+        {
+          amount_paise: amountPaise,
+          date: new Date().toISOString().slice(0, 10),
+          method,
+        },
+        { queueOffline: true, label: `Payment received: invoice ${params.id}` }
+      );
       setAmount("");
       refresh();
     } catch (e: any) {

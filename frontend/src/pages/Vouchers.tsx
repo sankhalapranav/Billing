@@ -43,19 +43,25 @@ export default function Vouchers() {
     const amount_paise = Math.round(parseFloat(form.amount) * 100);
     if (!form.party_name || !amount_paise || amount_paise <= 0 || !showForm) return;
     try {
-      const created = await api.post<Voucher>("/api/vouchers", {
-        voucher_type: showForm,
-        date: new Date().toISOString().slice(0, 10),
-        party_name: form.party_name,
-        amount_paise,
-        payment_mode: form.payment_mode,
-        reference_no: form.reference_no || null,
-        narration: form.narration || null,
-      });
+      const created = await api.post<Voucher>(
+        "/api/vouchers",
+        {
+          voucher_type: showForm,
+          date: new Date().toISOString().slice(0, 10),
+          party_name: form.party_name,
+          amount_paise,
+          payment_mode: form.payment_mode,
+          reference_no: form.reference_no || null,
+          narration: form.narration || null,
+        },
+        { queueOffline: true, isCreate: true, label: `${showForm === "receipt" ? "Receipt" : "Payment"} voucher: ${form.party_name}` }
+      );
       setForm({ party_name: "", amount: "", payment_mode: "Cash", reference_no: "", narration: "" });
       setShowForm(null);
       qc.invalidateQueries({ queryKey: ["vouchers"] });
-      window.open(api.printUrl(`/api/vouchers/${created.id}/print`), "_blank");
+      if (!created.id || created.id > 0) {
+        window.open(api.printUrl(`/api/vouchers/${created.id}/print`), "_blank");
+      }
     } catch (e: any) {
       setError(e?.message || "Could not save the voucher.");
     }

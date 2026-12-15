@@ -566,15 +566,19 @@ function AddBillForm({
       }));
     setSaving(true);
     try {
-      await api.post("/api/purchases", {
-        supplier_id: supplierId,
-        manufacturing_company_id: companyId,
-        bill_no: billNo,
-        bill_date: billDate,
-        financial_year: financialYear,
-        items,
-        component_quantities,
-      });
+      await api.post(
+        "/api/purchases",
+        {
+          supplier_id: supplierId,
+          manufacturing_company_id: companyId,
+          bill_no: billNo,
+          bill_date: billDate,
+          financial_year: financialYear,
+          items,
+          component_quantities,
+        },
+        { queueOffline: true, isCreate: true, label: `Purchase bill: ${billNo}` }
+      );
       onSaved();
     } catch (e: any) {
       setError(e.message || t("purchase.saveBillFailed"));

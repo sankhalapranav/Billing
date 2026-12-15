@@ -9,6 +9,7 @@ import JoinBusiness from "./pages/JoinBusiness";
 import { queryClient } from "./lib/queryClient";
 import { startSyncEngine } from "./lib/syncEngine";
 import { startResponsiveTableLabels } from "./lib/responsiveTableLabels";
+import { pruneStaleEntriesOnce } from "./lib/readCache";
 import { OfflineBanner } from "./layout/OfflineBanner";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
@@ -68,6 +69,7 @@ const persister = createSyncStoragePersister({
 // offline session).
 startSyncEngine();
 startResponsiveTableLabels();
+pruneStaleEntriesOnce();
 
 export default function App() {
   return (

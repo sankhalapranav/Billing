@@ -4,6 +4,7 @@ import { useOutbox } from "../lib/useOutbox";
 import { runSync } from "../lib/syncEngine";
 import { updateEntry, clearSyncedEntries, type OutboxEntry } from "../lib/offlineOutbox";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
+import { useBusiness } from "../business/BusinessContext";
 
 function badgeClass(status: OutboxEntry["status"]): string {
   switch (status) {
@@ -24,6 +25,8 @@ export default function SyncStatus() {
   const { t } = useTranslation();
   const entries = useOutbox();
   const offline = useOnlineStatus();
+  const { businesses } = useBusiness();
+  const businessName = (id: number | null) => businesses.find((b) => b.id === id)?.name ?? "-";
   const [syncing, setSyncing] = useState(false);
 
   const pending = entries.filter((e) => e.status === "pending" || e.status === "syncing");
@@ -86,6 +89,7 @@ export default function SyncStatus() {
             <thead>
               <tr>
                 <th>{t("sync.what")}</th>
+                {businesses.length > 1 && <th>Business</th>}
                 <th>{t("sync.status")}</th>
                 <th>{t("sync.when")}</th>
                 <th>{t("sync.detail")}</th>
@@ -96,6 +100,7 @@ export default function SyncStatus() {
               {ordered.map((e) => (
                 <tr key={e.seq}>
                   <td>{e.label}</td>
+                  {businesses.length > 1 && <td style={{ fontSize: 12.5, color: "var(--pk-text-muted)" }}>{businessName(e.businessId)}</td>}
                   <td>
                     <span className={badgeClass(e.status)}>{t(`sync.status.${e.status}`)}</span>
                   </td>

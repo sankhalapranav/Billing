@@ -31,20 +31,26 @@ export default function CashVoucher() {
     const amount_paise = Math.round(parseFloat(amount) * 100);
     if (!partyName || !amount_paise || amount_paise <= 0) return;
     try {
-      const created = await api.post<Voucher>("/api/vouchers", {
-        voucher_type: voucherType,
-        date: new Date().toISOString().slice(0, 10),
-        party_name: partyName,
-        amount_paise,
-        payment_mode: "Cash",
-        narration: narration || null,
-      });
+      const created = await api.post<Voucher>(
+        "/api/vouchers",
+        {
+          voucher_type: voucherType,
+          date: new Date().toISOString().slice(0, 10),
+          party_name: partyName,
+          amount_paise,
+          payment_mode: "Cash",
+          narration: narration || null,
+        },
+        { queueOffline: true, isCreate: true, label: `Cash voucher: ${partyName}` }
+      );
       setLastSaved(created);
       setPartyName("");
       setAmount("");
       setNarration("");
       todaysCash.refetch();
-      window.open(api.printUrl(`/api/vouchers/${created.id}/print`), "_blank");
+      if (!created.id || created.id > 0) {
+        window.open(api.printUrl(`/api/vouchers/${created.id}/print`), "_blank");
+      }
     } catch (e: any) {
       setError(e?.message || "Could not save the voucher.");
     }

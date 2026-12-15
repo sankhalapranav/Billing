@@ -68,6 +68,11 @@ async function sendEntry(entry: OutboxEntry, map: Record<number, number>): Promi
     "Idempotency-Key": entry.idempotencyKey,
   };
   if (token) headers.Authorization = `Bearer ${token}`;
+  // The business that was active when this write was MADE (see
+  // OutboxEntry.businessId's own comment) -- never whatever happens to
+  // be active now, which could be a different business entirely if the
+  // Business Switcher was used while this entry sat queued.
+  if (entry.businessId) headers["X-Business-Id"] = String(entry.businessId);
 
   let res: Response;
   try {

@@ -1,6 +1,7 @@
 import { getActiveBusinessId, getAuthToken, getServerBaseUrl } from "./serverConfig";
 import { isOffline, reportNetworkFailure, reportNetworkSuccess } from "../lib/offlineStatus";
 import { enqueueWrite } from "../lib/offlineOutbox";
+import { cacheGetResponse, getCachedResponse } from "../lib/readCache";
 
 // Thrown instead of the raw fetch error on an actual network failure
 // (no response arrived at all -- DNS, connection refused, timeout),
@@ -74,6 +75,7 @@ async function queueOfflineWrite<T>(
     isCreate: opts.isCreate,
     label: opts.label,
     idempotencyKey,
+    businessId: getActiveBusinessId(),
   });
   const now = new Date().toISOString();
   const optimistic: Record<string, unknown> =
@@ -145,6 +147,14 @@ async function request<T>(
     if (isWrite && queueOpts?.queueOffline) {
       return queueOfflineWrite<T>(method as "POST" | "PUT", effectivePath, rawBody, idempotencyKey!, queueOpts);
     }
+    if (!isWrite) {
+      // The durable local read-cache (lib/readCache.ts) -- every GET
+      // this business has successfully fetched before gets written
+      // there on the way out below; this is what makes "view offline"
+      // work for a page that was never specifically wired for it.
+      const cached = await getCachedResponse<T>(activeBusinessId, path);
+      if (cached !== undefined) return cached;
+    }
     throw new OfflineError(isWrite);
   }
   reportNetworkSuccess();
@@ -166,7 +176,9 @@ async function request<T>(
   }
   if (res.status === 204) return undefined as T;
   try {
-    return await res.json();
+    const parsed = await res.json();
+    if (!isWrite) void cacheGetResponse(activeBusinessId, path, parsed);
+    return parsed;
   } catch {
     // A 200/OK response that isn't valid JSON only ever happens here when
     // the cloud host's own interim page (e.g. Render's "waking up" page

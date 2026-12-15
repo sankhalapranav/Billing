@@ -34,6 +34,18 @@ export interface OutboxEntry {
   syncedAt?: string;
   error?: string;
   conflictCurrent?: unknown;
+  // Which business was active when this write was MADE, not whichever
+  // one happens to be active when it's later replayed -- syncEngine.ts
+  // sends this as the request's own X-Business-Id header. Without it,
+  // a write queued while Business A was active would silently be
+  // replayed against whatever business the Business Switcher happened
+  // to be on by the time a connection came back (the backend's
+  // get_active_business falls back to the account's first membership
+  // with no header at all), misattributing it to the wrong business
+  // outright for anyone belonging to more than one. Null only for a
+  // write made before any business was ever picked (practically never,
+  // since every page that writes is already behind RequireBusiness).
+  businessId: number | null;
 }
 
 function openDb(): Promise<IDBDatabase> {
@@ -124,6 +136,7 @@ export interface EnqueueInput {
   // write rather than double-applied. A fresh key here would only be
   // correct for a write that was never attempted at all.
   idempotencyKey: string;
+  businessId: number | null;
 }
 
 export interface EnqueueResult {
@@ -142,6 +155,7 @@ export async function enqueueWrite(input: EnqueueInput): Promise<EnqueueResult> 
     idempotencyKey: input.idempotencyKey,
     status: "pending",
     createdAt: new Date().toISOString(),
+    businessId: input.businessId,
   };
   const seq = await withStore<number>(OUTBOX_STORE, "readwrite", (store) => store.add(entry) as IDBRequest<number>);
   notify();

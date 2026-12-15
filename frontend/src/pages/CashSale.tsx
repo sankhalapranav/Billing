@@ -89,21 +89,25 @@ export default function CashSalePage() {
     }
     setSaving(true);
     try {
-      const created = await api.post<CashSale>("/api/cash-sales", {
-        date: new Date().toISOString().slice(0, 10),
-        customer_name: customerName || null,
-        customer_mobile: customerMobile || null,
-        cgst_pct: effectiveCgst,
-        sgst_pct: effectiveSgst,
-        items: validRows.map((r, i) => ({
-          product_id: r.product_id,
-          description: r.description,
-          quantity: parseFloat(r.quantity) || 0,
-          unit: r.unit,
-          rate_paise: Math.round((parseFloat(r.rate_paise) || 0) * 100),
-          sort_order: i,
-        })),
-      });
+      const created = await api.post<CashSale>(
+        "/api/cash-sales",
+        {
+          date: new Date().toISOString().slice(0, 10),
+          customer_name: customerName || null,
+          customer_mobile: customerMobile || null,
+          cgst_pct: effectiveCgst,
+          sgst_pct: effectiveSgst,
+          items: validRows.map((r, i) => ({
+            product_id: r.product_id,
+            description: r.description,
+            quantity: parseFloat(r.quantity) || 0,
+            unit: r.unit,
+            rate_paise: Math.round((parseFloat(r.rate_paise) || 0) * 100),
+            sort_order: i,
+          })),
+        },
+        { queueOffline: true, isCreate: true, label: `Cash bill: ${customerName || "walk-in"}` }
+      );
       setLastSaved(created);
       setCustomerName("");
       setCustomerMobile("");
@@ -111,7 +115,12 @@ export default function CashSalePage() {
       setCgstPct("");
       setSgstPct("");
       recent.refetch();
-      window.open(api.printUrl(`/api/cash-sales/${created.id}/print`), "_blank");
+      // A queued (not-yet-synced) sale has only a negative placeholder id
+      // -- nothing real to print yet, so this opens once it's actually on
+      // the server, same as every other offline-queued create.
+      if (!created.id || created.id > 0) {
+        window.open(api.printUrl(`/api/cash-sales/${created.id}/print`), "_blank");
+      }
     } catch (e: any) {
       setError(e?.message || "Could not save the bill.");
     } finally {
