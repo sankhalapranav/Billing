@@ -112,6 +112,7 @@ const GROUPS: NavGroup[] = [
     icon: BarChart3,
     items: [
       { to: "/gst-summary", labelKey: "nav.gstSummary", icon: Percent },
+      { to: "/subsidy-receivable", labelKey: "nav.subsidyReceivable", icon: Landmark },
       { to: "/tally-export", labelKey: "nav.tallyExport", icon: Download },
       { to: "/reports", labelKey: "nav.reports", icon: FileBarChart },
       { to: "/unit-converter", labelKey: "nav.unitConverter", icon: Calculator },

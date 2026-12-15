@@ -239,3 +239,31 @@ def test_full_workflow_updates_every_dimension(client):
 def test_status_summary_unknown_scheme_file_404(client):
     resp = client.get("/api/scheme-files/999999/status-summary")
     assert resp.status_code == 404
+
+
+def test_subsidy_receivable_report_separates_claimed_and_received_by_scheme(client):
+    """Brief §5.7's "separate farmer receivable from government subsidy
+    receivable" -- GET /api/reports/subsidy-receivable."""
+    from datetime import date
+
+    farmer = client.post("/api/farmers", json={"name": "Subsidy Report Farmer", "mobile": "9555500099"}).json()
+    pocra = next(s for s in client.get("/api/schemes").json() if s["code"] == "POCRA")
+    sf = client.post(
+        "/api/scheme-files", json={"farmer_id": farmer["id"], "scheme_id": pocra["id"], "irrigation_area_ha": 1.0}
+    ).json()
+    today = date.today().isoformat()
+    client.post(f"/api/scheme-files/{sf['id']}/presanction", data={"presanction_number": "PS/2026/SR1", "presanction_date": today})
+    client.post(f"/api/scheme-files/{sf['id']}/advance/tax_invoice_issued", json={})
+    client.post(f"/api/scheme-files/{sf['id']}/advance/set_installed", json={})
+    client.post(f"/api/scheme-files/{sf['id']}/advance/subsidy_claimed", json={"amount_paise": 500000})
+    client.post(f"/api/scheme-files/{sf['id']}/advance/subsidy_received", json={"amount_paise": 480000})
+
+    resp = client.get("/api/reports/subsidy-receivable")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["total_claimed_paise"] >= 500000
+    assert body["total_received_paise"] >= 480000
+    assert body["total_pending_paise"] == body["total_claimed_paise"] - body["total_received_paise"]
+    pocra_row = next(r for r in body["by_scheme"] if r["scheme_id"] == pocra["id"])
+    assert pocra_row["claimed_paise"] >= 500000
+    assert pocra_row["received_paise"] >= 480000

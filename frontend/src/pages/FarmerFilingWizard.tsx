@@ -1047,6 +1047,7 @@ export default function FarmerFilingWizard() {
               {[
                 ["application_date", "Application Date", "date"],
                 ["application_number", "Application Number (MahaDBT/PMKSY)", "text"],
+                ["portal_reference", "Portal Reference / Acknowledgement No.", "text"],
                 ["bill_number", "Bill Number", "text"],
                 ["bill_date", "Bill Date", "date"],
                 ["completion_date", "Completion Date", "date"],

@@ -40,6 +40,11 @@ class SchemeFile(TenantBase):
     # has no equivalent on its own receipt, so this is simply left blank
     # for a POCRA file.
     application_number: Mapped[str | None] = mapped_column(String, nullable=True)
+    # The government portal's own tracking reference (MahaDBT's portal
+    # acknowledgement id, distinct from application_number itself -- a
+    # farmer chasing their application on the portal website needs this,
+    # not the application number alone).
+    portal_reference: Mapped[str | None] = mapped_column(String, nullable=True)
     presanction_number: Mapped[str | None] = mapped_column(String, nullable=True)
     presanction_date: Mapped[str | None] = mapped_column(String, nullable=True)
     # Which signed-in user actually recorded the pre-sanction -- real

@@ -6,7 +6,7 @@ from fastapi.responses import HTMLResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Business, Farmer, Invoice, Purchase, PurchaseItem, Quotation, Settings, Supplier, Village, Voucher
+from app.models import Business, Farmer, Invoice, Purchase, PurchaseItem, Quotation, Scheme, SchemeFile, Settings, Supplier, Village, Voucher
 from app.services.reports_print import render_tabular_report
 from app.services.tally_export import render_tally_export
 from app.services.tenancy import get_active_business
@@ -248,6 +248,54 @@ def gst_summary(
             "purchase_count": len(purchases),
         },
         "net_payable_paise": output_total_paise - input_total_paise,
+    }
+
+
+@router.get("/subsidy-receivable")
+def subsidy_receivable_report(
+    scheme_id: int | None = None,
+    db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
+):
+    """Brief §5.7's "separate farmer receivable from government subsidy
+    receivable" -- the underlying data was already structurally separate
+    (subsidy_claimed_amount_paise/subsidy_received_amount_paise live only
+    on SchemeFile, never touch Payment/Invoice/the farmer ledger), but
+    nothing surfaced it as its own tracked total until now. "Pending" is
+    claimed-but-not-yet-received, the actual number a shop owner is
+    chasing the government for -- not an estimate, since it's only ever
+    computed from rupee amounts someone already recorded as claimed."""
+    q = db.query(SchemeFile).filter(SchemeFile.business_id == business.id)
+    if scheme_id:
+        q = q.filter(SchemeFile.scheme_id == scheme_id)
+    files = q.all()
+
+    by_scheme: dict[int, dict] = {}
+    total_claimed = 0
+    total_received = 0
+    for f in files:
+        claimed = f.subsidy_claimed_amount_paise or 0
+        received = f.subsidy_received_amount_paise or 0
+        if not claimed and not received:
+            continue
+        total_claimed += claimed
+        total_received += received
+        bucket = by_scheme.setdefault(f.scheme_id, {"scheme_id": f.scheme_id, "claimed_paise": 0, "received_paise": 0, "file_count": 0})
+        bucket["claimed_paise"] += claimed
+        bucket["received_paise"] += received
+        bucket["file_count"] += 1
+
+    scheme_names = {s.id: s.name_en for s in db.query(Scheme.id, Scheme.name_en)}
+    by_scheme_rows = [
+        {**v, "scheme_name": scheme_names.get(k, str(k)), "pending_paise": v["claimed_paise"] - v["received_paise"]}
+        for k, v in by_scheme.items()
+    ]
+
+    return {
+        "total_claimed_paise": total_claimed,
+        "total_received_paise": total_received,
+        "total_pending_paise": total_claimed - total_received,
+        "by_scheme": by_scheme_rows,
     }
 
 

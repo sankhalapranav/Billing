@@ -42,6 +42,7 @@ import CashVoucher from "./pages/CashVoucher";
 import CreditDebitNotes from "./pages/CreditDebitNotes";
 import CompanyAccount from "./pages/CompanyAccount";
 import GstSummary from "./pages/GstSummary";
+import SubsidyReceivable from "./pages/SubsidyReceivable";
 import TallyExport from "./pages/TallyExport";
 import BillFormat from "./pages/BillFormat";
 
@@ -125,6 +126,7 @@ export default function App() {
               <Route path="/credit-debit-notes" element={<CreditDebitNotes />} />
               <Route path="/company-account" element={<CompanyAccount />} />
               <Route path="/gst-summary" element={<GstSummary />} />
+              <Route path="/subsidy-receivable" element={<SubsidyReceivable />} />
               <Route path="/tally-export" element={<TallyExport />} />
               <Route path="/bill-format" element={<BillFormat />} />
               <Route path="/farmer-filing" element={<FarmerFilingList />} />
