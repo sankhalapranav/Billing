@@ -270,9 +270,9 @@ export function DesignPanel({
               style={{
                 width: "100%",
                 height: 320,
-                background: "#fbfcfc",
+                background: "var(--pk-card)",
                 border: "1px solid var(--pk-border)",
-                borderRadius: 8,
+                borderRadius: "var(--pk-radius)",
                 cursor: placingType ? "crosshair" : "default",
                 touchAction: "none",
                 userSelect: "none",

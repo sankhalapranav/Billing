@@ -107,7 +107,7 @@ function LiveSchematic({ corners }: { corners: Corner[] }) {
       <div style={{ fontSize: 11, color: "var(--pk-text-muted)", marginBottom: 4 }}>{t("map.livePreviewHint")}</div>
       <svg
         viewBox={`${minX - pad} ${-(maxY + pad)} ${width} ${height}`}
-        style={{ width: "100%", height: 220, background: "#fbfcfc", border: "1px solid var(--pk-border)", borderRadius: 8 }}
+        style={{ width: "100%", height: 220, background: "var(--pk-card)", border: "1px solid var(--pk-border)", borderRadius: "var(--pk-radius)" }}
       >
         <polyline
           points={closed.map((p) => `${p.x},${-p.y}`).join(" ")}

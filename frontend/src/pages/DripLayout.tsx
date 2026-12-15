@@ -7,8 +7,14 @@ export default function DripLayout() {
   const files = useQuery({ queryKey: ["scheme-files"], queryFn: () => api.get<SchemeFile[]>("/api/scheme-files") });
 
   return (
-    <div className="pk-card">
-      <div className="pk-card-title">Drip Layout</div>
+    <div>
+      <div className="pk-page-header">
+        <h1>Drip Design</h1>
+      </div>
+      <div className="pk-page-summary">{files.data?.length || 0} scheme file(s)</div>
+
+      <div className="pk-card">
+        <div className="pk-card-title">Open a file to design its layout</div>
       <div style={{ fontSize: 12.5, color: "var(--pk-text-muted)", marginBottom: 10 }}>
         The map, water source, and lateral/submain layout live inside each farmer file's "Material &amp; Layout"
         step, alongside its material list — open a file to design its layout.
@@ -26,6 +32,7 @@ export default function DripLayout() {
           ))}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }
