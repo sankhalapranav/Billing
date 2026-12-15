@@ -1,8 +1,9 @@
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useState } from "react";
-import { Menu, Home, Search, LogOut } from "lucide-react";
+import { Menu, Home, Search, LogOut, Building2 } from "lucide-react";
 import { useAuth } from "../auth/AuthContext";
+import { useBusiness } from "../business/BusinessContext";
 
 // Maps the current route to a page title + English subtitle, the same
 // "title + small subtitle" pattern the reference app's own top bar uses
@@ -60,6 +61,7 @@ export function TopBar() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, logout } = useAuth();
+  const { businesses, activeBusiness, switchBusiness } = useBusiness();
   const [query, setQuery] = useState("");
 
   function onSearch(e: React.FormEvent) {
@@ -105,6 +107,29 @@ export function TopBar() {
 
       <div className="pk-topbar-date">{todayLabel(i18n.language)}</div>
 
+      {/* Hidden entirely for an account with only one business -- the
+          common case today -- so this never adds clutter for a shop
+          that hasn't registered a second one. */}
+      {businesses.length > 1 && activeBusiness && (
+        <select
+          className="pk-topbar-select"
+          value={String(activeBusiness.id)}
+          onChange={(e) => {
+            if (e.target.value === "__register__") navigate("/register-business");
+            else switchBusiness(Number(e.target.value));
+          }}
+          aria-label="Active business"
+          title="Switch business"
+        >
+          {businesses.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.name}
+            </option>
+          ))}
+          <option value="__register__">+ Register another business</option>
+        </select>
+      )}
+
       <select
         className="pk-topbar-select"
         value={i18n.language}
@@ -117,6 +142,20 @@ export function TopBar() {
 
       {user && (
         <div className="pk-user-chip">
+          {/* Always available, even with just one business today -- the
+              only route in for an owner who wants to register a second,
+              separate one (see RegisterBusiness.tsx). The dropdown above
+              only appears once there's actually more than one to switch
+              between. */}
+          <button
+            type="button"
+            className="pk-topbar-icon-btn"
+            aria-label="Register another business"
+            title="Register another business"
+            onClick={() => navigate("/register-business")}
+          >
+            <Building2 size={16} />
+          </button>
           <span className="pk-user-avatar" aria-hidden="true">
             {user.name.trim().charAt(0).toUpperCase() || "?"}
           </span>

@@ -39,6 +39,16 @@ def _tenant_table_names(db: Session) -> list[str]:
     return names
 
 
+def _has_stale_scheme_settings_unique(inspector) -> bool:
+    for index in inspector.get_indexes("scheme_settings"):
+        if index.get("unique") and (index.get("column_names") or []) == ["scheme_id"]:
+            return True
+    for constraint in inspector.get_unique_constraints("scheme_settings"):
+        if (constraint.get("column_names") or []) == ["scheme_id"]:
+            return True
+    return False
+
+
 def _drop_stale_scheme_settings_index(db: Session) -> None:
     """scheme_settings.scheme_id used to be unique on its own (one row
     per scheme, globally) -- app/models/schemes.py now declares a
@@ -49,19 +59,42 @@ def _drop_stale_scheme_settings_index(db: Session) -> None:
     docstring). Left in place, it would reject a second business's
     SchemeSettings row for the same scheme outright. Drops it by
     inspecting what actually exists rather than assuming a name/dialect,
-    and is a no-op on a database that never had it (a fresh install)."""
+    and is a no-op on a database that never had it (a fresh install) --
+    checked and done every startup (not gated behind "no Business exists
+    yet" the way the row-level backfill below is), since this is a pure
+    schema fix with nothing to lose by re-checking it."""
     inspector = inspect(db.get_bind())
     if "scheme_settings" not in inspector.get_table_names():
         return
+    if not _has_stale_scheme_settings_unique(inspector):
+        return
+
+    if db.get_bind().dialect.name == "sqlite":
+        # SQLite has no ALTER TABLE ... DROP CONSTRAINT/INDEX for a
+        # column-level UNIQUE baked into the table definition itself --
+        # the only way to actually remove it is the documented "rebuild"
+        # procedure: create a new table from the model's current (already
+        # correct) definition, copy every row across, then swap it in.
+        from app.models import SchemeSettings
+
+        table = SchemeSettings.__table__
+        conn = db.connection()
+        db.execute(text("ALTER TABLE scheme_settings RENAME TO scheme_settings_old"))
+        table.create(conn)
+        columns = ", ".join(c.name for c in table.columns)
+        db.execute(text(f"INSERT INTO scheme_settings ({columns}) SELECT {columns} FROM scheme_settings_old"))
+        db.execute(text("DROP TABLE scheme_settings_old"))
+        db.commit()
+        logger.info("rebuilt scheme_settings (SQLite) to drop its stale single-column unique constraint")
+        return
+
     for index in inspector.get_indexes("scheme_settings"):
         cols = index.get("column_names") or []
         if index.get("unique") and cols == ["scheme_id"]:
             db.execute(text(f'DROP INDEX IF EXISTS "{index["name"]}"'))
             logger.info("dropped stale single-column unique index %s on scheme_settings", index["name"])
-    # SQLite can also declare a column-level UNIQUE as part of the table
-    # definition itself (not a separate named index SQLAlchemy's
-    # Inspector.get_indexes reports) when the column was created with
-    # `unique=True` directly. get_unique_constraints covers that case.
+    # A column-level UNIQUE declared directly on the column (rather than a
+    # separately named index) shows up here instead.
     for constraint in inspector.get_unique_constraints("scheme_settings"):
         cols = constraint.get("column_names") or []
         name = constraint.get("name")
@@ -72,18 +105,26 @@ def _drop_stale_scheme_settings_index(db: Session) -> None:
 
 
 def backfill_default_business(db: Session) -> None:
-    """Runs once, right after run_light_migrations() adds the new
-    (nullable) business_id columns and the businesses/business_memberships
-    tables. If a Business already exists, this is a no-op -- it never
-    touches business_id on a row that might already belong to a real,
-    deliberately-chosen business. Only a database with ZERO businesses
-    (an upgrade from the single-tenant version of this app) gets the
-    "Pushkar Irrigation" business created and every existing row handed
-    to it, exactly once."""
+    """Runs every startup, right after run_light_migrations() adds the
+    new (nullable) business_id columns and the businesses/
+    business_memberships tables.
+
+    The schema fix (_drop_stale_scheme_settings_index) runs every time,
+    unconditionally -- it's a pure, idempotent schema check with nothing
+    to lose by re-checking it, and gating it behind "no Business exists
+    yet" would mean a database that already has its one business (from
+    an earlier run, before this fix existed) could never have it
+    retried. The actual data backfill below stays one-time only: if a
+    Business already exists, it's a no-op that never touches business_id
+    on a row that might already belong to a real, deliberately-chosen
+    business. Only a database with ZERO businesses (an upgrade from the
+    single-tenant version of this app) gets the "Pushkar Irrigation"
+    business created and every existing row handed to it, exactly
+    once."""
+    _drop_stale_scheme_settings_index(db)
+
     if db.query(Business).first():
         return
-
-    _drop_stale_scheme_settings_index(db)
 
     from app.models import Settings
 

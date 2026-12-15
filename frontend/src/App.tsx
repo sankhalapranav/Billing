@@ -3,6 +3,8 @@ import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { AppShell } from "./layout/AppShell";
 import { AuthProvider, RequireAuth } from "./auth/AuthContext";
+import { BusinessProvider, RequireBusiness } from "./business/BusinessContext";
+import RegisterBusiness from "./pages/RegisterBusiness";
 import { queryClient } from "./lib/queryClient";
 import { startSyncEngine } from "./lib/syncEngine";
 import { startResponsiveTableLabels } from "./lib/responsiveTableLabels";
@@ -71,17 +73,28 @@ export default function App() {
     <PersistQueryClientProvider client={queryClient} persistOptions={{ persister, maxAge: 1000 * 60 * 60 * 24 }}>
       <BrowserRouter>
         <AuthProvider>
-          <OfflineBanner />
-          <Routes>
-            <Route path="/login" element={<Login />} />
-            <Route
-              element={
-                <RequireAuth>
-                  <AppShell />
-                </RequireAuth>
-              }
-            >
-              <Route index element={<Dashboard />} />
+          <BusinessProvider>
+            <OfflineBanner />
+            <Routes>
+              <Route path="/login" element={<Login />} />
+              <Route
+                path="/register-business"
+                element={
+                  <RequireAuth>
+                    <RegisterBusiness />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                element={
+                  <RequireAuth>
+                    <RequireBusiness>
+                      <AppShell />
+                    </RequireBusiness>
+                  </RequireAuth>
+                }
+              >
+                <Route index element={<Dashboard />} />
               <Route path="/quotation-drafting" element={<QuotationDrafting />} />
               <Route path="/quotations" element={<Quotations />} />
               <Route path="/quotations/:id" element={<QuotationDetail />} />
@@ -114,7 +127,8 @@ export default function App() {
               <Route path="/sync-status" element={<SyncStatus />} />
               <Route path="/search" element={<SearchResults />} />
             </Route>
-          </Routes>
+            </Routes>
+          </BusinessProvider>
         </AuthProvider>
       </BrowserRouter>
     </PersistQueryClientProvider>

@@ -1,4 +1,4 @@
-import { getAuthToken, getServerBaseUrl } from "./serverConfig";
+import { getActiveBusinessId, getAuthToken, getServerBaseUrl } from "./serverConfig";
 import { isOffline, reportNetworkFailure, reportNetworkSuccess } from "../lib/offlineStatus";
 import { enqueueWrite } from "../lib/offlineOutbox";
 
@@ -101,6 +101,13 @@ async function request<T>(
   const token = getAuthToken();
   const headers: Record<string, string> = { "Content-Type": "application/json", ...(options.headers as any) };
   if (token) headers.Authorization = `Bearer ${token}`;
+  // Which business this request acts on (app/services/tenancy.py::
+  // get_active_business) -- omitted only when no business has been
+  // picked yet (e.g. mid-login, before BusinessProvider loads /mine),
+  // in which case the backend falls back to the account's own first
+  // business, exactly as if this were an old pre-multi-business client.
+  const activeBusinessId = getActiveBusinessId();
+  if (activeBusinessId) headers["X-Business-Id"] = String(activeBusinessId);
 
   const method = (options.method || "GET").toUpperCase();
   const isWrite = method !== "GET";
@@ -191,8 +198,19 @@ export const api = {
     // this one.
     const base = getServerBaseUrl();
     const token = getAuthToken();
-    if (!token) return `${base}${path}`;
-    const sep = path.includes("?") ? "&" : "?";
-    return `${base}${path}${sep}token=${encodeURIComponent(token)}`;
+    const businessId = getActiveBusinessId();
+    let url = `${base}${path}`;
+    const params: string[] = [];
+    if (token) params.push(`token=${encodeURIComponent(token)}`);
+    // Same reasoning as the token param just above: a plain top-level
+    // navigation can't carry the X-Business-Id header client.ts sends on
+    // every fetch() call, so this is the one other path in from
+    // app/services/tenancy.py::get_active_business for it.
+    if (businessId) params.push(`business_id=${encodeURIComponent(String(businessId))}`);
+    if (params.length) {
+      const sep = url.includes("?") ? "&" : "?";
+      url += sep + params.join("&");
+    }
+    return url;
   },
 };

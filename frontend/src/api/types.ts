@@ -381,3 +381,35 @@ export interface Voucher {
   reference_no: string | null;
   narration: string | null;
 }
+
+export interface Business {
+  id: number;
+  name: string;
+  owner_name: string | null;
+  mobile: string | null;
+  email: string | null;
+  address: string | null;
+  state: string | null;
+  district: string | null;
+  taluka: string | null;
+  village: string | null;
+  pin_code: string | null;
+  gstin: string | null;
+  pan: string | null;
+  business_type: string | null;
+  preferred_language: string | null;
+  is_active: boolean;
+}
+
+export interface MyBusiness extends Business {
+  role: string;
+}
+
+export interface BusinessMember {
+  id: number;
+  user_id: number;
+  username: string;
+  name: string;
+  role: string;
+  is_active: boolean;
+}

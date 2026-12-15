@@ -41,3 +41,33 @@ export function setAuthToken(token: string | null | undefined): void {
     /* no-op */
   }
 }
+
+// Which business the Business Switcher last had active -- sent as the
+// X-Business-Id header on every API call (see client.ts) so the backend
+// knows which business's data this request is for (app/services/
+// tenancy.py::get_active_business). Persisted per-device like the auth
+// token, not per-account on the server, since it's just a UI
+// convenience: an id this account turns out not to belong to (a stale
+// value from a previous account on a shared device, or a business the
+// account was since removed from) is harmless -- the backend always
+// re-verifies membership and falls back to the account's own first
+// business on a 403, never trusting this value alone.
+const ACTIVE_BUSINESS_KEY = "pk_active_business_id";
+
+export function getActiveBusinessId(): number | null {
+  try {
+    const raw = localStorage.getItem(ACTIVE_BUSINESS_KEY);
+    return raw ? Number(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setActiveBusinessId(businessId: number | null | undefined): void {
+  try {
+    if (businessId) localStorage.setItem(ACTIVE_BUSINESS_KEY, String(businessId));
+    else localStorage.removeItem(ACTIVE_BUSINESS_KEY);
+  } catch {
+    /* no-op */
+  }
+}
