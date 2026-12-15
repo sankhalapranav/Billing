@@ -382,7 +382,32 @@ textarea:focus-visible, [tabindex]:focus-visible {
 
 .pk-user-name { font-size: 12px; color: var(--pk-text-muted); font-weight: 550; }
 
-body.pk-sidebar-collapsed .pk-sidebar { width: 0; padding: 18px 0; overflow: hidden; }
+/* Desktop "collapsed" = a 68px icon-only rail (PART 4.5's own explicit
+   figure for it), not the sidebar vanishing outright -- navigation stays
+   one click away instead of needing the hamburger again first. Phone
+   width overrides this back to the off-canvas drawer behaviour below,
+   where "collapsed" already means something else (hidden entirely). */
+body.pk-sidebar-collapsed .pk-sidebar {
+  width: var(--pk-sidebar-width-collapsed);
+  padding: 18px 0;
+  overflow: visible;
+}
+body.pk-sidebar-collapsed .pk-sidebar-brand { padding: 4px 0 18px; justify-content: center; }
+body.pk-sidebar-collapsed .pk-brand-text,
+body.pk-sidebar-collapsed .pk-nav-label,
+body.pk-sidebar-collapsed .pk-nav-group-label,
+body.pk-sidebar-collapsed .pk-nav-chevron,
+body.pk-sidebar-collapsed .pk-nav-badge {
+  display: none;
+}
+body.pk-sidebar-collapsed .pk-nav-link,
+body.pk-sidebar-collapsed .pk-nav-group-header {
+  justify-content: center;
+  margin: 1px 10px;
+  padding: 10px 0;
+}
+body.pk-sidebar-collapsed .pk-nav-icon { margin-right: 0; }
+body.pk-sidebar-collapsed .pk-nav-group-children { display: none; }
 
 /* Phone-width layout (the Android app's WebView and any narrow mobile
    browser hitting the cloud URL directly -- the rules above this point
@@ -624,7 +649,11 @@ body.pk-sidebar-collapsed .pk-sidebar { width: 0; padding: 18px 0; overflow: hid
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
     box-shadow: 0 -2px 10px rgba(18, 30, 26, 0.06);
   }
-  body.pk-sidebar-collapsed .pk-bottom-nav { display: none; }
+  /* "collapsed" on phone means the drawer is hidden (off-screen) -- see
+     the drawer rules above -- which is the normal resting state while
+     browsing, so the bottom nav shows exactly then, and hides itself
+     only while the drawer is actually open and covering the screen. */
+  body:not(.pk-sidebar-collapsed) .pk-bottom-nav { display: none; }
   .pk-bottom-nav-item {
     flex: 1;
     display: flex;

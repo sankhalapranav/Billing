@@ -2,6 +2,7 @@ import { Outlet } from "react-router-dom";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 import { SetupBanner } from "./SetupBanner";
+import { BottomNav } from "./BottomNav";
 
 export function AppShell() {
   return (
@@ -21,6 +22,7 @@ export function AppShell() {
           <Outlet />
         </main>
       </div>
+      <BottomNav />
     </div>
   );
 }

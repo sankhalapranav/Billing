@@ -230,7 +230,7 @@ export function Sidebar() {
           <span className="pk-nav-icon" aria-hidden="true">
             <LayoutDashboard size={16} />
           </span>
-          {t("nav.dashboard")}
+          <span className="pk-nav-label">{t("nav.dashboard")}</span>
         </NavLink>
 
         {GROUPS.map((group) => {
@@ -242,8 +242,18 @@ export function Sidebar() {
               <button
                 type="button"
                 className={"pk-nav-group-header" + (isGroupActive ? " active" : "")}
-                onClick={() => toggle(group.key)}
+                onClick={() => {
+                  // In the collapsed (icon-rail) state, there's no room to
+                  // show an expanded group inline -- re-expand the whole
+                  // sidebar first so clicking a group icon always leads
+                  // somewhere, instead of silently doing nothing.
+                  if (document.body.classList.contains("pk-sidebar-collapsed")) {
+                    document.body.classList.remove("pk-sidebar-collapsed");
+                  }
+                  toggle(group.key);
+                }}
                 aria-expanded={isOpen}
+                title={t(group.labelKey)}
               >
                 <span className="pk-nav-icon" aria-hidden="true">
                   <GroupIcon size={16} />
@@ -267,7 +277,7 @@ export function Sidebar() {
                         <span className="pk-nav-icon" aria-hidden="true">
                           <ItemIcon size={15} />
                         </span>
-                        {t(item.labelKey)}
+                        <span className="pk-nav-label">{t(item.labelKey)}</span>
                       </NavLink>
                     );
                   })}
@@ -286,7 +296,7 @@ export function Sidebar() {
           <span className="pk-nav-icon" aria-hidden="true">
             <RefreshCw size={16} />
           </span>
-          {t("nav.syncStatus")}
+          <span className="pk-nav-label">{t("nav.syncStatus")}</span>
           {pendingSyncCount > 0 && (
             <span className="pk-badge pk-badge--amber" style={{ marginLeft: "auto" }}>
               {pendingSyncCount}
@@ -301,7 +311,7 @@ export function Sidebar() {
           <span className="pk-nav-icon" aria-hidden="true">
             <Settings size={16} />
           </span>
-          {t("nav.settings")}
+          <span className="pk-nav-label">{t("nav.settings")}</span>
         </NavLink>
       </div>
     </nav>
