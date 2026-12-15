@@ -1,80 +1,120 @@
 import { useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import {
+  LayoutDashboard,
+  UserPlus,
+  Users,
+  BookOpen,
+  Landmark,
+  LayoutGrid,
+  SlidersHorizontal,
+  Droplets,
+  FilePlus2,
+  FileText,
+  Receipt,
+  ShoppingCart,
+  Wallet,
+  Printer,
+  LayoutTemplate,
+  Settings2,
+  PackageSearch,
+  ShoppingBag,
+  Boxes,
+  Truck,
+  Tags,
+  Building2,
+  Banknote,
+  Coins,
+  FileSignature,
+  BarChart3,
+  Percent,
+  Download,
+  FileBarChart,
+  Calculator,
+  RefreshCw,
+  Settings,
+  type LucideIcon,
+} from "lucide-react";
 import { usePendingSyncCount } from "../lib/useOutbox";
 
-type NavItem = { to: string; labelKey: string; icon: string };
-type NavGroup = { key: string; labelKey: string; icon: string; items: NavItem[] };
+type NavItem = { to: string; labelKey: string; icon: LucideIcon };
+type NavGroup = { key: string; labelKey: string; icon: LucideIcon; items: NavItem[] };
 
-// Grouped into a collapsible tree, not the previous one-continuous-list
-// sidebar -- 24 ungrouped links was too much to scan at a glance. Every
-// item here links to a real, working page; only the grouping is new.
+// Grouped per the ERP redesign brief's own navigation structure (PART
+// 6.1) -- every item here links to a real, working page; only the
+// grouping and icons are new.
 const GROUPS: NavGroup[] = [
   {
-    key: "filing",
-    labelKey: "nav.group.filing",
-    icon: "🌱",
+    key: "farmerManagement",
+    labelKey: "nav.group.farmerManagement",
+    icon: Users,
     items: [
-      { to: "/farmer-filing", labelKey: "nav.farmerFiling", icon: "👤" },
-      { to: "/scheme-dashboard", labelKey: "nav.schemeDashboard", icon: "📊" },
-      { to: "/drip-layout", labelKey: "nav.dripLayout", icon: "💧" },
-      { to: "/scheme-settings", labelKey: "nav.schemeSettings", icon: "⚙️" },
+      { to: "/farmer-filing", labelKey: "nav.farmerFiling", icon: FileText },
+      { to: "/farmers", labelKey: "nav.farmersDirectory", icon: UserPlus },
+      { to: "/farmer-ledger", labelKey: "nav.farmerLedger", icon: BookOpen },
     ],
   },
   {
-    key: "farmers",
-    labelKey: "nav.group.farmers",
-    icon: "🧑",
+    key: "schemes",
+    labelKey: "nav.group.schemes",
+    icon: Landmark,
     items: [
-      { to: "/farmers", labelKey: "nav.farmersDirectory", icon: "🧑" },
-      { to: "/farmer-ledger", labelKey: "nav.farmerLedger", icon: "📒" },
+      { to: "/scheme-dashboard", labelKey: "nav.schemeDashboard", icon: LayoutGrid },
+      { to: "/scheme-settings", labelKey: "nav.schemeSettings", icon: SlidersHorizontal },
     ],
+  },
+  {
+    key: "dripDesign",
+    labelKey: "nav.group.dripDesign",
+    icon: Droplets,
+    items: [{ to: "/drip-layout", labelKey: "nav.dripLayout", icon: Droplets }],
   },
   {
     key: "billing",
     labelKey: "nav.group.billing",
-    icon: "🧾",
+    icon: Receipt,
     items: [
-      { to: "/quotation-drafting", labelKey: "nav.quotationDrafting", icon: "🧾" },
-      { to: "/quotations", labelKey: "nav.quotations", icon: "📋" },
-      { to: "/cash-sale", labelKey: "nav.cashSale", icon: "🛍️" },
-      { to: "/quotation-settings", labelKey: "nav.quotationSettings", icon: "💲" },
-      { to: "/print-documents", labelKey: "nav.printDocuments", icon: "🖨️" },
+      { to: "/quotation-drafting", labelKey: "nav.quotationDrafting", icon: FilePlus2 },
+      { to: "/quotations", labelKey: "nav.quotations", icon: FileText },
+      { to: "/sales", labelKey: "nav.sales", icon: ShoppingCart },
+      { to: "/cash-sale", labelKey: "nav.cashSale", icon: Wallet },
+      { to: "/print-documents", labelKey: "nav.printDocuments", icon: Printer },
+      { to: "/bill-format", labelKey: "nav.billFormat", icon: LayoutTemplate },
+      { to: "/quotation-settings", labelKey: "nav.quotationSettings", icon: Settings2 },
     ],
   },
   {
-    key: "stock",
-    labelKey: "nav.group.stock",
-    icon: "📦",
+    key: "inventory",
+    labelKey: "nav.group.inventory",
+    icon: PackageSearch,
     items: [
-      { to: "/purchase", labelKey: "nav.purchase", icon: "🛒" },
-      { to: "/stock-register", labelKey: "nav.stockRegister", icon: "📦" },
-      { to: "/suppliers", labelKey: "nav.suppliers", icon: "👥" },
-      { to: "/products", labelKey: "nav.products", icon: "🏷️" },
+      { to: "/purchase", labelKey: "nav.purchase", icon: ShoppingBag },
+      { to: "/stock-register", labelKey: "nav.stockRegister", icon: Boxes },
+      { to: "/suppliers", labelKey: "nav.suppliers", icon: Truck },
+      { to: "/products", labelKey: "nav.products", icon: Tags },
     ],
   },
   {
-    key: "sales",
-    labelKey: "nav.group.sales",
-    icon: "💰",
+    key: "accounts",
+    labelKey: "nav.group.accounts",
+    icon: Banknote,
     items: [
-      { to: "/sales", labelKey: "nav.sales", icon: "💰" },
-      { to: "/vouchers", labelKey: "nav.vouchers", icon: "🧾" },
-      { to: "/cash-voucher", labelKey: "nav.cashVoucher", icon: "💵" },
-      { to: "/credit-debit-notes", labelKey: "nav.creditDebitNotes", icon: "📑" },
-      { to: "/company-account", labelKey: "nav.companyAccount", icon: "🏢" },
+      { to: "/company-account", labelKey: "nav.companyAccount", icon: Building2 },
+      { to: "/vouchers", labelKey: "nav.vouchers", icon: Receipt },
+      { to: "/cash-voucher", labelKey: "nav.cashVoucher", icon: Coins },
+      { to: "/credit-debit-notes", labelKey: "nav.creditDebitNotes", icon: FileSignature },
     ],
   },
   {
     key: "reports",
     labelKey: "nav.group.reports",
-    icon: "📊",
+    icon: BarChart3,
     items: [
-      { to: "/gst-summary", labelKey: "nav.gstSummary", icon: "📊" },
-      { to: "/tally-export", labelKey: "nav.tallyExport", icon: "⬇️" },
-      { to: "/bill-format", labelKey: "nav.billFormat", icon: "📐" },
-      { to: "/unit-converter", labelKey: "nav.unitConverter", icon: "🧮" },
-      { to: "/reports", labelKey: "nav.reports", icon: "📄" },
+      { to: "/gst-summary", labelKey: "nav.gstSummary", icon: Percent },
+      { to: "/tally-export", labelKey: "nav.tallyExport", icon: Download },
+      { to: "/reports", labelKey: "nav.reports", icon: FileBarChart },
+      { to: "/unit-converter", labelKey: "nav.unitConverter", icon: Calculator },
     ],
   },
 ];
@@ -110,19 +150,15 @@ function closeDrawerOnMobile() {
 }
 
 function BrandMark() {
-  // A water droplet on a rounded-square tile -- matches the reference
-  // app's own icon treatment (icon style, not its brand name: this
-  // project keeps its own "Pushkar Irrigation" identity throughout,
+  // A water droplet on a rounded-square tile -- matches the app's own
+  // Android launcher icon and favicon (icon style, not its brand name:
+  // this project keeps its own "Pushkar Irrigation" identity throughout,
   // per README.md's "original branding rather than the reference
   // product's own branding" rule).
   return (
     <div className="pk-brand-tile">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path
-          d="M12 2.5c4.2 5.6 8 10.6 8 15a8 8 0 1 1-16 0c0-4.4 3.8-9.4 8-15Z"
-          fill="#fff"
-        />
-        <circle cx="10" cy="15.5" r="2" fill="#4338ca" />
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M12 2.5c4.2 5.6 8 10.6 8 15a8 8 0 1 1-16 0c0-4.4 3.8-9.4 8-15Z" fill="#fff" />
       </svg>
     </div>
   );
@@ -192,7 +228,7 @@ export function Sidebar() {
           onClick={closeDrawerOnMobile}
         >
           <span className="pk-nav-icon" aria-hidden="true">
-            🏠
+            <LayoutDashboard size={16} />
           </span>
           {t("nav.dashboard")}
         </NavLink>
@@ -200,6 +236,7 @@ export function Sidebar() {
         {GROUPS.map((group) => {
           const isOpen = expanded.has(group.key);
           const isGroupActive = group.key === activeGroupKey;
+          const GroupIcon = group.icon;
           return (
             <div className="pk-nav-group" key={group.key}>
               <button
@@ -209,7 +246,7 @@ export function Sidebar() {
                 aria-expanded={isOpen}
               >
                 <span className="pk-nav-icon" aria-hidden="true">
-                  {group.icon}
+                  <GroupIcon size={16} />
                 </span>
                 <span className="pk-nav-group-label">{t(group.labelKey)}</span>
                 <span className={"pk-nav-chevron" + (isOpen ? " open" : "")} aria-hidden="true">
@@ -218,19 +255,22 @@ export function Sidebar() {
               </button>
               {isOpen && (
                 <div className="pk-nav-group-children">
-                  {group.items.map((item) => (
-                    <NavLink
-                      key={item.to}
-                      to={item.to}
-                      className={({ isActive }) => "pk-nav-link pk-nav-link-child" + (isActive ? " active" : "")}
-                      onClick={closeDrawerOnMobile}
-                    >
-                      <span className="pk-nav-icon" aria-hidden="true">
-                        {item.icon}
-                      </span>
-                      {t(item.labelKey)}
-                    </NavLink>
-                  ))}
+                  {group.items.map((item) => {
+                    const ItemIcon = item.icon;
+                    return (
+                      <NavLink
+                        key={item.to}
+                        to={item.to}
+                        className={({ isActive }) => "pk-nav-link pk-nav-link-child" + (isActive ? " active" : "")}
+                        onClick={closeDrawerOnMobile}
+                      >
+                        <span className="pk-nav-icon" aria-hidden="true">
+                          <ItemIcon size={15} />
+                        </span>
+                        {t(item.labelKey)}
+                      </NavLink>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -244,7 +284,7 @@ export function Sidebar() {
           onClick={closeDrawerOnMobile}
         >
           <span className="pk-nav-icon" aria-hidden="true">
-            🔄
+            <RefreshCw size={16} />
           </span>
           {t("nav.syncStatus")}
           {pendingSyncCount > 0 && (
@@ -259,7 +299,7 @@ export function Sidebar() {
           onClick={closeDrawerOnMobile}
         >
           <span className="pk-nav-icon" aria-hidden="true">
-            🔧
+            <Settings size={16} />
           </span>
           {t("nav.settings")}
         </NavLink>

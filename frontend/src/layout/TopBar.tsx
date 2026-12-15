@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useState } from "react";
+import { Menu, Home, Search, LogOut } from "lucide-react";
 import { useAuth } from "../auth/AuthContext";
 
 // Maps the current route to a page title + English subtitle, the same
@@ -72,14 +73,14 @@ export function TopBar() {
         aria-label="Toggle menu"
         onClick={() => document.body.classList.toggle("pk-sidebar-collapsed")}
       >
-        ☰
+        <Menu size={17} />
       </button>
       {/* Hidden on phone widths (see index.css) -- redundant there with the
           drawer's own Dashboard link, and dropping it is what keeps the
           title/language/user cluster fitting on one tidy row instead of
           wrapping into the cramped, disjointed layout this used to have. */}
       <button type="button" className="pk-topbar-icon-btn pk-topbar-home-btn" aria-label="Home" onClick={() => navigate("/")}>
-        🏠
+        <Home size={17} />
       </button>
       <div className="pk-topbar-title">
         <span className="main">{t(titleKey)}</span>
@@ -87,12 +88,15 @@ export function TopBar() {
       </div>
 
       <form onSubmit={onSearch} className="pk-topbar-search-form">
-        <input
-          className="pk-search"
-          placeholder={t("common.search") + "..."}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
+        <div className="pk-search-wrap">
+          <Search size={15} className="pk-search-icon" aria-hidden="true" />
+          <input
+            className="pk-search"
+            placeholder={t("common.search") + "..."}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </div>
       </form>
 
       <div className="pk-topbar-date">{todayLabel(i18n.language)}</div>
@@ -121,6 +125,7 @@ export function TopBar() {
               navigate("/login", { replace: true });
             }}
           >
+            <LogOut size={14} style={{ marginRight: 6, verticalAlign: -2 }} />
             Logout
           </button>
         </div>
