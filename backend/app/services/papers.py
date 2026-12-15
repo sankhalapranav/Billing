@@ -830,7 +830,11 @@ def render_tax_invoice(scheme_file: SchemeFile, db: Session, lang: str = "mr") -
     fitting_html, fitting_total = rows(fitting_items, len(fixed_items) + 1)
 
     subtotal = fixed_total + fitting_total
-    scheme_settings = db.query(SchemeSettings).filter(SchemeSettings.scheme_id == scheme_file.scheme_id).first()
+    scheme_settings = (
+        db.query(SchemeSettings)
+        .filter(SchemeSettings.scheme_id == scheme_file.scheme_id, SchemeSettings.business_id == scheme_file.business_id)
+        .first()
+    )
     default_cgst_pct = scheme_settings.cgst_pct if scheme_settings else 2.5
     default_sgst_pct = scheme_settings.sgst_pct if scheme_settings else 2.5
 
@@ -855,7 +859,7 @@ def render_tax_invoice(scheme_file: SchemeFile, db: Session, lang: str = "mr") -
     gat_no = parcel.survey_gat_no if parcel else "-"
     area_ha = scheme_file.irrigation_area_ha
     area_str = f"{area_ha:g}" if area_ha else ""
-    settings = db.query(Settings).first()
+    settings = db.query(Settings).filter(Settings.business_id == scheme_file.business_id).first()
 
     invoice_date = invoice.date if invoice else (quotation.date if quotation else scheme_file.bill_date)
     crop_name = (crop.name_en if lang == "en" else crop.name_mr) if crop else ""

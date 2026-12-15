@@ -4,17 +4,30 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import CreditDebitNote, CreditDebitNoteItem, Invoice
+from app.models import Business, CreditDebitNote, CreditDebitNoteItem, Invoice
 from app.schemas import CreditDebitNoteIn, CreditDebitNoteOut
 from app.services.ledger import current_financial_year
 from app.services.numbering import next_credit_debit_note_number
+from app.services.tenancy import get_active_business
 
 router = APIRouter(prefix="/api/credit-debit-notes", tags=["credit-debit-notes"])
 
 
+def _get_owned_note(db: Session, note_id: int, business: Business) -> CreditDebitNote:
+    note = db.get(CreditDebitNote, note_id)
+    if not note or note.business_id != business.id:
+        raise HTTPException(404, "Credit/Debit note not found")
+    return note
+
+
 @router.get("", response_model=list[CreditDebitNoteOut])
-def list_notes(search: str | None = None, note_type: str | None = None, db: Session = Depends(get_db)):
-    q = db.query(CreditDebitNote)
+def list_notes(
+    search: str | None = None,
+    note_type: str | None = None,
+    db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
+):
+    q = db.query(CreditDebitNote).filter(CreditDebitNote.business_id == business.id)
     if note_type:
         q = q.filter(CreditDebitNote.note_type == note_type)
     if search:
@@ -24,7 +37,7 @@ def list_notes(search: str | None = None, note_type: str | None = None, db: Sess
 
 
 @router.post("", response_model=CreditDebitNoteOut)
-def create_note(payload: CreditDebitNoteIn, db: Session = Depends(get_db)):
+def create_note(payload: CreditDebitNoteIn, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
     if payload.note_type not in ("credit", "debit"):
         raise HTTPException(400, "note_type must be 'credit' or 'debit'")
     if not payload.items:
@@ -33,8 +46,14 @@ def create_note(payload: CreditDebitNoteIn, db: Session = Depends(get_db)):
     invoice = None
     if payload.invoice_id:
         invoice = db.get(Invoice, payload.invoice_id)
-        if not invoice:
+        if not invoice or invoice.business_id != business.id:
             raise HTTPException(404, "Invoice not found")
+    if payload.purchase_id:
+        from app.models import Purchase
+
+        purchase = db.get(Purchase, payload.purchase_id)
+        if not purchase or purchase.business_id != business.id:
+            raise HTTPException(404, "Purchase not found")
 
     subtotal_paise = sum(round(it.quantity * it.rate_paise) for it in payload.items)
     total_paise = subtotal_paise + payload.cgst_paise + payload.sgst_paise
@@ -45,6 +64,7 @@ def create_note(payload: CreditDebitNoteIn, db: Session = Depends(get_db)):
     fy = current_financial_year()
     number = next_credit_debit_note_number(db, payload.note_type, fy)
     note = CreditDebitNote(
+        business_id=business.id,
         note_type=payload.note_type,
         note_number=number,
         date=payload.date,
@@ -81,18 +101,13 @@ def create_note(payload: CreditDebitNoteIn, db: Session = Depends(get_db)):
 
 
 @router.get("/{note_id}", response_model=CreditDebitNoteOut)
-def get_note(note_id: int, db: Session = Depends(get_db)):
-    note = db.get(CreditDebitNote, note_id)
-    if not note:
-        raise HTTPException(404, "Credit/Debit note not found")
-    return note
+def get_note(note_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    return _get_owned_note(db, note_id, business)
 
 
 @router.get("/{note_id}/print", response_class=HTMLResponse)
-def print_note(note_id: int, db: Session = Depends(get_db)):
-    note = db.get(CreditDebitNote, note_id)
-    if not note:
-        raise HTTPException(404, "Credit/Debit note not found")
+def print_note(note_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    note = _get_owned_note(db, note_id, business)
     from app.services.print_templates import PRINT_CSS, rupees
 
     title = "क्रेडिट नोट (Credit Note)" if note.note_type == "credit" else "डेबिट नोट (Debit Note)"

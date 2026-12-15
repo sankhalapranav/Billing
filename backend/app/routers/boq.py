@@ -2,19 +2,28 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import BoqItem, Design, DesignLine, SchemeFile
+from app.models import BoqItem, Business, Design, DesignLine, SchemeFile
 from app.schemas import BoqItemIn, BoqItemOut
 from app.services import pipe_lookup
 from app.services.boq_engine import suggest_boq_lines
 from app.services.catalog_lookup import find_lateral_product, find_product as _find_product
 from app.services.design_engine import DesignResult
 from app.services.lateral_rule import enforce_lateral_size
+from app.services.tenancy import get_active_business
 
 router = APIRouter(prefix="/api/scheme-files/{file_id}/boq", tags=["boq"])
 
 
+def _get_owned_scheme_file(db: Session, file_id: int, business: Business) -> SchemeFile:
+    sf = db.get(SchemeFile, file_id)
+    if not sf or sf.business_id != business.id:
+        raise HTTPException(404, "Scheme file not found")
+    return sf
+
+
 @router.get("", response_model=list[BoqItemOut])
-def get_boq(file_id: int, db: Session = Depends(get_db)):
+def get_boq(file_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    _get_owned_scheme_file(db, file_id, business)
     return (
         db.query(BoqItem)
         .filter(BoqItem.scheme_file_id == file_id)
@@ -24,10 +33,10 @@ def get_boq(file_id: int, db: Session = Depends(get_db)):
 
 
 @router.put("", response_model=list[BoqItemOut])
-def replace_boq(file_id: int, items: list[BoqItemIn], db: Session = Depends(get_db)):
-    sf = db.get(SchemeFile, file_id)
-    if not sf:
-        raise HTTPException(404, "Scheme file not found")
+def replace_boq(
+    file_id: int, items: list[BoqItemIn], db: Session = Depends(get_db), business: Business = Depends(get_active_business)
+):
+    _get_owned_scheme_file(db, file_id, business)
     db.query(BoqItem).filter(BoqItem.scheme_file_id == file_id).delete()
     out = []
     for item in items:
@@ -42,7 +51,13 @@ def replace_boq(file_id: int, items: list[BoqItemIn], db: Session = Depends(get_
 
 
 @router.post("/from-area-lookup", response_model=list[BoqItemOut])
-def from_area_lookup(file_id: int, lateral_spacing: str, lateral_size: str | None = None, db: Session = Depends(get_db)):
+def from_area_lookup(
+    file_id: int,
+    lateral_spacing: str,
+    lateral_size: str | None = None,
+    db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
+):
     """Auto-fill the Fixed Cost pipe/lateral/valve rows straight from the
     dealer's own Area(ha) -> material reference table -- no field polygon
     or map corners required. This is the "does it trigger automatically"
@@ -53,9 +68,7 @@ def from_area_lookup(file_id: int, lateral_spacing: str, lateral_size: str | Non
     Lateral row's product auto-link below and fixes itself onto the
     scheme file the first time it's seen -- the same diameter is reused
     on every later BOQ edit for this file without asking again."""
-    sf = db.get(SchemeFile, file_id)
-    if not sf:
-        raise HTTPException(404, "Scheme file not found")
+    sf = _get_owned_scheme_file(db, file_id, business)
     if not sf.irrigation_area_ha:
         raise HTTPException(400, "Set the Drip Installation Area (ha) first.")
 
@@ -169,10 +182,8 @@ def from_area_lookup(file_id: int, lateral_spacing: str, lateral_size: str | Non
 
 
 @router.post("/use-calculated", response_model=list[BoqItemOut])
-def use_calculated(file_id: int, db: Session = Depends(get_db)):
-    sf = db.get(SchemeFile, file_id)
-    if not sf:
-        raise HTTPException(404, "Scheme file not found")
+def use_calculated(file_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    _get_owned_scheme_file(db, file_id, business)
     design = db.query(Design).filter(Design.scheme_file_id == file_id).first()
     if not design:
         raise HTTPException(400, "No design generated yet for this file.")

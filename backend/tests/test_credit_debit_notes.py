@@ -9,7 +9,7 @@ ledger, not this module).
 import itertools
 
 from app.db import SessionLocal
-from app.models import Invoice
+from app.models import Farmer, Invoice
 
 _seq = itertools.count(1)
 
@@ -24,6 +24,7 @@ def _insert_invoice(farmer_id: int, total_rupees: int) -> int:
     try:
         total = total_rupees * 100
         invoice = Invoice(
+            business_id=db.get(Farmer, farmer_id).business_id,
             farmer_id=farmer_id,
             invoice_number=f"CDN-TEST-{next(_seq)}",
             date="2026-04-10",

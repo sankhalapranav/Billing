@@ -6,7 +6,7 @@ only applies to quotations).
 import itertools
 
 from app.db import SessionLocal
-from app.models import Invoice
+from app.models import Farmer, Invoice
 
 _seq = itertools.count(1)
 
@@ -20,6 +20,7 @@ def _insert_invoice(farmer_id):
     db = SessionLocal()
     try:
         invoice = Invoice(
+            business_id=db.get(Farmer, farmer_id).business_id,
             farmer_id=farmer_id,
             invoice_number=f"BF-TEST-{next(_seq)}",
             date="2026-08-15",

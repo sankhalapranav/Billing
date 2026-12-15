@@ -71,6 +71,7 @@ def _insert_invoice(farmer_id, scheme_file_id, invoice_number, product_id, qty):
     try:
         total = round(qty * 1000)
         invoice = Invoice(
+            business_id=db.get(SchemeFile, scheme_file_id).business_id,
             farmer_id=farmer_id,
             scheme_file_id=scheme_file_id,
             invoice_number=invoice_number,

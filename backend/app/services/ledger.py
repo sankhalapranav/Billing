@@ -120,11 +120,13 @@ def _month_of(date_str: str) -> int | None:
         return None
 
 
-def set_opening_balances(db: Session, company_id: int, financial_year: str, quantities: dict[str, float]) -> None:
+def set_opening_balances(
+    db: Session, business_id: int, company_id: int, financial_year: str, quantities: dict[str, float]
+) -> None:
     for code, qty in quantities.items():
         row = (
             db.query(ComponentOpeningBalance)
-            .filter_by(manufacturing_company_id=company_id, financial_year=financial_year, category_code=code)
+            .filter_by(business_id=business_id, manufacturing_company_id=company_id, financial_year=financial_year, category_code=code)
             .first()
         )
         if row:
@@ -132,6 +134,7 @@ def set_opening_balances(db: Session, company_id: int, financial_year: str, quan
         else:
             db.add(
                 ComponentOpeningBalance(
+                    business_id=business_id,
                     manufacturing_company_id=company_id,
                     financial_year=financial_year,
                     category_code=code,
@@ -141,10 +144,10 @@ def set_opening_balances(db: Session, company_id: int, financial_year: str, quan
     db.commit()
 
 
-def _explicit_opening_balances(db: Session, company_id: int, financial_year: str) -> dict[str, float] | None:
+def _explicit_opening_balances(db: Session, business_id: int, company_id: int, financial_year: str) -> dict[str, float] | None:
     rows = (
         db.query(ComponentOpeningBalance)
-        .filter_by(manufacturing_company_id=company_id, financial_year=financial_year)
+        .filter_by(business_id=business_id, manufacturing_company_id=company_id, financial_year=financial_year)
         .all()
     )
     if not rows:
@@ -155,16 +158,23 @@ def _explicit_opening_balances(db: Session, company_id: int, financial_year: str
     return balances
 
 
-def _company_has_activity(db: Session, company_id: int, financial_year: str) -> bool:
+def _company_has_activity(db: Session, business_id: int, company_id: int, financial_year: str) -> bool:
     if db.query(Purchase.id).filter(
-        Purchase.financial_year == financial_year, Purchase.manufacturing_company_id == company_id
+        Purchase.business_id == business_id,
+        Purchase.financial_year == financial_year,
+        Purchase.manufacturing_company_id == company_id,
     ).first():
         return True
     start, end = fy_date_bounds(financial_year)
     if (
         db.query(Invoice.id)
         .join(SchemeFile, Invoice.scheme_file_id == SchemeFile.id)
-        .filter(Invoice.date >= start, Invoice.date <= end, SchemeFile.manufacturing_company_id == company_id)
+        .filter(
+            Invoice.business_id == business_id,
+            Invoice.date >= start,
+            Invoice.date <= end,
+            SchemeFile.manufacturing_company_id == company_id,
+        )
         .first()
     ):
         return True
@@ -172,23 +182,26 @@ def _company_has_activity(db: Session, company_id: int, financial_year: str) -> 
 
 
 def get_opening_balances(
-    db: Session, company_id: int, financial_year: str, _depth: int = 0
+    db: Session, business_id: int, company_id: int, financial_year: str, _depth: int = 0
 ) -> tuple[dict[str, float], bool]:
     """Returns (balances_by_category, is_explicit). is_explicit is False
     when carried from a previous year's computed closing balance (or
     defaulted to 0 with no history at all) rather than typed."""
-    explicit = _explicit_opening_balances(db, company_id, financial_year)
+    explicit = _explicit_opening_balances(db, business_id, company_id, financial_year)
     if explicit is not None:
         return explicit, True
     if _depth >= _MAX_FY_LOOKBACK:
         return _zero_by_category(), False
     prev_fy = previous_financial_year(financial_year)
-    if not _company_has_activity(db, company_id, prev_fy) and _explicit_opening_balances(db, company_id, prev_fy) is None:
+    if (
+        not _company_has_activity(db, business_id, company_id, prev_fy)
+        and _explicit_opening_balances(db, business_id, company_id, prev_fy) is None
+    ):
         return _zero_by_category(), False
     # Recurses through purchase_register (not stock_book, which reports the
     # 7 merged categories) so the carried-forward opening stays 9-wide.
-    p_reg = purchase_register(db, company_id, prev_fy, _depth=_depth + 1)
-    s_reg = sales_register(db, prev_fy, company_id=company_id)
+    p_reg = purchase_register(db, business_id, company_id, prev_fy, _depth=_depth + 1)
+    s_reg = sales_register(db, prev_fy, business_id=business_id, company_id=company_id)
     closing = dict(p_reg["opening_balances"])
     for code in BIS_CATEGORY_CODES:
         closing[code] = (
@@ -210,23 +223,30 @@ def _carry_forward_text(month: int, prev_name: str, opening: dict[str, float]) -
     return f"{prev_name} closing → {MONTH_NAMES_EN[month]} opening: {summary}"
 
 
-def get_gstr_filing(db: Session, company_id: int, financial_year: str, month: int) -> GstrFiling | None:
+def get_gstr_filing(db: Session, business_id: int, company_id: int, financial_year: str, month: int) -> GstrFiling | None:
     return (
         db.query(GstrFiling)
-        .filter_by(manufacturing_company_id=company_id, financial_year=financial_year, month=month)
+        .filter_by(business_id=business_id, manufacturing_company_id=company_id, financial_year=financial_year, month=month)
         .first()
     )
 
 
 def set_gstr_filing(
-    db: Session, company_id: int, financial_year: str, month: int, gstr3b_filed_on: str | None, gstr1_filed_on: str | None
+    db: Session,
+    business_id: int,
+    company_id: int,
+    financial_year: str,
+    month: int,
+    gstr3b_filed_on: str | None,
+    gstr1_filed_on: str | None,
 ) -> GstrFiling:
-    row = get_gstr_filing(db, company_id, financial_year, month)
+    row = get_gstr_filing(db, business_id, company_id, financial_year, month)
     if row:
         row.gstr3b_filed_on = gstr3b_filed_on
         row.gstr1_filed_on = gstr1_filed_on
     else:
         row = GstrFiling(
+            business_id=business_id,
             manufacturing_company_id=company_id,
             financial_year=financial_year,
             month=month,
@@ -239,13 +259,17 @@ def set_gstr_filing(
     return row
 
 
-def purchase_register(db: Session, company_id: int, financial_year: str, _depth: int = 0) -> dict:
+def purchase_register(db: Session, business_id: int, company_id: int, financial_year: str, _depth: int = 0) -> dict:
     company = db.get(ManufacturingCompany, company_id)
-    opening, opening_is_explicit = get_opening_balances(db, company_id, financial_year, _depth)
+    opening, opening_is_explicit = get_opening_balances(db, business_id, company_id, financial_year, _depth)
 
     purchases = (
         db.query(Purchase)
-        .filter(Purchase.financial_year == financial_year, Purchase.manufacturing_company_id == company_id)
+        .filter(
+            Purchase.business_id == business_id,
+            Purchase.financial_year == financial_year,
+            Purchase.manufacturing_company_id == company_id,
+        )
         .order_by(Purchase.bill_date, Purchase.id)
         .all()
     )
@@ -277,7 +301,7 @@ def purchase_register(db: Session, company_id: int, financial_year: str, _depth:
             })
         for code in running:
             running[code] = running[code] + receipts.get(code, 0.0)
-        filing = get_gstr_filing(db, company_id, financial_year, m)
+        filing = get_gstr_filing(db, business_id, company_id, financial_year, m)
         month_name = MONTH_NAMES_EN[m]
         months.append({
             "month": m,
@@ -363,9 +387,9 @@ def _sales_row(db: Session, inv: Invoice) -> dict:
     }
 
 
-def sales_register(db: Session, financial_year: str, company_id: int | None = None) -> dict:
+def sales_register(db: Session, financial_year: str, business_id: int, company_id: int | None = None) -> dict:
     start, end = fy_date_bounds(financial_year)
-    q = db.query(Invoice).filter(Invoice.date >= start, Invoice.date <= end)
+    q = db.query(Invoice).filter(Invoice.business_id == business_id, Invoice.date >= start, Invoice.date <= end)
     if company_id is not None:
         q = q.join(SchemeFile, Invoice.scheme_file_id == SchemeFile.id).filter(
             SchemeFile.manufacturing_company_id == company_id
@@ -425,10 +449,10 @@ def _merge_sprinkler(values: dict[str, float]) -> dict[str, float]:
     return merged
 
 
-def stock_book(db: Session, company_id: int, financial_year: str, _depth: int = 0) -> dict:
+def stock_book(db: Session, business_id: int, company_id: int, financial_year: str, _depth: int = 0) -> dict:
     company = db.get(ManufacturingCompany, company_id)
-    p_reg = purchase_register(db, company_id, financial_year, _depth)
-    s_reg = sales_register(db, financial_year, company_id=company_id)
+    p_reg = purchase_register(db, business_id, company_id, financial_year, _depth)
+    s_reg = sales_register(db, financial_year, business_id=business_id, company_id=company_id)
 
     opening = p_reg["opening_balances"]
     total_purchased = _zero_by_category()

@@ -108,7 +108,7 @@ def companies_overview(
     )
     rows = []
     for company in companies:
-        book = ledger.stock_book(db, company.id, fy)
+        book = ledger.stock_book(db, business.id, company.id, fy)
         balances = book["closing_balances"]
         active_categories = {code: qty for code, qty in balances.items() if qty}
         if not active_categories and not book["purchase_bills"]:
@@ -135,7 +135,7 @@ def stock_book(
 ):
     get_owned_company(db, company_id, business)
     fy = financial_year or ledger.current_financial_year()
-    return ledger.stock_book(db, company_id, fy)
+    return ledger.stock_book(db, business.id, company_id, fy)
 
 
 @router.get("/book/print", response_class=HTMLResponse)
@@ -147,7 +147,7 @@ def stock_book_print(
 ):
     get_owned_company(db, company_id, business)
     fy = financial_year or ledger.current_financial_year()
-    return render_stock_book(ledger.stock_book(db, company_id, fy))
+    return render_stock_book(ledger.stock_book(db, business.id, company_id, fy))
 
 
 @router.get("/book/csv")
@@ -159,7 +159,7 @@ def stock_book_csv(
 ):
     get_owned_company(db, company_id, business)
     fy = financial_year or ledger.current_financial_year()
-    csv_text = render_stock_register_csv(ledger.stock_book(db, company_id, fy))
+    csv_text = render_stock_register_csv(ledger.stock_book(db, business.id, company_id, fy))
     return StreamingResponse(
         iter([csv_text]),
         media_type="text/csv",

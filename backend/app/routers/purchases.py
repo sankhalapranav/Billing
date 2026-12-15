@@ -318,7 +318,7 @@ def annexure_5a(
 ):
     get_owned_company(db, company_id, business)
     fy = financial_year or ledger.current_financial_year()
-    return ledger.purchase_register(db, company_id, fy)
+    return ledger.purchase_register(db, business.id, company_id, fy)
 
 
 @router.get("/api/purchases/annexure-5a/print", response_class=HTMLResponse)
@@ -332,7 +332,7 @@ def annexure_5a_print(
     fy = financial_year or ledger.current_financial_year()
     settings = db.query(Settings).filter(Settings.business_id == business.id).first()
     return render_purchase_register(
-        ledger.purchase_register(db, company_id, fy),
+        ledger.purchase_register(db, business.id, company_id, fy),
         settings.shop_name if settings else None,
         settings.address if settings else None,
         settings.gstin if settings else None,
@@ -348,7 +348,7 @@ def annexure_5a_csv(
 ):
     get_owned_company(db, company_id, business)
     fy = financial_year or ledger.current_financial_year()
-    reg = ledger.purchase_register(db, company_id, fy)
+    reg = ledger.purchase_register(db, business.id, company_id, fy)
     purchase_ids = [b["id"] for m in reg["months"] for b in m["bills"]]
     supplier_names: dict[int, str] = {}
     if purchase_ids:
@@ -444,7 +444,7 @@ def get_opening_balance(
 ):
     get_owned_company(db, company_id, business)
     fy = financial_year or ledger.current_financial_year()
-    quantities, is_explicit = ledger.get_opening_balances(db, company_id, fy)
+    quantities, is_explicit = ledger.get_opening_balances(db, business.id, company_id, fy)
     return {"company_id": company_id, "financial_year": fy, "quantities": quantities, "is_explicit": is_explicit}
 
 
@@ -455,7 +455,7 @@ def put_opening_balance(
     business: Business = Depends(get_active_business),
 ):
     get_owned_company(db, payload.company_id, business)
-    ledger.set_opening_balances(db, payload.company_id, payload.financial_year, payload.quantities)
+    ledger.set_opening_balances(db, business.id, payload.company_id, payload.financial_year, payload.quantities)
     return {"company_id": payload.company_id, "financial_year": payload.financial_year, "quantities": payload.quantities, "is_explicit": True}
 
 
@@ -468,7 +468,7 @@ def get_gstr_filing(
     business: Business = Depends(get_active_business),
 ):
     get_owned_company(db, company_id, business)
-    row = ledger.get_gstr_filing(db, company_id, financial_year, month)
+    row = ledger.get_gstr_filing(db, business.id, company_id, financial_year, month)
     return {
         "company_id": company_id,
         "financial_year": financial_year,
@@ -486,7 +486,7 @@ def put_gstr_filing(
 ):
     get_owned_company(db, payload.company_id, business)
     row = ledger.set_gstr_filing(
-        db, payload.company_id, payload.financial_year, payload.month, payload.gstr3b_filed_on, payload.gstr1_filed_on
+        db, business.id, payload.company_id, payload.financial_year, payload.month, payload.gstr3b_filed_on, payload.gstr1_filed_on
     )
     return {
         "company_id": row.manufacturing_company_id,

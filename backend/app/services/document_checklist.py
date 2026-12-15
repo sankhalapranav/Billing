@@ -28,7 +28,8 @@ def document_checklist(db: Session, scheme_file: SchemeFile) -> list[ChecklistIt
     required = (
         db.query(RequiredDocumentType)
         .filter(
-            (RequiredDocumentType.scheme_id == scheme_file.scheme_id) | (RequiredDocumentType.scheme_id.is_(None))
+            RequiredDocumentType.business_id == scheme_file.business_id,
+            (RequiredDocumentType.scheme_id == scheme_file.scheme_id) | (RequiredDocumentType.scheme_id.is_(None)),
         )
         .order_by(RequiredDocumentType.sort_order)
         .all()

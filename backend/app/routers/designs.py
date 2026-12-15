@@ -5,24 +5,38 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Crop, Design, DesignComponent, DesignLine, Farmer, LandParcel, SchemeFile
+from app.models import Business, Crop, Design, DesignComponent, DesignLine, Farmer, LandParcel, SchemeFile
 from app.schemas import DesignComponentIn, DesignComponentOut, DesignIn, DesignOut
 from app.services import geometry
 from app.services.design_engine import generate_design
+from app.services.tenancy import get_active_business
 
 router = APIRouter(prefix="/api", tags=["designs"])
 
 
+def _get_owned_design(db: Session, design_id: int, business: Business) -> Design:
+    """Design/DesignComponent/DesignLine are deliberately plain child
+    tables (no business_id of their own -- see app/models/base.py's
+    TenantBase docstring): ownership is always checked transitively,
+    through the Design's own SchemeFile, never 403'd (so probing
+    another business's design id doesn't even confirm existence)."""
+    design = db.get(Design, design_id)
+    if not design:
+        raise HTTPException(404, "Design not found")
+    sf = db.get(SchemeFile, design.scheme_file_id)
+    if not sf or sf.business_id != business.id:
+        raise HTTPException(404, "Design not found")
+    return design
+
+
 @router.get("/designs/{design_id}")
-def get_design(design_id: int, db: Session = Depends(get_db)):
+def get_design(design_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
     """Design + its persisted lines/components -- lets the interactive
     canvas (DesignPanel.tsx) restore a previously generated layout and
     its manually placed valves/filters/grommets/takeoffs when the
     operator reopens a scheme file, instead of only ever showing the
     in-memory result of the /generate call that just ran."""
-    design = db.get(Design, design_id)
-    if not design:
-        raise HTTPException(404, "Design not found")
+    design = _get_owned_design(db, design_id, business)
     lines = db.query(DesignLine).filter(DesignLine.design_id == design_id).all()
     components = db.query(DesignComponent).filter(DesignComponent.design_id == design_id).all()
     return {
@@ -46,10 +60,10 @@ def get_design(design_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/designs/{design_id}/components", response_model=DesignComponentOut)
-def add_component(design_id: int, payload: DesignComponentIn, db: Session = Depends(get_db)):
-    design = db.get(Design, design_id)
-    if not design:
-        raise HTTPException(404, "Design not found")
+def add_component(
+    design_id: int, payload: DesignComponentIn, db: Session = Depends(get_db), business: Business = Depends(get_active_business)
+):
+    _get_owned_design(db, design_id, business)
     component = DesignComponent(design_id=design_id, **payload.model_dump())
     db.add(component)
     db.commit()
@@ -58,7 +72,14 @@ def add_component(design_id: int, payload: DesignComponentIn, db: Session = Depe
 
 
 @router.put("/designs/{design_id}/components/{component_id}", response_model=DesignComponentOut)
-def update_component(design_id: int, component_id: int, payload: DesignComponentIn, db: Session = Depends(get_db)):
+def update_component(
+    design_id: int,
+    component_id: int,
+    payload: DesignComponentIn,
+    db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
+):
+    _get_owned_design(db, design_id, business)
     component = db.get(DesignComponent, component_id)
     if not component or component.design_id != design_id:
         raise HTTPException(404, "Component not found")
@@ -70,7 +91,10 @@ def update_component(design_id: int, component_id: int, payload: DesignComponent
 
 
 @router.delete("/designs/{design_id}/components/{component_id}")
-def delete_component(design_id: int, component_id: int, db: Session = Depends(get_db)):
+def delete_component(
+    design_id: int, component_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)
+):
+    _get_owned_design(db, design_id, business)
     component = db.get(DesignComponent, component_id)
     if not component or component.design_id != design_id:
         raise HTTPException(404, "Component not found")
@@ -80,12 +104,15 @@ def delete_component(design_id: int, component_id: int, db: Session = Depends(ge
 
 
 @router.get("/scheme-files/{file_id}/design", response_model=DesignOut)
-def get_design_for_scheme_file(file_id: int, db: Session = Depends(get_db)):
+def get_design_for_scheme_file(file_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
     """So reopening a scheme file's wizard can resume the design that was
     already generated for it -- without this, DesignPanel.tsx never
     learns a design (and its persisted lines/manually placed
     components) already exists, and the canvas looks empty until
     Generate Design is pressed again."""
+    sf = db.get(SchemeFile, file_id)
+    if not sf or sf.business_id != business.id:
+        raise HTTPException(404, "Scheme file not found")
     design = db.query(Design).filter(Design.scheme_file_id == file_id).first()
     if not design:
         raise HTTPException(404, "No design yet for this scheme file")
@@ -93,9 +120,11 @@ def get_design_for_scheme_file(file_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/scheme-files/{file_id}/design", response_model=DesignOut)
-def create_or_replace_design(file_id: int, payload: DesignIn, db: Session = Depends(get_db)):
+def create_or_replace_design(
+    file_id: int, payload: DesignIn, db: Session = Depends(get_db), business: Business = Depends(get_active_business)
+):
     sf = db.get(SchemeFile, file_id)
-    if not sf:
+    if not sf or sf.business_id != business.id:
         raise HTTPException(404, "Scheme file not found")
     design = db.query(Design).filter(Design.scheme_file_id == file_id).first()
     if design:
@@ -110,10 +139,8 @@ def create_or_replace_design(file_id: int, payload: DesignIn, db: Session = Depe
 
 
 @router.post("/designs/{design_id}/generate")
-def generate(design_id: int, db: Session = Depends(get_db)):
-    design = db.get(Design, design_id)
-    if not design:
-        raise HTTPException(404, "Design not found")
+def generate(design_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    design = _get_owned_design(db, design_id, business)
     sf = db.get(SchemeFile, design.scheme_file_id)
     parcel = db.get(LandParcel, sf.land_parcel_id) if sf and sf.land_parcel_id else None
 
@@ -183,15 +210,13 @@ def generate(design_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/designs/{design_id}/recalculate")
-def recalculate(design_id: int, db: Session = Depends(get_db)):
-    return generate(design_id, db)
+def recalculate(design_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    return generate(design_id, db, business)
 
 
 @router.get("/designs/{design_id}/print", response_class=HTMLResponse)
-def print_design(design_id: int, db: Session = Depends(get_db)):
-    design = db.get(Design, design_id)
-    if not design:
-        raise HTTPException(404, "Design not found")
+def print_design(design_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    design = _get_owned_design(db, design_id, business)
     sf = db.get(SchemeFile, design.scheme_file_id)
     farmer = db.get(Farmer, sf.farmer_id) if sf else None
     parcel = db.get(LandParcel, sf.land_parcel_id) if sf and sf.land_parcel_id else None
