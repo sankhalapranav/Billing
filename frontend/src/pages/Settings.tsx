@@ -5,7 +5,15 @@ import { useAuth } from "../auth/AuthContext";
 import { useBusiness } from "../business/BusinessContext";
 import { hasCapability } from "../business/permissions";
 import { BUSINESS_ROLES } from "../api/types";
-import type { AuditLogRow, BusinessInvite, BusinessMember } from "../api/types";
+import type {
+  AuditLogRow,
+  AuthorizedDistrict,
+  AuthorizedManufacturer,
+  BusinessInvite,
+  BusinessMember,
+  District,
+  ManufacturerMasterEntry,
+} from "../api/types";
 import {
   isNativeAndroid,
   isBiometricSupported,
@@ -361,7 +369,197 @@ export default function Settings() {
       </div>
 
       {activeBusiness && hasCapability(activeBusinessRole, "manage_staff") && <StaffCard businessId={activeBusiness.id} />}
+      {activeBusiness && hasCapability(activeBusinessRole, "manage_settings") && (
+        <ManufacturerAndDistrictAuthorizationCard businessId={activeBusiness.id} gstin={settings?.gstin} />
+      )}
       {activeBusiness && hasCapability(activeBusinessRole, "view_audit_log") && <AuditLogCard businessId={activeBusiness.id} />}
+    </div>
+  );
+}
+
+function ManufacturerAndDistrictAuthorizationCard({ businessId, gstin }: { businessId: number; gstin?: string | null }) {
+  const [authorizedManufacturers, setAuthorizedManufacturers] = useState<AuthorizedManufacturer[] | null>(null);
+  const [authorizedDistricts, setAuthorizedDistricts] = useState<AuthorizedDistrict[] | null>(null);
+  const [allDistricts, setAllDistricts] = useState<District[] | null>(null);
+  const [manufacturerSearch, setManufacturerSearch] = useState("");
+  const [manufacturerResults, setManufacturerResults] = useState<ManufacturerMasterEntry[]>([]);
+  const [selectedDistrictId, setSelectedDistrictId] = useState<number | "">("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  function load() {
+    api.get<AuthorizedManufacturer[]>(`/api/businesses/${businessId}/authorized-manufacturers`).then(setAuthorizedManufacturers);
+    api.get<AuthorizedDistrict[]>(`/api/businesses/${businessId}/authorized-districts`).then(setAuthorizedDistricts);
+  }
+
+  useEffect(() => {
+    load();
+    api.get<District[]>("/api/locations/districts").then(setAllDistricts);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [businessId]);
+
+  useEffect(() => {
+    const handle = setTimeout(() => {
+      api
+        .get<ManufacturerMasterEntry[]>(`/api/manufacturer-master${manufacturerSearch ? `?search=${encodeURIComponent(manufacturerSearch)}` : ""}`)
+        .then(setManufacturerResults)
+        .catch(() => setManufacturerResults([]));
+    }, 250);
+    return () => clearTimeout(handle);
+  }, [manufacturerSearch]);
+
+  async function authorizeManufacturer(masterId: number) {
+    setError(null);
+    setBusy(true);
+    try {
+      await api.post(`/api/businesses/${businessId}/authorized-manufacturers`, { manufacturer_master_id: masterId });
+      setManufacturerSearch("");
+      load();
+    } catch (e: any) {
+      setError(e.message || "Could not authorise that manufacturer.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function revokeManufacturer(companyId: number) {
+    setError(null);
+    try {
+      await api.delete(`/api/businesses/${businessId}/authorized-manufacturers/${companyId}`);
+      load();
+    } catch (e: any) {
+      setError(e.message || "Could not remove that manufacturer.");
+    }
+  }
+
+  async function authorizeDistrict() {
+    if (selectedDistrictId === "") return;
+    setError(null);
+    setBusy(true);
+    try {
+      await api.post(`/api/businesses/${businessId}/authorized-districts`, { district_id: selectedDistrictId });
+      setSelectedDistrictId("");
+      load();
+    } catch (e: any) {
+      setError(e.message || "Could not authorise that district.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function revokeDistrict(id: number) {
+    setError(null);
+    try {
+      await api.delete(`/api/businesses/${businessId}/authorized-districts/${id}`);
+      load();
+    } catch (e: any) {
+      setError(e.message || "Could not remove that district.");
+    }
+  }
+
+  const availableDistricts = (allDistricts ?? []).filter(
+    (d) => !(authorizedDistricts ?? []).some((a) => a.district_id === d.id)
+  );
+
+  return (
+    <div className="pk-card">
+      <div className="pk-card-title">Manufacturers &amp; Districts for Scheme Filing</div>
+      <div style={{ fontSize: 12.5, color: "var(--pk-text-muted)", marginBottom: 10 }}>
+        Your GST registration ({gstin || "not set -- add a GSTIN above first"}) may authorise up to 2 manufacturers and 2
+        districts. Once you add a district here, government scheme filing for any other district is blocked -- ordinary
+        farmer, land and sales records are never affected.
+      </div>
+
+      {error && (
+        <div className="pk-checklist-item" style={{ background: "var(--pk-rose-light)", color: "var(--pk-danger)", marginBottom: 10 }}>
+          {error}
+        </div>
+      )}
+
+      <div style={{ fontWeight: 600, fontSize: 13.5, marginBottom: 6 }}>Authorised manufacturers ({(authorizedManufacturers ?? []).length}/2)</div>
+      {authorizedManufacturers && authorizedManufacturers.length > 0 && (
+        <table className="pk-table" style={{ marginBottom: 10 }}>
+          <tbody>
+            {authorizedManufacturers.map((m) => (
+              <tr key={m.manufacturing_company_id}>
+                <td>{m.name}</td>
+                <td style={{ textAlign: "right" }}>
+                  <button
+                    className="pk-btn secondary"
+                    type="button"
+                    onClick={() => revokeManufacturer(m.manufacturing_company_id)}
+                    style={{ padding: "4px 10px", fontSize: 12.5 }}
+                  >
+                    Remove
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {(authorizedManufacturers ?? []).length < 2 && (
+        <div className="pk-field" style={{ marginBottom: 16 }}>
+          <label>Search the manufacturer master</label>
+          <input value={manufacturerSearch} onChange={(e) => setManufacturerSearch(e.target.value)} placeholder="Type a manufacturer name..." />
+          {manufacturerSearch && manufacturerResults.length > 0 && (
+            <div className="pk-table" style={{ marginTop: 6, maxHeight: 220, overflowY: "auto" }}>
+              {manufacturerResults.map((m) => (
+                <div
+                  key={m.id}
+                  style={{ padding: "6px 8px", display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid var(--pk-border)" }}
+                >
+                  <span style={{ fontSize: 13 }}>
+                    {m.name}
+                    <span style={{ color: "var(--pk-text-muted)", fontSize: 11.5 }}> -- {m.review_status}</span>
+                  </span>
+                  <button className="pk-btn secondary" type="button" disabled={busy} onClick={() => authorizeManufacturer(m.id)} style={{ padding: "3px 8px", fontSize: 12 }}>
+                    Authorise
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      <div style={{ fontWeight: 600, fontSize: 13.5, marginBottom: 6, paddingTop: 10, borderTop: "1px solid var(--pk-border)" }}>
+        Authorised districts for scheme filing ({(authorizedDistricts ?? []).length}/2)
+      </div>
+      {authorizedDistricts && authorizedDistricts.length > 0 && (
+        <table className="pk-table" style={{ marginBottom: 10 }}>
+          <tbody>
+            {authorizedDistricts.map((d) => (
+              <tr key={d.id}>
+                <td>{d.district_name_en}</td>
+                <td style={{ textAlign: "right" }}>
+                  <button className="pk-btn secondary" type="button" onClick={() => revokeDistrict(d.id)} style={{ padding: "4px 10px", fontSize: 12.5 }}>
+                    Remove
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {(authorizedDistricts ?? []).length < 2 && (
+        <div style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
+          <div className="pk-field" style={{ flex: 1 }}>
+            <label>District</label>
+            <select value={selectedDistrictId} onChange={(e) => setSelectedDistrictId(e.target.value ? Number(e.target.value) : "")}>
+              <option value="">Select a district...</option>
+              {availableDistricts.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name_en}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button className="pk-btn secondary" type="button" disabled={selectedDistrictId === "" || busy} onClick={authorizeDistrict}>
+            Add
+          </button>
+        </div>
+      )}
     </div>
   );
 }

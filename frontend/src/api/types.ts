@@ -451,6 +451,33 @@ export interface AuditLogRow {
   occurred_at: string;
 }
 
+export interface ManufacturerMasterEntry {
+  id: number;
+  source_sr_no: number | null;
+  name: string;
+  address: string | null;
+  contact_person: string | null;
+  mobile: string | null;
+  email: string | null;
+  pan: string | null;
+  pin_code_candidates: string | null;
+  review_status: string;
+  active_status: string;
+}
+
+export interface AuthorizedManufacturer {
+  manufacturing_company_id: number;
+  manufacturer_master_id: number;
+  name: string;
+}
+
+export interface AuthorizedDistrict {
+  id: number;
+  district_id: number;
+  district_name_en: string;
+  district_name_mr: string;
+}
+
 // Keep in sync with backend/app/services/permissions.py::ROLES.
 // "operator" is kept only for pre-Phase-3 memberships/legacy data --
 // never offered as a choice for a NEW staff member or invite.

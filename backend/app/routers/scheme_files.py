@@ -20,6 +20,7 @@ from app.schemas import (
     StatusPipelineStageOut,
 )
 from app.services.conflict import check_not_modified_since
+from app.services.district_restriction import land_parcel_district_id, require_district_authorized_for_filing
 from app.services.filing_summary import filing_status_summary
 from app.services.numbering import next_scheme_file_number
 from app.services.status_pipeline import STAGE_DATE_FIELD, STAGE_LABELS, stages_for_scheme_code
@@ -86,6 +87,8 @@ def create_scheme_file(payload: SchemeFileIn, db: Session = Depends(get_db), bus
         .first()
     )
 
+    require_district_authorized_for_filing(db, business, land_parcel_district_id(db, payload.land_parcel_id))
+
     data = payload.model_dump()
     scheme_file = SchemeFile(
         **data,
@@ -116,6 +119,7 @@ def update_scheme_file(
 ):
     sf = _get_owned_scheme_file(db, file_id, business)
     check_not_modified_since(sf.updated_at, expected_updated_at, SchemeFileOut.model_validate(sf).model_dump(mode="json"))
+    require_district_authorized_for_filing(db, business, land_parcel_district_id(db, payload.land_parcel_id))
     data = payload.model_dump()
     data["lateral_size"] = enforce_lateral_size(data.get("irrigation_area_ha"), data.get("lateral_size"))
     for k, v in data.items():
@@ -223,6 +227,12 @@ def advance_status(
     if target_status not in _STATUS_ADVANCE_DATE_FIELD:
         raise HTTPException(400, "Not a manually-advanceable status")
     sf = _get_owned_scheme_file(db, file_id, business)
+    # Revalidate here too (brief §5.4's "during approval/submission"),
+    # not just at create/update -- an authorised-district list set up
+    # *after* a file was already created shouldn't block it retroactively
+    # mid-edit, but it must stop a restricted file from actually
+    # progressing through the government pipeline from this point on.
+    require_district_authorized_for_filing(db, business, land_parcel_district_id(db, sf.land_parcel_id))
 
     scheme = db.get(Scheme, sf.scheme_id)
     stages = stages_for_scheme_code(scheme.code if scheme else None)

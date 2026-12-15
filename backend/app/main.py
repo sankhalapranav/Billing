@@ -23,6 +23,7 @@ from app.routers import (
     invoices,
     land_parcels,
     locations,
+    manufacturer_master,
     papers,
     products,
     purchases,
@@ -214,6 +215,7 @@ app.add_middleware(
 app.include_router(auth.router)
 app.include_router(businesses.router)
 app.include_router(locations.router)
+app.include_router(manufacturer_master.router)
 app.include_router(crops.router)
 app.include_router(farmers.router)
 app.include_router(land_parcels.router)

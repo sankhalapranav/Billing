@@ -15,6 +15,7 @@ from app.models import (
     Crop,
     District,
     GovtRecordLink,
+    ManufacturerMasterEntry,
     Product,
     ProductCategory,
     QuotationSettings,
@@ -46,6 +47,7 @@ def seed(db: Session) -> None:
     _seed_settings(db)
     _seed_quotation_settings(db)
     _seed_locations(db)
+    _seed_manufacturer_master(db)
     _seed_crops(db)
     # No manufacturing companies are seeded (used to be "Jain Irrigation" /
     # "Finolex Plasson") -- same reasoning as the blank shop identity in
@@ -260,6 +262,46 @@ def _seed_locations(db: Session) -> None:
     ]
     if new_villages:
         db.bulk_insert_mappings(Village, new_villages)
+
+
+def _seed_manufacturer_master(db: Session) -> None:
+    """The shared cross-business manufacturer reference list (brief
+    §5.3), sourced from `app/data/manufacturer_master.csv` -- the 174
+    records supplied in "Pushkar_ERP_Clean_Manufacturer_Master.xlsx",
+    transcribed verbatim (name/address/contact/mobile/email/PAN/PIN only
+    -- the sheet's own notes are explicit that GSTIN, CML and district
+    were deliberately left blank rather than invented, so this import
+    carries no such columns at all; every row lands with
+    review_status="Ready for review" and active_status="Pending
+    verification" exactly as supplied, not assumed verified).
+
+    Matched by name (the only field every source row actually has) so
+    re-running this after a business has already authorised some of
+    these doesn't create duplicates or disturb
+    ManufacturingCompany.manufacturer_master_id references that already
+    point at an existing row."""
+    if db.query(ManufacturerMasterEntry).count() >= _csv_row_count("manufacturer_master.csv"):
+        return
+    existing_names = {m.name for m in db.query(ManufacturerMasterEntry.name)}
+    rows = _read_csv("manufacturer_master.csv")
+    new_entries = [
+        {
+            "source_sr_no": int(row["source_sr_no"]) if row["source_sr_no"] else None,
+            "name": row["name"],
+            "address": row["address"] or None,
+            "contact_person": row["contact_person"] or None,
+            "mobile": row["mobile"] or None,
+            "email": row["email"] or None,
+            "pan": row["pan"] or None,
+            "pin_code_candidates": row["pin_code_candidates"] or None,
+            "review_status": row["review_status"] or "Ready for review",
+            "active_status": row["active_status"] or "Pending verification",
+        }
+        for row in rows
+        if row["name"] not in existing_names
+    ]
+    if new_entries:
+        db.bulk_insert_mappings(ManufacturerMasterEntry, new_entries)
 
 
 def _seed_crops(db: Session) -> None:

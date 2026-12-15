@@ -32,6 +32,35 @@ class VillageOut(ORMModel):
     name_en: str
 
 
+class ManufacturerMasterEntryOut(ORMModel):
+    id: int
+    source_sr_no: int | None
+    name: str
+    address: str | None
+    contact_person: str | None
+    mobile: str | None
+    email: str | None
+    pan: str | None
+    pin_code_candidates: str | None
+    review_status: str
+    active_status: str
+
+
+class AuthorizeManufacturerIn(BaseModel):
+    manufacturer_master_id: int
+
+
+class AuthorizedDistrictIn(BaseModel):
+    district_id: int
+
+
+class AuthorizedDistrictOut(ORMModel):
+    id: int
+    district_id: int
+    district_name_en: str
+    district_name_mr: str
+
+
 # The seeded location master only covers a starter subset (see
 # app/seed.py's own docstring) -- a real shop will constantly hit
 # districts/talukas/villages that aren't in it, so filing a farmer can't

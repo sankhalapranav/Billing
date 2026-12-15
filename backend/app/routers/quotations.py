@@ -24,6 +24,7 @@ from app.schemas import QuotationIn, QuotationItemIn, QuotationOut
 from app.services import pipe_lookup
 from app.services.catalog_lookup import find_lateral_product, find_product
 from app.services.conflict import check_not_modified_since
+from app.services.district_restriction import require_district_authorized_for_filing
 from app.services.lateral_rule import enforce_lateral_size
 from app.services.ledger import current_financial_year
 from app.services.numbering import next_invoice_number, next_quotation_number, next_scheme_file_number
@@ -334,6 +335,8 @@ def convert_to_filing(quotation_id: int, db: Session = Depends(get_db), business
     scheme = db.get(Scheme, quotation.scheme_id)
     if not scheme:
         raise HTTPException(404, "Scheme not found")
+
+    require_district_authorized_for_filing(db, business, quotation.land_district_id)
 
     land_parcel = None
     if quotation.land_village_id or quotation.survey_gat_no:

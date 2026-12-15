@@ -113,10 +113,57 @@ class Crop(TimestampedBase):
     default_plant_spacing_m: Mapped[float] = mapped_column(Float, default=0.6)
 
 
+class ManufacturerMasterEntry(TimestampedBase):
+    """The shared, cross-business manufacturer reference list (brief
+    §5.3) -- global like District/Taluka/Village, never TenantBase: one
+    business authorising a manufacturer must never create or alter a row
+    another business can see, and nobody invented GST/CML/district data
+    for any of these on import (app/seed.py's own `_seed_manufacturer_master`
+    docstring has the full provenance) -- `review_status`/`active_status`
+    stay exactly "Ready for review"/"Pending verification" until a human
+    verifies a given manufacturer, which this app has no workflow for yet
+    and does not fake."""
+
+    __tablename__ = "manufacturer_master_entries"
+
+    source_sr_no: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    name: Mapped[str] = mapped_column(String)
+    address: Mapped[str | None] = mapped_column(String, nullable=True)
+    contact_person: Mapped[str | None] = mapped_column(String, nullable=True)
+    mobile: Mapped[str | None] = mapped_column(String, nullable=True)
+    email: Mapped[str | None] = mapped_column(String, nullable=True)
+    pan: Mapped[str | None] = mapped_column(String, nullable=True)
+    pin_code_candidates: Mapped[str | None] = mapped_column(String, nullable=True)
+    review_status: Mapped[str] = mapped_column(String, default="Ready for review")
+    active_status: Mapped[str] = mapped_column(String, default="Pending verification")
+
+
+class AuthorizedSchemeDistrict(TenantBase):
+    """A business's own authorised-district list for government scheme
+    filing (brief §5.4), keyed to its current GST registration (checked
+    against Settings.gstin at write time, not stored redundantly here).
+    Capped at 2 per business in the router, never here, so the cap stays
+    one place to read and change."""
+
+    __tablename__ = "authorized_scheme_districts"
+
+    district_id: Mapped[int] = mapped_column(ForeignKey("districts.id"))
+    authorized_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+
 class ManufacturingCompany(TenantBase):
     __tablename__ = "manufacturing_companies"
 
     name: Mapped[str] = mapped_column(String)
+    # Set only when this company was created by authorising an entry from
+    # the shared manufacturer master (brief §5.3) rather than typed in
+    # freehand -- null for every row that predates this feature or was
+    # entered before the business had a GSTIN, which is deliberately left
+    # alone rather than retrofitted (a past purchase/scheme file's own
+    # manufacturing_company_id reference never changes either way).
+    manufacturer_master_id: Mapped[int | None] = mapped_column(
+        ForeignKey("manufacturer_master_entries.id"), nullable=True
+    )
     technical_representative_name: Mapped[str | None] = mapped_column(String, nullable=True)
     layout_prepared_by: Mapped[str | None] = mapped_column(String, nullable=True)
     mobile: Mapped[str | None] = mapped_column(String, nullable=True)

@@ -115,3 +115,14 @@ def require_permission(capability: str):
 def validate_role(role: str) -> None:
     if role not in ROLES:
         raise HTTPException(400, f"Role must be one of: {', '.join(ROLES)}")
+
+
+def require_matching_business(business_id: int, business: Business) -> None:
+    """Every `/{business_id}/...` endpoint takes business_id in the URL
+    *and* resolves the active business independently from X-Business-Id
+    -- they must agree, or a caller could put one business's id in the
+    path while actually authenticated against another. Never trust the
+    path alone (brief §3.2's "do not trust client-supplied business
+    IDs")."""
+    if business.id != business_id:
+        raise HTTPException(403, "You are not a member of this business")

@@ -3,9 +3,11 @@ from app.models.auth import User, UserSession  # noqa: F401
 from app.models.business import Business, BusinessInvitation, BusinessMembership  # noqa: F401
 from app.models.audit import AuditLog  # noqa: F401
 from app.models.core import (  # noqa: F401
+    AuthorizedSchemeDistrict,
     Crop,
     District,
     GovtRecordLink,
+    ManufacturerMasterEntry,
     ManufacturingCompany,
     QuotationSettings,
     Settings,
