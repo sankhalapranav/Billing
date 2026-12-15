@@ -1,10 +1,10 @@
 from sqlalchemy import Boolean, Float, ForeignKey, Integer, LargeBinary, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.models.base import TimestampedBase
+from app.models.base import TenantBase, TimestampedBase
 
 
-class Settings(TimestampedBase):
+class Settings(TenantBase):
     __tablename__ = "settings"
 
     shop_name: Mapped[str] = mapped_column(String, default="Pushkar Irrigation")
@@ -113,7 +113,7 @@ class Crop(TimestampedBase):
     default_plant_spacing_m: Mapped[float] = mapped_column(Float, default=0.6)
 
 
-class ManufacturingCompany(TimestampedBase):
+class ManufacturingCompany(TenantBase):
     __tablename__ = "manufacturing_companies"
 
     name: Mapped[str] = mapped_column(String)
@@ -133,7 +133,7 @@ class ManufacturingCompany(TimestampedBase):
     address: Mapped[str | None] = mapped_column(String, nullable=True)
 
 
-class QuotationSettings(TimestampedBase):
+class QuotationSettings(TenantBase):
     """Singleton, same pattern as `Settings` -- what a brand-new
     quotation opens with, and the terms text printed at the foot of
     every one, editable in one place instead of retyped on each

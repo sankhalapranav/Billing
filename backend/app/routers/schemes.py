@@ -2,9 +2,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import LandParcel, Scheme, SchemeFile, SchemeSettings, SchemeSubsidyRate, Village
+from app.models import Business, LandParcel, Scheme, SchemeFile, SchemeSettings, SchemeSubsidyRate, Village
 from app.schemas import SchemeOut, SubsidyRateIn, SubsidyRateOut
 from app.services.status_pipeline import stages_for_scheme_code
+from app.services.tenancy import get_active_business
 
 router = APIRouter(prefix="/api/schemes", tags=["schemes"])
 
@@ -15,11 +16,11 @@ def list_schemes(db: Session = Depends(get_db)):
 
 
 @router.get("/{scheme_id}/dashboard")
-def dashboard(scheme_id: int, db: Session = Depends(get_db)):
+def dashboard(scheme_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
     scheme = db.get(Scheme, scheme_id)
     if not scheme:
         raise HTTPException(404, "Scheme not found")
-    files = db.query(SchemeFile).filter(SchemeFile.scheme_id == scheme_id).all()
+    files = db.query(SchemeFile).filter(SchemeFile.scheme_id == scheme_id, SchemeFile.business_id == business.id).all()
 
     stage_counts = {s: 0 for s in stages_for_scheme_code(scheme.code)}
     for f in files:
@@ -49,8 +50,12 @@ def dashboard(scheme_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/{scheme_id}/settings")
-def get_settings(scheme_id: int, db: Session = Depends(get_db)):
-    settings = db.query(SchemeSettings).filter(SchemeSettings.scheme_id == scheme_id).first()
+def get_settings(scheme_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    settings = (
+        db.query(SchemeSettings)
+        .filter(SchemeSettings.scheme_id == scheme_id, SchemeSettings.business_id == business.id)
+        .first()
+    )
     if not settings:
         raise HTTPException(404, "Scheme settings not found")
     return {

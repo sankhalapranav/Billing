@@ -1,10 +1,10 @@
 from sqlalchemy import Boolean, Float, ForeignKey, LargeBinary, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.models.base import TimestampedBase
+from app.models.base import TenantBase, TimestampedBase
 
 
-class Farmer(TimestampedBase):
+class Farmer(TenantBase):
     __tablename__ = "farmers"
 
     name: Mapped[str] = mapped_column(String)
@@ -22,7 +22,7 @@ class Farmer(TimestampedBase):
     documents: Mapped[list["FarmerDocument"]] = relationship(back_populates="farmer")
 
 
-class LandParcel(TimestampedBase):
+class LandParcel(TenantBase):
     __tablename__ = "land_parcels"
 
     farmer_id: Mapped[int] = mapped_column(ForeignKey("farmers.id"))
@@ -60,7 +60,7 @@ class LandParcelCorner(TimestampedBase):
     land_parcel: Mapped[LandParcel] = relationship(back_populates="corners")
 
 
-class FarmerDocument(TimestampedBase):
+class FarmerDocument(TenantBase):
     __tablename__ = "farmer_documents"
 
     farmer_id: Mapped[int] = mapped_column(ForeignKey("farmers.id"))

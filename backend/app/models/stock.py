@@ -1,10 +1,10 @@
 from sqlalchemy import Float, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.models.base import TimestampedBase
+from app.models.base import TenantBase, TimestampedBase
 
 
-class Supplier(TimestampedBase):
+class Supplier(TenantBase):
     __tablename__ = "suppliers"
 
     name: Mapped[str] = mapped_column(String)
@@ -38,7 +38,7 @@ class SupplierScanTemplate(TimestampedBase):
     amount_x_frac: Mapped[float | None] = mapped_column(Float, nullable=True)
 
 
-class Purchase(TimestampedBase):
+class Purchase(TenantBase):
     __tablename__ = "purchases"
 
     supplier_id: Mapped[int] = mapped_column(ForeignKey("suppliers.id"))
@@ -74,7 +74,7 @@ class PurchaseItem(TimestampedBase):
     product = relationship("Product")
 
 
-class StockMovement(TimestampedBase):
+class StockMovement(TenantBase):
     __tablename__ = "stock_movements"
 
     product_id: Mapped[int] = mapped_column(ForeignKey("products.id"))
@@ -117,7 +117,7 @@ class PurchaseComponentItem(TimestampedBase):
     purchase: Mapped[Purchase] = relationship(back_populates="component_items")
 
 
-class ComponentOpeningBalance(TimestampedBase):
+class ComponentOpeningBalance(TenantBase):
     """The one figure of the year that is typed, per authorised company and
     BIS component category — every later month's balance-register total is
     carried forward and computed, never typed (see app/services/ledger.py)."""
@@ -130,7 +130,7 @@ class ComponentOpeningBalance(TimestampedBase):
     quantity: Mapped[float] = mapped_column(Float, default=0.0)
 
 
-class GstrFiling(TimestampedBase):
+class GstrFiling(TenantBase):
     """GSTR-3B / GSTR-1 filed-on dates, one row per authorised company per
     month of a financial year -- matches the reference Purchase Register's
     own per-month (not per-bill) filing fields."""

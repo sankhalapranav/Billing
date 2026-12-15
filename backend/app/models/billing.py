@@ -1,10 +1,10 @@
 from sqlalchemy import Boolean, Float, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.models.base import TimestampedBase
+from app.models.base import TenantBase, TimestampedBase
 
 
-class Quotation(TimestampedBase):
+class Quotation(TenantBase):
     __tablename__ = "quotations"
 
     scheme_file_id: Mapped[int | None] = mapped_column(ForeignKey("scheme_files.id"), nullable=True)
@@ -101,7 +101,7 @@ class QuotationItem(TimestampedBase):
     quotation: Mapped[Quotation] = relationship(back_populates="items")
 
 
-class Invoice(TimestampedBase):
+class Invoice(TenantBase):
     __tablename__ = "invoices"
 
     quotation_id: Mapped[int | None] = mapped_column(ForeignKey("quotations.id"), nullable=True)
@@ -150,7 +150,7 @@ class InvoiceItem(TimestampedBase):
     invoice: Mapped[Invoice] = relationship(back_populates="items")
 
 
-class CashSale(TimestampedBase):
+class CashSale(TenantBase):
     """A walk-in, pay-now-take-now bill for miscellaneous products --
     separate from Quotation/Invoice because it has no farmer, no scheme
     file, and nothing owed afterwards (paid in full at the counter).

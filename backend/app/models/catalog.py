@@ -1,10 +1,10 @@
 from sqlalchemy import Boolean, Float, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.models.base import TimestampedBase
+from app.models.base import TenantBase, TimestampedBase
 
 
-class ProductCategory(TimestampedBase):
+class ProductCategory(TenantBase):
     __tablename__ = "product_categories"
 
     name: Mapped[str] = mapped_column(String)
@@ -19,7 +19,7 @@ class ProductCategory(TimestampedBase):
     products: Mapped[list["Product"]] = relationship(back_populates="category")
 
 
-class Product(TimestampedBase):
+class Product(TenantBase):
     __tablename__ = "products"
 
     category_id: Mapped[int] = mapped_column(ForeignKey("product_categories.id"))

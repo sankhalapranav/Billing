@@ -1,10 +1,10 @@
 from sqlalchemy import Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models.base import TimestampedBase
+from app.models.base import TenantBase
 
 
-class Voucher(TimestampedBase):
+class Voucher(TenantBase):
     """A cash/bank receipt or payment not tied to a specific Invoice or
     Purchase -- a farmer's advance before any quotation exists, a shop
     expense, a loan repayment, etc. The reference app's own Receipts &

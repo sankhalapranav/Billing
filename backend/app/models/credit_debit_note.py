@@ -1,10 +1,10 @@
 from sqlalchemy import Float, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.models.base import TimestampedBase
+from app.models.base import TenantBase, TimestampedBase
 
 
-class CreditDebitNote(TimestampedBase):
+class CreditDebitNote(TenantBase):
     """A Credit Note (issued to a farmer, reducing what they owe on an
     Invoice -- a sales return or a billing correction) or a Debit Note
     (issued to a supplier against a Purchase -- a purchase return).

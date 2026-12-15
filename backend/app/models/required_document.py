@@ -1,10 +1,10 @@
 from sqlalchemy import Boolean, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models.base import TimestampedBase
+from app.models.base import TenantBase
 
 
-class RequiredDocumentType(TimestampedBase):
+class RequiredDocumentType(TenantBase):
     """What documents a filing needs on file before certain actions (e.g.
     Delivery Challan creation) are allowed -- configurable rather than
     hardcoded, since which papers are required is a real-world policy

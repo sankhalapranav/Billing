@@ -2,16 +2,17 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import QuotationSettings
+from app.models import Business, QuotationSettings
 from app.schemas import QuotationSettingsIn, QuotationSettingsOut
+from app.services.tenancy import get_active_business
 
 router = APIRouter(prefix="/api/quotation-settings", tags=["quotation-settings"])
 
 
-def _get_or_init(db: Session) -> QuotationSettings:
-    settings = db.query(QuotationSettings).first()
+def _get_or_init(db: Session, business: Business) -> QuotationSettings:
+    settings = db.query(QuotationSettings).filter(QuotationSettings.business_id == business.id).first()
     if not settings:
-        settings = QuotationSettings()
+        settings = QuotationSettings(business_id=business.id)
         db.add(settings)
         db.commit()
         db.refresh(settings)
@@ -19,13 +20,13 @@ def _get_or_init(db: Session) -> QuotationSettings:
 
 
 @router.get("", response_model=QuotationSettingsOut)
-def get_quotation_settings(db: Session = Depends(get_db)):
-    return _get_or_init(db)
+def get_quotation_settings(db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    return _get_or_init(db, business)
 
 
 @router.put("", response_model=QuotationSettingsOut)
-def update_quotation_settings(payload: QuotationSettingsIn, db: Session = Depends(get_db)):
-    settings = _get_or_init(db)
+def update_quotation_settings(payload: QuotationSettingsIn, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    settings = _get_or_init(db, business)
     for k, v in payload.model_dump(exclude_unset=True).items():
         setattr(settings, k, v)
     db.commit()

@@ -1,10 +1,10 @@
 from sqlalchemy import Float, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.models.base import TimestampedBase
+from app.models.base import TenantBase, TimestampedBase
 
 
-class SchemeFile(TimestampedBase):
+class SchemeFile(TenantBase):
     __tablename__ = "scheme_files"
 
     farmer_id: Mapped[int] = mapped_column(ForeignKey("farmers.id"))

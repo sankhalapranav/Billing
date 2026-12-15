@@ -895,3 +895,74 @@ class UserRegisterIn(BaseModel):
     username: str
     name: str
     password: str
+
+
+# ---- Multi-business (brief §2) ----
+class BusinessRegisterIn(BaseModel):
+    """Brief §2.1 -- registering a brand new, independent business. The
+    user making this call becomes its owner (one BusinessMembership row,
+    role="owner"), never anyone else's business."""
+
+    name: str
+    owner_name: str | None = None
+    mobile: str | None = None
+    email: str | None = None
+    address: str | None = None
+    state: str = "Maharashtra"
+    district: str | None = None
+    taluka: str | None = None
+    village: str | None = None
+    pin_code: str | None = None
+    gstin: str | None = None
+    pan: str | None = None
+    business_type: str | None = None
+    preferred_language: str = "mr"
+
+
+class BusinessOut(ORMModel):
+    id: int
+    name: str
+    owner_name: str | None
+    mobile: str | None
+    email: str | None
+    address: str | None
+    state: str
+    district: str | None
+    taluka: str | None
+    village: str | None
+    pin_code: str | None
+    gstin: str | None
+    pan: str | None
+    business_type: str | None
+    preferred_language: str
+    is_active: bool
+
+
+class MyBusinessOut(BusinessOut):
+    """What GET /api/businesses/mine returns -- a business plus the
+    caller's own role in it, so the frontend's Business Switcher can
+    show "Pushkar Irrigation (Owner)" without a second round-trip."""
+
+    role: str
+
+
+class BusinessMemberOut(ORMModel):
+    id: int
+    user_id: int
+    username: str
+    name: str
+    role: str
+    is_active: bool
+
+
+class AddStaffIn(BaseModel):
+    """Brief §2.2 -- adding staff to an EXISTING business, never a new
+    one. `username` must already exist (created via the ordinary
+    self-registration/owner-created-user flows) -- this only ever
+    creates a BusinessMembership row, linking that account into this
+    business, never a User row. Real invitation-token/email delivery is
+    Phase 3's own "Multi-user and security" scope; this is the
+    membership mechanism Phase 3 builds that on top of."""
+
+    username: str
+    role: str = "operator"

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.models import (
     BoqItem,
+    Business,
     Farmer,
     Invoice,
     InvoiceItem,
@@ -29,8 +30,16 @@ from app.services.numbering import next_invoice_number, next_quotation_number, n
 from app.services.quotation_engine import LineItem, compute_totals
 from app.services.status_pipeline import stages_for_scheme_code
 from app.services.subsidy_cost_limit import indicative_cost_paise as lookup_indicative_cost
+from app.services.tenancy import get_active_business
 
 router = APIRouter(prefix="/api/quotations", tags=["quotations"])
+
+
+def _get_owned_quotation(db: Session, quotation_id: int, business: Business) -> Quotation:
+    quotation = db.get(Quotation, quotation_id)
+    if not quotation or quotation.business_id != business.id:
+        raise HTTPException(404, "Quotation not found")
+    return quotation
 
 
 def _recompute_and_save(quotation: Quotation, db: Session) -> None:
@@ -64,8 +73,9 @@ def list_quotations(
     status: str | None = None,
     scheme_file_id: int | None = None,
     db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
 ):
-    q = db.query(Quotation)
+    q = db.query(Quotation).filter(Quotation.business_id == business.id)
     if status:
         q = q.filter(Quotation.status == status)
     if scheme_file_id:
@@ -79,11 +89,11 @@ def list_quotations(
 
 
 @router.post("", response_model=QuotationOut)
-def create_quotation(payload: QuotationIn, db: Session = Depends(get_db)):
+def create_quotation(payload: QuotationIn, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
     farmer = db.get(Farmer, payload.farmer_id)
-    if not farmer:
+    if not farmer or farmer.business_id != business.id:
         raise HTTPException(404, "Farmer not found")
-    settings = db.query(Settings).first()
+    settings = db.query(Settings).filter(Settings.business_id == business.id).first()
     fy = current_financial_year()
     number = next_quotation_number(db, settings.quotation_prefix if settings else "QUO", fy)
 
@@ -92,6 +102,7 @@ def create_quotation(payload: QuotationIn, db: Session = Depends(get_db)):
     data["lateral_size"] = enforce_lateral_size(data.get("area_ha"), data.get("lateral_size"))
     quotation = Quotation(
         **data,
+        business_id=business.id,
         quotation_number=number,
         status="open",
         expires_at=(datetime.now(timezone.utc) + timedelta(days=30)).isoformat(),
@@ -189,18 +200,19 @@ def materials_by_area(area_ha: float, lateral_spacing: str, lateral_size: str | 
 
 
 @router.get("/{quotation_id}", response_model=QuotationOut)
-def get_quotation(quotation_id: int, db: Session = Depends(get_db)):
-    quotation = db.get(Quotation, quotation_id)
-    if not quotation:
-        raise HTTPException(404, "Quotation not found")
-    return quotation
+def get_quotation(quotation_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    return _get_owned_quotation(db, quotation_id, business)
 
 
 @router.put("/{quotation_id}", response_model=QuotationOut)
-def update_quotation(quotation_id: int, payload: QuotationIn, expected_updated_at: str | None = None, db: Session = Depends(get_db)):
-    quotation = db.get(Quotation, quotation_id)
-    if not quotation:
-        raise HTTPException(404, "Quotation not found")
+def update_quotation(
+    quotation_id: int,
+    payload: QuotationIn,
+    expected_updated_at: str | None = None,
+    db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
+):
+    quotation = _get_owned_quotation(db, quotation_id, business)
     check_not_modified_since(
         quotation.updated_at, expected_updated_at, QuotationOut.model_validate(quotation).model_dump(mode="json")
     )
@@ -221,26 +233,23 @@ def update_quotation(quotation_id: int, payload: QuotationIn, expected_updated_a
 
 
 @router.get("/{quotation_id}/print", response_class=HTMLResponse)
-def print_quotation(quotation_id: int, db: Session = Depends(get_db)):
-    quotation = db.get(Quotation, quotation_id)
-    if not quotation:
-        raise HTTPException(404, "Quotation not found")
+def print_quotation(quotation_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    quotation = _get_owned_quotation(db, quotation_id, business)
     from app.services.print_templates import render_quotation
 
     return render_quotation(quotation, db)
 
 
 @router.post("/{quotation_id}/convert-to-invoice")
-def convert_to_invoice(quotation_id: int, db: Session = Depends(get_db)):
-    quotation = db.get(Quotation, quotation_id)
-    if not quotation:
-        raise HTTPException(404, "Quotation not found")
-    settings = db.query(Settings).first()
+def convert_to_invoice(quotation_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    quotation = _get_owned_quotation(db, quotation_id, business)
+    settings = db.query(Settings).filter(Settings.business_id == business.id).first()
     fy = current_financial_year()
     number = next_invoice_number(db, settings.invoice_prefix if settings else "PSH", fy)
 
     invoice = Invoice(
         quotation_id=quotation.id,
+        business_id=business.id,
         scheme_file_id=quotation.scheme_file_id,
         farmer_id=quotation.farmer_id,
         manufacturing_company_id=quotation.manufacturing_company_id,
@@ -300,7 +309,7 @@ def convert_to_invoice(quotation_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/{quotation_id}/convert-to-filing")
-def convert_to_filing(quotation_id: int, db: Session = Depends(get_db)):
+def convert_to_filing(quotation_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
     """The quotation-first workflow: a quotation is drafted standalone
     (no SchemeFile/LandParcel needed yet) at intake, and only once the
     farmer actually confirms does this turn it into a real filing --
@@ -310,9 +319,7 @@ def convert_to_filing(quotation_id: int, db: Session = Depends(get_db)):
     already-converted quotation just returns the filing it already made,
     so opening/editing a converted quotation again (or double-clicking
     the button) never creates a second filing."""
-    quotation = db.get(Quotation, quotation_id)
-    if not quotation:
-        raise HTTPException(404, "Quotation not found")
+    quotation = _get_owned_quotation(db, quotation_id, business)
     if quotation.scheme_file_id:
         return {"scheme_file_id": quotation.scheme_file_id, "already_converted": True}
     if not quotation.scheme_id:
@@ -336,6 +343,7 @@ def convert_to_filing(quotation_id: int, db: Session = Depends(get_db)):
         if not land_parcel:
             land_parcel = LandParcel(
                 farmer_id=quotation.farmer_id,
+                business_id=business.id,
                 district_id=quotation.land_district_id,
                 taluka_id=quotation.land_taluka_id,
                 village_id=quotation.land_village_id,
@@ -356,6 +364,7 @@ def convert_to_filing(quotation_id: int, db: Session = Depends(get_db)):
 
     scheme_file = SchemeFile(
         farmer_id=quotation.farmer_id,
+        business_id=business.id,
         land_parcel_id=land_parcel.id if land_parcel else None,
         scheme_id=scheme.id,
         crop_id=quotation.crop_id,

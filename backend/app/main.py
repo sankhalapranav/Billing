@@ -13,6 +13,7 @@ from app.models import Base, IdempotencyRecord
 from app.routers import (
     auth,
     boq,
+    businesses,
     cash_sales,
     credit_debit_notes,
     crops,
@@ -56,10 +57,17 @@ async def lifespan(_app: FastAPI):
     # admin account, locking everyone out of a brand new deployment with
     # no way to log in at all.
     from app.seed import seed
+    from app.services.tenancy import backfill_default_business
 
     db = SessionLocal()
     try:
         seed(db)
+        # One-time multi-business migration (no-op once any Business
+        # exists) -- must run after seed() so the "admin" account
+        # already exists to receive its owner membership on a brand new
+        # database, and after run_light_migrations() above already
+        # added the (nullable) business_id columns this reads/writes.
+        backfill_default_business(db)
     finally:
         db.close()
     yield
@@ -204,6 +212,7 @@ app.add_middleware(
 
 
 app.include_router(auth.router)
+app.include_router(businesses.router)
 app.include_router(locations.router)
 app.include_router(crops.router)
 app.include_router(farmers.router)

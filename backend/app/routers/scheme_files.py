@@ -5,7 +5,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Farmer, FarmerDocument, JointHolder, LandParcel, Scheme, SchemeFile, SchemeSubsidyRate, User
+from app.models import Business, Farmer, FarmerDocument, JointHolder, LandParcel, Scheme, SchemeFile, SchemeSubsidyRate, User
 from app.routers.auth import current_user
 from app.services.document_checklist import document_checklist, pending_gating_documents
 from app.services.lateral_rule import enforce_lateral_size
@@ -22,8 +22,16 @@ from app.schemas import (
 from app.services.filing_summary import filing_status_summary
 from app.services.numbering import next_scheme_file_number
 from app.services.status_pipeline import STAGE_DATE_FIELD, STAGE_LABELS, stages_for_scheme_code
+from app.services.tenancy import get_active_business
 
 router = APIRouter(prefix="/api/scheme-files", tags=["scheme-files"])
+
+
+def _get_owned_scheme_file(db: Session, file_id: int, business: Business) -> SchemeFile:
+    sf = db.get(SchemeFile, file_id)
+    if not sf or sf.business_id != business.id:
+        raise HTTPException(404, "Scheme file not found")
+    return sf
 
 # Which stage each manual "advance" button moves a file into, and which
 # date field on the record remembers when the shop clicked it. Presanction
@@ -46,8 +54,9 @@ def list_scheme_files(
     status: str | None = None,
     search: str | None = None,
     db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
 ):
-    q = db.query(SchemeFile)
+    q = db.query(SchemeFile).filter(SchemeFile.business_id == business.id)
     if scheme_id:
         q = q.filter(SchemeFile.scheme_id == scheme_id)
     if status:
@@ -61,10 +70,10 @@ def list_scheme_files(
 
 
 @router.post("", response_model=SchemeFileOut)
-def create_scheme_file(payload: SchemeFileIn, db: Session = Depends(get_db)):
+def create_scheme_file(payload: SchemeFileIn, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
     farmer = db.get(Farmer, payload.farmer_id)
     scheme = db.get(Scheme, payload.scheme_id)
-    if not farmer or not scheme:
+    if not farmer or farmer.business_id != business.id or not scheme:
         raise HTTPException(404, "Farmer or scheme not found")
 
     year = datetime.now().year
@@ -79,6 +88,7 @@ def create_scheme_file(payload: SchemeFileIn, db: Session = Depends(get_db)):
     data = payload.model_dump()
     scheme_file = SchemeFile(
         **data,
+        business_id=business.id,
         file_number=file_number,
         financial_year=f"{year}-{str(year + 1)[-2:]}",
         subsidy_rate_id=active_rate.id if active_rate else None,
@@ -91,18 +101,13 @@ def create_scheme_file(payload: SchemeFileIn, db: Session = Depends(get_db)):
 
 
 @router.get("/{file_id}", response_model=SchemeFileOut)
-def get_scheme_file(file_id: int, db: Session = Depends(get_db)):
-    sf = db.get(SchemeFile, file_id)
-    if not sf:
-        raise HTTPException(404, "Scheme file not found")
-    return sf
+def get_scheme_file(file_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    return _get_owned_scheme_file(db, file_id, business)
 
 
 @router.put("/{file_id}", response_model=SchemeFileOut)
-def update_scheme_file(file_id: int, payload: SchemeFileIn, db: Session = Depends(get_db)):
-    sf = db.get(SchemeFile, file_id)
-    if not sf:
-        raise HTTPException(404, "Scheme file not found")
+def update_scheme_file(file_id: int, payload: SchemeFileIn, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    sf = _get_owned_scheme_file(db, file_id, business)
     data = payload.model_dump()
     data["lateral_size"] = enforce_lateral_size(data.get("irrigation_area_ha"), data.get("lateral_size"))
     for k, v in data.items():
@@ -114,26 +119,22 @@ def update_scheme_file(file_id: int, payload: SchemeFileIn, db: Session = Depend
 
 
 @router.delete("/{file_id}")
-def delete_scheme_file(file_id: int, db: Session = Depends(get_db)):
-    sf = db.get(SchemeFile, file_id)
-    if not sf:
-        raise HTTPException(404, "Scheme file not found")
+def delete_scheme_file(file_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    sf = _get_owned_scheme_file(db, file_id, business)
     db.delete(sf)
     db.commit()
     return {"ok": True}
 
 
 @router.get("/{file_id}/checklist")
-def checklist(file_id: int, db: Session = Depends(get_db)):
+def checklist(file_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
     """Returns translation *keys*, not display text -- the frontend looks
     each one up via `t("checklist." + key)` so this list reads correctly
     in whichever language the operator has selected. Sending English
     strings straight from the backend, as this endpoint used to, could
     never be translated no matter how complete the frontend's own i18n
     coverage got."""
-    sf = db.get(SchemeFile, file_id)
-    if not sf:
-        raise HTTPException(404, "Scheme file not found")
+    sf = _get_owned_scheme_file(db, file_id, business)
     farmer = db.get(Farmer, sf.farmer_id)
     parcel = db.get(LandParcel, sf.land_parcel_id) if sf.land_parcel_id else None
 
@@ -150,29 +151,23 @@ def checklist(file_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/{file_id}/document-checklist", response_model=list[DocumentChecklistItemOut])
-def get_document_checklist(file_id: int, db: Session = Depends(get_db)):
+def get_document_checklist(file_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
     """Distinguishes "the farmer handed this document in" from "the shop
     actually verified it" -- Delivery Challan creation is gated on the
     latter, not just the former (see delivery_challans.py)."""
-    sf = db.get(SchemeFile, file_id)
-    if not sf:
-        raise HTTPException(404, "Scheme file not found")
+    sf = _get_owned_scheme_file(db, file_id, business)
     return document_checklist(db, sf)
 
 
 @router.get("/{file_id}/joint-holders", response_model=list[JointHolderOut])
-def list_joint_holders(file_id: int, db: Session = Depends(get_db)):
-    sf = db.get(SchemeFile, file_id)
-    if not sf:
-        raise HTTPException(404, "Scheme file not found")
+def list_joint_holders(file_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    _get_owned_scheme_file(db, file_id, business)
     return db.query(JointHolder).filter(JointHolder.scheme_file_id == file_id).order_by(JointHolder.id).all()
 
 
 @router.post("/{file_id}/joint-holders", response_model=JointHolderOut)
-def add_joint_holder(file_id: int, payload: JointHolderIn, db: Session = Depends(get_db)):
-    sf = db.get(SchemeFile, file_id)
-    if not sf:
-        raise HTTPException(404, "Scheme file not found")
+def add_joint_holder(file_id: int, payload: JointHolderIn, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    _get_owned_scheme_file(db, file_id, business)
     holder = JointHolder(scheme_file_id=file_id, **payload.model_dump())
     db.add(holder)
     db.commit()
@@ -181,7 +176,8 @@ def add_joint_holder(file_id: int, payload: JointHolderIn, db: Session = Depends
 
 
 @router.put("/{file_id}/joint-holders/{holder_id}", response_model=JointHolderOut)
-def update_joint_holder(file_id: int, holder_id: int, payload: JointHolderIn, db: Session = Depends(get_db)):
+def update_joint_holder(file_id: int, holder_id: int, payload: JointHolderIn, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    _get_owned_scheme_file(db, file_id, business)
     holder = db.get(JointHolder, holder_id)
     if not holder or holder.scheme_file_id != file_id:
         raise HTTPException(404, "Joint holder not found")
@@ -193,7 +189,8 @@ def update_joint_holder(file_id: int, holder_id: int, payload: JointHolderIn, db
 
 
 @router.delete("/{file_id}/joint-holders/{holder_id}")
-def delete_joint_holder(file_id: int, holder_id: int, db: Session = Depends(get_db)):
+def delete_joint_holder(file_id: int, holder_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    _get_owned_scheme_file(db, file_id, business)
     holder = db.get(JointHolder, holder_id)
     if not holder or holder.scheme_file_id != file_id:
         raise HTTPException(404, "Joint holder not found")
@@ -208,6 +205,7 @@ def advance_status(
     target_status: str,
     payload: StatusAdvanceIn,
     db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
 ):
     """Moves a file one step through its scheme's own pipeline -- POCRA
     and MahaDBT/PMKSY don't share one sequence (status_pipeline.py) -- on
@@ -216,9 +214,7 @@ def advance_status(
     so the shop can't skip a step or click the same button twice."""
     if target_status not in _STATUS_ADVANCE_DATE_FIELD:
         raise HTTPException(400, "Not a manually-advanceable status")
-    sf = db.get(SchemeFile, file_id)
-    if not sf:
-        raise HTTPException(404, "Scheme file not found")
+    sf = _get_owned_scheme_file(db, file_id, business)
 
     scheme = db.get(Scheme, sf.scheme_id)
     stages = stages_for_scheme_code(scheme.code if scheme else None)
@@ -246,26 +242,22 @@ def advance_status(
 
 
 @router.get("/{file_id}/status-summary", response_model=FilingStatusSummaryOut)
-def get_status_summary(file_id: int, db: Session = Depends(get_db)):
+def get_status_summary(file_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
     """7 independent status dimensions (Quotation/Filing/Documents/
     Delivery/Invoice/Payment/Subsidy) plus a financial summary -- see
     app/services/filing_summary.py. filing_status is still the single
     SchemeFile.status pipeline from status-pipeline above; this endpoint
     composes it with everything that isn't on SchemeFile at all."""
-    sf = db.get(SchemeFile, file_id)
-    if not sf:
-        raise HTTPException(404, "Scheme file not found")
+    sf = _get_owned_scheme_file(db, file_id, business)
     return filing_status_summary(db, sf)
 
 
 @router.get("/{file_id}/status-pipeline", response_model=list[StatusPipelineStageOut])
-def get_status_pipeline(file_id: int, db: Session = Depends(get_db)):
+def get_status_pipeline(file_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
     """The ordered stage sequence for this file's own scheme -- the
     frontend never hardcodes POCRA's vs. MahaDBT's stages, same reasoning
     as papers.py's available_papers()."""
-    sf = db.get(SchemeFile, file_id)
-    if not sf:
-        raise HTTPException(404, "Scheme file not found")
+    sf = _get_owned_scheme_file(db, file_id, business)
     scheme = db.get(Scheme, sf.scheme_id)
     stages = stages_for_scheme_code(scheme.code if scheme else None)
     return [{"status": s, "label": STAGE_LABELS[s]} for s in stages]
@@ -279,15 +271,14 @@ def record_presanction(
     file: UploadFile | None = None,
     db: Session = Depends(get_db),
     user: User = Depends(current_user),
+    business: Business = Depends(get_active_business),
 ):
     """Records that the pre-sanction letter has actually arrived for this
     filing -- the real trigger for the department's approval, not just a
     typed date. Moves the file into the "presanction_received" pipeline
     stage (already a recognised STATUS_STAGES value in schemes.py, but
     nothing set it before this endpoint existed)."""
-    sf = db.get(SchemeFile, file_id)
-    if not sf:
-        raise HTTPException(404, "Scheme file not found")
+    sf = _get_owned_scheme_file(db, file_id, business)
 
     sf.presanction_number = presanction_number
     sf.presanction_date = presanction_date
@@ -305,6 +296,7 @@ def record_presanction(
                 file_data=file.file.read(),
                 content_type=file.content_type,
                 status="uploaded",
+                business_id=business.id,
             )
         )
 

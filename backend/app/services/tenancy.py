@@ -1,0 +1,155 @@
+"""Multi-business foundation: resolving which business a request acts
+on, and the one-time migration that gives every pre-existing row (from
+back when this was a single-shop install) a real business to belong to.
+
+See MULTI_BUSINESS_GUIDE.md for the full picture -- this module is the
+two load-bearing pieces: `backfill_default_business` (run once, at
+startup, by app/db.py) and `get_active_business` (the per-request
+dependency every tenant-scoped router uses).
+"""
+from __future__ import annotations
+
+import logging
+
+from fastapi import Depends, HTTPException, Request
+from sqlalchemy import inspect, text
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.models import Business, BusinessMembership, User
+
+logger = logging.getLogger(__name__)
+
+ACTIVE_BUSINESS_HEADER = "x-business-id"
+
+# Every table that opted into tenant scoping (app/models/base.py's
+# TenantBase) carries a `business_id` column -- found by inspecting the
+# live schema rather than hand-maintaining a table list here, so a model
+# that switches to/from TenantBase later can't silently fall out of sync
+# with this migration.
+def _tenant_table_names(db: Session) -> list[str]:
+    inspector = inspect(db.get_bind())
+    names = []
+    for table_name in inspector.get_table_names():
+        if table_name in ("businesses", "business_memberships"):
+            continue
+        columns = {col["name"] for col in inspector.get_columns(table_name)}
+        if "business_id" in columns:
+            names.append(table_name)
+    return names
+
+
+def _drop_stale_scheme_settings_index(db: Session) -> None:
+    """scheme_settings.scheme_id used to be unique on its own (one row
+    per scheme, globally) -- app/models/schemes.py now declares a
+    composite (business_id, scheme_id) unique constraint instead, but an
+    already-deployed database still physically carries the old
+    single-column index (this project's schema-upgrade mechanism only
+    ever adds things, never drops them -- see run_light_migrations's own
+    docstring). Left in place, it would reject a second business's
+    SchemeSettings row for the same scheme outright. Drops it by
+    inspecting what actually exists rather than assuming a name/dialect,
+    and is a no-op on a database that never had it (a fresh install)."""
+    inspector = inspect(db.get_bind())
+    if "scheme_settings" not in inspector.get_table_names():
+        return
+    for index in inspector.get_indexes("scheme_settings"):
+        cols = index.get("column_names") or []
+        if index.get("unique") and cols == ["scheme_id"]:
+            db.execute(text(f'DROP INDEX IF EXISTS "{index["name"]}"'))
+            logger.info("dropped stale single-column unique index %s on scheme_settings", index["name"])
+    # SQLite can also declare a column-level UNIQUE as part of the table
+    # definition itself (not a separate named index SQLAlchemy's
+    # Inspector.get_indexes reports) when the column was created with
+    # `unique=True` directly. get_unique_constraints covers that case.
+    for constraint in inspector.get_unique_constraints("scheme_settings"):
+        cols = constraint.get("column_names") or []
+        name = constraint.get("name")
+        if cols == ["scheme_id"] and name:
+            db.execute(text(f'ALTER TABLE scheme_settings DROP CONSTRAINT "{name}"'))
+            logger.info("dropped stale single-column unique constraint %s on scheme_settings", name)
+    db.commit()
+
+
+def backfill_default_business(db: Session) -> None:
+    """Runs once, right after run_light_migrations() adds the new
+    (nullable) business_id columns and the businesses/business_memberships
+    tables. If a Business already exists, this is a no-op -- it never
+    touches business_id on a row that might already belong to a real,
+    deliberately-chosen business. Only a database with ZERO businesses
+    (an upgrade from the single-tenant version of this app) gets the
+    "Pushkar Irrigation" business created and every existing row handed
+    to it, exactly once."""
+    if db.query(Business).first():
+        return
+
+    _drop_stale_scheme_settings_index(db)
+
+    from app.models import Settings
+
+    existing_settings = db.query(Settings).first()
+    business = Business(
+        name=(existing_settings.shop_name if existing_settings and existing_settings.shop_name else "Pushkar Irrigation"),
+        mobile=existing_settings.mobile if existing_settings else None,
+        address=existing_settings.address if existing_settings else None,
+        gstin=existing_settings.gstin if existing_settings else None,
+    )
+    db.add(business)
+    db.flush()  # need business.id below, before commit
+
+    for user in db.query(User).all():
+        db.add(BusinessMembership(business_id=business.id, user_id=user.id, role=user.role, is_active=user.is_active))
+
+    for table_name in _tenant_table_names(db):
+        db.execute(
+            text(f'UPDATE "{table_name}" SET business_id = :bid WHERE business_id IS NULL'),
+            {"bid": business.id},
+        )
+
+    db.commit()
+    logger.info("multi-business backfill: created %r (id=%s), assigned all existing data to it", business.name, business.id)
+
+
+def get_active_business(request: Request, db: Session = Depends(get_db)) -> Business:
+    """The business this request acts on. A client sends which one via
+    the X-Business-Id header (set from whichever business the Business
+    Switcher has active -- see frontend's BusinessContext); a client
+    that hasn't been updated yet (an older Android/desktop build) sends
+    none, so this falls back to the user's own single/first active
+    membership, which is exactly correct for every install that only
+    ever had the one business anyway. Always re-verifies membership
+    against the DB -- never trusts a business id the frontend supplies
+    without checking the user actually belongs to it (brief §3's own
+    rule), so one business's data can never be reached by sending
+    another's id."""
+    user: User = request.state.user
+
+    # Mirrors app/main.py's own token query-param fallback for the exact
+    # same reason: a plain top-level navigation (window.open, an <img
+    # src>, a print/PDF/CSV export link) can't attach a custom header,
+    # only a cookie/URL -- those links append ?business_id=... instead.
+    header_value = request.headers.get(ACTIVE_BUSINESS_HEADER) or request.query_params.get("business_id")
+    membership_query = db.query(BusinessMembership).filter(
+        BusinessMembership.user_id == user.id,
+        BusinessMembership.is_active == True,  # noqa: E712
+    )
+
+    if header_value is not None:
+        try:
+            business_id = int(header_value)
+        except ValueError:
+            raise HTTPException(400, "Invalid X-Business-Id header")
+        membership = membership_query.filter(BusinessMembership.business_id == business_id).first()
+        if not membership:
+            raise HTTPException(403, "You are not a member of this business")
+    else:
+        membership = membership_query.order_by(BusinessMembership.id).first()
+        if not membership:
+            raise HTTPException(403, "Your account doesn't belong to any business yet")
+
+    business = db.get(Business, membership.business_id)
+    if not business or not business.is_active:
+        raise HTTPException(403, "This business is no longer active")
+    request.state.business = business
+    request.state.business_role = membership.role
+    return business

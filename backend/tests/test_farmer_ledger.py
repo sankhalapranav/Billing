@@ -19,11 +19,19 @@ def _farmer(client, name="Ledger Test Farmer"):
 
 
 def _insert_invoice(farmer_id: int, date_str: str, total_rupees: int) -> int:
+    # Written directly to the DB (not through the API), so -- now that
+    # Invoice is tenant-scoped -- it must be stamped with the same
+    # business_id the farmer above actually has, or GET /api/farmers/ledger
+    # (correctly scoped to the active business) would never find it.
     db = SessionLocal()
     try:
+        from app.models import Farmer
+
+        farmer = db.get(Farmer, farmer_id)
         total = total_rupees * 100
         invoice = Invoice(
             farmer_id=farmer_id,
+            business_id=farmer.business_id,
             invoice_number=f"LEDGER-TEST-{next(_seq)}",
             date=date_str,
             subtotal_paise=total,

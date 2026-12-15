@@ -1,10 +1,10 @@
 from sqlalchemy import Float, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.models.base import TimestampedBase
+from app.models.base import TenantBase, TimestampedBase
 
 
-class DeliveryChallan(TimestampedBase):
+class DeliveryChallan(TenantBase):
     """What was actually handed to the farmer on one visit -- items and
     quantities only, deliberately with no rate/amount anywhere on this
     model. Costing already lives on the Quotation/Invoice; a delivery

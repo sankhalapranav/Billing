@@ -6,19 +6,30 @@ from sqlalchemy.orm import Session
 from datetime import date as date_cls
 
 from app.db import get_db
-from app.models import District, Farmer, FarmerDocument, Invoice, Payment, Quotation, Scheme, SchemeFile, Taluka, User, Village
+from app.models import Business, District, Farmer, FarmerDocument, Invoice, Payment, Quotation, Scheme, SchemeFile, Taluka, User, Village
 from app.routers.auth import current_user
 from app.schemas import FarmerIn, FarmerOut
 from app.services.application_receipt_parser import extract_pdf_text, parse_mahadbt_application_receipt
 from app.services.conflict import check_not_modified_since
+from app.services.tenancy import get_active_business
 
 router = APIRouter(prefix="/api/farmers", tags=["farmers"])
 
 
+def _get_owned_farmer(db: Session, farmer_id: int, business: Business) -> Farmer:
+    """A farmer looked up by id must also actually belong to the active
+    business -- 404, not 403, so probing another business's farmer ids
+    doesn't even confirm one exists (brief §3: never let one business
+    reach another's rows, however it's asked for)."""
+    farmer = db.get(Farmer, farmer_id)
+    if not farmer or farmer.business_id != business.id:
+        raise HTTPException(404, "Farmer not found")
+    return farmer
+
 
 @router.get("", response_model=list[FarmerOut])
-def list_farmers(search: str | None = None, db: Session = Depends(get_db)):
-    q = db.query(Farmer)
+def list_farmers(search: str | None = None, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    q = db.query(Farmer).filter(Farmer.business_id == business.id)
     if search:
         like = f"%{search}%"
         q = q.filter(or_(Farmer.name.ilike(like), Farmer.mobile.ilike(like)))
@@ -26,7 +37,7 @@ def list_farmers(search: str | None = None, db: Session = Depends(get_db)):
 
 
 @router.get("/directory")
-def list_farmers_directory(search: str | None = None, db: Session = Depends(get_db)):
+def list_farmers_directory(search: str | None = None, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
     """Farmer-centric list with village/taluka/district names, document
     count, and quotation/invoice status -- the reference app's own
     शेतकरी यादी (Farmer List) screen, which is a different view from
@@ -34,7 +45,7 @@ def list_farmers_directory(search: str | None = None, db: Session = Depends(get_
     bare FarmerOut shape; this one is read-only and purpose-built for
     FarmersDirectory.tsx's table + filter tabs, so neither call site's
     response shape has to compromise for the other)."""
-    q = db.query(Farmer)
+    q = db.query(Farmer).filter(Farmer.business_id == business.id)
     if search:
         like = f"%{search}%"
         q = q.filter(
@@ -96,7 +107,7 @@ def list_farmers_directory(search: str | None = None, db: Session = Depends(get_
 
 
 @router.get("/ledger")
-def farmer_ledger(db: Session = Depends(get_db)):
+def farmer_ledger(db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
     """Per-farmer aging ledger -- the reference app's own शेतकरी खाते
     screen (Total Billed / Received / Balance, aged into 0-30/31-60/61+
     day buckets). Built on Invoice.total_paise/paid_paise/balance_paise
@@ -106,7 +117,7 @@ def farmer_ledger(db: Session = Depends(get_db)):
     invoice date or most recent payment date, so a recent part-payment
     ages the balance off that payment, not the original (possibly much
     older) bill date."""
-    invoices = db.query(Invoice).all()
+    invoices = db.query(Invoice).filter(Invoice.business_id == business.id).all()
     by_farmer: dict[int, list[Invoice]] = {}
     for inv in invoices:
         by_farmer.setdefault(inv.farmer_id, []).append(inv)
@@ -165,8 +176,8 @@ def farmer_ledger(db: Session = Depends(get_db)):
 
 
 @router.post("", response_model=FarmerOut)
-def create_farmer(payload: FarmerIn, db: Session = Depends(get_db)):
-    farmer = Farmer(**payload.model_dump())
+def create_farmer(payload: FarmerIn, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    farmer = Farmer(**payload.model_dump(), business_id=business.id)
     db.add(farmer)
     db.commit()
     db.refresh(farmer)
@@ -174,18 +185,19 @@ def create_farmer(payload: FarmerIn, db: Session = Depends(get_db)):
 
 
 @router.get("/{farmer_id}", response_model=FarmerOut)
-def get_farmer(farmer_id: int, db: Session = Depends(get_db)):
-    farmer = db.get(Farmer, farmer_id)
-    if not farmer:
-        raise HTTPException(404, "Farmer not found")
-    return farmer
+def get_farmer(farmer_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    return _get_owned_farmer(db, farmer_id, business)
 
 
 @router.put("/{farmer_id}", response_model=FarmerOut)
-def update_farmer(farmer_id: int, payload: FarmerIn, expected_updated_at: str | None = None, db: Session = Depends(get_db)):
-    farmer = db.get(Farmer, farmer_id)
-    if not farmer:
-        raise HTTPException(404, "Farmer not found")
+def update_farmer(
+    farmer_id: int,
+    payload: FarmerIn,
+    expected_updated_at: str | None = None,
+    db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
+):
+    farmer = _get_owned_farmer(db, farmer_id, business)
     check_not_modified_since(farmer.updated_at, expected_updated_at, FarmerOut.model_validate(farmer).model_dump(mode="json"))
     for k, v in payload.model_dump().items():
         setattr(farmer, k, v)
@@ -196,11 +208,14 @@ def update_farmer(farmer_id: int, payload: FarmerIn, expected_updated_at: str | 
 
 @router.post("/{farmer_id}/documents")
 def upload_document(
-    farmer_id: int, doc_type: str, file: UploadFile, scheme_file_id: int | None = None, db: Session = Depends(get_db)
+    farmer_id: int,
+    doc_type: str,
+    file: UploadFile,
+    scheme_file_id: int | None = None,
+    db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
 ):
-    farmer = db.get(Farmer, farmer_id)
-    if not farmer:
-        raise HTTPException(404, "Farmer not found")
+    farmer = _get_owned_farmer(db, farmer_id, business)
     file_bytes = file.file.read()
     doc = FarmerDocument(
         farmer_id=farmer_id,
@@ -210,6 +225,7 @@ def upload_document(
         file_data=file_bytes,
         content_type=file.content_type,
         status="uploaded",
+        business_id=business.id,
     )
     db.add(doc)
 
@@ -224,6 +240,8 @@ def upload_document(
     extracted = None
     if doc_type == "application_receipt" and scheme_file_id and (file.filename or "").lower().endswith(".pdf"):
         scheme_file = db.get(SchemeFile, scheme_file_id)
+        if scheme_file and scheme_file.business_id != business.id:
+            scheme_file = None
         scheme = db.get(Scheme, scheme_file.scheme_id) if scheme_file else None
         if scheme_file and scheme and scheme.code == "PMKSY":
             parsed = parse_mahadbt_application_receipt(extract_pdf_text(file_bytes))
@@ -242,7 +260,13 @@ def upload_document(
 
 
 @router.get("/{farmer_id}/documents")
-def list_documents(farmer_id: int, scheme_file_id: int | None = None, db: Session = Depends(get_db)):
+def list_documents(
+    farmer_id: int,
+    scheme_file_id: int | None = None,
+    db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
+):
+    _get_owned_farmer(db, farmer_id, business)
     q = db.query(FarmerDocument).filter(FarmerDocument.farmer_id == farmer_id)
     if scheme_file_id is not None:
         q = q.filter(FarmerDocument.scheme_file_id == scheme_file_id)
@@ -278,9 +302,10 @@ def verify_document(
     payload: DocumentVerifyIn,
     db: Session = Depends(get_db),
     user: User = Depends(current_user),
+    business: Business = Depends(get_active_business),
 ):
     doc = db.get(FarmerDocument, document_id)
-    if not doc or doc.farmer_id != farmer_id:
+    if not doc or doc.farmer_id != farmer_id or doc.business_id != business.id:
         raise HTTPException(404, "Document not found")
     doc.verification_status = "verified"
     doc.verification_date = payload.date or date_cls.today().isoformat()
@@ -297,9 +322,10 @@ def reject_document(
     payload: DocumentRejectIn,
     db: Session = Depends(get_db),
     user: User = Depends(current_user),
+    business: Business = Depends(get_active_business),
 ):
     doc = db.get(FarmerDocument, document_id)
-    if not doc or doc.farmer_id != farmer_id:
+    if not doc or doc.farmer_id != farmer_id or doc.business_id != business.id:
         raise HTTPException(404, "Document not found")
     doc.verification_status = "rejected"
     doc.verification_date = payload.date or date_cls.today().isoformat()
