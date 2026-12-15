@@ -30,6 +30,10 @@ export interface Corner {
 
 export interface LandParcel {
   id: number;
+  // Sent back as expected_updated_at on the next save so the server can
+  // reject (409) an edit that's gone stale against someone else's --
+  // see api/client.ts's withExpectedUpdatedAt and app/services/conflict.py.
+  updated_at: string;
   farmer_id: number;
   district_id: number | null;
   taluka_id: number | null;
@@ -53,6 +57,10 @@ export interface GovtRecordLink {
 
 export interface SchemeFile {
   id: number;
+  // Sent back as expected_updated_at on the next save so the server can
+  // reject (409) an edit that's gone stale against someone else's --
+  // see api/client.ts's withExpectedUpdatedAt and app/services/conflict.py.
+  updated_at: string;
   farmer_id: number;
   land_parcel_id: number | null;
   scheme_id: number;

@@ -8,10 +8,12 @@ instead lets the frontend flag the record for the shop owner to look at
 and decide, rather than one device's edit winning just because it
 happened to sync last.
 
-Only wired up for Farmer and Quotation for now (the two most likely to
-be edited concurrently from two devices) -- every other PUT endpoint
-still behaves exactly as before, since this only runs at all when the
-caller actually passes expected_updated_at.
+Wired up for Farmer, Quotation, LandParcel and SchemeFile (the records
+most likely to be edited concurrently from two devices or two staff
+members, now that Phase 3 lets more than one person work the same
+business) -- every other PUT endpoint still behaves exactly as before,
+since this only runs at all when the caller actually passes
+expected_updated_at.
 """
 from __future__ import annotations
 

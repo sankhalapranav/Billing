@@ -19,6 +19,7 @@ from app.schemas import (
     StatusAdvanceIn,
     StatusPipelineStageOut,
 )
+from app.services.conflict import check_not_modified_since
 from app.services.filing_summary import filing_status_summary
 from app.services.numbering import next_scheme_file_number
 from app.services.status_pipeline import STAGE_DATE_FIELD, STAGE_LABELS, stages_for_scheme_code
@@ -106,8 +107,15 @@ def get_scheme_file(file_id: int, db: Session = Depends(get_db), business: Busin
 
 
 @router.put("/{file_id}", response_model=SchemeFileOut)
-def update_scheme_file(file_id: int, payload: SchemeFileIn, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+def update_scheme_file(
+    file_id: int,
+    payload: SchemeFileIn,
+    expected_updated_at: str | None = None,
+    db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
+):
     sf = _get_owned_scheme_file(db, file_id, business)
+    check_not_modified_since(sf.updated_at, expected_updated_at, SchemeFileOut.model_validate(sf).model_dump(mode="json"))
     data = payload.model_dump()
     data["lateral_size"] = enforce_lateral_size(data.get("irrigation_area_ha"), data.get("lateral_size"))
     for k, v in data.items():

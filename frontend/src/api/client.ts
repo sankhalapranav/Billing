@@ -168,7 +168,12 @@ async function request<T>(
     let detail = res.statusText;
     try {
       const body = await res.json();
-      detail = body.detail || detail;
+      // A 409 conflict's detail is an object ({message, current} --
+      // app/services/conflict.py), not a plain string like every other
+      // error response: without this, `new Error(detail)` would stringify
+      // it to the useless literal "[object Object]" instead of the
+      // actual "changed elsewhere" message.
+      detail = (typeof body.detail === "object" && body.detail ? body.detail.message : body.detail) || detail;
     } catch {
       /* non-JSON error body */
     }

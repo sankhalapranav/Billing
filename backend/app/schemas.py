@@ -113,6 +113,8 @@ class LandParcelOut(ORMModel):
     joint_holding: bool
     seven_twelve_pdf_path: str | None
     corners: list[CornerOut] = []
+    # Sent back as expected_updated_at on the next save -- app/services/conflict.py.
+    updated_at: datetime
 
 
 class GovtRecordLinkOut(ORMModel):
@@ -284,6 +286,8 @@ class SchemeFileOut(ORMModel):
     # (stock balances, area calculations, ...).
     presanction_valid_until: str | None = None
     presanction_days_remaining: int | None = None
+    # Sent back as expected_updated_at on the next save -- app/services/conflict.py.
+    updated_at: datetime
 
     @model_validator(mode="after")
     def _compute_presanction_window(self):

@@ -5,6 +5,7 @@ from app.db import get_db
 from app.models import Business, District, Farmer, GovtRecordLink, LandParcel, LandParcelCorner, Settings, Taluka, Village
 from app.schemas import CornerIn, GovtRecordLinkOut, LandParcelIn, LandParcelOut
 from app.services import geometry
+from app.services.conflict import check_not_modified_since
 from app.services.survey_lookup import SurveyLookupError, lookup_survey_number
 from app.services.tenancy import get_active_business
 
@@ -72,8 +73,15 @@ def get_land_parcel(parcel_id: int, db: Session = Depends(get_db), business: Bus
 
 
 @router.put("/{parcel_id}", response_model=LandParcelOut)
-def update_land_parcel(parcel_id: int, payload: LandParcelIn, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+def update_land_parcel(
+    parcel_id: int,
+    payload: LandParcelIn,
+    expected_updated_at: str | None = None,
+    db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
+):
     parcel = _get_owned_parcel(db, parcel_id, business)
+    check_not_modified_since(parcel.updated_at, expected_updated_at, LandParcelOut.model_validate(parcel).model_dump(mode="json"))
     for k, v in payload.model_dump().items():
         setattr(parcel, k, v)
     db.commit()

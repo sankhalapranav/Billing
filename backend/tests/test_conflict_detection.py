@@ -1,9 +1,10 @@
 """An offline-queued PUT was built against whatever the client last
 loaded, which can be stale by the time it actually syncs if another
-device saved its own edit meanwhile -- update_farmer and update_quotation
-refuse to silently overwrite that newer save, returning 409 with the
-current record instead (app/services/conflict.py), so the frontend can
-flag it for a human to look at rather than lose an edit with no trace.
+device saved its own edit meanwhile -- update_farmer, update_quotation,
+update_land_parcel and update_scheme_file all refuse to silently
+overwrite that newer save, returning 409 with the current record instead
+(app/services/conflict.py), so the frontend can flag it for a human to
+look at rather than lose an edit with no trace.
 """
 
 
@@ -77,3 +78,46 @@ def test_quotation_update_with_stale_expected_updated_at_is_rejected(client):
     )
     assert resp.status_code == 409
     assert resp.json()["detail"]["current"]["subsidy_pct"] == 10
+
+
+def test_land_parcel_update_with_stale_expected_updated_at_is_rejected(client):
+    farmer = client.post("/api/farmers", json={"name": "Parcel Conflict Farmer", "mobile": "9822200005"}).json()
+    parcel = client.post(
+        "/api/land-parcels", json={"farmer_id": farmer["id"], "survey_gat_no": "123/1", "area_712_ha": 1.0}
+    ).json()
+    stale_updated_at = parcel["updated_at"]
+
+    base_payload = {"farmer_id": farmer["id"], "survey_gat_no": "123/1", "area_712_ha": 1.0}
+    client.put(f"/api/land-parcels/{parcel['id']}", json={**base_payload, "survey_gat_no": "999/9"})
+
+    resp = client.put(
+        f"/api/land-parcels/{parcel['id']}",
+        json={**base_payload, "survey_gat_no": "111/1"},
+        params={"expected_updated_at": stale_updated_at},
+    )
+    assert resp.status_code == 409
+    assert resp.json()["detail"]["current"]["survey_gat_no"] == "999/9"
+
+    assert client.get(f"/api/land-parcels/{parcel['id']}").json()["survey_gat_no"] == "999/9"
+
+
+def test_scheme_file_update_with_stale_expected_updated_at_is_rejected(client):
+    farmer = client.post("/api/farmers", json={"name": "Scheme Conflict Farmer", "mobile": "9822200006"}).json()
+    pocra = next(s for s in client.get("/api/schemes").json() if s["code"] == "POCRA")
+    sf = client.post(
+        "/api/scheme-files", json={"farmer_id": farmer["id"], "scheme_id": pocra["id"], "irrigation_area_ha": 1.0}
+    ).json()
+    stale_updated_at = sf["updated_at"]
+
+    base_payload = {"farmer_id": farmer["id"], "scheme_id": pocra["id"], "irrigation_area_ha": 1.0}
+    client.put(f"/api/scheme-files/{sf['id']}", json={**base_payload, "irrigation_area_ha": 2.0})
+
+    resp = client.put(
+        f"/api/scheme-files/{sf['id']}",
+        json={**base_payload, "irrigation_area_ha": 3.0},
+        params={"expected_updated_at": stale_updated_at},
+    )
+    assert resp.status_code == 409
+    assert resp.json()["detail"]["current"]["irrigation_area_ha"] == 2.0
+
+    assert client.get(f"/api/scheme-files/{sf['id']}").json()["irrigation_area_ha"] == 2.0
