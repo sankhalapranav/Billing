@@ -119,7 +119,13 @@ def create_quotation(payload: QuotationIn, db: Session = Depends(get_db), busine
 
 
 @router.get("/materials-by-area", response_model=list[QuotationItemIn])
-def materials_by_area(area_ha: float, lateral_spacing: str, lateral_size: str | None = None, db: Session = Depends(get_db)):
+def materials_by_area(
+    area_ha: float,
+    lateral_spacing: str,
+    lateral_size: str | None = None,
+    db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
+):
     """The Quick Quotation flow's own material list -- the same dealer
     Area(ha) reference table `boq.py::from_area_lookup` uses, but returned
     as ready-to-save quotation line items directly, since a Quick
@@ -137,7 +143,7 @@ def materials_by_area(area_ha: float, lateral_spacing: str, lateral_size: str | 
         if length_m <= 0:
             continue
         size_spec = f"{size_mm} X 4 KG"
-        product = find_product(db, "Pipe", size_spec)
+        product = find_product(db, business.id, "Pipe", size_spec)
         items.append(
             QuotationItemIn(
                 product_id=product.id if product else None,
@@ -155,7 +161,7 @@ def materials_by_area(area_ha: float, lateral_spacing: str, lateral_size: str | 
     # lateral *spacing* (e.g. "1.20 x 0.60") on its own, which has no
     # honest correspondence to a lateral product's own dripper-class size
     # in the catalog.
-    lateral_product = find_lateral_product(db, lateral_size) if lateral_size else None
+    lateral_product = find_lateral_product(db, business.id, lateral_size) if lateral_size else None
     items.append(
         QuotationItemIn(
             product_id=lateral_product.id if lateral_product else None,
@@ -170,7 +176,7 @@ def materials_by_area(area_ha: float, lateral_spacing: str, lateral_size: str | 
     sort_order += 1
 
     for valve in result.control_valves:
-        product = find_product(db, "Control Ball Valve", valve.size_mm)
+        product = find_product(db, business.id, "Control Ball Valve", valve.size_mm)
         items.append(
             QuotationItemIn(
                 product_id=product.id if product else None,
@@ -184,7 +190,7 @@ def materials_by_area(area_ha: float, lateral_spacing: str, lateral_size: str | 
         sort_order += 1
 
     if result.flush_valve:
-        product = find_product(db, "Flush Valve", result.flush_valve.size_mm)
+        product = find_product(db, business.id, "Flush Valve", result.flush_valve.size_mm)
         items.append(
             QuotationItemIn(
                 product_id=product.id if product else None,

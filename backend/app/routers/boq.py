@@ -96,7 +96,7 @@ def from_area_lookup(
         if length_m <= 0:
             continue
         size_spec = f"{size_mm} X 4 KG"
-        product = _find_product(db, "Pipe", size_spec)
+        product = _find_product(db, business.id, "Pipe", size_spec)
         rate_paise = product.default_rate_paise if product else 0
         row = BoqItem(
             scheme_file_id=file_id,
@@ -120,7 +120,7 @@ def from_area_lookup(
     # which has no honest correspondence to a Lateral product's own
     # dripper class/size in the catalog, so it's left for the operator to
     # pick via the BOQ table's own Product column.
-    lateral_product = find_lateral_product(db, lateral_size) if lateral_size else None
+    lateral_product = find_lateral_product(db, business.id, lateral_size) if lateral_size else None
     lateral_rate = lateral_product.default_rate_paise if lateral_product else 0
     lateral_row = BoqItem(
         scheme_file_id=file_id,
@@ -139,7 +139,7 @@ def from_area_lookup(
     sort_order += 1
 
     for valve in result.control_valves:
-        product = _find_product(db, "Control Ball Valve", valve.size_mm)
+        product = _find_product(db, business.id, "Control Ball Valve", valve.size_mm)
         rate_paise = product.default_rate_paise if product else 0
         row = BoqItem(
             scheme_file_id=file_id,
@@ -158,7 +158,7 @@ def from_area_lookup(
         sort_order += 1
 
     if result.flush_valve:
-        product = _find_product(db, "Flush Valve", result.flush_valve.size_mm)
+        product = _find_product(db, business.id, "Flush Valve", result.flush_valve.size_mm)
         rate_paise = product.default_rate_paise if product else 0
         row = BoqItem(
             scheme_file_id=file_id,

@@ -370,7 +370,7 @@ def render_quotation(quotation: Quotation, db: Session) -> str:
     # still show the right badge.
     company_id = quotation.manufacturing_company_id or (scheme_file.manufacturing_company_id if scheme_file else None)
     company = db.get(ManufacturingCompany, company_id) if company_id else None
-    settings = db.query(Settings).first()
+    settings = db.query(Settings).filter(Settings.business_id == quotation.business_id).first()
 
     gat_no = (parcel.survey_gat_no if parcel else None) or quotation.survey_gat_no or "-"
     area_ha = (parcel.area_712_ha if parcel else None) or quotation.area_ha or quotation.land_area_ha
@@ -388,7 +388,7 @@ def render_quotation(quotation: Quotation, db: Session) -> str:
 
     from app.models import QuotationSettings
 
-    quotation_settings = db.query(QuotationSettings).first()
+    quotation_settings = db.query(QuotationSettings).filter(QuotationSettings.business_id == quotation.business_id).first()
     terms_text = (quotation_settings.terms_text if quotation_settings else None) or (
         "This quotation is valid for 30 days. Rates are as of today's price list and may change.\n"
         "Transport and unloading are the buyer's responsibility. Goods are warranted on the manufacturer's terms."
@@ -446,7 +446,7 @@ def render_quotation(quotation: Quotation, db: Session) -> str:
 
 def render_invoice(invoice: Invoice, db: Session) -> str:
     farmer = db.get(Farmer, invoice.farmer_id)
-    settings = db.query(Settings).first()
+    settings = db.query(Settings).filter(Settings.business_id == invoice.business_id).first()
     quotation = db.get(Quotation, invoice.quotation_id) if invoice.quotation_id else None
     scheme_file = db.get(SchemeFile, invoice.scheme_file_id) if invoice.scheme_file_id else None
     parcel = db.get(LandParcel, scheme_file.land_parcel_id) if scheme_file and scheme_file.land_parcel_id else None
@@ -536,7 +536,7 @@ def render_cash_sale(cash_sale: CashSale, db: Session) -> str:
     """A plain counter receipt -- no farmer, no scheme fields, paid in
     full on the spot, so none of the Tax Invoice's balance/payment
     machinery applies here."""
-    settings = db.query(Settings).first()
+    settings = db.query(Settings).filter(Settings.business_id == cash_sale.business_id).first()
 
     rows = "".join(
         f"<tr><td>{i+1}</td><td>{item.description}</td><td class='right'>{item.quantity:g}</td>"
@@ -581,7 +581,7 @@ def render_delivery_challan(challan: DeliveryChallan, db: Session) -> str:
     for."""
     farmer = db.get(Farmer, challan.farmer_id)
     scheme_file = db.get(SchemeFile, challan.scheme_file_id)
-    settings = db.query(Settings).first()
+    settings = db.query(Settings).filter(Settings.business_id == challan.business_id).first()
 
     rows = "".join(
         f"<tr><td>{i+1}</td><td>{item.description}</td><td>{item.batch_no or '-'}</td>"

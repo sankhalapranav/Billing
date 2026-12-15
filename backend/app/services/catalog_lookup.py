@@ -16,16 +16,21 @@ from sqlalchemy.orm import Session
 from app.models import Product, ProductCategory
 
 
-def find_product(db: Session, category_name: str, size_spec: str) -> Product | None:
+def find_product(db: Session, business_id: int, category_name: str, size_spec: str) -> Product | None:
     return (
         db.query(Product)
         .join(ProductCategory, Product.category_id == ProductCategory.id)
-        .filter(ProductCategory.name == category_name, Product.size_spec == size_spec, Product.is_active.is_(True))
+        .filter(
+            Product.business_id == business_id,
+            ProductCategory.name == category_name,
+            Product.size_spec == size_spec,
+            Product.is_active.is_(True),
+        )
         .first()
     )
 
 
-def find_lateral_product(db: Session, lateral_size: str) -> Product | None:
+def find_lateral_product(db: Session, business_id: int, lateral_size: str) -> Product | None:
     """Unlike find_product's exact size_spec match, the Lateral category
     has several dripper-class/spacing variants per diameter (e.g.
     "12mm X 4 X 40cm X 2 Class" vs "...3 Class") -- there's no single
@@ -38,6 +43,7 @@ def find_lateral_product(db: Session, lateral_size: str) -> Product | None:
         db.query(Product)
         .join(ProductCategory, Product.category_id == ProductCategory.id)
         .filter(
+            Product.business_id == business_id,
             ProductCategory.name == "Lateral",
             Product.size_spec.like(f"{lateral_size}%"),
             Product.is_active.is_(True),
