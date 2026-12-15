@@ -2875,3 +2875,200 @@ the April cutoff, not just that the code runs. **130 passed.**
 - Frontend bundle is a single ~570 kB chunk; code-splitting (e.g. lazy-
   loading the Leaflet map bundle) would improve first load but wasn't
   needed to validate functionality.
+
+## 7. [Multi-Business Upgrade] Phase 1 — Baseline audit (2026-12-15)
+
+Pushkar Irrigation is moving from a single-shop tool to a multi-business
+(multi-tenant), multi-user ERP, per a new master scope document. Per that
+document's own Phase 1 ("Audit and Safety"), this section is the audit
+of the *current* system before any schema or auth change, so later
+phases have a real baseline to measure against and a clear list of what
+breaks if touched carelessly. Every claim below cites the file/line it
+came from; nothing here is inferred from the feature list alone.
+
+### 7.1 Source code audit — size and shape
+
+```
+backend/app:        11,150 lines  (30 model classes / 11 files, 27 routers, 20 services)
+backend/tests:       61 files, 316 tests
+frontend/src:        ~45 pages/components across pages/, features/, layout/
+```
+
+No ORM/multi-tenant framework, no Alembic, no existing `Business`/`Tenant`
+model anywhere — confirmed by reading `app/models/__init__.py` (the
+single source of truth for every mapped table) in full. Every table is
+implicitly scoped to "the one shop this install serves."
+
+### 7.2 Current functionality — verified, not assumed
+
+Run fresh for this audit, not carried over from an earlier session:
+
+```
+cd backend && python -m pytest -q
+```
+**316 passed**, 0 failed (collected: 316). `npm run build` (tsc -b + vite
+build) and `npm run lint` (oxlint) both clean — lint has pre-existing
+warnings only, all in either the vendored Tesseract OCR bundle
+(`public/tesseract/`) or pre-existing React-hooks/effect warnings
+unrelated to this audit, no errors.
+
+### 7.3 Authentication audit (`app/services/auth.py`, `app/routers/auth.py`, `app/main.py`)
+
+- Password hashing: PBKDF2-HMAC-SHA256, 260,000 iterations, random salt
+  — a legitimate choice (OWASP's current minimum for this algorithm),
+  not a shortcut.
+- Sessions are DB-backed (`UserSession` table), checked centrally by
+  `require_session` middleware (`app/main.py`) for every `/api/*` path
+  except `health`/`login`/`register`/`logout`. This is a genuine
+  strength: there is exactly one gate, not 27 routers each
+  reimplementing "am I logged in," so Phase 3's business-membership
+  check has one place to extend rather than dozens.
+- **Gap (brief §4.1):** `POST /api/auth/register` is open to anyone, no
+  invitation required, and always creates an `operator` account
+  (`app/routers/auth.py:76-98`). The brief calls for invitation-only
+  staff creation. This also has no concept of *which business* a new
+  self-registered user would join — it can't, today, since there is
+  only one.
+- **Gap (brief §4.2):** `User.role` is a bare string, checked in exactly
+  9 places across all routers (`grep Depends(require_owner)` /
+  `Depends(current_user)`), almost all gating on a literal `"owner"`
+  check. There is no granular permission model (Manager/Accountant/
+  Storekeeper/etc. from the brief) — just owner vs. everyone else.
+- No login-history or failed-login-lockout tracking exists yet (brief
+  §4.1's "login history," "failed login protection").
+
+### 7.4 Financial calculation audit
+
+- **Farmer outstanding vs. subsidy receivable are already separate
+  fields**, not combined — `Invoice.balance_paise` (farmer side,
+  `app/models/billing.py:121`) and `SchemeFile.subsidy_claimed_amount_paise`
+  / `subsidy_received_amount_paise` (government side,
+  `app/models/scheme_files.py:68-69`) are distinct columns on distinct
+  tables. This already satisfies brief §17's "never combine government
+  subsidy receivable with farmer outstanding" at the data-model level —
+  a real strength, not a gap, and nothing here needs to change for the
+  multi-business work beyond adding `business_id`.
+- **Concrete concurrency gap, confirmed by reading the code, not
+  assumed** (brief §16/§27's "concurrent invoice creation" /
+  "concurrent stock deductions" tests — TEST_REPORT.md §5 above already
+  flagged "no concurrency testing… not architecturally relevant yet,"
+  written when this was a single-shop desktop tool; multi-user changes
+  that):
+  - Every document number (`next_invoice_number`, `next_quotation_number`,
+    `next_delivery_challan_number`, `next_cash_sale_number`,
+    `next_voucher_number`, `next_credit_debit_note_number` — all in
+    `app/services/numbering.py`) is computed as
+    `COUNT(*) WHERE number LIKE 'prefix/fy/%'` then `count + 1`, with no
+    row lock. Two simultaneous requests can both read the same count and
+    both try to insert the same number. The number *column* does have a
+    DB-level `unique=True` constraint (confirmed in
+    `app/models/billing.py`, `scheme_files.py`, `delivery_challan.py`,
+    `voucher.py`, `credit_debit_note.py`), so a real collision cannot
+    silently create two documents with the same number — but no call
+    site (`app/routers/quotations.py:233-258` checked in full as the
+    representative case) catches the resulting `IntegrityError` and
+    retries with a fresh number. Today that means the loser of the race
+    gets an unhandled 500, not a duplicate number and not a graceful
+    retry.
+  - `app/services/stock_engine.py::_current_balance` reads the latest
+    `StockMovement.balance_after` with a plain `SELECT … ORDER BY id DESC
+    LIMIT 1`, no `SELECT … FOR UPDATE`. Two simultaneous stock-out
+    postings against the same product can both read the same balance and
+    both compute their own "balance after," producing an inconsistent
+    running balance (and potentially letting stock go negative despite
+    `NegativeStockError`'s check, since that check runs against the same
+    stale read).
+  - **Why this matters now and didn't before:** at one shop, one owner,
+    effectively one person transacting at a time, this was a correct
+    judgment call to leave alone. Multi-business multi-user is the
+    change that makes it a real risk — Phase 4/7's "concurrent invoice
+    creation" and "concurrent stock deductions" tests the brief asks for
+    will almost certainly catch this if run as true concurrent requests
+    (two threads/processes hitting the same endpoint at once), not just
+    sequential calls. Flagging now so Phase 5/7 budgets time for a
+    `SELECT … FOR UPDATE` (Postgres; SQLite's locking story differs) or
+    an `IntegrityError`-retry loop on every numbering/stock call site,
+    not treating it as a one-line fix discovered late.
+- GST/subsidy arithmetic itself (not its concurrency safety) was already
+  validated against the reference recording's real numbers in §1 above
+  and is unaffected by the multi-business work as long as every query
+  stays scoped to one business's own rows.
+
+### 7.5 Database relationships audit
+
+- 30 mapped classes, zero `business_id`/tenant column anywhere. `Settings`
+  and `QuotationSettings` (`app/models/core.py`) are literal singletons —
+  `db.query(Settings).first()` is called throughout the routers, with no
+  `WHERE` clause of any kind. This is the single most invasive thing
+  Phase 2 touches: every one of those `.first()` calls becomes
+  `.filter(business_id == …)`, and the "singleton" shape has to become
+  "one row per business."
+- **No Alembic.** Confirmed by `find . -iname "alembic*"` → nothing.
+  Schema evolution today is `app/db.py::run_light_migrations()`: on
+  every boot, it diffs each ORM-declared column against the live table
+  and runs `ALTER TABLE … ADD COLUMN` for anything missing, backfilling
+  only a plain scalar default (already fixed one real bug this way —
+  `User.is_active` reading back `NULL`/falsy for pre-existing rows,
+  documented in the function's own docstring). This mechanism can add a
+  new nullable `business_id` column safely, but it cannot do the
+  Phase-2-required data migration itself ("create the initial Pushkar
+  Irrigation business, backfill every existing row's `business_id` to
+  it, then make the column `NOT NULL`") — that needs a one-time, custom
+  script, run once, separate from the generic per-boot diff. **Open
+  decision for Phase 2, not resolved here:** adopt real Alembic (what
+  the brief's §26/§29 names explicitly) vs. extend this project's own
+  existing lightweight convention with a one-off backfill script. Either
+  is workable; this audit isn't picking one, since it changes how every
+  later phase ships its own schema changes.
+
+### 7.6 Offline/sync code audit (`frontend/src/lib/offlineOutbox.ts`, `syncEngine.ts`)
+
+- Storage is real IndexedDB (`offlineOutbox.ts:41`), not `localStorage`
+  — already meets the brief §5.1 "don't use browser cache as the primary
+  database" bar, for a WebView-based app (this Android build loads a
+  remote URL in Capacitor's WebView rather than shipping a native SQLite
+  plugin — see `capacitor.config.ts`'s own `server.url` comment).
+- Idempotency keys, retry, and server-side conflict detection already
+  exist and are tested (`test_idempotency.py`, `test_conflict_detection.py`)
+  — real prior work, not a gap.
+- **Gap (brief §5.4):** the outbox/IndexedDB store has one fixed
+  `DB_NAME`, not partitioned by business. Switching businesses today
+  would need its own queue, isolated per business, so one business's
+  pending offline writes never retry against another's API scope.
+
+### 7.7 Verified backup — blocked on access, flagged rather than skipped
+
+Phase 1 also calls for "a verified backup" before any schema work. The
+live production data is a Neon Postgres database, reached only via
+`DATABASE_URL`, which `render.yaml` deliberately keeps out of the repo
+(`sync: false`, with a comment saying exactly why) and which is not
+present in this sandbox's environment or reachable over this sandbox's
+network. **I cannot take or verify a production backup from here** — not
+a judgment call, a hard access limitation, and not something to paper
+over. Needed from you before Phase 2 touches the schema:
+- Either share a connection string this session can use to run
+  `pg_dump` and verify the dump restores cleanly, or
+- Take the backup yourself (Neon's own dashboard has a one-click backup/
+  branch feature; Render's Postgres equivalent if you provisioned it
+  that way instead) and confirm it's done.
+
+Phase 2 should not begin schema changes until one of these happens.
+
+### 7.8 Summary — what Phase 2 inherits
+
+**Real strengths to build on, not rewrite:** centralized auth middleware,
+already-separate farmer/subsidy balances, tested idempotency and conflict
+detection, IndexedDB-based (not localStorage) offline storage, 316
+passing tests as a regression net.
+
+**Concrete gaps Phase 2 onward must address, in roughly the order
+they'll be hit:** no `business_id` anywhere (schema-wide); `Settings`/
+`QuotationSettings` singletons need to become per-business; no Alembic
+(decision needed); public self-registration and binary owner/operator
+role (Phase 3's problem, not Phase 2's, but rooted in the same files);
+numbering and stock-balance race conditions (real today, higher-odds
+once multiple users exist); offline outbox has no per-business
+partitioning.
+
+**Blocked on you:** a verified production backup (§7.7) — needed before
+Phase 2 starts.
