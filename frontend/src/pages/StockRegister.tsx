@@ -70,7 +70,7 @@ export default function StockRegister() {
         </div>
       )}
       {low.data && low.data.length > 0 && (
-        <div className="pk-card" style={{ borderColor: "#f3caca" }}>
+        <div className="pk-card" style={{ borderColor: "var(--pk-danger-border)" }}>
           <div className="pk-card-title" style={{ color: "var(--pk-danger)" }}>
             {t("stock.lowStock")}
           </div>
@@ -78,7 +78,7 @@ export default function StockRegister() {
             <div
               key={`${r.product_id}-${r.manufacturing_company_id ?? "none"}`}
               className="pk-checklist-item"
-              style={{ background: "#fdeaea", color: "#a83a3a" }}
+              style={{ background: "var(--pk-rose-light)", color: "var(--pk-danger)" }}
             >
               {r.category} — {r.size_spec}
               {r.manufacturing_company_name ? ` (${r.manufacturing_company_name})` : ""}: {r.balance} {r.unit}
@@ -165,13 +165,13 @@ export default function StockRegister() {
             <table className="pk-table">
               <thead>
                 <tr>
-                  <th colSpan={5 + categories.length} style={{ textAlign: "center", background: "#e8f7f2" }}>
+                  <th colSpan={5 + categories.length} style={{ textAlign: "center", background: "var(--pk-teal-light)" }}>
                     आवक माल — goods in
                   </th>
-                  <th colSpan={8 + categories.length} style={{ textAlign: "center", background: "#fdeeee" }}>
+                  <th colSpan={8 + categories.length} style={{ textAlign: "center", background: "var(--pk-rose-light)" }}>
                     जावक माल — goods out
                   </th>
-                  <th colSpan={categories.length} style={{ textAlign: "center", background: "#e6eefb" }}>
+                  <th colSpan={categories.length} style={{ textAlign: "center", background: "var(--pk-info-light)" }}>
                     शिल्लक माल — stock left
                   </th>
                 </tr>
@@ -201,7 +201,7 @@ export default function StockRegister() {
                 </tr>
               </thead>
               <tbody>
-                <tr style={{ background: "#fdf1e4" }}>
+                <tr style={{ background: "var(--pk-warning-bg)" }}>
                   <td colSpan={5}>{t("stock.openingStock", { fy: financialYear })}</td>
                   {categories.map((c) => (
                     <td key={`open-in-${c.code}`}></td>
@@ -252,7 +252,7 @@ export default function StockRegister() {
                     );
                   })
                 )}
-                <tr style={{ background: "#e6eefb", fontWeight: 700 }}>
+                <tr style={{ background: "var(--pk-info-light)", fontWeight: 700 }}>
                   <td colSpan={5 + categories.length + 8}>{t("stock.balanceFy", { fy: financialYear })}</td>
                   {categories.map((c) => (
                     <td key={`close-${c.code}`}>{qty(book.data.closing_balances[c.code] ?? 0)}</td>

@@ -217,7 +217,7 @@ export function DeliveryChallanPanel({ schemeFileId }: { schemeFileId: number })
             </tbody>
           </table>
           {error && (
-            <div className="pk-checklist-item" style={{ background: "#fdeaea", color: "#a83a3a", marginTop: 8 }}>
+            <div className="pk-checklist-item" style={{ background: "var(--pk-rose-light)", color: "var(--pk-danger)", marginTop: 8 }}>
               {error}
             </div>
           )}

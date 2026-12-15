@@ -12,7 +12,7 @@ const CONSENT_LABEL: Record<string, string> = {
 const CONSENT_COLOR: Record<string, string> = {
   pending: "var(--pk-amber)",
   consented: "var(--pk-teal-dark)",
-  declined: "#a83a3a",
+  declined: "var(--pk-danger)",
 };
 
 // Other account holders on a shared gat number -- each one signs their

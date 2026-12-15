@@ -222,7 +222,7 @@ export function DesignPanel({
       </div>
 
       {error && (
-        <div className="pk-checklist-item" style={{ background: "#fdeaea", color: "#a83a3a" }}>
+        <div className="pk-checklist-item" style={{ background: "var(--pk-rose-light)", color: "var(--pk-danger)" }}>
           {error}
         </div>
       )}

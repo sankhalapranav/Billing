@@ -5,7 +5,7 @@ import type { SchemeFile } from "../../api/types";
 function badgeColor(daysRemaining: number | null): string {
   if (daysRemaining === null) return "var(--pk-text-muted)";
   if (daysRemaining < 0) return "var(--pk-danger)";
-  if (daysRemaining <= 7) return "#a8590f";
+  if (daysRemaining <= 7) return "var(--pk-warning-text)";
   return "var(--pk-teal)";
 }
 

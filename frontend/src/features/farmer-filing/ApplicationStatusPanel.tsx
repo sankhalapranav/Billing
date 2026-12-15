@@ -127,7 +127,7 @@ export function ApplicationStatusPanel({
           className="pk-checklist-item"
           style={
             mismatchPaise
-              ? { background: "#fef3c7", color: "#92400e", marginBottom: 10 }
+              ? { background: "var(--pk-warning-bg)", color: "var(--pk-warning-text)", marginBottom: 10 }
               : { color: "var(--pk-text-muted)", marginBottom: 10 }
           }
         >
@@ -139,7 +139,7 @@ export function ApplicationStatusPanel({
       )}
 
       {error && (
-        <div className="pk-checklist-item" style={{ background: "#fdeaea", color: "#a83a3a", marginBottom: 8 }}>
+        <div className="pk-checklist-item" style={{ background: "var(--pk-rose-light)", color: "var(--pk-danger)", marginBottom: 8 }}>
           {error}
         </div>
       )}

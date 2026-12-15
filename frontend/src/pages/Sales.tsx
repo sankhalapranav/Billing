@@ -106,7 +106,7 @@ export default function Sales() {
                 padding: "10px 18px",
                 border: "none",
                 borderBottom: m.name_en === selectedMonth ? "3px solid var(--pk-teal)" : "3px solid transparent",
-                background: m.name_en === selectedMonth ? "#e8f7f2" : "transparent",
+                background: m.name_en === selectedMonth ? "var(--pk-teal-light)" : "transparent",
                 cursor: "pointer",
                 textAlign: "center",
               }}
@@ -124,7 +124,7 @@ export default function Sales() {
         style={{
           background: "var(--pk-warning-bg)",
           color: "var(--pk-warning-text)",
-          border: "1px solid #f0dcc0",
+          border: "1px solid #f0dcae",
           borderRadius: 8,
           padding: "10px 14px",
           marginBottom: 14,
@@ -149,10 +149,10 @@ export default function Sales() {
                 <th rowSpan={2}>{t("sales.invoiceNo")}</th>
                 <th rowSpan={2}>{t("sales.billDate")}</th>
                 <th rowSpan={2}>{t("sales.billAmount")}</th>
-                <th colSpan={dripCats.length} style={{ textAlign: "center", background: "#e8f7f2" }}>
+                <th colSpan={dripCats.length} style={{ textAlign: "center", background: "var(--pk-teal-light)" }}>
                   {t("purchase.dripComponent")}
                 </th>
-                <th colSpan={sprinklerCats.length} style={{ textAlign: "center", background: "#e6eefb" }}>
+                <th colSpan={sprinklerCats.length} style={{ textAlign: "center", background: "var(--pk-info-light)" }}>
                   {t("purchase.sprinklerComponent")}
                 </th>
               </tr>
@@ -190,13 +190,13 @@ export default function Sales() {
                   </tr>
                 ))
               )}
-              <tr style={{ background: "#e8f7f2", fontWeight: 700 }}>
+              <tr style={{ background: "var(--pk-teal-light)", fontWeight: 700 }}>
                 <td colSpan={9}>{t("sales.totalSalesBroughtForward")}</td>
                 {categories.map((c) => (
                   <td key={c.code}>{qty(month.total_sales_qty[c.code] ?? 0)}</td>
                 ))}
               </tr>
-              <tr style={{ background: "#e8f7f2", fontWeight: 700 }}>
+              <tr style={{ background: "var(--pk-teal-light)", fontWeight: 700 }}>
                 <td colSpan={9}>{t("sales.groundTotal")}</td>
                 {categories.map((c) => (
                   <td key={c.code}>{qty(reg.grand_total_qty[c.code] ?? 0)}</td>

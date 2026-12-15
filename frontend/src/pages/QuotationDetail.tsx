@@ -338,7 +338,7 @@ export default function QuotationDetail() {
             {mobileMatch && (
               <div
                 className="pk-checklist-item"
-                style={{ background: "var(--pk-amber-light)", color: "#92400e", margin: "8px 0", display: "flex", justifyContent: "space-between", alignItems: "center" }}
+                style={{ background: "var(--pk-amber-light)", color: "var(--pk-warning-text)", margin: "8px 0", display: "flex", justifyContent: "space-between", alignItems: "center" }}
               >
                 <span>
                   {t("quotation.mobileAlreadyKnown", { name: mobileMatch.name, mobile: mobileMatch.mobile })}
@@ -472,7 +472,7 @@ export default function QuotationDetail() {
               </div>
             </div>
             {generateError && (
-              <div className="pk-checklist-item" style={{ background: "#fdeaea", color: "#a83a3a", marginTop: 8 }}>
+              <div className="pk-checklist-item" style={{ background: "var(--pk-rose-light)", color: "var(--pk-danger)", marginTop: 8 }}>
                 {generateError}
               </div>
             )}
@@ -716,7 +716,7 @@ export default function QuotationDetail() {
       )}
 
       {convertError && (
-        <div className="pk-checklist-item" style={{ background: "#fdeaea", color: "#a83a3a", marginBottom: 8, textAlign: "right" }}>
+        <div className="pk-checklist-item" style={{ background: "var(--pk-rose-light)", color: "var(--pk-danger)", marginBottom: 8, textAlign: "right" }}>
           {convertError}
         </div>
       )}

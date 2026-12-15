@@ -322,7 +322,7 @@ export default function Settings() {
             style={
               passwordMessage.ok
                 ? { background: "var(--pk-teal-light)", color: "var(--pk-teal-dark)" }
-                : { background: "#fdeaea", color: "#a83a3a" }
+                : { background: "var(--pk-rose-light)", color: "var(--pk-danger)" }
             }
           >
             {passwordMessage.text}
@@ -408,7 +408,7 @@ function UsersCard() {
       </div>
 
       {error && (
-        <div className="pk-checklist-item" style={{ background: "#fdeaea", color: "#a83a3a", marginBottom: 10 }}>
+        <div className="pk-checklist-item" style={{ background: "var(--pk-rose-light)", color: "var(--pk-danger)", marginBottom: 10 }}>
           {error}
         </div>
       )}

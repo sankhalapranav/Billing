@@ -174,7 +174,7 @@ export default function Purchase() {
                     padding: "10px 18px",
                     border: "none",
                     borderBottom: m.name_en === selectedMonth ? "3px solid var(--pk-teal)" : "3px solid transparent",
-                    background: m.name_en === selectedMonth ? "#e8f7f2" : "transparent",
+                    background: m.name_en === selectedMonth ? "var(--pk-teal-light)" : "transparent",
                     cursor: "pointer",
                     textAlign: "center",
                   }}
@@ -194,7 +194,7 @@ export default function Purchase() {
                 style={{
                   background: "var(--pk-warning-bg)",
                   color: "var(--pk-warning-text)",
-                  border: "1px solid #f0dcc0",
+                  border: "1px solid #f0dcae",
                   borderRadius: 8,
                   padding: "10px 14px",
                   marginBottom: 14,
@@ -224,10 +224,10 @@ export default function Purchase() {
                       <th rowSpan={2}>{t("common.gstNo")}</th>
                       <th rowSpan={2}>{t("common.billNo")}</th>
                       <th rowSpan={2}>{t("common.billDate")}</th>
-                      <th colSpan={dripCats.length} style={{ textAlign: "center", background: "#e8f7f2" }}>
+                      <th colSpan={dripCats.length} style={{ textAlign: "center", background: "var(--pk-teal-light)" }}>
                         {t("purchase.dripComponent")}
                       </th>
-                      <th colSpan={sprinklerCats.length} style={{ textAlign: "center", background: "#e6eefb" }}>
+                      <th colSpan={sprinklerCats.length} style={{ textAlign: "center", background: "var(--pk-info-light)" }}>
                         {t("purchase.sprinklerComponent")}
                       </th>
                     </tr>
@@ -243,7 +243,7 @@ export default function Purchase() {
                     </tr>
                   </thead>
                   <tbody>
-                    <tr style={{ background: "#fdeeee" }}>
+                    <tr style={{ background: "var(--pk-rose-light)" }}>
                       <td>—</td>
                       <td colSpan={4}>
                         {selectedMonth === "April"
@@ -274,7 +274,7 @@ export default function Purchase() {
                         </tr>
                       ))
                     )}
-                    <tr style={{ background: "#e8f7f2", fontWeight: 700 }}>
+                    <tr style={{ background: "var(--pk-teal-light)", fontWeight: 700 }}>
                       <td>—</td>
                       <td colSpan={4}>{t("purchase.totalOpeningPlusReceived")}</td>
                       {categories.map((c) => (
@@ -403,7 +403,7 @@ function ImportCsvForm({
       </div>
       <p style={{ fontSize: 12, color: "var(--pk-text-muted)", marginTop: 4 }}>{t("purchase.importHint")}</p>
       {error && (
-        <div className="pk-checklist-item" style={{ background: "#fdeaea", color: "#a83a3a", marginBottom: 8 }}>
+        <div className="pk-checklist-item" style={{ background: "var(--pk-rose-light)", color: "var(--pk-danger)", marginBottom: 8 }}>
           {error}
         </div>
       )}

@@ -52,7 +52,7 @@ const DIMENSION_COLOR: Record<string, string> = {
   pending: "var(--pk-amber)",
   partial: "var(--pk-amber)",
   unpaid: "var(--pk-rose)",
-  rejected: "#a83a3a",
+  rejected: "var(--pk-danger)",
   billed: "var(--pk-teal-dark)",
   verified: "var(--pk-teal-dark)",
   complete: "var(--pk-teal-dark)",

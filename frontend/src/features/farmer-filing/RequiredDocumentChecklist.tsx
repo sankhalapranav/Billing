@@ -11,7 +11,7 @@ const STATUS_LABEL: Record<string, string> = {
 
 const STATUS_COLOR: Record<string, string> = {
   verified: "var(--pk-teal-dark)",
-  rejected: "#a83a3a",
+  rejected: "var(--pk-danger)",
   pending: "var(--pk-amber)",
 };
 
@@ -63,7 +63,7 @@ export function RequiredDocumentChecklist({ schemeFileId, farmerId }: { schemeFi
     <div>
       <div className="pk-card-title">Document Checklist</div>
       {pendingGating.length > 0 && (
-        <div className="pk-checklist-item" style={{ background: "#fef3c7", color: "#92400e", marginBottom: 10 }}>
+        <div className="pk-checklist-item" style={{ background: "var(--pk-warning-bg)", color: "var(--pk-warning-text)", marginBottom: 10 }}>
           Delivery Challan is blocked until these are verified: {pendingGating.map((i) => i.label).join(", ")}
         </div>
       )}

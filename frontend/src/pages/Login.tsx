@@ -45,29 +45,16 @@ export default function Login() {
         alignItems: "center",
         justifyContent: "center",
         padding: 20,
-        background:
-          "radial-gradient(1100px 620px at 85% -10%, rgba(67, 56, 202, 0.14), transparent 55%)," +
-          "radial-gradient(900px 520px at -10% 110%, rgba(37, 99, 235, 0.12), transparent 55%)," +
-          "linear-gradient(180deg, #eef1f7 0%, #e8ecf5 100%)",
+        background: "var(--pk-bg)",
       }}
     >
-      <form
-        onSubmit={submit}
-        className="pk-card"
-        style={{ width: 380, padding: "34px 32px", boxShadow: "var(--pk-shadow-lg)" }}
-      >
+      <form onSubmit={submit} className="pk-card" style={{ width: 380, padding: "34px 32px" }}>
         <div style={{ textAlign: "center", marginBottom: 20 }}>
-          <svg width="52" height="52" viewBox="0 0 34 34" fill="none" style={{ margin: "0 auto 12px" }}>
-            <defs>
-              <linearGradient id="pk-login-grad" x1="0" y1="0" x2="34" y2="34" gradientUnits="userSpaceOnUse">
-                <stop offset="0" stopColor="#6366f1" />
-                <stop offset="1" stopColor="#2563eb" />
-              </linearGradient>
-            </defs>
-            <circle cx="17" cy="17" r="17" fill="url(#pk-login-grad)" />
+          <svg width="48" height="48" viewBox="0 0 34 34" fill="none" style={{ margin: "0 auto 12px" }}>
+            <circle cx="17" cy="17" r="17" fill="var(--pk-teal)" />
             <path d="M17 6.5c3.6 4.9 7 9.3 7 13.2a7 7 0 1 1-14 0c0-3.9 3.4-8.3 7-13.2Z" fill="#fff" fillOpacity="0.95" />
           </svg>
-          <div style={{ fontSize: 19, fontWeight: 800, letterSpacing: "-0.015em" }}>Pushkar Irrigation</div>
+          <div style={{ fontSize: 18, fontWeight: 650 }}>Pushkar Irrigation</div>
           <div style={{ fontSize: 12.5, color: "var(--pk-text-muted)", marginTop: 4 }}>
             {mode === "login" ? "Welcome back — sign in to continue" : "Create your account to get started"}
           </div>
@@ -93,7 +80,7 @@ export default function Login() {
         </div>
 
         {error && (
-          <div className="pk-checklist-item" style={{ background: "#fdeaea", color: "#a83a3a", marginBottom: 10 }}>
+          <div className="pk-checklist-item" style={{ background: "var(--pk-rose-light)", color: "var(--pk-danger)", marginBottom: 10 }}>
             {error}
           </div>
         )}

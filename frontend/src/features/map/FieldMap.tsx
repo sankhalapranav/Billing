@@ -288,10 +288,10 @@ export function FieldMap({
       </div>
 
       {searchStatus === "notFound" && (
-        <div style={{ fontSize: 12.5, margin: "0 0 8px", color: "#a83a3a" }}>{t("map.searchNotFound")}</div>
+        <div style={{ fontSize: 12.5, margin: "0 0 8px", color: "var(--pk-danger)" }}>{t("map.searchNotFound")}</div>
       )}
       {searchStatus === "error" && (
-        <div style={{ fontSize: 12.5, margin: "0 0 8px", color: "#a83a3a" }}>{t("map.searchError")}</div>
+        <div style={{ fontSize: 12.5, margin: "0 0 8px", color: "var(--pk-danger)" }}>{t("map.searchError")}</div>
       )}
 
       <div style={{ height: 360, borderRadius: 8, overflow: "hidden", border: "1px solid var(--pk-border)" }}>
@@ -330,7 +330,7 @@ export function FieldMap({
       </div>
 
       {zoomWarning && (
-        <div style={{ fontSize: 12.5, margin: "8px 0", color: "#a83a3a" }}>{t("map.zoomInFirst")}</div>
+        <div style={{ fontSize: 12.5, margin: "8px 0", color: "var(--pk-danger)" }}>{t("map.zoomInFirst")}</div>
       )}
 
       <div style={{ fontSize: 12.5, margin: "8px 0", color: "var(--pk-text-muted)" }}>

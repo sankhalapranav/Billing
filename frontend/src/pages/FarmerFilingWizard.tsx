@@ -413,7 +413,7 @@ export default function FarmerFilingWizard() {
         })}
       </div>
 
-      {error && <div className="pk-checklist-item" style={{ background: "#fdeaea", color: "#a83a3a" }}>{error}</div>}
+      {error && <div className="pk-checklist-item" style={{ background: "var(--pk-rose-light)", color: "var(--pk-danger)" }}>{error}</div>}
 
       {step === 1 && (
         <div>
@@ -839,7 +839,7 @@ export default function FarmerFilingWizard() {
               <span style={{ fontSize: 11.5, color: "var(--pk-text-muted)" }}>{t("farmer.fetchFromSurveyNoHint")}</span>
             </div>
             {surveyLookupError && (
-              <div className="pk-checklist-item" style={{ background: "#fdeaea", color: "#a83a3a", marginBottom: 10 }}>
+              <div className="pk-checklist-item" style={{ background: "var(--pk-rose-light)", color: "var(--pk-danger)", marginBottom: 10 }}>
                 {surveyLookupError}
               </div>
             )}
@@ -872,7 +872,7 @@ export default function FarmerFilingWizard() {
               )}
             </div>
             {areaMismatchWarning(parcel.area_712_ha, parcel.area_map_ha) && (
-              <div className="pk-checklist-item" style={{ background: "#fdeaea", color: "#a83a3a", marginTop: 8 }}>
+              <div className="pk-checklist-item" style={{ background: "var(--pk-rose-light)", color: "var(--pk-danger)", marginTop: 8 }}>
                 {areaMismatchWarning(parcel.area_712_ha, parcel.area_map_ha)}
               </div>
             )}
