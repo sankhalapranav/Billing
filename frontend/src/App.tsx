@@ -5,6 +5,7 @@ import { AppShell } from "./layout/AppShell";
 import { AuthProvider, RequireAuth } from "./auth/AuthContext";
 import { BusinessProvider, RequireBusiness } from "./business/BusinessContext";
 import RegisterBusiness from "./pages/RegisterBusiness";
+import JoinBusiness from "./pages/JoinBusiness";
 import { queryClient } from "./lib/queryClient";
 import { startSyncEngine } from "./lib/syncEngine";
 import { startResponsiveTableLabels } from "./lib/responsiveTableLabels";
@@ -82,6 +83,14 @@ export default function App() {
                 element={
                   <RequireAuth>
                     <RegisterBusiness />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/join-business"
+                element={
+                  <RequireAuth>
+                    <JoinBusiness />
                   </RequireAuth>
                 }
               />

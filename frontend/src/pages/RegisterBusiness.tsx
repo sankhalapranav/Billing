@@ -112,6 +112,19 @@ export default function RegisterBusiness() {
           {busy ? "Registering..." : "Register business"}
         </button>
 
+        {!hasExisting && !loading && (
+          <div style={{ marginTop: 14, textAlign: "center", fontSize: 12.5, color: "var(--pk-text-muted)" }}>
+            Were you invited to an existing business instead?{" "}
+            <button
+              type="button"
+              onClick={() => navigate("/join-business")}
+              style={{ background: "none", border: "none", padding: 0, color: "var(--pk-teal)", cursor: "pointer", font: "inherit" }}
+            >
+              Join with a code
+            </button>
+          </div>
+        )}
+
         {hasExisting && !loading && (
           <button
             type="button"

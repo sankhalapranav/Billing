@@ -413,3 +413,43 @@ export interface BusinessMember {
   role: string;
   is_active: boolean;
 }
+
+export interface BusinessMember {
+  id: number;
+  user_id: number;
+  username: string;
+  name: string;
+  role: string;
+  is_active: boolean;
+}
+
+export interface BusinessInvite {
+  id: number;
+  code: string;
+  role: string;
+  expires_at: string;
+  is_revoked: boolean;
+  redeemed_by_user_id: number | null;
+  redeemed_at: string | null;
+  created_at: string;
+}
+
+export interface AuditLogRow {
+  id: number;
+  user_id: number | null;
+  user_name: string | null;
+  action: string;
+  detail: string | null;
+  occurred_at: string;
+}
+
+// Keep in sync with backend/app/services/permissions.py::ROLES.
+// "operator" is kept only for pre-Phase-3 memberships/legacy data --
+// never offered as a choice for a NEW staff member or invite.
+export const BUSINESS_ROLES = [
+  { value: "manager", label: "Manager" },
+  { value: "accountant", label: "Accountant" },
+  { value: "sales_executive", label: "Sales Executive" },
+  { value: "storekeeper", label: "Storekeeper" },
+  { value: "data_entry_operator", label: "Data Entry Operator" },
+] as const;

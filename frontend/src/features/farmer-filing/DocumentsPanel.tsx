@@ -36,7 +36,11 @@ export function DocumentsPanel({ farmerId, schemeFileId }: { farmerId: number; s
       const form = new FormData();
       form.append("file", file);
       const schemeFileParam = schemeFileId ? `&scheme_file_id=${schemeFileId}` : "";
-      const resp = await fetch(`/api/farmers/${farmerId}/documents?doc_type=${docType}${schemeFileParam}`, {
+      // api.printUrl adds the X-Business-Id header's query-param fallback
+      // (and the native-app auth token) -- needed here since a plain
+      // fetch() with a FormData body can't carry the custom header
+      // client.ts's own api.post() would otherwise attach.
+      const resp = await fetch(api.printUrl(`/api/farmers/${farmerId}/documents?doc_type=${docType}${schemeFileParam}`), {
         method: "POST",
         body: form,
         credentials: "include",

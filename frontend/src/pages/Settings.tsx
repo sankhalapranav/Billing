@@ -2,7 +2,10 @@ import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
-import type { AppUser } from "../api/types";
+import { useBusiness } from "../business/BusinessContext";
+import { hasCapability } from "../business/permissions";
+import { BUSINESS_ROLES } from "../api/types";
+import type { AuditLogRow, BusinessInvite, BusinessMember } from "../api/types";
 import {
   isNativeAndroid,
   isBiometricSupported,
@@ -13,6 +16,8 @@ import {
 
 export default function Settings() {
   const { user, refresh } = useAuth();
+  const { activeBusiness } = useBusiness();
+  const activeBusinessRole = activeBusiness?.role;
   const queryClient = useQueryClient();
   const [settings, setSettings] = useState<any>(null);
   const [currentPassword, setCurrentPassword] = useState("");
@@ -93,7 +98,13 @@ export default function Settings() {
     try {
       const form = new FormData();
       form.append("file", file);
-      const resp = await fetch("/api/settings/logo", { method: "POST", body: form, credentials: "include" });
+      // A plain fetch(), not api.post() (that always JSON-encodes its
+      // body, which can't carry a file) -- so the X-Business-Id header
+      // every other request gets from client.ts has to be added here by
+      // hand, or this would silently act on whichever business happens
+      // to be this account's first/oldest membership instead of the one
+      // actually active in the Business Switcher.
+      const resp = await fetch(api.printUrl("/api/settings/logo"), { method: "POST", body: form, credentials: "include" });
       if (resp.ok) {
         setSettings(await resp.json());
         setLogoCacheBust((n) => n + 1);
@@ -349,62 +360,104 @@ export default function Settings() {
         </button>
       </div>
 
-      {user?.role === "owner" && <UsersCard />}
+      {activeBusiness && hasCapability(activeBusinessRole, "manage_staff") && <StaffCard businessId={activeBusiness.id} />}
+      {activeBusiness && hasCapability(activeBusinessRole, "view_audit_log") && <AuditLogCard businessId={activeBusiness.id} />}
     </div>
   );
 }
 
-function UsersCard() {
+function StaffCard({ businessId }: { businessId: number }) {
   const { user: me } = useAuth();
-  const [users, setUsers] = useState<AppUser[] | null>(null);
+  const [members, setMembers] = useState<BusinessMember[] | null>(null);
+  const [invites, setInvites] = useState<BusinessInvite[] | null>(null);
   const [username, setUsername] = useState("");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState("operator");
+  const [role, setRole] = useState<string>(BUSINESS_ROLES[0].value);
+  const [inviteRole, setInviteRole] = useState<string>(BUSINESS_ROLES[0].value);
   const [creating, setCreating] = useState(false);
+  const [inviting, setInviting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   function load() {
-    api.get<AppUser[]>("/api/auth/users").then(setUsers);
+    api.get<BusinessMember[]>(`/api/businesses/${businessId}/members`).then(setMembers);
+    api.get<BusinessInvite[]>(`/api/businesses/${businessId}/invitations`).then(setInvites);
   }
 
   useEffect(() => {
     load();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [businessId]);
 
-  async function createUser() {
+  async function createStaff() {
     setError(null);
     setCreating(true);
     try {
-      await api.post("/api/auth/users", { username, name, password, role });
+      await api.post(`/api/businesses/${businessId}/staff/new`, { username, name, password, role });
       setUsername("");
       setName("");
       setPassword("");
-      setRole("operator");
+      setRole(BUSINESS_ROLES[0].value);
       load();
     } catch (e: any) {
-      setError(e.message || "Could not create user.");
+      setError(e.message || "Could not create that account.");
     } finally {
       setCreating(false);
     }
   }
 
-  async function toggleActive(u: AppUser) {
+  async function toggleActive(m: BusinessMember) {
     setError(null);
     try {
-      await api.put(`/api/auth/users/${u.id}/${u.is_active ? "deactivate" : "activate"}`);
+      await api.put(`/api/businesses/${businessId}/members/${m.id}`, { is_active: !m.is_active });
       load();
     } catch (e: any) {
-      setError(e.message || "Could not update that account.");
+      setError(e.message || "Could not update that staff member.");
     }
   }
 
+  async function changeRole(m: BusinessMember, newRole: string) {
+    setError(null);
+    try {
+      await api.put(`/api/businesses/${businessId}/members/${m.id}`, { role: newRole });
+      load();
+    } catch (e: any) {
+      setError(e.message || "Could not change that role.");
+    }
+  }
+
+  async function createInvite() {
+    setError(null);
+    setInviting(true);
+    try {
+      await api.post(`/api/businesses/${businessId}/invitations`, { role: inviteRole, expires_in_hours: 168 });
+      load();
+    } catch (e: any) {
+      setError(e.message || "Could not create an invite.");
+    } finally {
+      setInviting(false);
+    }
+  }
+
+  async function revokeInvite(id: number) {
+    setError(null);
+    try {
+      await api.delete(`/api/businesses/${businessId}/invitations/${id}`);
+      load();
+    } catch (e: any) {
+      setError(e.message || "Could not revoke that invite.");
+    }
+  }
+
+  const activeInvites = (invites ?? []).filter((i) => !i.is_revoked && !i.redeemed_by_user_id && new Date(i.expires_at) > new Date());
+
   return (
     <div className="pk-card">
-      <div className="pk-card-title">Users</div>
+      <div className="pk-card-title">Staff</div>
       <div style={{ fontSize: 12.5, color: "var(--pk-text-muted)", marginBottom: 10 }}>
-        Owner-only. Each account has its own login, so actions like recording a pre-sanction can be traced to who
-        actually did them.
+        Everyone listed here can act in this business only -- the same account can belong to other businesses with a
+        completely different role there. Each account has its own login, so actions can be traced to who actually did
+        them.
       </div>
 
       {error && (
@@ -413,7 +466,7 @@ function UsersCard() {
         </div>
       )}
 
-      {users && (
+      {members && (
         <table className="pk-table" style={{ marginBottom: 14 }}>
           <thead>
             <tr>
@@ -425,23 +478,38 @@ function UsersCard() {
             </tr>
           </thead>
           <tbody>
-            {users.map((u) => (
-              <tr key={u.id}>
-                <td>{u.username}</td>
-                <td>{u.name}</td>
-                <td>{u.role}</td>
-                <td>{u.is_active ? "Active" : "Deactivated"}</td>
+            {members.map((m) => (
+              <tr key={m.id}>
+                <td>{m.username}</td>
+                <td>{m.name}</td>
                 <td>
-                  {u.id === me?.id ? (
+                  {m.role === "owner" || m.user_id === me?.id ? (
+                    m.role
+                  ) : (
+                    <select value={m.role} onChange={(e) => changeRole(m, e.target.value)} style={{ fontSize: 12.5 }}>
+                      {BUSINESS_ROLES.map((r) => (
+                        <option key={r.value} value={r.value}>
+                          {r.label}
+                        </option>
+                      ))}
+                      {!BUSINESS_ROLES.some((r) => r.value === m.role) && <option value={m.role}>{m.role}</option>}
+                    </select>
+                  )}
+                </td>
+                <td>{m.is_active ? "Active" : "Deactivated"}</td>
+                <td>
+                  {m.user_id === me?.id ? (
                     <span style={{ fontSize: 12, color: "var(--pk-text-muted)" }}>This is you</span>
+                  ) : m.role === "owner" ? (
+                    <span style={{ fontSize: 12, color: "var(--pk-text-muted)" }}>Owner</span>
                   ) : (
                     <button
                       className="pk-btn secondary"
                       type="button"
-                      onClick={() => toggleActive(u)}
+                      onClick={() => toggleActive(m)}
                       style={{ padding: "4px 10px", fontSize: 12.5 }}
                     >
-                      {u.is_active ? "Deactivate" : "Activate"}
+                      {m.is_active ? "Deactivate" : "Activate"}
                     </button>
                   )}
                 </td>
@@ -467,20 +535,111 @@ function UsersCard() {
         <div className="pk-field">
           <label>Role</label>
           <select value={role} onChange={(e) => setRole(e.target.value)}>
-            <option value="operator">Operator</option>
-            <option value="owner">Owner</option>
+            {BUSINESS_ROLES.map((r) => (
+              <option key={r.value} value={r.value}>
+                {r.label}
+              </option>
+            ))}
           </select>
         </div>
       </div>
       <button
         className="pk-btn secondary"
         type="button"
-        onClick={createUser}
+        onClick={createStaff}
         disabled={!username || !name || password.length < 6 || creating}
         style={{ marginTop: 10 }}
       >
-        {creating ? "Adding..." : "Add user"}
+        {creating ? "Adding..." : "Add staff (new account)"}
       </button>
+
+      <div style={{ marginTop: 22, paddingTop: 16, borderTop: "1px solid var(--pk-border)" }}>
+        <div style={{ fontWeight: 600, fontSize: 13.5, marginBottom: 6 }}>Invite someone who already has (or will make) their own account</div>
+        <div style={{ fontSize: 12.5, color: "var(--pk-text-muted)", marginBottom: 10 }}>
+          Share the code below plus this business's id ({businessId}) -- they enter both on their own "Join a
+          Business" screen after signing up or logging in.
+        </div>
+        {activeInvites.length > 0 && (
+          <table className="pk-table" style={{ marginBottom: 10 }}>
+            <thead>
+              <tr>
+                <th>Code</th>
+                <th>Role</th>
+                <th>Expires</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {activeInvites.map((i) => (
+                <tr key={i.id}>
+                  <td style={{ fontFamily: "monospace", letterSpacing: 1 }}>{i.code}</td>
+                  <td>{BUSINESS_ROLES.find((r) => r.value === i.role)?.label ?? i.role}</td>
+                  <td>{new Date(i.expires_at).toLocaleString()}</td>
+                  <td>
+                    <button className="pk-btn secondary" type="button" onClick={() => revokeInvite(i.id)} style={{ padding: "4px 10px", fontSize: 12.5 }}>
+                      Revoke
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <div style={{ display: "flex", gap: 10, alignItems: "flex-end" }}>
+          <div className="pk-field" style={{ margin: 0 }}>
+            <label>Role for this invite</label>
+            <select value={inviteRole} onChange={(e) => setInviteRole(e.target.value)}>
+              {BUSINESS_ROLES.map((r) => (
+                <option key={r.value} value={r.value}>
+                  {r.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button className="pk-btn secondary" type="button" onClick={createInvite} disabled={inviting}>
+            {inviting ? "Creating..." : "Generate invite code"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AuditLogCard({ businessId }: { businessId: number }) {
+  const [rows, setRows] = useState<AuditLogRow[] | null>(null);
+
+  useEffect(() => {
+    api.get<AuditLogRow[]>(`/api/businesses/${businessId}/audit-log`).then(setRows);
+  }, [businessId]);
+
+  return (
+    <div className="pk-card">
+      <div className="pk-card-title">Audit Log</div>
+      <div style={{ fontSize: 12.5, color: "var(--pk-text-muted)", marginBottom: 10 }}>
+        Staff, role and configuration changes for this business, most recent first.
+      </div>
+      {rows && (
+        <table className="pk-table">
+          <thead>
+            <tr>
+              <th>When</th>
+              <th>Who</th>
+              <th>Action</th>
+              <th>Detail</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id}>
+                <td style={{ whiteSpace: "nowrap" }}>{new Date(r.occurred_at).toLocaleString()}</td>
+                <td>{r.user_name ?? "-"}</td>
+                <td>{r.action}</td>
+                <td>{r.detail ?? ""}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </div>
   );
 }
