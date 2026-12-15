@@ -27,7 +27,7 @@ from app.services.conflict import check_not_modified_since
 from app.services.district_restriction import require_district_authorized_for_filing
 from app.services.lateral_rule import enforce_lateral_size
 from app.services.ledger import current_financial_year
-from app.services.numbering import next_invoice_number, next_quotation_number, next_scheme_file_number
+from app.services.numbering import allocate_numbered_row, next_invoice_number, next_quotation_number, next_scheme_file_number
 from app.services.quotation_engine import LineItem, compute_totals
 from app.services.status_pipeline import stages_for_scheme_code
 from app.services.subsidy_cost_limit import indicative_cost_paise as lookup_indicative_cost
@@ -96,20 +96,24 @@ def create_quotation(payload: QuotationIn, db: Session = Depends(get_db), busine
         raise HTTPException(404, "Farmer not found")
     settings = db.query(Settings).filter(Settings.business_id == business.id).first()
     fy = current_financial_year()
-    number = next_quotation_number(db, settings.quotation_prefix if settings else "QUO", fy)
+    prefix = settings.quotation_prefix if settings else "QUO"
 
     data = payload.model_dump()
     items_data = data.pop("items")
     data["lateral_size"] = enforce_lateral_size(data.get("area_ha"), data.get("lateral_size"))
-    quotation = Quotation(
-        **data,
-        business_id=business.id,
-        quotation_number=number,
-        status="open",
-        expires_at=(datetime.now(timezone.utc) + timedelta(days=30)).isoformat(),
-    )
-    db.add(quotation)
-    db.flush()
+
+    def _build(number: str) -> Quotation:
+        q = Quotation(
+            **data,
+            business_id=business.id,
+            quotation_number=number,
+            status="open",
+            expires_at=(datetime.now(timezone.utc) + timedelta(days=30)).isoformat(),
+        )
+        db.add(q)
+        return q
+
+    quotation = allocate_numbered_row(db, lambda db: next_quotation_number(db, prefix, fy), _build)
     for i, item in enumerate(items_data):
         item.setdefault("sort_order", i)
         db.add(QuotationItem(quotation_id=quotation.id, amount_paise=0, **item))
@@ -252,26 +256,29 @@ def convert_to_invoice(quotation_id: int, db: Session = Depends(get_db), busines
     quotation = _get_owned_quotation(db, quotation_id, business)
     settings = db.query(Settings).filter(Settings.business_id == business.id).first()
     fy = current_financial_year()
-    number = next_invoice_number(db, settings.invoice_prefix if settings else "PSH", fy)
+    prefix = settings.invoice_prefix if settings else "PSH"
 
-    invoice = Invoice(
-        quotation_id=quotation.id,
-        business_id=business.id,
-        scheme_file_id=quotation.scheme_file_id,
-        farmer_id=quotation.farmer_id,
-        manufacturing_company_id=quotation.manufacturing_company_id,
-        invoice_number=number,
-        date=datetime.now().date().isoformat(),
-        subtotal_paise=quotation.subtotal_paise,
-        cgst_paise=quotation.cgst_paise,
-        sgst_paise=quotation.sgst_paise,
-        total_paise=quotation.grand_total_paise,
-        paid_paise=0,
-        balance_paise=quotation.grand_total_paise,
-        status="unpaid",
-    )
-    db.add(invoice)
-    db.flush()
+    def _build(number: str) -> Invoice:
+        inv = Invoice(
+            quotation_id=quotation.id,
+            business_id=business.id,
+            scheme_file_id=quotation.scheme_file_id,
+            farmer_id=quotation.farmer_id,
+            manufacturing_company_id=quotation.manufacturing_company_id,
+            invoice_number=number,
+            date=datetime.now().date().isoformat(),
+            subtotal_paise=quotation.subtotal_paise,
+            cgst_paise=quotation.cgst_paise,
+            sgst_paise=quotation.sgst_paise,
+            total_paise=quotation.grand_total_paise,
+            paid_paise=0,
+            balance_paise=quotation.grand_total_paise,
+            status="unpaid",
+        )
+        db.add(inv)
+        return inv
+
+    invoice = allocate_numbered_row(db, lambda db: next_invoice_number(db, prefix, fy), _build)
     for item in quotation.items:
         db.add(
             InvoiceItem(

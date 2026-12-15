@@ -7,7 +7,7 @@ from app.db import get_db
 from app.models import Business, CashSale, CashSaleItem, Settings
 from app.schemas import CashSaleIn, CashSaleOut
 from app.services.ledger import current_financial_year
-from app.services.numbering import next_cash_sale_number
+from app.services.numbering import allocate_numbered_row, next_cash_sale_number
 from app.services.stock_engine import post_cash_sale_stock_out
 from app.services.tenancy import get_active_business
 
@@ -41,12 +41,16 @@ def create_cash_sale(payload: CashSaleIn, db: Session = Depends(get_db), busines
     cgst_pct = payload.cgst_pct if payload.cgst_pct is not None else (settings.default_cgst_pct if settings else 0.0)
     sgst_pct = payload.sgst_pct if payload.sgst_pct is not None else (settings.default_sgst_pct if settings else 0.0)
     fy = current_financial_year()
-    bill_number = next_cash_sale_number(db, settings.cash_sale_prefix if settings else "CASH", fy)
+    prefix = settings.cash_sale_prefix if settings else "CASH"
 
     data = payload.model_dump(exclude={"items", "cgst_pct", "sgst_pct"})
-    cash_sale = CashSale(**data, business_id=business.id, bill_number=bill_number, cgst_pct=cgst_pct, sgst_pct=sgst_pct)
-    db.add(cash_sale)
-    db.flush()
+
+    def _build(bill_number: str) -> CashSale:
+        cs = CashSale(**data, business_id=business.id, bill_number=bill_number, cgst_pct=cgst_pct, sgst_pct=sgst_pct)
+        db.add(cs)
+        return cs
+
+    cash_sale = allocate_numbered_row(db, lambda db: next_cash_sale_number(db, prefix, fy), _build)
 
     subtotal_paise = 0
     for i, item in enumerate(payload.items):

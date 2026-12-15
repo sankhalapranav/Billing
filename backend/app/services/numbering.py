@@ -14,8 +14,15 @@ two papers side by side.
 """
 from __future__ import annotations
 
+import random
+import time
+from typing import Callable, TypeVar
+
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+
+T = TypeVar("T")
 
 
 def next_scheme_file_number(db: Session, scheme_code: str, year: int) -> str:
@@ -100,3 +107,52 @@ def next_credit_debit_note_number(db: Session, note_type: str, fy_label: str) ->
         or 0
     )
     return f"{stub}{count + 1:04d}"
+
+
+def allocate_numbered_row(
+    db: Session,
+    compute_number: Callable[[Session], str],
+    build_row: Callable[[str], T],
+    max_attempts: int = 10,
+) -> T:
+    """Every next_*_number above is a plain "count existing rows, use
+    count+1" read -- correct for one request at a time, but two
+    requests racing for the same business/financial-year/prefix can
+    both read the same count and both try to insert the same number.
+    The unique constraint on every number column (quotation_number,
+    invoice_number, file_number, challan_number, bill_number,
+    voucher_number, note_number) means this can never silently
+    duplicate a number, only fail one of the two requests outright --
+    confirmed for real, not assumed, by
+    tests/test_concurrent_numbering.py, which fires several genuinely
+    simultaneous creates and reproduces exactly this collision.
+
+    This recomputes a fresh number and retries, rather than letting
+    that collision reach the caller as an opaque 500 -- safe to call
+    here specifically because every call site below does this as its
+    very first database write in the request, before any other row is
+    added: a retry's `db.rollback()` has nothing else pending to lose.
+    `build_row` must only construct and `db.add()` the one row (not
+    perform other writes) -- everything after a successful allocation
+    (line items, stock postings, status changes) stays in the caller,
+    unchanged.
+    """
+    for attempt in range(max_attempts):
+        number = compute_number(db)
+        row = build_row(number)
+        try:
+            db.flush()
+            return row
+        except IntegrityError:
+            db.rollback()
+            if attempt == max_attempts - 1:
+                raise
+            # A short, randomised pause before retrying -- several
+            # requests racing for the same number tend to retry in
+            # lockstep with no pause at all, each recomputing the exact
+            # same stale count because none of them has reached its own
+            # commit yet; jittering spreads retries out enough that
+            # whichever request is going to finish first actually gets
+            # the chance to, so the next one's recount reflects it.
+            time.sleep(random.uniform(0.01, 0.05))
+    raise AssertionError("unreachable")  # pragma: no cover

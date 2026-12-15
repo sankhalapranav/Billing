@@ -22,7 +22,7 @@ from app.schemas import (
 from app.services.conflict import check_not_modified_since
 from app.services.district_restriction import land_parcel_district_id, require_district_authorized_for_filing
 from app.services.filing_summary import filing_status_summary
-from app.services.numbering import next_scheme_file_number
+from app.services.numbering import allocate_numbered_row, next_scheme_file_number
 from app.services.status_pipeline import STAGE_DATE_FIELD, STAGE_LABELS, stages_for_scheme_code
 from app.services.tenancy import get_active_business
 
@@ -79,7 +79,6 @@ def create_scheme_file(payload: SchemeFileIn, db: Session = Depends(get_db), bus
         raise HTTPException(404, "Farmer or scheme not found")
 
     year = datetime.now().year
-    file_number = next_scheme_file_number(db, scheme.code, year)
     active_rate = (
         db.query(SchemeSubsidyRate)
         .filter(SchemeSubsidyRate.scheme_id == scheme.id, SchemeSubsidyRate.is_active.is_(True))
@@ -90,15 +89,20 @@ def create_scheme_file(payload: SchemeFileIn, db: Session = Depends(get_db), bus
     require_district_authorized_for_filing(db, business, land_parcel_district_id(db, payload.land_parcel_id))
 
     data = payload.model_dump()
-    scheme_file = SchemeFile(
-        **data,
-        business_id=business.id,
-        file_number=file_number,
-        financial_year=f"{year}-{str(year + 1)[-2:]}",
-        subsidy_rate_id=active_rate.id if active_rate else None,
-        last_saved_at=datetime.now(timezone.utc).isoformat(),
-    )
-    db.add(scheme_file)
+
+    def _build(file_number: str) -> SchemeFile:
+        sf = SchemeFile(
+            **data,
+            business_id=business.id,
+            file_number=file_number,
+            financial_year=f"{year}-{str(year + 1)[-2:]}",
+            subsidy_rate_id=active_rate.id if active_rate else None,
+            last_saved_at=datetime.now(timezone.utc).isoformat(),
+        )
+        db.add(sf)
+        return sf
+
+    scheme_file = allocate_numbered_row(db, lambda db: next_scheme_file_number(db, scheme.code, year), _build)
     db.commit()
     db.refresh(scheme_file)
     return scheme_file

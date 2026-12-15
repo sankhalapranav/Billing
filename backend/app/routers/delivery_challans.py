@@ -8,7 +8,7 @@ from app.schemas import DeliveryChallanIn, DeliveryChallanOut, DeliveryReconcili
 from app.services.delivery_reconciliation import delivered_so_far, reconciliation_for_scheme_file
 from app.services.document_checklist import pending_gating_documents
 from app.services.ledger import current_financial_year
-from app.services.numbering import next_delivery_challan_number
+from app.services.numbering import allocate_numbered_row, next_delivery_challan_number
 from app.services.stock_engine import NegativeStockError, post_delivery_challan_stock_out
 from app.services.tenancy import get_active_business
 
@@ -76,16 +76,19 @@ def create_delivery_challan(
 
     fy = current_financial_year()
     settings = db.query(Settings).filter(Settings.business_id == business.id).first()
-    number = next_delivery_challan_number(db, fy, settings.delivery_challan_prefix if settings else "DC")
+    prefix = settings.delivery_challan_prefix if settings else "DC"
 
     data = payload.model_dump()
     items_data = data.pop("items")
     allow_negative = data.pop("allow_negative_stock")
     allow_negative = allow_negative or (settings.allow_negative_stock if settings else False)
 
-    challan = DeliveryChallan(**data, business_id=business.id, farmer_id=scheme_file.farmer_id, challan_number=number)
-    db.add(challan)
-    db.flush()
+    def _build(number: str) -> DeliveryChallan:
+        c = DeliveryChallan(**data, business_id=business.id, farmer_id=scheme_file.farmer_id, challan_number=number)
+        db.add(c)
+        return c
+
+    challan = allocate_numbered_row(db, lambda db: next_delivery_challan_number(db, fy, prefix), _build)
     for i, item in enumerate(items_data):
         item.setdefault("sort_order", i)
         db.add(DeliveryChallanItem(challan_id=challan.id, **item))

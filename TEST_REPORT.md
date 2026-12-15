@@ -3288,11 +3288,55 @@ what already exists, plus one concrete action:
   platforms): **not possible from this sandbox** — no Windows machine,
   no Android device or emulator. Flagged, not fabricated.
 
-## 13. What Phase 7 inherits
+## 13. [Multi-Business Upgrade] Phase 7.1 — a real "simultaneous transaction" test, and a real bug it found
 
-**Ready:** 338 backend tests, clean frontend build, a working Windows
+Brief §7.1 explicitly asks for "simultaneous user and transaction
+tests" — not simulated, a genuine one:
+`backend/tests/test_concurrent_numbering.py` fires 8 requests from 8
+real Python threads, synchronised with a `threading.Barrier` so they
+hit the same endpoint as close to simultaneously as this environment
+can produce, against `app/services/numbering.py` — a "count existing
+rows, use count+1" pattern Phase 1's own baseline audit had already
+flagged (§7.8) as "real today, higher-odds once multiple users exist,"
+but never previously proven either way.
+
+**It reproduced the exact collision on the first run, unmodified:**
+two threads both read the same count, both computed quotation number
+`QUO/2026-27/0007`, and the second one's insert crashed with an
+unhandled `sqlalchemy.exc.IntegrityError` on the unique
+`quotation_number` constraint — not a graceful 409, an actual unhandled
+exception. Every number column already has a unique constraint, so this
+could never have silently produced two documents sharing one number —
+but it could, and did, crash the losing request outright.
+
+Fixed with `app/services/numbering.py::allocate_numbered_row` — a
+retry-on-unique-violation wrapper with a short randomised pause between
+attempts (letting whichever competing request is about to commit
+actually do so, so the next retry's recount reflects it), applied to
+every one of the 6 document types that allocate a number as their
+first database write: quotation, invoice (`convert-to-invoice`), scheme
+file, delivery challan, cash sale, voucher, and credit/debit note.
+Verified fixed, not assumed: the same 8-thread test now passes
+reliably (run 5 times in a row, zero failures, zero duplicate numbers);
+two more such tests were added for cash sales and vouchers specifically
+because they're a different router each, not just a copy-paste of the
+same assertion.
+
+**One call site was deliberately left unfixed, not missed:**
+`quotations.py::convert_to_filing`'s own scheme-file numbering does a
+`LandParcel` insert *before* allocating the file number, so a
+retry's `db.rollback()` there would also silently undo that already-
+flushed land parcel — applying the same wrapper blindly would trade a
+rare crash for a rarer, worse, silent data-loss bug. This one specific
+path keeps its original (real, but lower-traffic — a one-time
+quotation-to-filing conversion, not routine repeated creation) race
+risk rather than being "fixed" unsafely.
+
+## 14. What Phase 7 inherits
+
+**Ready:** 341 backend tests, clean frontend build, a working Windows
 installer build and a working (debug) Android build, this whole
-document as the evidence trail for Phases 1–6.
+document as the evidence trail for Phases 1–7.1.
 
 **Still blocked on you, unchanged since §7.7:** a verified production
 database backup — §7.2's own "mandatory blocker." No schema change

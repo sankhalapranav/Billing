@@ -7,7 +7,7 @@ from app.db import get_db
 from app.models import Business, CreditDebitNote, CreditDebitNoteItem, Invoice
 from app.schemas import CreditDebitNoteIn, CreditDebitNoteOut
 from app.services.ledger import current_financial_year
-from app.services.numbering import next_credit_debit_note_number
+from app.services.numbering import allocate_numbered_row, next_credit_debit_note_number
 from app.services.tenancy import get_active_business
 
 router = APIRouter(prefix="/api/credit-debit-notes", tags=["credit-debit-notes"])
@@ -62,22 +62,26 @@ def create_note(payload: CreditDebitNoteIn, db: Session = Depends(get_db), busin
         raise HTTPException(400, "Credit note exceeds the invoice's pending balance")
 
     fy = current_financial_year()
-    number = next_credit_debit_note_number(db, payload.note_type, fy)
-    note = CreditDebitNote(
-        business_id=business.id,
-        note_type=payload.note_type,
-        note_number=number,
-        date=payload.date,
-        invoice_id=payload.invoice_id,
-        purchase_id=payload.purchase_id,
-        party_name=payload.party_name,
-        reason=payload.reason,
-        subtotal_paise=subtotal_paise,
-        cgst_paise=payload.cgst_paise,
-        sgst_paise=payload.sgst_paise,
-        total_paise=total_paise,
-    )
-    db.add(note)
+
+    def _build(number: str) -> CreditDebitNote:
+        n = CreditDebitNote(
+            business_id=business.id,
+            note_type=payload.note_type,
+            note_number=number,
+            date=payload.date,
+            invoice_id=payload.invoice_id,
+            purchase_id=payload.purchase_id,
+            party_name=payload.party_name,
+            reason=payload.reason,
+            subtotal_paise=subtotal_paise,
+            cgst_paise=payload.cgst_paise,
+            sgst_paise=payload.sgst_paise,
+            total_paise=total_paise,
+        )
+        db.add(n)
+        return n
+
+    note = allocate_numbered_row(db, lambda db: next_credit_debit_note_number(db, payload.note_type, fy), _build)
     db.flush()
     for it in payload.items:
         db.add(

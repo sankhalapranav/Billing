@@ -7,7 +7,7 @@ from app.db import get_db
 from app.models import Business, Voucher
 from app.schemas import VoucherIn, VoucherOut
 from app.services.ledger import current_financial_year
-from app.services.numbering import next_voucher_number
+from app.services.numbering import allocate_numbered_row, next_voucher_number
 from app.services.tenancy import get_active_business
 
 router = APIRouter(prefix="/api/vouchers", tags=["vouchers"])
@@ -43,9 +43,14 @@ def create_voucher(payload: VoucherIn, db: Session = Depends(get_db), business: 
     if payload.amount_paise <= 0:
         raise HTTPException(400, "Amount must be greater than zero")
     fy = current_financial_year()
-    number = next_voucher_number(db, payload.voucher_type, fy)
-    voucher = Voucher(voucher_number=number, business_id=business.id, **payload.model_dump())
-    db.add(voucher)
+    data = payload.model_dump()
+
+    def _build(number: str) -> Voucher:
+        v = Voucher(voucher_number=number, business_id=business.id, **data)
+        db.add(v)
+        return v
+
+    voucher = allocate_numbered_row(db, lambda db: next_voucher_number(db, payload.voucher_type, fy), _build)
     db.commit()
     db.refresh(voucher)
     return voucher
