@@ -48,7 +48,7 @@ def client():
     # than touching all 316 of them -- is what keeps them passing
     # unchanged while still exercising the real tenant-scoping code path
     # (not bypassing it). A test that needs a SECOND business creates
-    # its own separate client instead (see test_multi_business.py).
+    # its own separate client instead (see test_cross_business_isolation.py).
     mine = test_client.get("/api/businesses/mine")
     assert mine.status_code == 200, mine.text
     business_id = mine.json()[0]["id"]

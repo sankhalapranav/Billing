@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.models import Business, Settings
 from app.schemas import SettingsIn, SettingsOut
+from app.services.permissions import require_permission
 from app.services.tenancy import get_active_business
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
@@ -25,7 +26,9 @@ def get_settings(db: Session = Depends(get_db), business: Business = Depends(get
 
 
 @router.put("", response_model=SettingsOut)
-def update_settings(payload: SettingsIn, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+def update_settings(
+    payload: SettingsIn, db: Session = Depends(get_db), business: Business = Depends(require_permission("manage_settings"))
+):
     settings = _get_or_init(db, business)
     for k, v in payload.model_dump(exclude_unset=True).items():
         setattr(settings, k, v)
@@ -60,7 +63,7 @@ def get_logo(db: Session = Depends(get_db), business: Business = Depends(get_act
 
 
 @router.post("/logo", response_model=SettingsOut)
-def upload_logo(file: UploadFile, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+def upload_logo(file: UploadFile, db: Session = Depends(get_db), business: Business = Depends(require_permission("manage_settings"))):
     """The shop's own logo, printed on Quotation/Tax Invoice/Delivery
     Challan headers (app/services/print_templates.py::logo_data_uri).
     Replaces any previous logo -- a shop only ever has one."""
@@ -78,7 +81,7 @@ def upload_logo(file: UploadFile, db: Session = Depends(get_db), business: Busin
 
 
 @router.delete("/logo", response_model=SettingsOut)
-def remove_logo(db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+def remove_logo(db: Session = Depends(get_db), business: Business = Depends(require_permission("manage_settings"))):
     settings = _get_or_init(db, business)
     settings.logo_path = None
     settings.logo_data = None

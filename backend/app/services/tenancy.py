@@ -209,4 +209,7 @@ def get_active_business(request: Request, db: Session = Depends(get_db)) -> Busi
         raise HTTPException(403, "This business is no longer active")
     request.state.business = business
     request.state.business_role = membership.role
+    # Exposed so app.services.permissions.require_permission can read
+    # this membership's own overrides without a second DB round trip.
+    request.state.business_membership = membership
     return business

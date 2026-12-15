@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import User
-from app.schemas import ChangePasswordIn, LoginIn, MeOut, UserCreateIn, UserOut, UserRegisterIn
+from app.schemas import ChangePasswordIn, LoginIn, MeOut, UserRegisterIn
 from app.services.auth import (
     SECURE_COOKIES,
     SESSION_COOKIE_NAME,
@@ -25,14 +25,6 @@ def current_user(request: Request) -> User:
     user = getattr(request.state, "user", None)
     if not user:
         raise HTTPException(401, "Not authenticated")
-    return user
-
-
-def require_owner(user: User = Depends(current_user)) -> User:
-    """User management is owner-only -- an operator account can't create
-    more accounts or lock anyone out, including itself."""
-    if user.role != "owner":
-        raise HTTPException(403, "Only an owner account can manage users")
     return user
 
 
@@ -128,61 +120,17 @@ def change_password(payload: ChangePasswordIn, current: User = Depends(current_u
     return {"ok": True}
 
 
-@router.get("/users", response_model=list[UserOut])
-def list_users(owner: User = Depends(require_owner), db: Session = Depends(get_db)):
-    return db.query(User).order_by(User.id).all()
-
-
-@router.post("/users", response_model=UserOut)
-def create_user(payload: UserCreateIn, owner: User = Depends(require_owner), db: Session = Depends(get_db)):
-    if db.query(User).filter(User.username == payload.username).first():
-        raise HTTPException(400, "That username is already taken")
-    if len(payload.password) < 6:
-        raise HTTPException(400, "Password must be at least 6 characters")
-    if payload.role not in ("owner", "operator"):
-        raise HTTPException(400, "Role must be 'owner' or 'operator'")
-    user = User(
-        username=payload.username,
-        name=payload.name,
-        password_hash=hash_password(payload.password),
-        role=payload.role,
-    )
-    db.add(user)
-    db.commit()
-    db.refresh(user)
-    return user
-
-
-def _other_active_owner_exists(db: Session, excluding_user_id: int) -> bool:
-    return (
-        db.query(User)
-        .filter(User.role == "owner", User.is_active == True, User.id != excluding_user_id)  # noqa: E712
-        .first()
-        is not None
-    )
-
-
-@router.put("/users/{user_id}/deactivate", response_model=UserOut)
-def deactivate_user(user_id: int, owner: User = Depends(require_owner), db: Session = Depends(get_db)):
-    user = db.get(User, user_id)
-    if not user:
-        raise HTTPException(404, "User not found")
-    if user.id == owner.id:
-        raise HTTPException(400, "You can't deactivate your own account")
-    if user.role == "owner" and not _other_active_owner_exists(db, excluding_user_id=user.id):
-        raise HTTPException(400, "Can't deactivate the last active owner account -- that would lock everyone out")
-    user.is_active = False
-    db.commit()
-    db.refresh(user)
-    return user
-
-
-@router.put("/users/{user_id}/activate", response_model=UserOut)
-def activate_user(user_id: int, owner: User = Depends(require_owner), db: Session = Depends(get_db)):
-    user = db.get(User, user_id)
-    if not user:
-        raise HTTPException(404, "User not found")
-    user.is_active = True
-    db.commit()
-    db.refresh(user)
-    return user
+#  Staff management (create account, list, activate/deactivate) used to
+#  live here as a flat, owner-only, system-WIDE operation -- GET
+#  /auth/users returned literally every User row with no business
+#  filter at all, and deactivate/activate flipped a global User.is_active
+#  that would just as well have locked someone out of every OTHER
+#  business they belonged to. Brief §3.1 ("resolve the global Settings
+#  -> Users issue: creating a user must establish the appropriate
+#  BusinessMembership") is exactly this bug. The business-scoped
+#  replacements now live in app/routers/businesses.py: POST
+#  .../staff/new (create account + membership together), POST
+#  .../staff (attach an existing account), PUT .../members/{id} (role
+#  change / activate / deactivate -- a membership, never the account),
+#  GET .../members, plus the invitation endpoints for someone who isn't
+#  onboarded yet at all.

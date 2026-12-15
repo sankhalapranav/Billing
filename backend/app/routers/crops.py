@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import Business, ComponentOpeningBalance, Crop, GstrFiling, ManufacturingCompany, Purchase, SchemeFile
+from app.services.permissions import require_permission
 from app.services.tenancy import get_active_business
 
 router = APIRouter(prefix="/api", tags=["crops"])
@@ -75,7 +76,7 @@ def list_companies(db: Session = Depends(get_db), business: Business = Depends(g
 
 @router.post("/manufacturing-companies")
 def create_company(
-    payload: ManufacturingCompanyIn, db: Session = Depends(get_db), business: Business = Depends(get_active_business)
+    payload: ManufacturingCompanyIn, db: Session = Depends(get_db), business: Business = Depends(require_permission("manage_settings"))
 ):
     company = ManufacturingCompany(business_id=business.id, **payload.model_dump())
     db.add(company)
@@ -89,7 +90,7 @@ def update_company(
     company_id: int,
     payload: ManufacturingCompanyIn,
     db: Session = Depends(get_db),
-    business: Business = Depends(get_active_business),
+    business: Business = Depends(require_permission("manage_settings")),
 ):
     company = _get_owned_company(db, company_id, business)
     for k, v in payload.model_dump().items():
@@ -100,7 +101,7 @@ def update_company(
 
 
 @router.delete("/manufacturing-companies/{company_id}")
-def delete_company(company_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+def delete_company(company_id: int, db: Session = Depends(get_db), business: Business = Depends(require_permission("manage_settings"))):
     company = _get_owned_company(db, company_id, business)
     # Only ever needed to remove a company nobody's actually used yet (e.g.
     # this app's own previously-seeded "Jain Irrigation" / "Finolex

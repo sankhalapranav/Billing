@@ -966,3 +966,49 @@ class AddStaffIn(BaseModel):
 
     username: str
     role: str = "operator"
+
+
+# ---- Multi-user and security (brief §3) ----
+class InviteCreateIn(BaseModel):
+    role: str = "operator"
+    expires_in_hours: int = 168  # 7 days
+
+
+class InviteOut(ORMModel):
+    id: int
+    code: str
+    role: str
+    expires_at: datetime
+    is_revoked: bool
+    redeemed_by_user_id: int | None
+    redeemed_at: datetime | None
+    created_at: datetime
+
+
+class JoinBusinessIn(BaseModel):
+    """Brief §3.1's "allow staff to join an existing business using the
+    same Business ID" -- the self-service counterpart to AddStaffIn:
+    here the staff member themselves, not the owner, supplies the
+    business id plus a code someone with manage_staff generated for
+    them (POST .../invitations)."""
+
+    business_id: int
+    code: str
+
+
+class MembershipUpdateIn(BaseModel):
+    """Owner/manage_staff-only. Role and is_active are independent --
+    deactivating someone doesn't require also picking a role, and
+    `role=None`/`is_active=None` leaves that field untouched."""
+
+    role: str | None = None
+    is_active: bool | None = None
+
+
+class AuditLogOut(ORMModel):
+    id: int
+    user_id: int | None
+    user_name: str | None = None
+    action: str
+    detail: str | None
+    occurred_at: datetime

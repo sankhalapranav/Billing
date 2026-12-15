@@ -1,4 +1,6 @@
-from sqlalchemy import Boolean, ForeignKey, String, UniqueConstraint
+from datetime import datetime
+
+from sqlalchemy import Boolean, DateTime, ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import TimestampedBase
@@ -45,12 +47,17 @@ class BusinessMembership(TimestampedBase):
     and picks which one is active per request via the X-Business-Id
     header (app/services/tenancy.py).
 
-    Role is still the same free-text column User.role already used
-    (owner/operator today) rather than a new enum -- Phase 3 ("Multi-
-    user and security") is where the brief's richer role list
-    (Manager/Accountant/Storekeeper/...) and real permission checks
-    land; this phase only needs "is this user allowed in this business
-    at all, and are they its owner," which role already answers."""
+    Role is one of app.services.permissions.ROLES (owner, manager,
+    accountant, sales_executive, storekeeper, data_entry_operator) --
+    still a free-text column, not a DB enum, so adding a role later
+    never needs a migration, but every write path validates it against
+    that fixed list (see businesses.py's own _validate_role). What each
+    role can do is a fixed default matrix in permissions.py, not stored
+    per-row; permissions_overrides is the one per-membership escape
+    hatch from that default, for the rare case a specific staff member
+    genuinely needs one capability their role doesn't normally carry (or
+    shouldn't have one it normally does) -- never a replacement for
+    picking the right role."""
 
     __tablename__ = "business_memberships"
     __table_args__ = (UniqueConstraint("business_id", "user_id", name="uq_business_membership"),)
@@ -59,6 +66,40 @@ class BusinessMembership(TimestampedBase):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     role: Mapped[str] = mapped_column(String, default="operator")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # JSON object {"grant": [...capability names...], "revoke": [...]},
+    # applied on top of the role's own default capability set. Nullable
+    # (not default "{}") so a plain membership with no overrides at all
+    # -- the overwhelming majority -- costs nothing to read or reason
+    # about; app.services.permissions treats null exactly like {}.
+    permissions_overrides: Mapped[str | None] = mapped_column(String, nullable=True)
 
     business: Mapped[Business] = relationship(back_populates="memberships")
     user = relationship("User")
+
+
+class BusinessInvitation(TimestampedBase):
+    """A real invitation (brief §3.1's "staff invitations, acceptance and
+    activation"), not an owner having to already know a username: the
+    owner (or anyone with the manage_staff capability) generates a
+    short-lived code for a specific role; anyone who has that code and
+    this business's own id can redeem it (POST /api/businesses/join) to
+    create their own BusinessMembership at that role -- whether they're
+    an already-registered account or sign up fresh first. A code is
+    single-use (redeemed_by_user_id set) and not reusable after
+    expires_at, matching how a real invite link works everywhere else.
+    Deliberately NOT how an owner adds an EXISTING, already-known
+    username (that stays businesses.py's own add_staff, unchanged) --
+    this is for the person who isn't onboarded yet at all."""
+
+    __tablename__ = "business_invitations"
+
+    business_id: Mapped[int] = mapped_column(ForeignKey("businesses.id"), index=True)
+    code: Mapped[str] = mapped_column(String, unique=True, index=True)
+    role: Mapped[str] = mapped_column(String, default="operator")
+    created_by_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    is_revoked: Mapped[bool] = mapped_column(Boolean, default=False)
+    redeemed_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    redeemed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    business: Mapped[Business] = relationship()

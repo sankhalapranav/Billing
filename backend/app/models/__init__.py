@@ -1,6 +1,7 @@
 from app.db import Base
 from app.models.auth import User, UserSession  # noqa: F401
-from app.models.business import Business, BusinessMembership  # noqa: F401
+from app.models.business import Business, BusinessInvitation, BusinessMembership  # noqa: F401
+from app.models.audit import AuditLog  # noqa: F401
 from app.models.core import (  # noqa: F401
     Crop,
     District,

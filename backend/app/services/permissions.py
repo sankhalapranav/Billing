@@ -1,0 +1,117 @@
+"""The role/permission model for brief §3 ("Multi-user and security").
+
+A membership's role picks a fixed default set of capabilities from
+ROLE_CAPABILITIES below; permissions_overrides (a JSON {"grant": [...],
+"revoke": [...]} string on BusinessMembership) can add or remove
+individual ones on top of that default for a specific staff member,
+without needing a new role. Capabilities are coarse and workflow-shaped
+(e.g. "manage_stock", not "edit_stock_movement_row") -- enough to gate
+the handful of genuinely sensitive actions brief §3.2 calls out (owner-
+level configuration, GST registration, staff management) without
+pretending to be a full per-field ACL system.
+
+OWNER always has every capability, unconditionally, regardless of
+ROLE_CAPABILITIES or any override -- an owner locking themselves out of
+their own business via a bad override would be a real, surprising
+failure mode with no recovery path short of a second owner, so this is
+enforced in code, not just by what the default table happens to list.
+"""
+from __future__ import annotations
+
+import json
+
+from fastapi import Depends, HTTPException, Request
+
+from app.models import Business, BusinessMembership
+from app.services.tenancy import get_active_business
+
+# Kept in one place (not scattered string literals) so a new role is
+# exactly one line here plus one line in ROLE_CAPABILITIES -- never a
+# schema change, since BusinessMembership.role is a plain string.
+ROLES = [
+    "owner",
+    "manager",
+    "accountant",
+    "sales_executive",
+    "storekeeper",
+    "data_entry_operator",
+    # Every membership created before this phase (and every schema
+    # default that predates it -- AddStaffIn, UserCreateIn,
+    # InviteCreateIn) uses this generic role; kept valid rather than
+    # migrated so existing data and in-flight API calls don't break.
+    # Carries the same (empty) capability set as data_entry_operator.
+    "operator",
+]
+
+# Every capability this app actually gates something behind today.
+# Deliberately not exhaustive of every possible action -- see the
+# module docstring; most ordinary CRUD (farmers, quotations, purchases,
+# ...) stays open to any active member of the business, same as before
+# Phase 3, and is gated only by tenant isolation (which business), not
+# by role. Only the handful of genuinely sensitive actions brief §3.2
+# names are gated here.
+CAPABILITIES = {
+    "manage_staff",       # invite/add/remove staff, change roles
+    "manage_settings",    # Settings, QuotationSettings, SchemeSettings, GST registration, manufacturer config
+    "view_audit_log",
+    "void_documents",     # cancel/delete a posted invoice, purchase, etc. (reserved for future use)
+}
+
+ROLE_CAPABILITIES: dict[str, set[str]] = {
+    "owner": set(CAPABILITIES),  # redundant with the hardcoded bypass below, but kept honest/explicit here too
+    "manager": {"manage_staff", "manage_settings", "view_audit_log"},
+    "accountant": {"view_audit_log"},
+    "sales_executive": set(),
+    "storekeeper": set(),
+    "data_entry_operator": set(),
+    "operator": set(),
+}
+
+
+def _parse_overrides(raw: str | None) -> tuple[set[str], set[str]]:
+    if not raw:
+        return set(), set()
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return set(), set()
+    grant = set(data.get("grant") or [])
+    revoke = set(data.get("revoke") or [])
+    return grant, revoke
+
+
+def effective_capabilities(role: str, permissions_overrides: str | None) -> set[str]:
+    if role == "owner":
+        return set(CAPABILITIES)
+    base = set(ROLE_CAPABILITIES.get(role, set()))
+    grant, revoke = _parse_overrides(permissions_overrides)
+    return (base | grant) - revoke
+
+
+def has_capability(role: str, permissions_overrides: str | None, capability: str) -> bool:
+    if role == "owner":
+        return True
+    return capability in effective_capabilities(role, permissions_overrides)
+
+
+def require_permission(capability: str):
+    """FastAPI dependency factory: `business: Business = Depends(require_permission("manage_settings"))`.
+    Resolves the active business exactly like get_active_business (so it
+    can be used as a drop-in replacement wherever a route currently
+    takes `business: Business = Depends(get_active_business)`), and
+    additionally 403s if the caller's role in that business doesn't
+    carry the given capability."""
+
+    def _dep(request: Request, business: Business = Depends(get_active_business)) -> Business:
+        role = request.state.business_role
+        membership = request.state.business_membership
+        if not has_capability(role, membership.permissions_overrides, capability):
+            raise HTTPException(403, f"Your role in this business doesn't allow this ({capability}).")
+        return business
+
+    return _dep
+
+
+def validate_role(role: str) -> None:
+    if role not in ROLES:
+        raise HTTPException(400, f"Role must be one of: {', '.join(ROLES)}")
