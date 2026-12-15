@@ -3072,3 +3072,238 @@ partitioning.
 
 **Blocked on you:** a verified production backup (§7.7) — needed before
 Phase 2 starts.
+
+## 8. [Multi-Business Upgrade] Phase 2 — Multi-business foundation
+
+Every table `TenantBase` covers (see `app/models/base.py`) got a
+nullable `business_id` column, backfilled onto a single default
+business for any pre-existing install (`backfill_default_business`,
+`app/services/tenancy.py`) so an existing single-shop database upgrades
+in place with zero data loss — never reset, never deleted, matching the
+brief's own "preserve all existing business logic and existing data"
+rule. `get_active_business` (same file) resolves the active business
+from the signed-in user's own memberships plus an `X-Business-Id`
+header/`?business_id=` query param fallback for requests that can't set
+a custom header (file uploads, print links), and is the dependency
+nearly every router now takes in place of nothing.
+
+`Settings` and `QuotationSettings`, previously process-wide singletons,
+became one row per business. `District`/`Taluka`/`Village`,
+`GovtRecordLink`, `Crop`, `Scheme`/`SchemeSubsidyRate` stayed global
+reference data on purpose (government/catalog facts no business should
+fork its own copy of) — see `MULTI_BUSINESS_GUIDE.md` for the full table
+list and the reasoning per table.
+
+Backend: all tests updated to run against a real registered business
+rather than an implicit singleton; full suite green at the time (see
+§9/§10/§11 below for the counts as later phases added to it).
+
+## 9. [Multi-Business Upgrade] Phase 3 — Multi-user and security
+
+`app/services/permissions.py`: 7-role vocabulary (owner, manager,
+accountant, sales_executive, storekeeper, data_entry_operator, plus
+`operator` kept only for pre-Phase-3 memberships), a capability matrix
+(`manage_staff`, `manage_settings`, `view_audit_log`, `void_documents`),
+and `require_permission(capability)` as a drop-in FastAPI dependency.
+Owner always has every capability unconditionally in code, never only
+via the table, so a bad `permissions_overrides` entry can never lock an
+owner out of their own business.
+
+Found and fixed two real, pre-existing cross-tenant bugs while building
+this (not hypothetical — both confirmed, then fixed, then covered by a
+regression test):
+- The old global `GET /auth/users` returned *every* `User` row
+  system-wide with no business filter — any owner of any business could
+  see every other business's staff list.
+- `deactivate_user` flipped a global `User.is_active`, locking someone
+  out of *every* business they belonged to, not just the one being
+  managed.
+
+Both endpoints were removed outright (not patched) in favour of
+business-scoped equivalents in `app/routers/businesses.py` — see
+`USER_ROLES_AND_PERMISSIONS.md`.
+
+New tests: `tests/test_users.py` (rewritten, 11 tests) and
+`tests/test_cross_business_isolation.py` (new, 4 tests) — the latter is
+the brief's own explicit "test cross-business data access and privilege
+escalation" requirement: one owner's account genuinely cannot read
+another business's farmers/members even when it knows the other
+business's id, sends its own id in the URL path while authenticated
+against a different one, or holds a membership in one business that's
+checked for leaking into another.
+
+Live-verified (not just unit-tested): a real two-browser-page Playwright
+run — sign up owner, register a business, generate an invite code from
+Settings, a second account signs up and joins via that code, lands on
+the dashboard with the invited role, and the Settings page's Staff/Audit
+Log cards are confirmed hidden for a role without that capability (by
+screenshot, after an initial test-script assertion gave a false
+positive matching a username substring — not an app bug, see the git
+history for the full story).
+
+Result at the time: **324 passed**, frontend `tsc`/build/lint clean.
+
+## 10. [Multi-Business Upgrade] Phase 4 — Hybrid offline system
+
+Two real, previously-unflagged gaps found and fixed:
+
+- The offline write-outbox (`frontend/src/lib/offlineOutbox.ts`) never
+  captured which business was active when a write was queued, and
+  `syncEngine.ts`'s replay sent no `X-Business-Id` header at all — a
+  write queued while Business A was active could silently replay
+  against whichever business happened to be active once a connection
+  came back, for any account belonging to more than one business.
+  Fixed (`OutboxEntry.businessId`, captured at enqueue time, sent as the
+  replay's own header) and live-verified under the exact "switch
+  business while offline" race it targets: queued a write under
+  Business A, switched the active business to B while still offline,
+  reconnected — the write landed in A, never in B.
+- No durable local *read* cache existed before this phase at all (only
+  react-query's own `localStorage`-persisted query cache, and the
+  write-only outbox) — built `frontend/src/lib/readCache.ts` +
+  `readCacheIndexedDb.ts` (default, web/desktop) +
+  `readCacheSqlite.ts` (native Android via
+  `@capacitor-community/sqlite`, with a graceful IndexedDB fallback if
+  the native plugin can't initialise). Keyed by `${businessId}:${path}`
+  so a cache hit can never cross the business-switch boundary. Wired
+  into `api/client.ts` itself (every GET writes through on success,
+  every GET's offline failure checks the cache first) so every existing
+  page's `useQuery(() => api.get(path))` gets real "view offline" for
+  free, with zero page-level changes. Live-verified: created a farmer
+  online, navigated away, went offline, navigated back — the farmer is
+  still there, no error.
+
+Conflict detection (`app/services/conflict.py`, pre-existing for
+Farmer/Quotation) extended to LandParcel and SchemeFile — the two other
+records most likely to be edited by more than one staff member now that
+Phase 3 made multi-user access real. Needed no frontend page changes:
+the existing generic `withExpectedUpdatedAt` mechanism in `client.ts`
+already appends `?expected_updated_at=` to any PUT whose body carries
+one, so adding the field to the two *Out schemas was enough. Also fixed
+a real display bug found while verifying this: a 409 conflict's body is
+`{message, current}` (an object), so `new Error(body.detail)` rendered
+the literal text "[object Object]" to the user — true for Farmer/
+Quotation already, not new to this change.
+
+Result: **337 passed** (324 + 13 new across this phase's two commits),
+`tsc`/build clean, native Android SQLite path code-reviewed only (no
+device/emulator available in this sandbox to actually run it on).
+
+## 11. [Multi-Business Upgrade] Phase 5 — Existing ERP improvements
+
+Audited §5.1 (farmer/land management), §5.2 (Maharashtra location
+master), §5.5 (GIS), §5.6 (drip design/BOQ) and §5.7 (MahaDBT/PoCRA)
+against the real code before writing anything, per the brief's own "do
+not mark any phase complete based only on code generation." Findings:
+
+- §5.1 fully satisfied already: Aadhaar/Farmer ID fields, a real
+  one-to-many Farmer→LandParcel relationship, a genuinely separate
+  residential village (on Farmer) from land village (on LandParcel),
+  document uploads for 7/12, 8-A, Aadhaar, bank passbook and more, and
+  no scheme-district gating anywhere on ordinary farmer/land routes.
+- §5.2 already satisfied, which corrects an earlier mid-project
+  assumption: the full real Maharashtra location master (36 districts,
+  ~355 talukas, ~44,880 villages, sourced from India's Local Government
+  Directory, `app/seed.py::_seed_locations`) was already seeded and
+  wired into every farmer/land screen *before* this effort's own
+  "skip village-level data" decision was made — that decision had
+  compared against a separately-supplied Excel workbook's deliberately
+  blank taluka/village sheets (blocked government API), not the app's
+  actual database state. Nothing needed building here.
+- §5.5 already satisfied: `app/services/survey_lookup.py` raises a
+  clear "not configured" error (never fabricates geometry) when no
+  provider/API key is set, which is the current state.
+- §5.6: lateral-size rule (`app/services/lateral_rule.py`) confirmed
+  exact match to the ≥2ha-forces-16mm rule. Two real gaps found and
+  *deliberately left open*, by your own decision after being asked
+  rather than guessed at: hydraulic pressure/flow/pump-head
+  calculations (no validated engineering formula to build against) and
+  multiple saved designs per land (an architecture change to a
+  shipped, working "one design per scheme file" behaviour).
+- §5.7: subsidy rates confirmed genuinely area-tiered, not flat
+  (`app/services/quotation_engine.py` — SC/ST 90%, ≤2ha 80%, >2ha 75%,
+  matching the brief's own 80%/75% split exactly), GST rate
+  independently configurable at line-item/document/scheme level. Two
+  small real gaps built: `SchemeFile.portal_reference` (distinct from
+  `application_number`) and a new subsidy-receivable report (see below).
+
+Built: manufacturer master import (174 supplied records, transcribed
+verbatim, nothing invented — `app/data/manufacturer_master.csv` +
+`ManufacturerMasterEntry`), per-GSTIN manufacturer/district
+authorisation (max 2 each, `AuthorizedSchemeDistrict` +
+`ManufacturingCompany.manufacturer_master_id`), the district-based
+scheme-filing restriction using the brief's own exact required message
+(`app/services/district_restriction.py`), and
+`GET /api/reports/subsidy-receivable`.
+
+Live-verified: a real running backend seeds 174 manufacturers + 36
+districts; a full Playwright pass through the real Settings UI (sign
+up, register a business, set a GSTIN, search/authorise a manufacturer,
+authorise a district); a second Playwright pass driving a scheme file
+through presanction → installed → subsidy claimed (₹7,000) → subsidy
+received (₹6,500), confirming the new report page shows ₹7,000 claimed
+/ ₹6,500 received / ₹500 pending, correctly grouped by scheme.
+
+Result: **338 passed** (337 + 1 new), `tsc`/build clean.
+
+## 12. [Multi-Business Upgrade] Phase 6 — Windows and Android platform deliverables
+
+No new application code — an audit of what the brief asks for against
+what already exists, plus one concrete action:
+
+- Windows install/update/uninstall: already fully built
+  (`backend/setup_app.py`/`desktop_app.py`) — a real Start Menu/Desktop
+  shortcut, a Windows "Apps & Features" uninstall registry entry, and
+  an uninstaller that needs no "delete your data?" prompt because there
+  is no local data to decide about (everything lives in the cloud
+  database by design). Confirmed the browser profile directory
+  `_open_app_window` launches into (`%LOCALAPPDATA%\PushkarIrrigation\
+  browser-profile`) is a **fixed, reused path**, not a temp directory —
+  despite a comment calling it "throwaway" — so Phase 4's IndexedDB
+  read-cache and offline outbox genuinely persist across launches on
+  Windows, not only in this sandbox's own testing.
+- Triggered a fresh Windows build from `main` via
+  `build-windows.yml` (workflow_dispatch) to confirm it still builds
+  clean after all of Phases 2–5's backend/frontend changes — completed
+  successfully (run id 49612277511).
+- Android signing: asked rather than silently changed. The existing
+  Android CI build is a deliberate, pre-existing, documented decision
+  (debug-signed, to avoid a Play Store developer account) — a real
+  release keystore is a one-way decision (lost or leaked, it breaks
+  every future update's signature continuity), so this needed your
+  call, not mine. Decision: **keep the debug build for now.**
+- Safe-area CSS, camera/file-upload wiring (`ScanBillPanel.tsx`), and
+  responsive tablet/mobile layouts confirmed already present (Effort
+  A's own Phase 8) rather than re-built.
+- Android background sync while the app is fully backgrounded/killed:
+  confirmed NOT built (`syncEngine.ts`'s `startSyncEngine` only runs
+  while the JS context is alive — reconnect events, a periodic
+  interval, and app-reopen, never a true OS-level background task).
+  Deliberately not built this round: a native background-task
+  integration can't be verified without a real Android device, and
+  getting it wrong (battery-optimisation interaction, OS throttling)
+  risks a worse regression than the honestly-documented current
+  behaviour of "syncs promptly whenever the app is open."
+- Real-device install/upgrade/data-preservation testing (both
+  platforms): **not possible from this sandbox** — no Windows machine,
+  no Android device or emulator. Flagged, not fabricated.
+
+## 13. What Phase 7 inherits
+
+**Ready:** 338 backend tests, clean frontend build, a working Windows
+installer build and a working (debug) Android build, this whole
+document as the evidence trail for Phases 1–6.
+
+**Still blocked on you, unchanged since §7.7:** a verified production
+database backup — §7.2's own "mandatory blocker." No schema change
+should reach production without it. Also unresolved: pushing the
+existing `v1.1.0` tag, deleting the two orphaned branches
+(`claude-diag-presplash`, `claude-diag-kotlinfix`), and the "Solapur
+South" location-data question — none of these are things this session
+can do on its own.
+
+**Cannot be done from this sandbox at all:** anything requiring a real
+Windows PC or Android device/emulator (install/upgrade/uninstall
+testing, battery/background-task behaviour, multi-device simultaneous-
+user testing in the physical sense) or a live production database
+connection (backup, restore-test, migration).
