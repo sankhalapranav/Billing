@@ -10,7 +10,8 @@ import math
 from dataclasses import dataclass, field
 
 from shapely.affinity import rotate, translate
-from shapely.geometry import LineString, MultiLineString, Polygon
+from shapely.geometry import LineString, MultiLineString, Point, Polygon
+from shapely.ops import nearest_points
 
 MIN_LATERAL_LENGTH_M = 1.0
 
@@ -165,6 +166,40 @@ def generate_design(
         estimated_drippers=estimated_drippers,
         area_m2=round(area_m2, 2),
     )
+
+
+def route_mainline(
+    water_source_xy: tuple[float, float],
+    submains: list[GeneratedLateral],
+    laterals: list[GeneratedLateral],
+) -> list[GeneratedLateral]:
+    """Connect the water source to the network it needs to feed, in the
+    SAME unrotated metric frame as `submains`/`laterals` (i.e. the points
+    already rotated back to storage orientation -- see generate_design()).
+
+    This is deliberately the simplest honest model, not a pipe-network
+    optimisation: one straight segment from the water source to the
+    nearest point on each submain (a spoke-and-hub layout), falling back
+    to the nearest point on the nearest lateral when there are no
+    submains at all (submain_count=0). It is real, measured geometry --
+    not a decorative placeholder -- but it is NOT a routed/avoided path
+    and carries no claim about pipe size, pressure, or hydraulic
+    feasibility; see HYDRAULIC_ENGINEERING_REQUIREMENTS.md for what a
+    verified hydraulic design still needs on top of this.
+    """
+    source = Point(water_source_xy)
+    targets = submains if submains else laterals[:1]  # one segment is enough to anchor the network when there's no submain to reach each row individually
+    mainlines: list[GeneratedLateral] = []
+    for target in targets:
+        if len(target.points) < 2:
+            continue
+        line = LineString(target.points)
+        nearest_on_line, _ = nearest_points(line, source)
+        segment = LineString([water_source_xy, (nearest_on_line.x, nearest_on_line.y)])
+        if segment.length <= 0:
+            continue
+        mainlines.append(GeneratedLateral(points=list(segment.coords), length_m=round(segment.length, 2)))
+    return mainlines
 
 
 def rectangle_from_corners(width_m: float, height_m: float) -> list[tuple[float, float]]:

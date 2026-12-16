@@ -18,7 +18,7 @@ from app.models import (
 )
 from app.schemas import DesignComponentIn, DesignComponentOut, DesignIn, DesignOut
 from app.services import geometry
-from app.services.design_engine import generate_design
+from app.services.design_engine import generate_design, route_mainline
 from app.services.tenancy import get_active_business
 
 router = APIRouter(prefix="/api", tags=["designs"])
@@ -55,6 +55,10 @@ def get_design(design_id: int, db: Session = Depends(get_db), business: Business
         "status": design.status,
         "estimated_plants": design.estimated_plants,
         "estimated_drippers": design.estimated_drippers,
+        "water_source_type": design.water_source_type,
+        "water_source_x_m": design.water_source_x_m,
+        "water_source_y_m": design.water_source_y_m,
+        "water_source_set": design.water_source_set,
         "laterals": [
             {"points": json.loads(ln.geometry_json), "length_m": ln.length_m}
             for ln in lines
@@ -64,6 +68,11 @@ def get_design(design_id: int, db: Session = Depends(get_db), business: Business
             {"points": json.loads(ln.geometry_json), "length_m": ln.length_m}
             for ln in lines
             if ln.line_type == "submain"
+        ],
+        "mainlines": [
+            {"points": json.loads(ln.geometry_json), "length_m": ln.length_m}
+            for ln in lines
+            if ln.line_type.startswith("mainline")
         ],
         "components": components,
     }
@@ -190,6 +199,17 @@ def generate(design_id: int, db: Session = Depends(get_db), business: Business =
         submain_count=design.submain_count,
     )
 
+    # Mainline: a straight, measured connection from the water source to
+    # the network -- see route_mainline()'s own docstring for exactly what
+    # this is (and isn't). Only drawn once an operator has actually placed
+    # a source; never defaults to (0, 0), which is a real point in this
+    # local metric frame, not "no source."
+    mainlines = (
+        route_mainline((design.water_source_x_m, design.water_source_y_m), result.submains, result.laterals)
+        if design.water_source_set
+        else []
+    )
+
     db.query(DesignLine).filter(DesignLine.design_id == design.id).delete()
     for lat in result.laterals:
         db.add(
@@ -209,6 +229,15 @@ def generate(design_id: int, db: Session = Depends(get_db), business: Business =
                 length_m=sm.length_m,
             )
         )
+    for ml in mainlines:
+        db.add(
+            DesignLine(
+                design_id=design.id,
+                line_type="mainline1",
+                geometry_json=json.dumps(ml.points),
+                length_m=ml.length_m,
+            )
+        )
     design.orientation_angle_deg = result.orientation_angle_deg
     design.estimated_plants = result.estimated_plants
     design.estimated_drippers = result.estimated_drippers
@@ -225,9 +254,12 @@ def generate(design_id: int, db: Session = Depends(get_db), business: Business =
         "takeoff_count": result.takeoff_count,
         "lateral_count": len(result.laterals),
         "submain_count": len(result.submains),
+        "mainline_count": len(mainlines),
+        "total_mainline_length_m": round(sum(ml.length_m for ml in mainlines), 2),
         "orientation_angle_deg": result.orientation_angle_deg,
         "laterals": [{"points": lt.points, "length_m": lt.length_m} for lt in result.laterals],
         "submains": [{"points": sm.points, "length_m": sm.length_m} for sm in result.submains],
+        "mainlines": [{"points": ml.points, "length_m": ml.length_m} for ml in mainlines],
     }
 
 
@@ -246,6 +278,7 @@ def print_design(design_id: int, db: Session = Depends(get_db), business: Busine
     lines = db.query(DesignLine).filter(DesignLine.design_id == design_id).all()
     laterals = [ln for ln in lines if ln.line_type == "lateral"]
     submains = [ln for ln in lines if ln.line_type == "submain"]
+    mainlines = [ln for ln in lines if ln.line_type.startswith("mainline")]
 
     all_points = [pt for ln in lines for pt in json.loads(ln.geometry_json)]
     if all_points:
@@ -263,13 +296,14 @@ def print_design(design_id: int, db: Session = Depends(get_db), business: Busine
     else:
         view_box = "0 0 100 100"
 
-    def polyline(points, color, dash=""):
+    def polyline(points, color, dash="", width=0.6):
         pts = " ".join(f"{x},{y}" for x, y in points)
         dash_attr = f' stroke-dasharray="{dash}"' if dash else ""
-        return f'<polyline points="{pts}" fill="none" stroke="{color}" stroke-width="0.6"{dash_attr} />'
+        return f'<polyline points="{pts}" fill="none" stroke="{color}" stroke-width="{width}"{dash_attr} />'
 
     lateral_svg = "".join(polyline(json.loads(ln.geometry_json), "#0a9f7c") for ln in laterals)
     submain_svg = "".join(polyline(json.loads(ln.geometry_json), "#14302c", dash="2,1.5") for ln in submains)
+    mainline_svg = "".join(polyline(json.loads(ln.geometry_json), "#1d6fd6", width=1.1) for ln in mainlines)
 
     corners_note = ""
     if parcel:
@@ -299,17 +333,20 @@ def print_design(design_id: int, db: Session = Depends(get_db), business: Busine
   <g transform="scale(1,-1)">
     {lateral_svg}
     {submain_svg}
+    {mainline_svg}
   </g>
 </svg>
 <div class="legend" style="font-size:11px;">
   <span style="background:#0a9f7c;"></span> Lateral &nbsp;&nbsp;
-  <span style="background:#14302c;"></span> Submain (dashed)
+  <span style="background:#14302c;"></span> Submain (dashed) &nbsp;&nbsp;
+  {"<span style='background:#1d6fd6;'></span> Main line &nbsp;&nbsp;" if mainlines else ""}
 </div>
 <div style="font-size:11px; margin-top:8px;">
   <b>Field corners (as marked on the map):</b>
   <ul>{corners_note}</ul>
   <p>Total lateral length: {sum(l.length_m for l in laterals):.1f} m ·
-     Laterals: {len(laterals)} · Submains: {len(submains)}</p>
+     Laterals: {len(laterals)} · Submains: {len(submains)}
+     {f"&middot; Main line: {sum(l.length_m for l in mainlines):.1f} m" if mainlines else ""}</p>
   <p style="color:#888;">North arrow, dimension callouts and a fixed print scale bar are drawn to the
   design's own local metric frame — see DESIGN_ENGINE.md for how this geometry is derived from the
   marked field corners.</p>

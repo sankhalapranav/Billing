@@ -24,8 +24,11 @@ interface GenerateResult {
   estimated_drippers: number;
   lateral_count: number;
   submain_count: number;
+  mainline_count?: number;
+  total_mainline_length_m?: number;
   laterals: DesignLine[];
   submains: DesignLine[];
+  mainlines?: DesignLine[];
 }
 
 // Toolbar entries -- the reference app's own component palette for
@@ -69,6 +72,17 @@ export function DesignPanel({
   const [result, setResult] = useState<GenerateResult | null>(null);
   const [components, setComponents] = useState<DesignComponent[]>([]);
   const [placingType, setPlacingType] = useState<string | null>(null);
+  // The water source's own position isn't a DesignComponent (it's a
+  // dedicated field on Design itself, consumed by the backend's
+  // route_mainline() -- see designs.py::generate()) -- but it's placed on
+  // this same canvas, the same click-to-place way as a component.
+  // water_source_x_m/y_m default to (0, 0), a real point in this frame,
+  // not "unset" -- waterSourceSet is the only honest "has anyone actually
+  // placed one" signal (see Design.water_source_set's own comment).
+  const [waterSourceSet, setWaterSourceSet] = useState(false);
+  const [waterSourceX, setWaterSourceX] = useState(0);
+  const [waterSourceY, setWaterSourceY] = useState(0);
+  const [placingWaterSource, setPlacingWaterSource] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -106,9 +120,18 @@ export function DesignPanel({
   useEffect(() => {
     if (!designId || designId === justGeneratedIdRef.current) return;
     api
-      .get<{ status: string; laterals: DesignLine[]; submains: DesignLine[]; components: DesignComponent[]; estimated_plants: number | null; estimated_drippers: number | null }>(
-        `/api/designs/${designId}`
-      )
+      .get<{
+        status: string;
+        laterals: DesignLine[];
+        submains: DesignLine[];
+        mainlines: DesignLine[];
+        components: DesignComponent[];
+        estimated_plants: number | null;
+        estimated_drippers: number | null;
+        water_source_set: boolean;
+        water_source_x_m: number;
+        water_source_y_m: number;
+      }>(`/api/designs/${designId}`)
       .then((d) => {
         if (d.laterals.length || d.submains.length) {
           setResult({
@@ -118,12 +141,18 @@ export function DesignPanel({
             estimated_drippers: d.estimated_drippers || 0,
             lateral_count: d.laterals.length,
             submain_count: d.submains.length,
+            mainline_count: d.mainlines.length,
+            total_mainline_length_m: d.mainlines.reduce((sum, m) => sum + m.length_m, 0),
             laterals: d.laterals,
             submains: d.submains,
+            mainlines: d.mainlines,
           });
         }
         setComponents(d.components || []);
         setDesignStatus(d.status);
+        setWaterSourceSet(d.water_source_set);
+        setWaterSourceX(d.water_source_x_m);
+        setWaterSourceY(d.water_source_y_m);
       })
       .catch(() => undefined);
   }, [designId]);
@@ -144,6 +173,9 @@ export function DesignPanel({
         // as `error` below), rather than this quietly generating against
         // the whole field.
         design_selection_polygon_id: selectionPolygonId === "" ? null : selectionPolygonId,
+        water_source_set: waterSourceSet,
+        water_source_x_m: waterSourceX,
+        water_source_y_m: waterSourceY,
       });
       id = design.id;
       // Must be set BEFORE onDesignCreated below: that call changes the
@@ -188,7 +220,13 @@ export function DesignPanel({
 
   const bounds =
     result && [...result.laterals, ...result.submains].length
-      ? computeBounds([...result.laterals, ...result.submains].flatMap((l) => l.points))
+      ? computeBounds([
+          ...[...result.laterals, ...result.submains, ...(result.mainlines || [])].flatMap((l) => l.points),
+          // The water source often sits outside the field itself -- include
+          // it so the canvas/viewBox actually extends to show it (and so
+          // screenToModel's click math stays correct while it's visible).
+          ...(waterSourceSet ? [[waterSourceX, waterSourceY] as [number, number]] : []),
+        ])
       : null;
 
   function screenToModel(clientX: number, clientY: number): [number, number] | null {
@@ -206,6 +244,21 @@ export function DesignPanel({
   }
 
   async function handleCanvasClick(e: React.MouseEvent<SVGSVGElement>) {
+    if (placingWaterSource) {
+      const model = screenToModel(e.clientX, e.clientY);
+      if (!model) return;
+      setWaterSourceX(model[0]);
+      setWaterSourceY(model[1]);
+      setWaterSourceSet(true);
+      setPlacingWaterSource(false);
+      // Not persisted here -- the next "Generate Design" click sends it
+      // along with every other setting (orientation, submain count, ...),
+      // same as changing any of those fields does. Until then this is
+      // just a preview marker, same as a component is before its own POST
+      // below -- except a component DOES save immediately; keeping the
+      // two consistent isn't worth a second effect-ordering hazard here.
+      return;
+    }
     if (!placingType || !designId) return;
     const model = screenToModel(e.clientX, e.clientY);
     if (!model) return;
@@ -331,6 +384,12 @@ export function DesignPanel({
             <MiniStat label={t("design.estimatedPlants")} value={result.estimated_plants} />
             <MiniStat label={t("design.drippers")} value={result.estimated_drippers} />
             <MiniStat label="Laterals" value={result.lateral_count} />
+            {waterSourceSet && (
+              <MiniStat
+                label={t("design.mainlineLength")}
+                value={result.mainline_count ? `${(result.total_mainline_length_m || 0).toFixed(0)} m` : t("design.mainlineNotYetGenerated")}
+              />
+            )}
           </div>
 
           {designId && (
@@ -351,7 +410,23 @@ export function DesignPanel({
                   {t(ct.labelKey)}
                 </button>
               ))}
-              {placingType && (
+              <button
+                type="button"
+                className="pk-btn secondary"
+                style={{
+                  borderColor: "#1d6fd6",
+                  color: placingWaterSource ? "#fff" : "#1d6fd6",
+                  background: placingWaterSource ? "#1d6fd6" : "transparent",
+                }}
+                onClick={() => {
+                  setPlacingType(null);
+                  setPlacingWaterSource((cur) => !cur);
+                }}
+              >
+                <b style={{ marginRight: 6 }}>W</b>
+                {t(waterSourceSet ? "design.moveWaterSource" : "design.placeWaterSource")}
+              </button>
+              {(placingType || placingWaterSource) && (
                 <span style={{ fontSize: 12, color: "var(--pk-text-muted)", alignSelf: "center" }}>
                   {t("design.clickToPlace")}
                 </span>
@@ -369,7 +444,7 @@ export function DesignPanel({
                 background: "var(--pk-card)",
                 border: "1px solid var(--pk-border)",
                 borderRadius: "var(--pk-radius)",
-                cursor: placingType ? "crosshair" : "default",
+                cursor: placingType || placingWaterSource ? "crosshair" : "default",
                 touchAction: "none",
                 userSelect: "none",
               }}
@@ -397,6 +472,21 @@ export function DesignPanel({
                     strokeWidth={bounds.width / 150}
                   />
                 ))}
+                {(result.mainlines || []).map((l, i) => (
+                  <polyline
+                    key={"ml" + i}
+                    points={l.points.map((p) => p.join(",")).join(" ")}
+                    fill="none"
+                    stroke="#1d6fd6"
+                    strokeWidth={bounds.width / 110}
+                  />
+                ))}
+                {waterSourceSet && (
+                  <g transform={`translate(${waterSourceX}, ${waterSourceY})`}>
+                    <circle r={Math.max(bounds.width / 80, 0.7)} fill="#fff" stroke="#1d6fd6" strokeWidth={bounds.width / 300} />
+                    <circle r={Math.max(bounds.width / 220, 0.25)} fill="#1d6fd6" />
+                  </g>
+                )}
                 {components.map((c) => {
                   const def = COMPONENT_TYPES.find((ct) => ct.type === c.component_type);
                   const r = Math.max(bounds.width / 90, 0.6);
@@ -428,6 +518,13 @@ export function DesignPanel({
                 })}
               </g>
             </svg>
+          )}
+
+          {bounds && (result.mainlines || []).length > 0 && (
+            <div style={{ fontSize: 11.5, color: "var(--pk-text-muted)", margin: "4px 0 0" }}>
+              <span style={{ display: "inline-block", width: 14, height: 3, background: "#1d6fd6", marginRight: 4, verticalAlign: "middle" }} />
+              {t("design.mainlineLegend")}
+            </div>
           )}
 
           {selected && (

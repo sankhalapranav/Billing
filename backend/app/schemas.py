@@ -422,6 +422,7 @@ class DesignIn(BaseModel):
     water_source_type: str = "well"
     water_source_x_m: float = 0.0
     water_source_y_m: float = 0.0
+    water_source_set: bool = False
     scale_cm_to_m: float = 10.0
     submain_count: int = 1
     submain_direction: str = "vertical"

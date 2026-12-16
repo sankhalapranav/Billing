@@ -190,6 +190,10 @@ def use_calculated(file_id: int, db: Session = Depends(get_db), business: Busine
     lines = db.query(DesignLine).filter(DesignLine.design_id == design.id).all()
     laterals = [ln for ln in lines if ln.line_type == "lateral"]
     submains = [ln for ln in lines if ln.line_type == "submain"]
+    # "mainline1" today, but matched by prefix since a real network can
+    # have more than one trunk run (mainline2, ...) -- see DesignLine's
+    # own line_type comment.
+    mainlines = [ln for ln in lines if ln.line_type.startswith("mainline")]
 
     result = DesignResult(
         orientation_angle_deg=design.orientation_angle_deg,
@@ -199,7 +203,7 @@ def use_calculated(file_id: int, db: Session = Depends(get_db), business: Busine
     suggestions = suggest_boq_lines(
         result,
         submain_length_m=sum(ln.length_m for ln in submains),
-        mainline_length_m=0.0,
+        mainline_length_m=sum(ln.length_m for ln in mainlines),
         control_valve_count=max(1, design.submain_count),
         flush_valve_count=max(1, design.submain_count),
     )

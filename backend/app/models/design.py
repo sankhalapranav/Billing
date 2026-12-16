@@ -1,4 +1,4 @@
-from sqlalchemy import Float, ForeignKey, Integer, String
+from sqlalchemy import Boolean, Float, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import TimestampedBase
@@ -22,6 +22,14 @@ class Design(TimestampedBase):
     water_source_type: Mapped[str] = mapped_column(String, default="well")
     water_source_x_m: Mapped[float] = mapped_column(Float, default=0.0)
     water_source_y_m: Mapped[float] = mapped_column(Float, default=0.0)
+    # water_source_x_m/y_m default to (0, 0), which is a real point in the
+    # design's own local metric frame (not "unset") -- without a separate
+    # flag, /generate couldn't tell "the operator placed the source right
+    # at the origin" apart from "nobody has placed one yet," and would
+    # either draw a bogus mainline to (0,0) for every design or never draw
+    # one at all. This is the only source of truth for "has a water source
+    # actually been placed."
+    water_source_set: Mapped[bool] = mapped_column(Boolean, default=False)
     scale_cm_to_m: Mapped[float] = mapped_column(Float, default=10.0)
     submain_count: Mapped[int] = mapped_column(Integer, default=1)
     submain_direction: Mapped[str] = mapped_column(String, default="vertical")
