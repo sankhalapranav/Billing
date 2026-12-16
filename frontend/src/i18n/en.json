@@ -1,6 +1,4 @@
 {
-  "app.title": "Pushkar Irrigation",
-  "app.subtitle": "Drip Design & Farmer Management",
   "app.version": "Version 1.0",
   "nav.farmersDirectory": "Farmer List",
   "nav.farmerLedger": "Farmer Account",
@@ -234,6 +232,8 @@
   "nav.suppliers": "Suppliers",
   "nav.reports": "Reports",
   "nav.settings": "Settings",
+  "nav.myProfile": "My Profile",
+  "nav.companyProfile": "Company Profile",
   "nav.syncStatus": "Sync Status",
   "nav.dashboard": "Dashboard",
   "nav.group.filing": "Farmer Filing & Schemes",

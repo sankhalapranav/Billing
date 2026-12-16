@@ -32,6 +32,8 @@ import Products from "./pages/Products";
 import Suppliers from "./pages/Suppliers";
 import Reports from "./pages/Reports";
 import Settings from "./pages/Settings";
+import MyProfile from "./pages/MyProfile";
+import CompanyProfile from "./pages/CompanyProfile";
 import ManufacturerRequestsAdmin from "./pages/ManufacturerRequestsAdmin";
 import ManufacturerMasterList from "./pages/ManufacturerMasterList";
 import SyncStatus from "./pages/SyncStatus";
@@ -139,6 +141,8 @@ export default function App() {
               <Route path="/suppliers" element={<Suppliers />} />
               <Route path="/reports" element={<Reports />} />
               <Route path="/settings" element={<Settings />} />
+              <Route path="/my-profile" element={<MyProfile />} />
+              <Route path="/company-profile" element={<CompanyProfile />} />
               <Route path="/manufacturer-requests-admin" element={<ManufacturerRequestsAdmin />} />
               <Route path="/manufacturer-master" element={<ManufacturerMasterList />} />
               <Route path="/sync-status" element={<SyncStatus />} />

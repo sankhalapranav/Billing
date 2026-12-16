@@ -12,6 +12,7 @@ export type AuthUser = {
   username: string;
   name: string;
   role: string;
+  photo_path?: string | null;
   has_default_password?: boolean;
   // App-wide, cross-business reviewer for the manufacturer-request queue
   // (/manufacturer-requests) -- never set via any API, purely informs
@@ -31,6 +32,12 @@ type AuthState = {
   register: (username: string, name: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
+  // Bumped on every refresh() -- the header avatar and My Profile's own
+  // preview are two separate <img> elements with the same src, so
+  // neither notices a just-uploaded/removed photo (same URL, browser
+  // keeps showing what it already rendered) without this in the query
+  // string to force it to actually re-fetch.
+  photoVersion: number;
 };
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -38,11 +45,13 @@ const AuthContext = createContext<AuthState | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [photoVersion, setPhotoVersion] = useState(0);
 
   async function refresh() {
     try {
       const me = await api.get<AuthUser>("/api/auth/me");
       setUser(me);
+      setPhotoVersion((v) => v + 1);
     } catch {
       setUser(null);
     } finally {
@@ -87,7 +96,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryClient.clear();
   }
 
-  return <AuthContext.Provider value={{ user, loading, login, register, logout, refresh }}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={{ user, loading, login, register, logout, refresh, photoVersion }}>
+      {children}
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth(): AuthState {

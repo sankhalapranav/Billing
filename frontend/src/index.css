@@ -392,6 +392,115 @@ textarea:focus-visible, [tabindex]:focus-visible {
 
 .pk-user-name { font-size: 12px; color: var(--pk-text-muted); font-weight: 550; }
 
+.pk-user-avatar-img {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+/* The application's own name/subtitle on the left of the topbar (see
+   branding.ts) -- a business's own shop/company name is the chip on the
+   right (.pk-profile-trigger), never this. Hidden on phone widths, where
+   the sidebar drawer's brand row already covers it (see the max-width:
+   860px block below). */
+.pk-topbar-brand {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-right: 14px;
+  margin-right: 4px;
+  border-right: 1px solid var(--pk-border);
+  flex-shrink: 0;
+}
+.pk-topbar-brand-name { font-size: 14px; font-weight: 650; color: var(--pk-teal); line-height: 1.2; }
+.pk-topbar-brand-subtitle {
+  font-size: 10.5px;
+  color: var(--pk-text-muted);
+  white-space: nowrap;
+}
+
+.pk-profile-menu { position: relative; }
+
+.pk-profile-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px 4px 4px;
+  border: 1px solid transparent;
+  border-radius: var(--pk-radius-sm);
+  background: transparent;
+  cursor: pointer;
+}
+.pk-profile-trigger:hover { background: var(--pk-slate-light); border-color: var(--pk-border); }
+
+.pk-profile-trigger-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+.pk-profile-company {
+  font-size: 11px;
+  color: var(--pk-text-muted);
+  max-width: 140px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pk-profile-company-logo {
+  height: 22px;
+  max-width: 50px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.pk-profile-chevron { color: var(--pk-text-muted); flex-shrink: 0; }
+
+.pk-profile-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 220px;
+  background: var(--pk-card);
+  border: 1px solid var(--pk-border);
+  border-radius: var(--pk-radius);
+  box-shadow: var(--pk-shadow-lg);
+  padding: 6px;
+  z-index: 50;
+}
+
+.pk-profile-panel-header {
+  padding: 8px 10px 10px;
+  border-bottom: 1px solid var(--pk-border);
+  margin-bottom: 6px;
+}
+.pk-profile-panel-name { font-size: 13px; font-weight: 650; color: var(--pk-text); }
+.pk-profile-panel-role { font-size: 11px; color: var(--pk-text-muted); text-transform: capitalize; }
+
+.pk-profile-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border: none;
+  background: transparent;
+  border-radius: var(--pk-radius-sm);
+  font-size: 13px;
+  color: var(--pk-text);
+  text-align: left;
+  cursor: pointer;
+}
+.pk-profile-item:hover { background: var(--pk-slate-light); }
+.pk-profile-item svg { flex-shrink: 0; color: var(--pk-text-muted); }
+.pk-profile-item.danger { color: var(--pk-danger); }
+.pk-profile-item.danger svg { color: var(--pk-danger); }
+
+.pk-profile-divider { height: 1px; background: var(--pk-border); margin: 6px 2px; }
+
 /* Desktop "collapsed" = a 68px icon-only rail (PART 4.5's own explicit
    figure for it), not the sidebar vanishing outright -- navigation stays
    one click away instead of needing the hamburger again first. Phone
@@ -515,6 +624,12 @@ body.pk-sidebar-collapsed .pk-nav-group-children { display: none; }
   .pk-user-chip { order: 4; margin-left: 0; }
   .pk-user-chip .pk-btn.secondary { padding: 7px 12px; font-size: 11.5px; }
   .pk-user-name { display: none; }
+  /* Redundant with the sidebar drawer's own brand row on a screen this
+     narrow -- dropping it keeps the title/language/profile cluster on
+     one row instead of wrapping. */
+  .pk-topbar-brand { display: none; }
+  .pk-profile-company { display: none; }
+  .pk-profile-panel { right: -8px; }
   /* Pushed onto its own full-width row below the title/language/user
      cluster above, rather than squeezed in between them (or, on a page
      with a longer title, pushed down onto its own line anyway only

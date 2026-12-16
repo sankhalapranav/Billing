@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, UploadFile
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -13,6 +13,7 @@ from app.services.auth import (
     hash_password,
     verify_password,
 )
+from app.services.image_validation import validate_and_read_image
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -49,6 +50,7 @@ def _me_out(user: User, token: str | None = None) -> MeOut:
         name=user.name,
         role=user.role,
         is_active=user.is_active,
+        photo_path=user.photo_path,
         has_default_password=has_default_password(user),
         is_superadmin=user.is_superadmin,
         token=token,
@@ -119,6 +121,44 @@ def change_password(payload: ChangePasswordIn, current: User = Depends(current_u
     user.password_hash = hash_password(payload.new_password)
     db.commit()
     return {"ok": True}
+
+
+@router.get("/me/photo")
+def get_my_photo(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Serves the signed-in user's own profile photo bytes -- same
+    stored-in-the-database pattern as Settings.logo_data (see that
+    model's comment for why), used by the header/profile dropdown."""
+    current = db.get(User, user.id)
+    if not current.photo_data:
+        raise HTTPException(404, "No photo uploaded")
+    return Response(content=current.photo_data, media_type=current.photo_content_type or "application/octet-stream")
+
+
+@router.post("/me/photo", response_model=MeOut)
+def upload_my_photo(file: UploadFile, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Replaces the signed-in user's own profile photo -- a user only
+    ever has one, just like a shop's logo (app/routers/settings.py)."""
+    suffix = "." + file.filename.rsplit(".", 1)[-1].lower() if file.filename and "." in file.filename else ""
+    data = validate_and_read_image(file, what="Photo")
+
+    current = db.get(User, user.id)
+    current.photo_path = f"user_photo{suffix}"
+    current.photo_data = data
+    current.photo_content_type = file.content_type
+    db.commit()
+    db.refresh(current)
+    return _me_out(current)
+
+
+@router.delete("/me/photo", response_model=MeOut)
+def remove_my_photo(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    current = db.get(User, user.id)
+    current.photo_path = None
+    current.photo_data = None
+    current.photo_content_type = None
+    db.commit()
+    db.refresh(current)
+    return _me_out(current)
 
 
 #  Staff management (create account, list, activate/deactivate) used to

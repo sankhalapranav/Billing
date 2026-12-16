@@ -841,6 +841,8 @@ class SettingsOut(ORMModel):
     mobile: str | None
     address: str | None
     gstin: str | None
+    email: str | None
+    proprietor_name: str | None
     logo_path: str | None
     default_cgst_pct: float
     default_sgst_pct: float
@@ -867,6 +869,8 @@ class SettingsIn(BaseModel):
     mobile: str | None = None
     address: str | None = None
     gstin: str | None = None
+    email: str | None = None
+    proprietor_name: str | None = None
     default_cgst_pct: float | None = None
     default_sgst_pct: float | None = None
     fy_start_month: int | None = None
@@ -926,6 +930,7 @@ class UserOut(ORMModel):
     name: str
     role: str
     is_active: bool
+    photo_path: str | None = None
 
 
 class MeOut(UserOut):

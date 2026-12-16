@@ -11,6 +11,13 @@ class Settings(TenantBase):
     mobile: Mapped[str | None] = mapped_column(String, nullable=True)
     address: Mapped[str | None] = mapped_column(String, nullable=True)
     gstin: Mapped[str | None] = mapped_column(String, nullable=True)
+    email: Mapped[str | None] = mapped_column(String, nullable=True)
+    # The shop owner's own name, printed on the Company Profile screen and
+    # wherever a document's header wants it -- separate from
+    # Business.owner_name (set once at business registration, see
+    # models/business.py's own docstring on why operational/document
+    # fields live here instead of there, not on Business).
+    proprietor_name: Mapped[str | None] = mapped_column(String, nullable=True)
     # logo_path now holds just the original filename (display only, e.g.
     # "shop_logo.png") -- the actual bytes live in logo_data. Stored in
     # the database rather than as a file on disk so the logo survives the

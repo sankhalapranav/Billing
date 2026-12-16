@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
+import { APP_NAME } from "../branding";
 import { useAuth } from "../auth/AuthContext";
 import { useBusiness } from "../business/BusinessContext";
 import { hasCapability } from "../business/permissions";
@@ -230,7 +231,7 @@ export default function Settings() {
       <div className="pk-card">
         <div className="pk-card-title">Phone App</div>
         <p style={{ fontSize: 12.5, color: "var(--pk-text-muted)", marginTop: -4, marginBottom: 0 }}>
-          Install the Pushkar Irrigation Android app on your phone and sign in with the same username and
+          Install the {APP_NAME} Android app on your phone and sign in with the same username and
           password you use here. No setup or WiFi connection needed -- farmers, quotations, invoices and stock
           are shared automatically between this computer and the phone.
         </p>

@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String
+from sqlalchemy import Boolean, DateTime, ForeignKey, LargeBinary, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import TimestampedBase
@@ -20,6 +20,15 @@ class User(TimestampedBase):
     # one business. Never settable through any API; only ever set here,
     # in the database, by whoever operates this installation.
     is_superadmin: Mapped[bool] = mapped_column(Boolean, default=False)
+    # The signed-in user's own profile photo -- same "bytes in the
+    # database, not a file on disk" pattern as Settings.logo_data (see
+    # its own comment for why: the cloud deployment's filesystem is wiped
+    # on every restart/redeploy). Shown in the header/profile dropdown;
+    # falls back to the user's initials when absent, never a broken
+    # image or someone else's photo.
+    photo_path: Mapped[str | None] = mapped_column(String, nullable=True)
+    photo_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    photo_content_type: Mapped[str | None] = mapped_column(String, nullable=True)
 
 
 class UserSession(TimestampedBase):

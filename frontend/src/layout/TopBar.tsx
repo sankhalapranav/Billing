@@ -1,9 +1,11 @@
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useState } from "react";
-import { Menu, Home, Search, LogOut, Building2 } from "lucide-react";
+import { Menu, Home, Search, Building2 } from "lucide-react";
 import { useAuth } from "../auth/AuthContext";
 import { useBusiness } from "../business/BusinessContext";
+import { ProfileDropdown } from "./ProfileDropdown";
+import { APP_NAME, APP_SUBTITLE } from "../branding";
 
 // Maps the current route to a page title + English subtitle, the same
 // "title + small subtitle" pattern the reference app's own top bar uses
@@ -39,6 +41,8 @@ const PAGE_TITLES: Record<string, [string, string]> = {
   "/products": ["nav.products", "Products"],
   "/reports": ["nav.reports", "Reports"],
   "/settings": ["nav.settings", "Settings"],
+  "/my-profile": ["nav.myProfile", "My Profile"],
+  "/company-profile": ["nav.companyProfile", "Company Profile"],
   "/search": ["common.search", "Search"],
 };
 
@@ -61,7 +65,7 @@ export function TopBar() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const { businesses, activeBusiness, switchBusiness } = useBusiness();
   const [query, setQuery] = useState("");
 
@@ -89,6 +93,14 @@ export function TopBar() {
       <button type="button" className="pk-topbar-icon-btn pk-topbar-home-btn" aria-label="Home" onClick={() => navigate("/")}>
         <Home size={17} />
       </button>
+      {/* The application's own identity -- "Irrigo ERP", never a
+          business's shop/company name (that's the chip on the right,
+          below) -- hidden on phone widths (see index.css) where the
+          sidebar drawer already carries the same brand. */}
+      <div className="pk-topbar-brand">
+        <span className="pk-topbar-brand-name">{APP_NAME}</span>
+        <span className="pk-topbar-brand-subtitle">{APP_SUBTITLE}</span>
+      </div>
       <div className="pk-topbar-title">
         <span className="main">{t(titleKey)}</span>
         {titleSub && <span className="sub">{titleSub}</span>}
@@ -157,21 +169,7 @@ export function TopBar() {
           >
             <Building2 size={16} />
           </button>
-          <span className="pk-user-avatar" aria-hidden="true">
-            {user.name.trim().charAt(0).toUpperCase() || "?"}
-          </span>
-          <span className="pk-user-name">{user.name}</span>
-          <button
-            className="pk-btn secondary"
-            type="button"
-            onClick={async () => {
-              await logout();
-              navigate("/login", { replace: true });
-            }}
-          >
-            <LogOut size={14} style={{ marginRight: 6, verticalAlign: -2 }} />
-            Logout
-          </button>
+          <ProfileDropdown />
         </div>
       )}
     </header>

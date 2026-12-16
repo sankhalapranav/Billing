@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
+import { APP_NAME, APP_SUBTITLE } from "../branding";
 
 export default function Login() {
   const { login, register, user } = useAuth();
@@ -54,8 +55,9 @@ export default function Login() {
             <circle cx="17" cy="17" r="17" fill="var(--pk-teal)" />
             <path d="M17 6.5c3.6 4.9 7 9.3 7 13.2a7 7 0 1 1-14 0c0-3.9 3.4-8.3 7-13.2Z" fill="#fff" fillOpacity="0.95" />
           </svg>
-          <div style={{ fontSize: 18, fontWeight: 650 }}>Pushkar Irrigation</div>
-          <div style={{ fontSize: 12.5, color: "var(--pk-text-muted)", marginTop: 4 }}>
+          <div style={{ fontSize: 18, fontWeight: 650 }}>{APP_NAME}</div>
+          <div style={{ fontSize: 11.5, color: "var(--pk-text-muted)" }}>{APP_SUBTITLE}</div>
+          <div style={{ fontSize: 12.5, color: "var(--pk-text-muted)", marginTop: 8 }}>
             {mode === "login" ? "Welcome back — sign in to continue" : "Create your account to get started"}
           </div>
         </div>

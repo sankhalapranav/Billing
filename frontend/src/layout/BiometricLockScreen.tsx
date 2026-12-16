@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { verifyBiometric } from "../lib/biometricLock";
 import { useAuth } from "../auth/AuthContext";
+import { APP_NAME } from "../branding";
 
 // Shown once per cold start of the Android app, before any page, when
 // the shop has turned on "Unlock with fingerprint" in Settings -- the
@@ -14,7 +15,7 @@ export function BiometricLockScreen({ onUnlocked }: { onUnlocked: () => void }) 
 
   async function attempt() {
     setStatus("prompting");
-    const outcome = await verifyBiometric("Unlock to open Pushkar Irrigation");
+    const outcome = await verifyBiometric(`Unlock to open ${APP_NAME}`);
     if (outcome === "success") {
       onUnlocked();
     } else if (outcome === "unavailable") {
@@ -66,7 +67,7 @@ export function BiometricLockScreen({ onUnlocked }: { onUnlocked: () => void }) 
       >
         🔒
       </div>
-      <div style={{ fontWeight: 700, fontSize: 16 }}>Pushkar Irrigation is locked</div>
+      <div style={{ fontWeight: 700, fontSize: 16 }}>{APP_NAME} is locked</div>
       <div style={{ color: "var(--pk-text-muted)", fontSize: 13, maxWidth: 280 }}>
         {status === "prompting"
           ? "Waiting for your fingerprint or face…"

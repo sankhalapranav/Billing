@@ -1,6 +1,4 @@
 {
-  "app.title": "पुष्कर इरिगेशन",
-  "app.subtitle": "ठिबक आराखडा आणि शेतकरी व्यवस्थापन",
   "app.version": "आवृत्ती 1.0",
   "nav.farmersDirectory": "शेतकरी यादी",
   "nav.farmerLedger": "शेतकरी खाते",
@@ -234,6 +232,8 @@
   "nav.suppliers": "पुरवठादार",
   "nav.reports": "अहवाल",
   "nav.settings": "सेटिंग्स",
+  "nav.myProfile": "माझी प्रोफाइल",
+  "nav.companyProfile": "कंपनी प्रोफाइल",
   "nav.syncStatus": "सिंक स्थिती",
   "nav.dashboard": "मुख्य पृष्ठ",
   "nav.group.filing": "शेतकरी फायलिंग व योजना",

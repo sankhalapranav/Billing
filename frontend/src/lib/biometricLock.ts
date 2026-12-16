@@ -9,6 +9,7 @@
 // supports it.
 import { Capacitor } from "@capacitor/core";
 import { NativeBiometric, BiometricAuthError } from "@capgo/capacitor-native-biometric";
+import { APP_NAME } from "../branding";
 
 const ENABLED_KEY = "pk_biometric_lock_enabled";
 
@@ -63,7 +64,7 @@ export async function verifyBiometric(reason: string): Promise<VerifyOutcome> {
   try {
     await NativeBiometric.verifyIdentity({
       reason,
-      title: "Unlock Pushkar Irrigation",
+      title: `Unlock ${APP_NAME}`,
       subtitle: reason,
       negativeButtonText: "Use password instead",
       maxAttempts: 5,

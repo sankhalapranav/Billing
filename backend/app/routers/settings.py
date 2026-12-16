@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.models import Business, Settings
 from app.schemas import SettingsIn, SettingsOut
+from app.services.image_validation import validate_and_read_image
 from app.services.permissions import require_permission
 from app.services.tenancy import get_active_business
 
@@ -46,9 +47,6 @@ def set_ui_language(language: str, db: Session = Depends(get_db), business: Busi
     return settings
 
 
-_LOGO_ALLOWED_SUFFIXES = {".png", ".jpg", ".jpeg", ".svg"}
-
-
 @router.get("/logo")
 def get_logo(db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
     """Serves the raw logo bytes -- used for the Settings page's own
@@ -68,12 +66,11 @@ def upload_logo(file: UploadFile, db: Session = Depends(get_db), business: Busin
     Challan headers (app/services/print_templates.py::logo_data_uri).
     Replaces any previous logo -- a shop only ever has one."""
     suffix = "." + file.filename.rsplit(".", 1)[-1].lower() if file.filename and "." in file.filename else ""
-    if suffix not in _LOGO_ALLOWED_SUFFIXES:
-        raise HTTPException(400, "Logo must be a PNG, JPG or SVG image.")
+    data = validate_and_read_image(file, what="Logo")
 
     settings = _get_or_init(db, business)
     settings.logo_path = f"shop_logo{suffix}"
-    settings.logo_data = file.file.read()
+    settings.logo_data = data
     settings.logo_content_type = file.content_type
     db.commit()
     db.refresh(settings)

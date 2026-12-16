@@ -38,6 +38,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { usePendingSyncCount } from "../lib/useOutbox";
+import { APP_NAME } from "../branding";
 
 type NavItem = { to: string; labelKey: string; icon: LucideIcon };
 type NavGroup = { key: string; labelKey: string; icon: LucideIcon; items: NavItem[] };
@@ -160,9 +161,9 @@ function closeDrawerOnMobile() {
 function BrandMark() {
   // A water droplet on a rounded-square tile -- matches the app's own
   // Android launcher icon and favicon (icon style, not its brand name:
-  // this project keeps its own "Pushkar Irrigation" identity throughout,
-  // per README.md's "original branding rather than the reference
-  // product's own branding" rule).
+  // this project keeps its own application identity throughout, per
+  // README.md's "original branding rather than the reference product's
+  // own branding" rule -- see branding.ts for the app's name/subtitle).
   return (
     <div className="pk-brand-tile">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -210,7 +211,7 @@ export function Sidebar() {
       <NavLink to="/" end className="pk-sidebar-brand" style={{ textDecoration: "none" }} onClick={closeDrawerOnMobile}>
         <BrandMark />
         <div className="pk-brand-text">
-          <div className="title">{t("app.title")}</div>
+          <div className="title">{APP_NAME}</div>
           <div className="subtitle">{t("app.version")}</div>
         </div>
       </NavLink>
