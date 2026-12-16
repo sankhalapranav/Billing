@@ -7,6 +7,8 @@ placeholders, so a future refactor can't silently break the substitution.
 """
 import re
 
+from conftest import create_manufacturing_company
+
 
 def _normalize(html: str) -> str:
     """Source text is wrapped across lines for readability; a browser
@@ -24,9 +26,7 @@ def _build_test_file(client, scheme_code="POCRA"):
     scheme = next(s for s in client.get("/api/schemes").json() if s["code"] == scheme_code)
     cotton = next(c for c in client.get("/api/crops").json() if c["name_en"] == "Cotton")
 
-    company = client.post(
-        "/api/manufacturing-companies", json={"name": "Jain Irrigation", "technical_representative_name": "Rahul Patil"}
-    ).json()
+    company = create_manufacturing_company("Jain Irrigation", technical_representative_name="Rahul Patil")
     farmer = client.post(
         "/api/farmers",
         json={

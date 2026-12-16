@@ -85,16 +85,28 @@ def _seed_admin_user(db: Session) -> None:
     # Only created once; changing it afterwards goes through
     # Settings -> Account (PUT /api/auth/change-password), never reset
     # here so a shop's own chosen password is never silently overwritten.
-    if db.query(User).count() > 0:
-        return
-    db.add(
-        User(
-            username="admin",
-            name="Shop Owner",
-            password_hash=hash_password("admin123"),
-            role="owner",
+    if db.query(User).count() == 0:
+        db.add(
+            User(
+                username="admin",
+                name="Shop Owner",
+                password_hash=hash_password("admin123"),
+                role="owner",
+            )
         )
-    )
+        db.flush()
+
+    # Runs every startup, not gated on "no users yet" -- an install that
+    # already existed before is_superadmin was added gets the same
+    # column-add + False-for-everyone backfill run_light_migrations gives
+    # every new column (app/db.py's own docstring), which would leave
+    # even this seeded admin account without manufacturer-request review
+    # access on an upgrade. The manufacturer-request review queue
+    # (app/routers/manufacturer_requests.py) needs at least one reviewer
+    # to exist, and this is the one account every install already has.
+    admin = db.query(User).filter(User.username == "admin").first()
+    if admin and not admin.is_superadmin:
+        admin.is_superadmin = True
 
 
 def _seed_settings(db: Session) -> None:

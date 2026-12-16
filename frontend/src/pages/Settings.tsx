@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
@@ -13,6 +14,7 @@ import type {
   BusinessMember,
   District,
   ManufacturerMasterEntry,
+  ManufacturerRequest,
 } from "../api/types";
 import {
   isNativeAndroid,
@@ -137,6 +139,21 @@ export default function Settings() {
 
   return (
     <div>
+      {user?.is_superadmin && (
+        <div className="pk-card" style={{ background: "var(--pk-teal-light)" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div>
+              <div className="pk-card-title" style={{ margin: 0 }}>Super Admin</div>
+              <div style={{ fontSize: 12.5, color: "var(--pk-text-muted)" }}>
+                Review manufacturers businesses have requested that aren't in the shared master list yet.
+              </div>
+            </div>
+            <Link to="/manufacturer-requests-admin" className="pk-btn">
+              Review requests
+            </Link>
+          </div>
+        </div>
+      )}
       <div className="pk-card">
         <div className="pk-card-title">Your Shop</div>
         <div className="pk-field-grid">
@@ -384,12 +401,16 @@ function ManufacturerAndDistrictAuthorizationCard({ businessId, gstin }: { busin
   const [manufacturerSearch, setManufacturerSearch] = useState("");
   const [manufacturerResults, setManufacturerResults] = useState<ManufacturerMasterEntry[]>([]);
   const [selectedDistrictId, setSelectedDistrictId] = useState<number | "">("");
+  const [myRequests, setMyRequests] = useState<ManufacturerRequest[] | null>(null);
+  const [requesting, setRequesting] = useState(false);
+  const [requestSent, setRequestSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   function load() {
     api.get<AuthorizedManufacturer[]>(`/api/businesses/${businessId}/authorized-manufacturers`).then(setAuthorizedManufacturers);
     api.get<AuthorizedDistrict[]>(`/api/businesses/${businessId}/authorized-districts`).then(setAuthorizedDistricts);
+    api.get<ManufacturerRequest[]>("/api/manufacturer-requests/mine").then(setMyRequests);
   }
 
   useEffect(() => {
@@ -419,6 +440,22 @@ function ManufacturerAndDistrictAuthorizationCard({ businessId, gstin }: { busin
       setError(e.message || "Could not authorise that manufacturer.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function requestNewManufacturer() {
+    if (!manufacturerSearch.trim()) return;
+    setError(null);
+    setRequesting(true);
+    try {
+      await api.post("/api/manufacturer-requests", { name: manufacturerSearch.trim() });
+      setManufacturerSearch("");
+      setRequestSent(true);
+      load();
+    } catch (e: any) {
+      setError(e.message || "Could not submit that request.");
+    } finally {
+      setRequesting(false);
     }
   }
 
@@ -501,7 +538,14 @@ function ManufacturerAndDistrictAuthorizationCard({ businessId, gstin }: { busin
       {(authorizedManufacturers ?? []).length < 2 && (
         <div className="pk-field" style={{ marginBottom: 16 }}>
           <label>Search the manufacturer master</label>
-          <input value={manufacturerSearch} onChange={(e) => setManufacturerSearch(e.target.value)} placeholder="Type a manufacturer name..." />
+          <input
+            value={manufacturerSearch}
+            onChange={(e) => {
+              setManufacturerSearch(e.target.value);
+              setRequestSent(false);
+            }}
+            placeholder="Type a manufacturer name..."
+          />
           {manufacturerSearch && manufacturerResults.length > 0 && (
             <div className="pk-table" style={{ marginTop: 6, maxHeight: 220, overflowY: "auto" }}>
               {manufacturerResults.map((m) => (
@@ -520,6 +564,44 @@ function ManufacturerAndDistrictAuthorizationCard({ businessId, gstin }: { busin
               ))}
             </div>
           )}
+          {manufacturerSearch.trim() && manufacturerResults.length === 0 && !requestSent && (
+            <div style={{ marginTop: 8, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <span style={{ fontSize: 12.5, color: "var(--pk-text-muted)" }}>
+                Not in the master list yet?
+              </span>
+              <button className="pk-btn secondary" type="button" disabled={requesting} onClick={requestNewManufacturer} style={{ padding: "4px 10px", fontSize: 12.5 }}>
+                {requesting ? "Submitting..." : `Request "${manufacturerSearch.trim()}"`}
+              </button>
+            </div>
+          )}
+          {requestSent && (
+            <div style={{ marginTop: 8, fontSize: 12.5, color: "var(--pk-text-muted)" }}>
+              Request submitted -- it'll appear below once a Super Admin reviews it, and you can then authorise it like any other
+              manufacturer.
+            </div>
+          )}
+        </div>
+      )}
+
+      {myRequests && myRequests.length > 0 && (
+        <div style={{ marginBottom: 16 }}>
+          <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>Your manufacturer requests</div>
+          <table className="pk-table">
+            <tbody>
+              {myRequests.map((r) => (
+                <tr key={r.id}>
+                  <td>{r.name}</td>
+                  <td>
+                    {r.status === "pending" && <span className="pk-badge">PENDING REVIEW</span>}
+                    {r.status === "approved" && <span className="pk-badge" style={{ background: "var(--pk-teal-light)" }}>APPROVED -- SEARCH ABOVE TO AUTHORISE</span>}
+                    {r.status === "rejected" && (
+                      <span style={{ color: "var(--pk-danger)", fontSize: 12 }}>Rejected{r.rejection_reason ? `: ${r.rejection_reason}` : ""}</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
 

@@ -38,6 +38,7 @@ def _company_dict(c: ManufacturingCompany) -> dict:
         "cml_sand_filter": c.cml_sand_filter,
         "gstin": c.gstin,
         "address": c.address,
+        "manufacturer_master_id": c.manufacturer_master_id,
     }
 
 
@@ -74,15 +75,18 @@ def list_companies(db: Session = Depends(get_db), business: Business = Depends(g
     return [_company_dict(c) for c in companies]
 
 
-@router.post("/manufacturing-companies")
-def create_company(
-    payload: ManufacturingCompanyIn, db: Session = Depends(get_db), business: Business = Depends(require_permission("manage_settings"))
-):
-    company = ManufacturingCompany(business_id=business.id, **payload.model_dump())
-    db.add(company)
-    db.commit()
-    db.refresh(company)
-    return _company_dict(company)
+#  POST /manufacturing-companies (free-form "type any name, no limit, no
+#  review" creation) is deliberately GONE -- it was the exact bypass of
+#  brief §5.3's "maximum 2 manufacturers per GSTIN" that an owner could
+#  reach either from Settings or from the quick "+ Add company" control
+#  on the Purchase/Sales/Stock Book pages (frontend/src/components/
+#  CompanyPicker.tsx, now rewritten to use the authorised-manufacturer
+#  flow instead -- see MANUFACTURER_AND_GST_CONFIGURATION.md). The only
+#  way a NEW ManufacturingCompany row is created now is
+#  POST /api/businesses/{id}/authorized-manufacturers (manufacturer_master.py),
+#  which is where the cap actually lives. Every company created the old
+#  way, before this change, keeps working exactly as it did --
+#  GET/PUT/DELETE below are untouched for them.
 
 
 @router.put("/manufacturing-companies/{company_id}")
@@ -93,7 +97,25 @@ def update_company(
     business: Business = Depends(require_permission("manage_settings")),
 ):
     company = _get_owned_company(db, company_id, business)
-    for k, v in payload.model_dump().items():
+    # A master-linked company's identity (name, the manufacturer's own
+    # GSTIN) is the master entry's own data, not this business's to
+    # rewrite -- renaming it in place would let an already-authorised
+    # slot quietly "become" a different, unauthorised manufacturer
+    # without ever going through authorize/revoke, and without the cap
+    # count ever changing. Every other field (technical rep, CML
+    # numbers, address, mobile) is this business's own operational
+    # record and stays freely editable. A company created the old,
+    # free-form way (manufacturer_master_id is null) is unaffected --
+    # its name was always this business's own to set.
+    data = payload.model_dump()
+    if company.manufacturer_master_id is not None:
+        if data["name"] != company.name or data.get("gstin") != company.gstin:
+            raise HTTPException(
+                400,
+                "This manufacturer's name and GSTIN come from the manufacturer master and can't be edited here -- "
+                "revoke and re-authorise instead if you picked the wrong one.",
+            )
+    for k, v in data.items():
         setattr(company, k, v)
     db.commit()
     db.refresh(company)

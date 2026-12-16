@@ -27,6 +27,46 @@ Browse it: `GET /api/manufacturer-master?search=...` — read-only, any
 signed-in business member, no capability needed (browsing the shared
 list to decide what to request isn't itself a GST-registration change).
 
+**No business can add to this list directly.** The only way a brand
+new manufacturer enters it is the request/approve workflow in §1a — a
+shop account has no endpoint that inserts into `ManufacturerMasterEntry`
+at all.
+
+### 1a. Requesting a manufacturer that isn't in the master yet
+
+`POST /api/manufacturer-requests` (`manage_settings`-gated) — a
+business asks for a manufacturer the search above didn't find, with
+whatever contact details it has. This creates a `ManufacturerRequest`
+row (global, not tenant-scoped — a super-admin reviews every business's
+requests in one place), `status="pending"`. Rejected if the name
+already exists in the master, or a pending request for the same name
+from the same business already exists.
+
+`GET /api/manufacturer-requests/mine` lets the requesting business
+track its own requests' status (pending/approved/rejected, with the
+rejection reason if any).
+
+A **super-admin** — `User.is_superadmin`, an app-wide flag set directly
+in the database, never through any API, held by the seeded `admin`
+account by default (`app/seed.py`) — reviews the queue:
+
+- `GET /api/manufacturer-requests` (optionally `?status=pending`) —
+  every business's requests, with which business asked.
+- `POST /api/manufacturer-requests/{id}/approve` — creates (or reuses,
+  matched by name, so two businesses requesting the same real
+  manufacturer never create two master rows) a `ManufacturerMasterEntry`
+  and links it to the request.
+- `POST /api/manufacturer-requests/{id}/reject` — `{reason}`, recorded
+  on the request.
+
+**Approval only makes a manufacturer searchable in the master — it
+never authorises it for the requesting business.** That's still the
+separate, explicit step in §2, under the same 2-per-GSTIN cap as any
+other master entry. The frontend review screen
+(`frontend/src/pages/ManufacturerRequestsAdmin.tsx`, reachable from a
+banner on Settings that only a superadmin account sees) says this
+explicitly so a reviewer doesn't assume approving grants access.
+
 ## 2. Authorising a manufacturer for your business
 
 **Authorising** a master entry (`POST /{business_id}/authorized-
@@ -59,6 +99,34 @@ after the authorisation behind it is removed.
 Every authorise/revoke writes an `AuditLog` row
 (`app/services/audit.py`) naming the manufacturer and the GSTIN it was
 authorised under.
+
+### 2a. There is no other way to add a manufacturer
+
+`POST /api/manufacturing-companies` — the old free-form "type any name,
+no cap, no review" create endpoint — **no longer exists** (`app/routers/
+crops.py`). It used to be reachable both from Settings and from a quick
+"+ Add company" control embedded directly in the Purchase, Sales and
+Stock Book pages (`frontend/src/components/CompanyPicker.tsx`) — the
+exact bypass of the 2-per-GSTIN cap this whole workflow exists to close.
+That control now only links to Settings; it creates nothing itself.
+
+`PUT /manufacturing-companies/{id}` still works for a company's own
+operational fields (technical representative, CML numbers, mobile,
+address) — but for a master-linked company (`manufacturer_master_id`
+set), it refuses to change `name` or `gstin`: those are the master
+entry's identity, not this business's to rewrite, and renaming one in
+place would let an authorised slot quietly become a different,
+unauthorised manufacturer without ever going through authorise/revoke.
+A company created the old way, before this restriction existed
+(`manufacturer_master_id` is null), is unaffected — its name was always
+this business's own to set, and nothing about its existing data changed.
+
+`backend/tests/test_manufacturer_requests.py::
+test_third_manufacturer_cannot_be_authorized_through_any_route` is the
+standing regression test for all of this at once: the removed free-form
+endpoint, a third authorize call (including against a brand-new,
+just-approved master entry), and a PUT rename of an already-authorised
+slot.
 
 ## 3. District-based scheme-filing restriction
 

@@ -1,18 +1,18 @@
 import { useTranslation } from "react-i18next";
-import { PickerWithAdd } from "./PickerWithAdd";
+import { Link } from "react-router-dom";
 
 type Company = { id: number; name: string };
 
 // The Purchase/Sales/Stock Book registers are all keyed off an
-// Authorised Manufacturing Company, and on a fresh install (or after
-// removing the old demo Jain Irrigation/Finolex Plasson seed rows) that
-// list starts empty. Before this existed, an empty list left the
-// operator stuck: the dropdown showed nothing but a disabled-button
-// hint to "go add one in Scheme Settings", so a dealer trying to record
-// their first purchase found the whole page unusable with no visible
-// way forward on the page itself. This puts a quick "add a company"
-// form right next to the picker so a first bill can be entered
-// immediately, without leaving the page or knowing Settings exists.
+// Authorised Manufacturing Company. This used to let an operator type
+// any name right here and create a brand-new, unauthorised company on
+// the spot -- the exact bypass of the "maximum 2 manufacturers per
+// GSTIN" rule the manufacturer-master/authorisation workflow exists to
+// close (see MANUFACTURER_AND_GST_CONFIGURATION.md). A company is now
+// only ever added via Settings -> "Manufacturers & Districts for
+// Scheme Filing" (search the shared master, or request a new one for
+// Super Admin review) -- this control just links there instead of
+// creating anything itself.
 export function CompanyPicker({
   companies,
   value,
@@ -24,19 +24,21 @@ export function CompanyPicker({
 }) {
   const { t } = useTranslation();
   return (
-    <PickerWithAdd
-      label={t("common.authorisedCompany")}
-      addLabel={t("common.addCompany")}
-      namePlaceholder={t("common.companyName")}
-      emptyLabel={t("common.noCompaniesYet")}
-      selectLabel={t("common.selectCompany")}
-      saveLabel={t("common.save")}
-      savingLabel={t("common.saving")}
-      items={companies}
-      value={value}
-      onChange={onChange}
-      createUrl="/api/manufacturing-companies"
-      queryKey="companies"
-    />
+    <div className="pk-field">
+      <label>{t("common.authorisedCompany")}</label>
+      <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+        <select value={value} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : "")} style={{ flex: 1 }}>
+          <option value="">{companies.length ? t("common.selectCompany") : t("common.noCompaniesYet")}</option>
+          {companies.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+        <Link to="/settings" className="pk-btn secondary" style={{ whiteSpace: "nowrap" }}>
+          {t("common.manageManufacturers")}
+        </Link>
+      </div>
+    </div>
   );
 }

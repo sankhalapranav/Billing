@@ -8,6 +8,7 @@ import itertools
 
 from app.db import SessionLocal
 from app.models import Invoice, InvoiceItem, Product, ProductCategory, SchemeFile
+from conftest import create_manufacturing_company
 
 FY = "2097-98"
 
@@ -16,9 +17,7 @@ _seq = itertools.count(1)
 
 def _company(client) -> int:
     n = next(_seq)
-    return client.post(
-        "/api/manufacturing-companies", json={"name": f"Overview Test Co {n}", "gstin": f"27OVW{n}"}
-    ).json()["id"]
+    return create_manufacturing_company(f"Overview Test Co {n}", gstin=f"27OVW{n}")["id"]
 
 
 def _supplier(client) -> int:

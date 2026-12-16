@@ -138,6 +138,41 @@ class ManufacturerMasterEntry(TimestampedBase):
     active_status: Mapped[str] = mapped_column(String, default="Pending verification")
 
 
+class ManufacturerRequest(TimestampedBase):
+    """A business asking for a manufacturer that isn't in
+    ManufacturerMasterEntry yet (app/routers/manufacturer_requests.py).
+    Global, not TenantBase, for the same reason the master itself is
+    global -- the review queue is a cross-business concern (a
+    super-admin reviews every business's requests in one place), even
+    though each individual request remembers which business asked.
+
+    Deliberately the ONLY way a brand-new manufacturer enters the
+    master list from a shop's own use of the app -- a shop account can
+    never insert directly into ManufacturerMasterEntry, only request
+    and wait for review (brief: "these requests must go through Super
+    Admin approval"). Approving one creates (or reuses, matched by
+    name) a ManufacturerMasterEntry row and links it here via
+    master_entry_id; approval alone does NOT authorise it for the
+    requesting business -- that's still a separate, explicit step
+    (app/routers/manufacturer_master.py), same as picking any other
+    already-existing master entry."""
+
+    __tablename__ = "manufacturer_requests"
+
+    name: Mapped[str] = mapped_column(String)
+    address: Mapped[str | None] = mapped_column(String, nullable=True)
+    contact_person: Mapped[str | None] = mapped_column(String, nullable=True)
+    mobile: Mapped[str | None] = mapped_column(String, nullable=True)
+    email: Mapped[str | None] = mapped_column(String, nullable=True)
+    requested_by_business_id: Mapped[int] = mapped_column(ForeignKey("businesses.id"))
+    requested_by_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    status: Mapped[str] = mapped_column(String, default="pending")  # pending | approved | rejected
+    reviewed_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    reviewed_at: Mapped[str | None] = mapped_column(String, nullable=True)
+    rejection_reason: Mapped[str | None] = mapped_column(String, nullable=True)
+    master_entry_id: Mapped[int | None] = mapped_column(ForeignKey("manufacturer_master_entries.id"), nullable=True)
+
+
 class AuthorizedSchemeDistrict(TenantBase):
     """A business's own authorised-district list for government scheme
     filing (brief §5.4), keyed to its current GST registration (checked

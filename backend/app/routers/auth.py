@@ -50,6 +50,7 @@ def _me_out(user: User, token: str | None = None) -> MeOut:
         role=user.role,
         is_active=user.is_active,
         has_default_password=has_default_password(user),
+        is_superadmin=user.is_superadmin,
         token=token,
     )
 

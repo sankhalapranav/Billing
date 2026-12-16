@@ -54,3 +54,48 @@ def client():
     business_id = mine.json()[0]["id"]
     test_client.headers["X-Business-Id"] = str(business_id)
     return test_client
+
+
+def create_manufacturing_company(name: str, **fields) -> dict:
+    """Test-only helper, used by the many pre-existing tests (batch
+    numbers, CML fields, company-account ledger, stock splits) that need
+    *a* ManufacturingCompany row to exist purely as a fixture for some
+    other feature under test -- not to exercise company creation itself.
+
+    Deliberately bypasses the real app entirely (direct ORM insert, not
+    an HTTP call) rather than going through
+    POST /api/businesses/{id}/authorized-manufacturers: that endpoint
+    enforces a real business rule (max 2 manufacturers per GSTIN,
+    requiring a GSTIN on file) that these tests have nothing to do with
+    and would otherwise collide on, since the whole suite shares one
+    `client`/one business (see the `client` fixture above) -- the first
+    two tests to call this would silently cap out every test after them.
+    `POST /api/manufacturing-companies` (the old free-form create) no
+    longer exists in the app at all; this replaces it for tests only."""
+    from app.db import SessionLocal
+    from app.models import Business, ManufacturingCompany
+
+    db = SessionLocal()
+    try:
+        business = db.query(Business).first()
+        company = ManufacturingCompany(business_id=business.id, name=name, **fields)
+        db.add(company)
+        db.commit()
+        db.refresh(company)
+        return {
+            "id": company.id,
+            "name": company.name,
+            "technical_representative_name": company.technical_representative_name,
+            "layout_prepared_by": company.layout_prepared_by,
+            "mobile": company.mobile,
+            "cml_pipe": company.cml_pipe,
+            "cml_sub_main_line": company.cml_sub_main_line,
+            "cml_lateral": company.cml_lateral,
+            "cml_filter": company.cml_filter,
+            "cml_sand_filter": company.cml_sand_filter,
+            "gstin": company.gstin,
+            "address": company.address,
+            "manufacturer_master_id": company.manufacturer_master_id,
+        }
+    finally:
+        db.close()

@@ -16,6 +16,7 @@ suppliers on the same day (Basant Agro Tech and Paragon Irrigation):
 """
 from app.db import SessionLocal
 from app.models import Product, ProductCategory
+from conftest import create_manufacturing_company
 
 
 def _lateral_product_id(size_prefix: str) -> int:
@@ -47,8 +48,8 @@ def _purchase(client, supplier_id, company_id, bill_no, items, component_quantit
 
 def test_same_product_bought_from_two_companies_keeps_separate_balances(client):
     supplier = client.post("/api/suppliers", json={"name": "Split Stock Supplier"}).json()["id"]
-    basant = client.post("/api/manufacturing-companies", json={"name": "Basant Agro Tech (I) Ltd"}).json()["id"]
-    paragon = client.post("/api/manufacturing-companies", json={"name": "Paragon Irrigation Pvt Ltd"}).json()["id"]
+    basant = create_manufacturing_company("Basant Agro Tech (I) Ltd")["id"]
+    paragon = create_manufacturing_company("Paragon Irrigation Pvt Ltd")["id"]
     product_id = _lateral_product_id("16mm")
 
     r1 = _purchase(
@@ -81,7 +82,7 @@ def test_untouched_product_is_not_listed_at_all(client):
 
 def test_sold_out_to_zero_drops_off_current_stock_but_stays_on_low_stock(client):
     supplier = client.post("/api/suppliers", json={"name": "Sold Out Supplier"}).json()["id"]
-    company = client.post("/api/manufacturing-companies", json={"name": "Sold Out Company"}).json()["id"]
+    company = create_manufacturing_company("Sold Out Company")["id"]
     product_id = _lateral_product_id("12mm X 4 X 60cm X 2 Class")
 
     r1 = _purchase(
@@ -131,7 +132,7 @@ def test_sold_out_to_zero_drops_off_current_stock_but_stays_on_low_stock(client)
 
 def test_lateral_component_quantity_is_summed_from_the_products_actually_bought(client):
     supplier = client.post("/api/suppliers", json={"name": "Lateral Autosum Supplier"}).json()["id"]
-    company = client.post("/api/manufacturing-companies", json={"name": "Lateral Autosum Company"}).json()["id"]
+    company = create_manufacturing_company("Lateral Autosum Company")["id"]
     sixteen_mm = _lateral_product_id("16mm X 4 X 40cm")
     twelve_mm = _lateral_product_id("12mm X 4 X 40cm X 3 Class")
 
@@ -153,7 +154,7 @@ def test_lateral_component_quantity_is_summed_from_the_products_actually_bought(
 
 def test_lateral_quantity_stays_hand_typed_when_no_lateral_products_on_the_bill(client):
     supplier = client.post("/api/suppliers", json={"name": "No Lateral Products Supplier"}).json()["id"]
-    company = client.post("/api/manufacturing-companies", json={"name": "No Lateral Products Company"}).json()["id"]
+    company = create_manufacturing_company("No Lateral Products Company")["id"]
 
     resp = _purchase(
         client, supplier, company, "NOLATERAL-1",

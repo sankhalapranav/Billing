@@ -61,6 +61,33 @@ class AuthorizedDistrictOut(ORMModel):
     district_name_mr: str
 
 
+class ManufacturerRequestIn(BaseModel):
+    name: str
+    address: str | None = None
+    contact_person: str | None = None
+    mobile: str | None = None
+    email: str | None = None
+
+
+class ManufacturerRequestOut(ORMModel):
+    id: int
+    name: str
+    address: str | None
+    contact_person: str | None
+    mobile: str | None
+    email: str | None
+    requested_by_business_id: int
+    requesting_business_name: str | None = None
+    status: str
+    reviewed_at: str | None
+    rejection_reason: str | None
+    master_entry_id: int | None
+
+
+class ManufacturerRequestRejectIn(BaseModel):
+    reason: str
+
+
 # The seeded location master only covers a starter subset (see
 # app/seed.py's own docstring) -- a real shop will constantly hit
 # districts/talukas/villages that aren't in it, so filing a farmer can't
@@ -850,6 +877,12 @@ class MeOut(UserOut):
     # password happens to match a specific string isn't this app's
     # business to reveal.
     has_default_password: bool = False
+    # Whether this account can review the manufacturer-request queue
+    # (app/routers/manufacturer_requests.py) -- app-wide, never settable
+    # through any API, so this is purely informational for the frontend
+    # to decide whether to show that screen at all; the real enforcement
+    # is server-side on every request-review endpoint.
+    is_superadmin: bool = False
     # Only set on login/register, never on plain /auth/me -- a native
     # client (the Android app) has nowhere else to learn its own session
     # token from, since it can't rely on the cookie the browser-based

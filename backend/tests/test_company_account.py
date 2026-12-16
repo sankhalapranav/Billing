@@ -5,6 +5,8 @@ and debit notes raised against their purchases (both credit).
 """
 import itertools
 
+from conftest import create_manufacturing_company
+
 _seq = itertools.count(1)
 
 
@@ -15,7 +17,7 @@ def _supplier(client):
 
 def _company(client):
     n = next(_seq)
-    return client.post("/api/manufacturing-companies", json={"name": f"Account Test Co {n}"}).json()["id"]
+    return create_manufacturing_company(f"Account Test Co {n}")["id"]
 
 
 def _purchase(client, supplier_id, company_id, bill_no, total_rupees):

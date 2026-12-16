@@ -288,6 +288,7 @@ export interface ManufacturingCompany {
   cml_sand_filter: string | null;
   gstin: string | null;
   address: string | null;
+  manufacturer_master_id: number | null;
 }
 
 export interface Quotation {
@@ -477,6 +478,21 @@ export interface AuthorizedDistrict {
   district_id: number;
   district_name_en: string;
   district_name_mr: string;
+}
+
+export interface ManufacturerRequest {
+  id: number;
+  name: string;
+  address: string | null;
+  contact_person: string | null;
+  mobile: string | null;
+  email: string | null;
+  requested_by_business_id: number;
+  requesting_business_name: string | null;
+  status: "pending" | "approved" | "rejected";
+  reviewed_at: string | null;
+  rejection_reason: string | null;
+  master_entry_id: number | null;
 }
 
 // Keep in sync with backend/app/services/permissions.py::ROLES.

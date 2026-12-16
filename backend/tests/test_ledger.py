@@ -19,6 +19,7 @@ import itertools
 
 from app.db import SessionLocal
 from app.models import Invoice, InvoiceItem, ManufacturingCompany, Product, ProductCategory, SchemeFile
+from conftest import create_manufacturing_company
 
 FY = "2099-00"
 PREV_FY = "2098-99"
@@ -32,7 +33,7 @@ def _farmer(client):
 
 def _company(client) -> int:
     n = next(_seq)
-    return client.post("/api/manufacturing-companies", json={"name": f"Ledger Test Co {n}", "gstin": f"27GST{n}"}).json()["id"]
+    return create_manufacturing_company(f"Ledger Test Co {n}", gstin=f"27GST{n}")["id"]
 
 
 def _supplier(client):

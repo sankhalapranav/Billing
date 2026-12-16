@@ -24,6 +24,7 @@ from app.routers import (
     land_parcels,
     locations,
     manufacturer_master,
+    manufacturer_requests,
     papers,
     products,
     purchases,
@@ -216,6 +217,7 @@ app.include_router(auth.router)
 app.include_router(businesses.router)
 app.include_router(locations.router)
 app.include_router(manufacturer_master.router)
+app.include_router(manufacturer_requests.router)
 app.include_router(crops.router)
 app.include_router(farmers.router)
 app.include_router(land_parcels.router)

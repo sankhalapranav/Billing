@@ -6,6 +6,7 @@ number at all (no real stock is allocated yet when one is drafted).
 Also covers the new CML No. per line item, carried from Quotation
 through to Invoice on convert-to-invoice, and the Authorized Dealer
 badge following whichever manufacturing company is picked."""
+from conftest import create_manufacturing_company
 
 
 def _quotation_with_items(client, **overrides):
@@ -59,7 +60,7 @@ def test_quotation_has_no_batch_numbers_endpoint(client):
 
 
 def test_authorized_dealer_badge_follows_the_picked_manufacturing_company(client):
-    company = client.post("/api/manufacturing-companies", json={"name": "Basant Agrotech India Limited"}).json()
+    company = create_manufacturing_company("Basant Agrotech India Limited")
     quote, _ = _quotation_with_items(client, manufacturing_company_id=company["id"])
     assert quote["manufacturing_company_id"] == company["id"]
 

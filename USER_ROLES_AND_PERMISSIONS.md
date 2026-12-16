@@ -121,3 +121,22 @@ Every staff/role/settings/authorisation change above writes one
 records *what* changed and *who* changed it, not a full before/after
 diff; it exists for "did someone touch this GST registration recently"
 accountability, not as a general change-history/undo mechanism.
+
+## 7. Super-admin: one level above every business
+
+`User.is_superadmin` is a separate, app-wide flag — never a
+`BusinessMembership` role, never settable through any API, and checked
+by its own dependency (`require_superadmin`,
+`app/services/permissions.py`) that doesn't resolve an active business
+at all. It exists for exactly one thing today: reviewing the
+manufacturer-request queue (`MANUFACTURER_AND_GST_CONFIGURATION.md`
+§1a) — a genuinely cross-business concern, since one reviewer needs to
+see every business's requests in one place, which no per-business role
+could do without itself becoming a cross-business leak.
+
+The seeded `admin` account holds this flag by default
+(`app/seed.py` — set every startup, not just on a fresh install, so an
+upgraded database gets a reviewer too). Granting it to anyone else is a
+direct database edit, deliberately: there is no "make this account a
+super-admin" button anywhere in the app, the same way there's no API
+that lets an account grant itself extra business roles.

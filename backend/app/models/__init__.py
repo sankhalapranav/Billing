@@ -8,6 +8,7 @@ from app.models.core import (  # noqa: F401
     District,
     GovtRecordLink,
     ManufacturerMasterEntry,
+    ManufacturerRequest,
     ManufacturingCompany,
     QuotationSettings,
     Settings,

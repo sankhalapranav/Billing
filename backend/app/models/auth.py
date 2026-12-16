@@ -14,6 +14,12 @@ class User(TimestampedBase):
     password_hash: Mapped[str] = mapped_column(String)
     role: Mapped[str] = mapped_column(String, default="operator")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # App-wide, cross-business reviewer for the manufacturer master
+    # (app/routers/manufacturer_requests.py) -- deliberately separate from
+    # any BusinessMembership role, which only ever grants access within
+    # one business. Never settable through any API; only ever set here,
+    # in the database, by whoever operates this installation.
+    is_superadmin: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class UserSession(TimestampedBase):

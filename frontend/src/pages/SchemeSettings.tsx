@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 import type { GovtRecordLink, ManufacturingCompany, Scheme } from "../api/types";
@@ -20,17 +21,7 @@ export default function SchemeSettings() {
   });
   const govtLinks = useQuery({ queryKey: ["govt-links"], queryFn: () => api.get<GovtRecordLink[]>("/api/govt-record-links") });
   const companies = useQuery({ queryKey: ["companies"], queryFn: () => api.get<ManufacturingCompany[]>("/api/manufacturing-companies") });
-  const [companyName, setCompanyName] = useState("");
-  const [companyRep, setCompanyRep] = useState("");
   const [showAddRate, setShowAddRate] = useState(false);
-
-  async function addCompany() {
-    if (!companyName.trim()) return;
-    await api.post("/api/manufacturing-companies", { name: companyName, technical_representative_name: companyRep || null });
-    setCompanyName("");
-    setCompanyRep("");
-    qc.invalidateQueries({ queryKey: ["companies"] });
-  }
 
   async function saveCompany(company: ManufacturingCompany) {
     await api.put(`/api/manufacturing-companies/${company.id}`, {
@@ -113,17 +104,13 @@ export default function SchemeSettings() {
             </tbody>
           </table>
         </div>
-        <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-          <input placeholder="Company name" value={companyName} onChange={(e) => setCompanyName(e.target.value)} style={{ flex: 1 }} />
-          <input
-            placeholder="Technical representative name"
-            value={companyRep}
-            onChange={(e) => setCompanyRep(e.target.value)}
-            style={{ flex: 1 }}
-          />
-          <button className="pk-btn secondary" type="button" onClick={addCompany}>
-            + Add company
-          </button>
+        <div style={{ fontSize: 11.5, color: "var(--pk-text-muted)", marginTop: 10 }}>
+          To add a new manufacturer, go to{" "}
+          <Link to="/settings" style={{ color: "var(--pk-teal-dark)" }}>
+            Settings → Manufacturers &amp; Districts for Scheme Filing
+          </Link>{" "}
+          — search the shared manufacturer master (or request a new one for review) and authorise it under your GST
+          registration. Companies authorised there show up here automatically for their CML/contact details.
         </div>
       </div>
 

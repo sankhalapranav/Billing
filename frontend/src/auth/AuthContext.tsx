@@ -13,6 +13,12 @@ export type AuthUser = {
   name: string;
   role: string;
   has_default_password?: boolean;
+  // App-wide, cross-business reviewer for the manufacturer-request queue
+  // (/manufacturer-requests) -- never set via any API, purely informs
+  // whether that screen/nav entry should show at all; the real
+  // enforcement is server-side (app/services/permissions.py::
+  // require_superadmin).
+  is_superadmin?: boolean;
   // Only ever present on the login/register response, not on plain
   // /auth/me -- see app/schemas.py's MeOut.
   token?: string | null;

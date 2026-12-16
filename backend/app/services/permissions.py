@@ -22,7 +22,7 @@ import json
 
 from fastapi import Depends, HTTPException, Request
 
-from app.models import Business, BusinessMembership
+from app.models import Business, BusinessMembership, User
 from app.services.tenancy import get_active_business
 
 # Kept in one place (not scattered string literals) so a new role is
@@ -115,6 +115,22 @@ def require_permission(capability: str):
 def validate_role(role: str) -> None:
     if role not in ROLES:
         raise HTTPException(400, f"Role must be one of: {', '.join(ROLES)}")
+
+
+def require_superadmin(request: Request) -> User:
+    """Gate for the manufacturer-request review queue
+    (app/routers/manufacturer_requests.py) -- a cross-business concern,
+    so deliberately NOT built on get_active_business/require_permission:
+    a super-admin reviews every business's requests in one place, not
+    "the active business"'s own, and needs no X-Business-Id at all.
+    `request.state.user` is set by app/main.py's own session middleware
+    before any route handler runs, same source `auth.py::current_user`
+    reads -- read directly here rather than importing a router function
+    into a service module."""
+    user = request.state.user
+    if not user or not user.is_superadmin:
+        raise HTTPException(403, "Super-admin access required")
+    return user
 
 
 def require_matching_business(business_id: int, business: Business) -> None:
