@@ -41,15 +41,44 @@ MAX_AUTHORIZED_DISTRICTS = 2
 
 
 @router.get("/api/manufacturer-master", response_model=list[ManufacturerMasterEntryOut])
-def search_manufacturer_master(search: str | None = None, db: Session = Depends(get_db)):
+def search_manufacturer_master(
+    search: str | None = None,
+    contact_person: str | None = None,
+    mobile: str | None = None,
+    pin_code: str | None = None,
+    limit: int = 50,
+    db: Session = Depends(get_db),
+):
     """Read-only for every signed-in user regardless of permission --
     browsing the shared reference list to decide what to request isn't
     itself a GST-registration change (creating the authorisation is,
-    see below, and stays manage_settings-gated)."""
+    see below, and stays manage_settings-gated).
+
+    `search` matches the name (unchanged -- Settings.tsx's own
+    authorise-a-manufacturer search already calls this with just that).
+    `contact_person`/`mobile`/`pin_code` are additive filters for the
+    dedicated Manufacturer Master List page, which needs to browse by
+    more than name alone. `limit` defaults to the original 50 (kept so
+    that existing caller's behaviour, and this response's shape, is
+    unchanged) but can be raised -- capped at 500, comfortably above the
+    174-row master this app ships with -- so that page can page through
+    every row instead of only ever seeing the first 50 of a blank
+    search. There's no `pin_code_candidates` column clean enough to
+    offer this as a district filter (see _seed_manufacturer_master's own
+    docstring: district was deliberately left blank in the source data,
+    never invented), so this stays a PIN-code substring match only.
+    """
     q = db.query(ManufacturerMasterEntry)
     if search:
         q = q.filter(ManufacturerMasterEntry.name.ilike(f"%{search}%"))
-    return q.order_by(ManufacturerMasterEntry.name).limit(50).all()
+    if contact_person:
+        q = q.filter(ManufacturerMasterEntry.contact_person.ilike(f"%{contact_person}%"))
+    if mobile:
+        q = q.filter(ManufacturerMasterEntry.mobile.ilike(f"%{mobile}%"))
+    if pin_code:
+        q = q.filter(ManufacturerMasterEntry.pin_code_candidates.ilike(f"%{pin_code}%"))
+    capped_limit = max(1, min(limit, 500))
+    return q.order_by(ManufacturerMasterEntry.name).limit(capped_limit).all()
 
 
 def _active_gstin(db: Session, business: Business) -> str | None:

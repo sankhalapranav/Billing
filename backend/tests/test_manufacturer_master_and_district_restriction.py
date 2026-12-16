@@ -28,9 +28,38 @@ def _register_business_owner(username: str, business_name: str) -> tuple[TestCli
 def test_manufacturer_master_was_seeded_with_all_174_supplied_records(client):
     resp = client.get("/api/manufacturer-master")
     assert resp.status_code == 200
-    assert len(resp.json()) <= 50  # the search endpoint caps results...
-    full = client.get("/api/manufacturer-master", params={"search": ""})
+    assert len(resp.json()) == 50  # the default limit, unchanged for existing callers (Settings.tsx's typeahead)
+
+    # The actual count the CSV supplies -- this is what the dedicated
+    # Manufacturer Master List page relies on `limit` for, since without
+    # it every page past the default 50 would just silently never exist.
+    full = client.get("/api/manufacturer-master", params={"limit": 500})
     assert full.status_code == 200
+    assert len(full.json()) == 174
+
+
+def test_manufacturer_master_limit_is_capped_not_unbounded(client):
+    resp = client.get("/api/manufacturer-master", params={"limit": 100000})
+    assert resp.status_code == 200
+    assert len(resp.json()) <= 500
+
+
+def test_manufacturer_master_filters_by_contact_person_mobile_and_pin_code(client):
+    entry = client.get("/api/manufacturer-master", params={"search": "AARAV"}).json()[0]
+
+    by_contact = client.get("/api/manufacturer-master", params={"contact_person": entry["contact_person"], "limit": 500}).json()
+    assert any(m["id"] == entry["id"] for m in by_contact)
+
+    by_mobile = client.get("/api/manufacturer-master", params={"mobile": entry["mobile"], "limit": 500}).json()
+    assert any(m["id"] == entry["id"] for m in by_mobile)
+
+    by_pin = client.get("/api/manufacturer-master", params={"pin_code": entry["pin_code_candidates"], "limit": 500}).json()
+    assert any(m["id"] == entry["id"] for m in by_pin)
+
+    # A PIN/contact/mobile that matches nothing returns an empty list, not
+    # an error -- the "empty search" case Phase 6 asks for.
+    none_found = client.get("/api/manufacturer-master", params={"mobile": "0000000000"}).json()
+    assert none_found == []
 
 
 def test_manufacturer_master_search_finds_a_real_imported_name(client):
@@ -124,6 +153,20 @@ def test_non_owner_cannot_authorize_manufacturers_or_districts(client):
     m1 = client.get("/api/manufacturer-master").json()[0]["id"]
     resp = staffer.post(f"/api/businesses/{bid}/authorized-manufacturers", json={"manufacturer_master_id": m1})
     assert resp.status_code == 403
+
+    # The master LIST itself is a different story -- browsing it to
+    # decide what to request isn't a GST-registration change, so it's
+    # free for every signed-in user regardless of role (manufacturer_
+    # master.py::search_manufacturer_master's own docstring). A staff
+    # member with no manage_settings capability at all must still be
+    # able to see the Manufacturer Master List page's full table.
+    browse = staffer.get("/api/manufacturer-master", params={"limit": 500})
+    assert browse.status_code == 200
+    assert len(browse.json()) == 174
+    # Only the write side (actually authorising one) is gated -- viewing
+    # which manufacturers are currently authorised for the business is,
+    # same as everything else under Settings, left to the owner/manager.
+    assert staffer.get(f"/api/businesses/{bid}/authorized-manufacturers").status_code == 403
 
 
 def test_a_business_with_no_authorized_districts_is_unrestricted(client):

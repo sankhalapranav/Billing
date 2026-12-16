@@ -33,6 +33,7 @@ import Suppliers from "./pages/Suppliers";
 import Reports from "./pages/Reports";
 import Settings from "./pages/Settings";
 import ManufacturerRequestsAdmin from "./pages/ManufacturerRequestsAdmin";
+import ManufacturerMasterList from "./pages/ManufacturerMasterList";
 import SyncStatus from "./pages/SyncStatus";
 import DripLayout from "./pages/DripLayout";
 import SearchResults from "./pages/SearchResults";
@@ -139,6 +140,7 @@ export default function App() {
               <Route path="/reports" element={<Reports />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="/manufacturer-requests-admin" element={<ManufacturerRequestsAdmin />} />
+              <Route path="/manufacturer-master" element={<ManufacturerMasterList />} />
               <Route path="/sync-status" element={<SyncStatus />} />
               <Route path="/search" element={<SearchResults />} />
             </Route>

@@ -34,6 +34,7 @@ import {
   Calculator,
   RefreshCw,
   Settings,
+  Factory,
   type LucideIcon,
 } from "lucide-react";
 import { usePendingSyncCount } from "../lib/useOutbox";
@@ -105,6 +106,12 @@ const GROUPS: NavGroup[] = [
       { to: "/cash-voucher", labelKey: "nav.cashVoucher", icon: Coins },
       { to: "/credit-debit-notes", labelKey: "nav.creditDebitNotes", icon: FileSignature },
     ],
+  },
+  {
+    key: "manufacturers",
+    labelKey: "nav.group.manufacturers",
+    icon: Factory,
+    items: [{ to: "/manufacturer-master", labelKey: "nav.manufacturerMaster", icon: Factory }],
   },
   {
     key: "reports",
