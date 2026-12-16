@@ -19,6 +19,8 @@ from app.models.schemes import Scheme, SchemeSettings, SchemeSubsidyRate  # noqa
 from app.models.farmers import (  # noqa: F401
     Farmer,
     FarmerDocument,
+    DesignSelectionPolygon,
+    DesignSelectionPolygonCorner,
     LandParcel,
     LandParcelCorner,
 )

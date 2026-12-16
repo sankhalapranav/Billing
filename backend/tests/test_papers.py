@@ -56,7 +56,7 @@ def _build_test_file(client, scheme_code="POCRA"):
         {"corner": "SE", "latitude": 20.809434500497847, "longitude": 75.71086097433886, "sequence": 2},
         {"corner": "SW", "latitude": 20.809440150731284, "longitude": 75.70949639786689, "sequence": 3},
     ]
-    client.put(f"/api/land-parcels/{parcel['id']}/corners", json=corners)
+    client.put(f"/api/land-parcels/{parcel['id']}/corners", json={"corners": corners})
 
     sf = client.post(
         "/api/scheme-files",

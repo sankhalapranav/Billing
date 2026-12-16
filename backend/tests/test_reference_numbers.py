@@ -54,7 +54,7 @@ def test_full_workflow(client):
         {"corner": "SE", "latitude": 20.809434500497847, "longitude": 75.71086097433886, "sequence": 2},
         {"corner": "SW", "latitude": 20.809440150731284, "longitude": 75.70949639786689, "sequence": 3},
     ]
-    resp = client.put(f"/api/land-parcels/{parcel['id']}/corners", json=corners)
+    resp = client.put(f"/api/land-parcels/{parcel['id']}/corners", json={"corners": corners, "boundary_source": "manual_satellite"})
     parcel = resp.json()
     assert parcel["area_712_ha"] == 1.21  # never overwritten by map-derived area
     assert abs(parcel["area_map_ha"] - 1.21) < 0.01
@@ -65,13 +65,13 @@ def test_full_workflow(client):
     # Regression: dropping back to fewer than 3 corners (e.g. "Clear points"
     # then re-marking just one) must reset area_map_ha, never leave a
     # stale figure from the earlier 4-corner save on screen.
-    resp = client.put(f"/api/land-parcels/{parcel['id']}/corners", json=[corners[0]])
+    resp = client.put(f"/api/land-parcels/{parcel['id']}/corners", json={"corners": [corners[0]]})
     parcel_after_clear = resp.json()
     assert parcel_after_clear["area_map_ha"] is None
     assert parcel_after_clear["area_712_ha"] == 1.21  # still untouched
 
     # Re-marking all 4 restores the correct figure (not the earlier one).
-    resp = client.put(f"/api/land-parcels/{parcel['id']}/corners", json=corners)
+    resp = client.put(f"/api/land-parcels/{parcel['id']}/corners", json={"corners": corners})
     parcel = resp.json()
     assert abs(parcel["area_map_ha"] - 1.21) < 0.01
 

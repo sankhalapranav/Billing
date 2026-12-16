@@ -90,6 +90,11 @@ export default function FarmerFilingWizard() {
   const [parcel, setParcel] = useState<Partial<LandParcel> & { corners: Corner[] }>({ corners: [] });
   const [surveyLookupBusy, setSurveyLookupBusy] = useState(false);
   const [surveyLookupError, setSurveyLookupError] = useState<string | null>(null);
+  // Tracks where the corners currently in `parcel.corners` actually came
+  // from, so the save below can send honest boundary_source/
+  // verification_status instead of leaving every parcel looking the same
+  // regardless of how its boundary was captured.
+  const [cornersSource, setCornersSource] = useState<"manual_satellite" | "legiscore_lookup">("manual_satellite");
   const [schemeFile, setSchemeFile] = useState<Partial<SchemeFile>>({ irrigation_set_type: "Drip irrigation (inline)" });
   const [lastSaved, setLastSaved] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -208,10 +213,19 @@ export default function FarmerFilingWizard() {
               label: `New land parcel: ${parcel.survey_gat_no || "(no Gat no.)"}`,
             });
         if (parcel.corners?.length) {
-          p = await api.put<LandParcel>(`/api/land-parcels/${p.id}/corners`, parcel.corners, {
-            queueOffline: true,
-            label: `Land parcel corners: ${parcel.survey_gat_no || p.id}`,
-          });
+          p = await api.put<LandParcel>(
+            `/api/land-parcels/${p.id}/corners`,
+            {
+              corners: parcel.corners,
+              boundary_source: cornersSource,
+              boundary_verification_status: cornersSource === "legiscore_lookup" ? "unverified_lookup" : "unverified_import",
+              boundary_provider_name: cornersSource === "legiscore_lookup" ? "legiscore" : null,
+            },
+            {
+              queueOffline: true,
+              label: `Land parcel corners: ${parcel.survey_gat_no || p.id}`,
+            }
+          );
         }
         setParcel(p);
       }
@@ -827,6 +841,7 @@ export default function FarmerFilingWizard() {
                         `&village_id=${parcel.village_id}&survey_no=${encodeURIComponent(parcel.survey_gat_no || "")}`
                     );
                     setParcel({ ...parcel, corners: result.corners });
+                    setCornersSource("legiscore_lookup");
                   } catch (e: any) {
                     setSurveyLookupError(e.message || "Could not fetch this plot's corners.");
                   } finally {
@@ -846,10 +861,13 @@ export default function FarmerFilingWizard() {
             <FieldMap
               corners={parcel.corners}
               suggestedCenter={villageCenter}
-              onChange={(corners) => setParcel({ ...parcel, corners })}
+              onChange={(corners) => {
+                setCornersSource("manual_satellite");
+                setParcel({ ...parcel, corners });
+              }}
               onClear={async () => {
                 if (!parcel.id) return;
-                const p = await api.put<LandParcel>(`/api/land-parcels/${parcel.id}/corners`, []);
+                const p = await api.put<LandParcel>(`/api/land-parcels/${parcel.id}/corners`, { corners: [] });
                 setParcel(p);
               }}
             />
@@ -859,7 +877,12 @@ export default function FarmerFilingWizard() {
                 type="button"
                 onClick={async () => {
                   if (!parcel.id) return;
-                  const p = await api.put<LandParcel>(`/api/land-parcels/${parcel.id}/corners`, parcel.corners);
+                  const p = await api.put<LandParcel>(`/api/land-parcels/${parcel.id}/corners`, {
+                    corners: parcel.corners,
+                    boundary_source: cornersSource,
+                    boundary_verification_status: cornersSource === "legiscore_lookup" ? "unverified_lookup" : "unverified_import",
+                    boundary_provider_name: cornersSource === "legiscore_lookup" ? "legiscore" : null,
+                  });
                   setParcel(p);
                 }}
               >

@@ -5,7 +5,17 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Business, Crop, Design, DesignComponent, DesignLine, Farmer, LandParcel, SchemeFile
+from app.models import (
+    Business,
+    Crop,
+    Design,
+    DesignComponent,
+    DesignLine,
+    DesignSelectionPolygon,
+    Farmer,
+    LandParcel,
+    SchemeFile,
+)
 from app.schemas import DesignComponentIn, DesignComponentOut, DesignIn, DesignOut
 from app.services import geometry
 from app.services.design_engine import generate_design
@@ -153,7 +163,19 @@ def generate(design_id: int, db: Session = Depends(get_db), business: Business =
     if not sf.row_spacing_m or not sf.plant_spacing_m:
         raise HTTPException(400, "Row spacing and plant spacing must be set first.")
 
-    corners = [{"latitude": c.latitude, "longitude": c.longitude} for c in parcel.corners]
+    # When a partial-area selection is linked to this design, generate the
+    # layout from THAT polygon only -- never the full parcel -- per
+    # LAND_PARCEL_DATABASE_AND_IMPLEMENTATION_PLAN.md's explicit rule.
+    if design.design_selection_polygon_id:
+        selection = db.get(DesignSelectionPolygon, design.design_selection_polygon_id)
+        if not selection or selection.land_parcel_id != parcel.id:
+            raise HTTPException(400, "The linked partial-area selection no longer exists for this parcel.")
+        if len(selection.corners) < 3:
+            raise HTTPException(400, "The linked partial-area selection has no boundary to generate from.")
+        corners = [{"latitude": c.latitude, "longitude": c.longitude} for c in selection.corners]
+    else:
+        corners = [{"latitude": c.latitude, "longitude": c.longitude} for c in parcel.corners]
+
     field = geometry.project_corners(corners)
     if field.polygon is None:
         raise HTTPException(400, "Could not build a valid field polygon from the marked corners.")

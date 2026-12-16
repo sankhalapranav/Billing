@@ -168,8 +168,54 @@ class LandParcelOut(ORMModel):
     area_map_ha: float | None
     joint_holding: bool
     seven_twelve_pdf_path: str | None
+    boundary_source: str | None = None
+    boundary_verification_status: str | None = None
+    boundary_retrieved_at: datetime | None = None
+    boundary_provider_name: str | None = None
+    original_boundary_locked: bool = False
     corners: list[CornerOut] = []
     # Sent back as expected_updated_at on the next save -- app/services/conflict.py.
+    updated_at: datetime
+
+
+class SetCornersIn(BaseModel):
+    corners: list[CornerIn]
+    # Caller must say where these corners came from -- never defaults to
+    # "official"/"verified" (see LandParcel.boundary_source's own comment).
+    boundary_source: str | None = None
+    boundary_verification_status: str | None = None
+    boundary_provider_name: str | None = None
+
+
+class SelectionVertexIn(BaseModel):
+    """A selection polygon's own vertex -- unlike CornerIn, not labeled
+    NW/NE/SE/SW, since a selection can be an arbitrary N-sided polygon,
+    not a fixed 4-corner rectangle."""
+
+    latitude: float
+    longitude: float
+    sequence: int = 0
+
+
+class SelectionVertexOut(SelectionVertexIn, ORMModel):
+    id: int
+
+
+class DesignSelectionPolygonIn(BaseModel):
+    name: str
+    corners: list[SelectionVertexIn]
+    allow_overlap: bool = False
+
+
+class DesignSelectionPolygonOut(ORMModel):
+    id: int
+    land_parcel_id: int
+    name: str
+    selected_area_ha: float
+    status: str
+    overlap_authorized: bool
+    created_by_user_id: int | None
+    corners: list[SelectionVertexOut] = []
     updated_at: datetime
 
 
@@ -371,6 +417,7 @@ class DesignIn(BaseModel):
     submain_count: int = 1
     submain_direction: str = "vertical"
     lateral_max_length_m: float = 60.0
+    design_selection_polygon_id: int | None = None
 
 
 class DesignOut(DesignIn, ORMModel):

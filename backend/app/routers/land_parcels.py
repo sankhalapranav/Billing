@@ -1,11 +1,37 @@
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Business, District, Farmer, GovtRecordLink, LandParcel, LandParcelCorner, Settings, Taluka, Village
-from app.schemas import CornerIn, GovtRecordLinkOut, LandParcelIn, LandParcelOut
+from app.models import (
+    Business,
+    DesignSelectionPolygon,
+    DesignSelectionPolygonCorner,
+    District,
+    Farmer,
+    GovtRecordLink,
+    LandParcel,
+    LandParcelCorner,
+    Settings,
+    Taluka,
+    User,
+    Village,
+)
+from app.routers.auth import current_user
+from app.schemas import (
+    CornerIn,
+    DesignSelectionPolygonIn,
+    DesignSelectionPolygonOut,
+    GovtRecordLinkOut,
+    LandParcelIn,
+    LandParcelOut,
+    SetCornersIn,
+)
 from app.services import geometry
+from app.services.audit import log_action
 from app.services.conflict import check_not_modified_since
+from app.services.parcel_selection import SelectionValidationError, remaining_area_ha, validate_and_measure
 from app.services.survey_lookup import SurveyLookupError, lookup_survey_number
 from app.services.tenancy import get_active_business
 
@@ -90,9 +116,24 @@ def update_land_parcel(
 
 
 @router.put("/{parcel_id}/corners", response_model=LandParcelOut)
-def set_corners(parcel_id: int, corners: list[CornerIn], db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+def set_corners(
+    parcel_id: int,
+    payload: SetCornersIn,
+    db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
+    user: User = Depends(current_user),
+):
     parcel = _get_owned_parcel(db, parcel_id, business)
+    if parcel.original_boundary_locked:
+        raise HTTPException(
+            400,
+            "This parcel's boundary is locked to protect a fetched/surveyed result from an "
+            "accidental re-tap. Unlock it first (POST /land-parcels/{id}/unlock-boundary) if you "
+            "really need to replace it.",
+        )
 
+    corners = payload.corners
+    old_corner_count = len(parcel.corners)
     db.query(LandParcelCorner).filter(LandParcelCorner.land_parcel_id == parcel_id).delete()
     for c in corners:
         db.add(LandParcelCorner(land_parcel_id=parcel_id, **c.model_dump()))
@@ -106,9 +147,155 @@ def set_corners(parcel_id: int, corners: list[CornerIn], db: Session = Depends(g
         # previous map-derived area rather than leaving a stale number
         # from an earlier (possibly bad) save on screen.
         parcel.area_map_ha = None
+
+    parcel.boundary_source = payload.boundary_source
+    parcel.boundary_verification_status = payload.boundary_verification_status
+    parcel.boundary_provider_name = payload.boundary_provider_name
+    parcel.boundary_retrieved_at = datetime.now(timezone.utc)
+
+    log_action(
+        db,
+        business.id,
+        user.id,
+        "land_parcel.boundary_set",
+        f"parcel_id={parcel_id} corners={old_corner_count}->{len(corners)} source={payload.boundary_source}",
+    )
     db.commit()
     db.refresh(parcel)
     return parcel
+
+
+@router.post("/{parcel_id}/lock-boundary", response_model=LandParcelOut)
+def lock_boundary(parcel_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business), user: User = Depends(current_user)):
+    parcel = _get_owned_parcel(db, parcel_id, business)
+    parcel.original_boundary_locked = True
+    log_action(db, business.id, user.id, "land_parcel.boundary_locked", f"parcel_id={parcel_id}")
+    db.commit()
+    db.refresh(parcel)
+    return parcel
+
+
+@router.post("/{parcel_id}/unlock-boundary", response_model=LandParcelOut)
+def unlock_boundary(parcel_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business), user: User = Depends(current_user)):
+    parcel = _get_owned_parcel(db, parcel_id, business)
+    parcel.original_boundary_locked = False
+    log_action(db, business.id, user.id, "land_parcel.boundary_unlocked", f"parcel_id={parcel_id}")
+    db.commit()
+    db.refresh(parcel)
+    return parcel
+
+
+@router.get("/{parcel_id}/selections")
+def list_selections(parcel_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+    parcel = _get_owned_parcel(db, parcel_id, business)
+    selections = db.query(DesignSelectionPolygon).filter(DesignSelectionPolygon.land_parcel_id == parcel_id).all()
+    parcel_corners = [{"latitude": c.latitude, "longitude": c.longitude} for c in parcel.corners]
+    all_sets = [[{"latitude": c.latitude, "longitude": c.longitude} for c in s.corners] for s in selections]
+    return {
+        "selections": [DesignSelectionPolygonOut.model_validate(s) for s in selections],
+        "original_area_ha": parcel.area_map_ha,
+        "remaining_area_ha": remaining_area_ha(parcel_corners, all_sets),
+    }
+
+
+@router.post("/{parcel_id}/selections", response_model=DesignSelectionPolygonOut)
+def create_selection(
+    parcel_id: int,
+    payload: DesignSelectionPolygonIn,
+    db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
+    user: User = Depends(current_user),
+):
+    parcel = _get_owned_parcel(db, parcel_id, business)
+    parcel_corners = [{"latitude": c.latitude, "longitude": c.longitude} for c in parcel.corners]
+    existing = db.query(DesignSelectionPolygon).filter(DesignSelectionPolygon.land_parcel_id == parcel_id).all()
+    other_sets = [[{"latitude": c.latitude, "longitude": c.longitude} for c in s.corners] for s in existing]
+    candidate_corners = [c.model_dump() for c in payload.corners]
+
+    try:
+        measured = validate_and_measure(parcel_corners, candidate_corners, other_sets, payload.allow_overlap)
+    except SelectionValidationError as e:
+        raise HTTPException(400, str(e)) from e
+
+    selection = DesignSelectionPolygon(
+        land_parcel_id=parcel_id,
+        name=payload.name,
+        selected_area_ha=measured.selected_area_ha,
+        overlap_authorized=payload.allow_overlap,
+        created_by_user_id=user.id,
+    )
+    db.add(selection)
+    db.flush()
+    for v in payload.corners:
+        db.add(DesignSelectionPolygonCorner(design_selection_polygon_id=selection.id, **v.model_dump()))
+    log_action(
+        db, business.id, user.id, "land_parcel.selection_created",
+        f"parcel_id={parcel_id} name={payload.name} area_ha={measured.selected_area_ha}",
+    )
+    db.commit()
+    db.refresh(selection)
+    return selection
+
+
+@router.put("/{parcel_id}/selections/{selection_id}", response_model=DesignSelectionPolygonOut)
+def update_selection(
+    parcel_id: int,
+    selection_id: int,
+    payload: DesignSelectionPolygonIn,
+    db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
+    user: User = Depends(current_user),
+):
+    parcel = _get_owned_parcel(db, parcel_id, business)
+    selection = db.get(DesignSelectionPolygon, selection_id)
+    if not selection or selection.land_parcel_id != parcel_id:
+        raise HTTPException(404, "Selection not found")
+
+    parcel_corners = [{"latitude": c.latitude, "longitude": c.longitude} for c in parcel.corners]
+    other = (
+        db.query(DesignSelectionPolygon)
+        .filter(DesignSelectionPolygon.land_parcel_id == parcel_id, DesignSelectionPolygon.id != selection_id)
+        .all()
+    )
+    other_sets = [[{"latitude": c.latitude, "longitude": c.longitude} for c in s.corners] for s in other]
+    candidate_corners = [c.model_dump() for c in payload.corners]
+
+    try:
+        measured = validate_and_measure(parcel_corners, candidate_corners, other_sets, payload.allow_overlap)
+    except SelectionValidationError as e:
+        raise HTTPException(400, str(e)) from e
+
+    selection.name = payload.name
+    selection.selected_area_ha = measured.selected_area_ha
+    selection.overlap_authorized = payload.allow_overlap
+    db.query(DesignSelectionPolygonCorner).filter(
+        DesignSelectionPolygonCorner.design_selection_polygon_id == selection_id
+    ).delete()
+    db.flush()
+    for v in payload.corners:
+        db.add(DesignSelectionPolygonCorner(design_selection_polygon_id=selection_id, **v.model_dump()))
+    log_action(db, business.id, user.id, "land_parcel.selection_updated", f"selection_id={selection_id}")
+    db.commit()
+    db.refresh(selection)
+    return selection
+
+
+@router.delete("/{parcel_id}/selections/{selection_id}")
+def delete_selection(
+    parcel_id: int,
+    selection_id: int,
+    db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
+    user: User = Depends(current_user),
+):
+    _get_owned_parcel(db, parcel_id, business)
+    selection = db.get(DesignSelectionPolygon, selection_id)
+    if not selection or selection.land_parcel_id != parcel_id:
+        raise HTTPException(404, "Selection not found")
+    db.delete(selection)
+    log_action(db, business.id, user.id, "land_parcel.selection_deleted", f"selection_id={selection_id}")
+    db.commit()
+    return {"ok": True}
 
 
 @router.get("/{parcel_id}/geometry")

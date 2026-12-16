@@ -8,6 +8,15 @@ class Design(TimestampedBase):
     __tablename__ = "designs"
 
     scheme_file_id: Mapped[int] = mapped_column(ForeignKey("scheme_files.id"))
+    # When set, /designs/{id}/generate builds the field polygon from this
+    # selection's own corners instead of the full land parcel -- "never
+    # calculate lateral quantities using the full parcel when only part of
+    # it is selected" (LAND_PARCEL_DATABASE_AND_IMPLEMENTATION_PLAN.md).
+    # Null means "use the whole parcel," today's existing behaviour,
+    # unchanged for every design created before this field existed.
+    design_selection_polygon_id: Mapped[int | None] = mapped_column(
+        ForeignKey("design_selection_polygons.id"), nullable=True
+    )
     orientation_mode: Mapped[str] = mapped_column(String, default="auto")
     orientation_angle_deg: Mapped[float] = mapped_column(Float, default=0.0)
     water_source_type: Mapped[str] = mapped_column(String, default="well")

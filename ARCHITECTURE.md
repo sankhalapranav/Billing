@@ -6,8 +6,13 @@
   Leaflet (+ react-leaflet), i18next (en/mr), plain CSS modules (no heavy
   UI kit — the reference is a plain, compact, form-dense app, not a
   component-showcase SaaS dashboard).
-- **Backend**: Python, FastAPI, SQLAlchemy 2.x ORM, Pydantic v2 schemas,
-  Alembic migrations. Served with uvicorn.
+- **Backend**: Python, FastAPI, SQLAlchemy 2.x ORM, Pydantic v2 schemas.
+  Served with uvicorn. No Alembic: schema changes are additive-only
+  `ALTER TABLE`/`CREATE TABLE` statements applied automatically at
+  startup (`app/db.py::run_light_migrations`) — see
+  `PRODUCTION_BACKUP_RESTORE_RUNBOOK.md` §0 for why this makes a
+  pre-deploy backup mandatory rather than optional. (Corrected here after
+  `PHASE_A_REPOSITORY_AUDIT.md` found this doc still claimed Alembic.)
 - **Database**: Postgres (Neon, free tier) in the deployed cloud backend
   that the desktop and Android apps both talk to — all real shop data
   (farmers, quotations, invoices, stock) lives there, shared across
@@ -44,13 +49,26 @@ backend/
     routers/                one module per API_SPEC.md resource group
     services/
       geometry.py            polygon area/length/orientation (Shapely/pyproj)
-      design_engine.py        lateral generation, zones, valves, takeoffs
-      boq_engine.py            design -> priced material list
+      design_engine.py        lateral + submain generation (Shapely polygon clipping).
+                               Mainline routing and automatic zone/valve/fitting
+                               placement from network topology are NOT implemented --
+                               see PHASE_A_REPOSITORY_AUDIT.md. DesignZone exists as a
+                               model but no code path ever populates it.
+      boq_engine.py            design -> advisory priced material list (simplified
+                               takeoff-count stand-ins for some fitting categories,
+                               not real topology-derived counts -- see audit above)
       quotation_engine.py      BOQ -> quotation totals (GST/subsidy)
       numbering.py             file/invoice/quotation number sequences
       govt_links.py            external government portal link resolution (no live calls)
+      survey_lookup.py         third-party (LegiScore) boundary-by-survey-number
+                               lookup, gated behind a Settings-configured API key;
+                               never exercised against a live response (network-
+                               blocked in every build environment so far); the
+                               official government provider is deliberately a
+                               "not supported yet" stub, never guessed at
+      parcel_selection.py      partial-area selection validation (containment/
+                               self-intersection/overlap) for DesignSelectionPolygon
     seed.py                  seed data loader (idempotent)
-  alembic/
   tests/
 frontend/
   src/
