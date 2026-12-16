@@ -273,7 +273,10 @@ export interface CashSaleItem {
   quantity: number;
   unit: string;
   rate_paise: number;
+  gst_pct: number;
   amount_paise: number;
+  taxable_value_paise: number;
+  gst_paise: number;
   sort_order: number;
 }
 
@@ -283,12 +286,19 @@ export interface CashSale {
   date: string;
   customer_name: string | null;
   customer_mobile: string | null;
+  village_id: number | null;
+  village: string | null;
   payment_mode: string;
+  gst_inclusive: boolean;
+  is_interstate: boolean;
   cgst_pct: number;
   sgst_pct: number;
+  igst_pct: number;
   subtotal_paise: number;
+  taxable_value_paise: number;
   cgst_paise: number;
   sgst_paise: number;
+  igst_paise: number;
   total_paise: number;
   items: CashSaleItem[];
 }

@@ -162,12 +162,42 @@ class CashSale(TenantBase):
     date: Mapped[str] = mapped_column(String)
     customer_name: Mapped[str | None] = mapped_column(String, nullable=True)
     customer_mobile: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Same District/Taluka/Village master every other part of the app
+    # reuses (models/core.py) -- never a free-text duplicate, per the
+    # brief's own "no duplicate village records" rule. Resolved to a
+    # name in CashSaleOut the same way farmers.py's own /directory
+    # endpoint resolves Farmer.village_id, not stored redundantly here.
+    village_id: Mapped[int | None] = mapped_column(ForeignKey("villages.id"), nullable=True)
     payment_mode: Mapped[str] = mapped_column(String, default="Cash")
+    # A bill created before this flag existed has rate_paise that was
+    # always EXCLUSIVE of GST, with cgst_paise/sgst_paise added on top
+    # of subtotal_paise -- that calculation (create_cash_sale's old
+    # path) is preserved byte-for-byte for every such row, forever.
+    # Only a bill with gst_inclusive=True uses the new formula (item
+    # rate already includes GST; subtotal_paise is simply the sum of
+    # those inclusive amounts, taxable_value_paise/cgst_paise/sgst_paise/
+    # igst_paise are backed OUT of it, and total_paise == subtotal_paise
+    # since nothing is added on top). Never reinterpret an old row by
+    # flipping this flag after the fact.
+    gst_inclusive: Mapped[bool] = mapped_column(Boolean, default=False)
+    # A per-bill choice, not an automatic one -- this codebase has no
+    # existing notion of "business's own state" vs "customer's state"
+    # to detect inter-state from (confirmed: no such field anywhere in
+    # Settings/Business), so IGST is applied only when the counter
+    # clerk actually ticks it for a specific bill, same as a GSTIN-
+    # holding customer would be identified by hand today.
+    is_interstate: Mapped[bool] = mapped_column(Boolean, default=False)
     cgst_pct: Mapped[float] = mapped_column(Float, default=0.0)
     sgst_pct: Mapped[float] = mapped_column(Float, default=0.0)
+    igst_pct: Mapped[float] = mapped_column(Float, default=0.0)
     subtotal_paise: Mapped[int] = mapped_column(Integer, default=0)
+    # The pre-GST base a gst_inclusive bill's cgst/sgst/igst were backed
+    # out of -- 0 and unused on an old exclusive bill, where
+    # subtotal_paise already *is* the taxable base.
+    taxable_value_paise: Mapped[int] = mapped_column(Integer, default=0)
     cgst_paise: Mapped[int] = mapped_column(Integer, default=0)
     sgst_paise: Mapped[int] = mapped_column(Integer, default=0)
+    igst_paise: Mapped[int] = mapped_column(Integer, default=0)
     total_paise: Mapped[int] = mapped_column(Integer, default=0)
 
     items: Mapped[list["CashSaleItem"]] = relationship(
@@ -187,8 +217,27 @@ class CashSaleItem(TimestampedBase):
     description: Mapped[str] = mapped_column(String)
     quantity: Mapped[float] = mapped_column(Float, default=0.0)
     unit: Mapped[str] = mapped_column(String, default="No.")
+    # Exclusive-of-GST on an old (gst_inclusive=False) bill, same as
+    # always; inclusive-of-GST on a new one -- see CashSale.
+    # gst_inclusive's own comment. Never reinterpreted after the fact.
     rate_paise: Mapped[int] = mapped_column(Integer, default=0)
     amount_paise: Mapped[int] = mapped_column(Integer, default=0)
+    # Per-item GST rate -- genuinely new (neither QuotationItem nor
+    # InvoiceItem has one; both still use one flat bill-level cgst_pct/
+    # sgst_pct). 0.0 on every pre-existing row, which is correct: an
+    # old item's GST was never computed from this field at all, only
+    # from the bill-level rate, so backfilling 0 here changes nothing
+    # about how that row is read. Defaults to Product.gst_pct when a
+    # line is picked from Products; a free-typed line requires the
+    # counter clerk to pick one explicitly (brief: "custom items
+    # require an applicable GST selection").
+    gst_pct: Mapped[float] = mapped_column(Float, default=0.0)
+    # Per-item breakdown, stored (not recomputed later) so a reopened
+    # bill shows exactly what was charged even if Product.gst_pct
+    # changes afterwards -- same "snapshot, don't recompute" principle
+    # as gst_inclusive above. Both 0 on an old exclusive-rate item.
+    taxable_value_paise: Mapped[int] = mapped_column(Integer, default=0)
+    gst_paise: Mapped[int] = mapped_column(Integer, default=0)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
 
     cash_sale: Mapped[CashSale] = relationship(back_populates="items")

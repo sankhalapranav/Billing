@@ -171,6 +171,56 @@ def test_logo_embedded_as_data_uri_on_printed_documents(client):
     assert "data:image/png;base64," in printed.text
 
 
+def test_signature_block_shows_this_businesss_own_shop_name(client):
+    """_signature_block_html used to default to a literal hardcoded
+    "पुष्कर इरिगेशन" (Pushkar Irrigation) regardless of which business's
+    document was being printed -- every Quotation/Tax Invoice/Cash Bill
+    for every OTHER business's shop name would still show that wrong
+    name next to "(Proprietor)". Fixed to always read Settings.shop_name."""
+    client.put("/api/settings", json={"gstin": "27CCCCC2222C3Z7", "shop_name": "Yet Another Dealer"})
+
+    farmer = client.post("/api/farmers", json={"name": "Signature Branding Farmer", "mobile": "9777711005"}).json()
+    pocra = next(s for s in client.get("/api/schemes").json() if s["code"] == "POCRA")
+    product = _fresh_product()
+    quote = client.post(
+        "/api/quotations",
+        json={
+            "farmer_id": farmer["id"],
+            "scheme_id": pocra["id"],
+            "date": date.today().isoformat(),
+            "cgst_pct": 2.5,
+            "sgst_pct": 2.5,
+            "subsidy_pct": 0,
+            "items": [
+                {
+                    "product_id": product["id"],
+                    "description": "Signature Branding Item",
+                    "quantity": 1,
+                    "unit": product["unit"],
+                    "rate_paise": 1000,
+                    "sort_order": 0,
+                }
+            ],
+        },
+    ).json()
+    printed = client.get(f"/api/quotations/{quote['id']}/print")
+    assert "Yet Another Dealer करीता" in printed.text
+
+    client.post(f"/api/quotations/{quote['id']}/convert-to-invoice")
+    invoices = client.get("/api/invoices").json()
+    invoice = next(i for i in invoices if i["farmer_id"] == farmer["id"])
+    printed_invoice = client.get(f"/api/invoices/{invoice['id']}/print")
+    assert "Yet Another Dealer करीता" in printed_invoice.text
+
+    cash_sale = client.post(
+        "/api/cash-sales",
+        json={"date": date.today().isoformat(), "items": [{"description": "Cash item", "quantity": 1, "rate_paise": 1000}]},
+    ).json()
+    printed_cash_sale = client.get(f"/api/cash-sales/{cash_sale['id']}/print")
+    assert "Yet Another Dealer करीता" in printed_cash_sale.text
+    assert "Customer's Signature" in printed_cash_sale.text
+
+
 def test_no_gstin_means_no_gstin_line_shown(client):
     client.put("/api/settings", json={"gstin": None})
     farmer = client.post("/api/farmers", json={"name": "No GSTIN Farmer", "mobile": "9777711004"}).json()

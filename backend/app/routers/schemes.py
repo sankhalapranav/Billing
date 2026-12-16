@@ -1,8 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Business, LandParcel, Scheme, SchemeFile, SchemeSettings, SchemeSubsidyRate, Village
+from app.models import Business, Farmer, LandParcel, Scheme, SchemeFile, SchemeSettings, SchemeSubsidyRate, Village
 from app.schemas import SchemeOut, SubsidyRateIn, SubsidyRateOut
 from app.services.status_pipeline import stages_for_scheme_code
 from app.services.tenancy import get_active_business
@@ -16,11 +17,30 @@ def list_schemes(db: Session = Depends(get_db)):
 
 
 @router.get("/{scheme_id}/dashboard")
-def dashboard(scheme_id: int, db: Session = Depends(get_db), business: Business = Depends(get_active_business)):
+def dashboard(
+    scheme_id: int,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    search: str | None = None,
+    db: Session = Depends(get_db),
+    business: Business = Depends(get_active_business),
+):
     scheme = db.get(Scheme, scheme_id)
     if not scheme:
         raise HTTPException(404, "Scheme not found")
-    files = db.query(SchemeFile).filter(SchemeFile.scheme_id == scheme_id, SchemeFile.business_id == business.id).all()
+    q = db.query(SchemeFile).filter(SchemeFile.scheme_id == scheme_id, SchemeFile.business_id == business.id)
+    # application_date is a plain "YYYY-MM-DD" string column -- lexical
+    # comparison sorts it correctly without a date cast.
+    if date_from:
+        q = q.filter(SchemeFile.application_date >= date_from)
+    if date_to:
+        q = q.filter(SchemeFile.application_date <= date_to)
+    if search:
+        like = f"%{search}%"
+        q = q.join(Farmer, Farmer.id == SchemeFile.farmer_id).filter(
+            or_(Farmer.name.ilike(like), Farmer.mobile.ilike(like), SchemeFile.file_number.ilike(like))
+        )
+    files = q.all()
 
     stage_counts = {s: 0 for s in stages_for_scheme_code(scheme.code)}
     for f in files:

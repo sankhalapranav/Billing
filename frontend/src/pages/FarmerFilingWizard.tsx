@@ -570,9 +570,9 @@ export default function FarmerFilingWizard() {
                   {(schemes.data || [])
                     .filter((s: any) => s.is_active)
                     .map((s: any) => (
-                      <option key={s.id} value={s.id}>
+                      <option key={s.id} value={s.id} disabled={!s.is_built}>
                         {s.name_en}
-                        {!s.is_built ? " (not set up yet)" : ""}
+                        {!s.is_built ? " (reference only -- not available for filing)" : ""}
                       </option>
                     ))}
                 </select>

@@ -672,22 +672,43 @@ class CashSaleItemIn(BaseModel):
     quantity: float
     unit: str = "No."
     rate_paise: int = 0
+    # Left out (None) for a product-picked line -- the router fills it
+    # in from Product.gst_pct. A free-typed line has no product to
+    # infer from, so the frontend must send an explicit rate for one
+    # (brief: "custom items require an applicable GST selection").
+    gst_pct: float | None = None
     sort_order: int = 0
 
 
 class CashSaleItemOut(CashSaleItemIn, ORMModel):
     id: int
+    gst_pct: float
     amount_paise: int
+    taxable_value_paise: int
+    gst_paise: int
 
 
 class CashSaleIn(BaseModel):
     date: str
     customer_name: str | None = None
     customer_mobile: str | None = None
+    village_id: int | None = None
     payment_mode: str = "Cash"
-    # Defaults to the shop's Settings.default_cgst_pct/sgst_pct when left
-    # out, same as a Quotation -- freely overridable per bill (e.g. a
-    # bill made entirely of zero-rated items).
+    # True for every bill created from here on (the frontend no longer
+    # offers an exclusive-of-GST rate entry at all) -- kept as an
+    # explicit field, not hardcoded in the router, only so a test can
+    # exercise the old exclusive path without needing a second endpoint.
+    gst_inclusive: bool = True
+    is_interstate: bool = False
+    # Only read when is_interstate is True; ignored (CGST/SGST computed
+    # per item instead) otherwise. Defaults to the shop's Settings.
+    # default_cgst_pct*2 when left out and is_interstate is True.
+    igst_pct: float | None = None
+    # Exclusive-of-GST path only (gst_inclusive=False) -- defaults to
+    # the shop's Settings.default_cgst_pct/sgst_pct when left out, same
+    # as a Quotation. Ignored when gst_inclusive is True, since GST is
+    # then computed per item from each line's own gst_pct instead of
+    # one flat bill-level rate.
     cgst_pct: float | None = None
     sgst_pct: float | None = None
     items: list[CashSaleItemIn] = []
@@ -699,12 +720,21 @@ class CashSaleOut(ORMModel):
     date: str
     customer_name: str | None
     customer_mobile: str | None
+    village_id: int | None
+    # Resolved from village_id the same way farmers.py's /directory
+    # resolves Farmer.village_id -- set by the router, not a real column.
+    village: str | None = None
     payment_mode: str
+    gst_inclusive: bool
+    is_interstate: bool
     cgst_pct: float
     sgst_pct: float
+    igst_pct: float
     subtotal_paise: int
+    taxable_value_paise: int
     cgst_paise: int
     sgst_paise: int
+    igst_paise: int
     total_paise: int
     items: list[CashSaleItemOut] = []
 

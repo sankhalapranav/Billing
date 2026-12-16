@@ -184,18 +184,19 @@ def test_invoice_before_presanction_does_not_fib_the_pipeline_position(client):
     assert sf_after["tax_invoice_issued_date"] is None
 
 
-def test_unknown_scheme_code_falls_back_to_pocra_sequence(client):
+def test_reference_only_scheme_cannot_be_filed_under(client):
+    """RKVY (Scheme.is_built=False) must never accept a real filing --
+    the old behaviour here silently fell back to POCRA's own pipeline
+    and papers for any scheme the backend didn't specifically recognise,
+    which would have mislabelled a real RKVY filing with PoCRA's legal
+    Annexures. scheme_files.py now rejects this outright instead."""
     rkvy = next((s for s in client.get("/api/schemes").json() if s["code"] == "RKVY"), None)
     if not rkvy:
         return  # RKVY not seeded in this environment -- nothing to assert
-    _, sf = _scheme_file(client, "RKVY", "9666600008")
-    pipeline = client.get(f"/api/scheme-files/{sf['id']}/status-pipeline").json()
-    statuses = [s["status"] for s in pipeline]
-    assert statuses == [
-        "being_prepared",
-        "presanction_received",
-        "tax_invoice_issued",
-        "set_installed",
-        "subsidy_claimed",
-        "subsidy_received",
-    ]
+    assert rkvy["is_built"] is False
+    farmer = _farmer(client, "9666600008")
+    resp = client.post(
+        "/api/scheme-files",
+        json={"farmer_id": farmer["id"], "scheme_id": rkvy["id"], "irrigation_area_ha": 1.0},
+    )
+    assert resp.status_code == 400, resp.text

@@ -135,6 +135,13 @@ def logo_data_uri(settings: Settings | None) -> str | None:
     return f"data:{mime};base64,{encoded}"
 
 
+def _resolved_shop_name(settings: Settings | None) -> str:
+    """The one place that decides what to print when a business hasn't
+    filled in its own shop name yet -- shared by the header banner and
+    the signature block so the two can never disagree."""
+    return settings.shop_name if settings and settings.shop_name else "Pushkar Irrigation"
+
+
 def shop_header_html(settings: Settings | None, title: str) -> str:
     """The shared header block for every printed document: logo (if any),
     shop name/address/mobile, GSTIN front and center (a real GST tax
@@ -143,7 +150,7 @@ def shop_header_html(settings: Settings | None, title: str) -> str:
     with the document's own title (e.g. "TAX INVOICE")."""
     logo_uri = logo_data_uri(settings)
     logo_html = f'<img class="shop-logo" src="{logo_uri}" alt="Logo">' if logo_uri else ""
-    shop_name = settings.shop_name if settings and settings.shop_name else "Pushkar Irrigation"
+    shop_name = _resolved_shop_name(settings)
     contact_bits = [b for b in [(settings.address if settings else None), (settings.mobile if settings else None)] if b]
     contact_line = " · ".join(contact_bits)
     gstin_html = f'<div class="gstin">GSTIN: {settings.gstin}</div>' if settings and settings.gstin else ""
@@ -349,10 +356,16 @@ def _batch_block_html(batch_numbers: dict[str, str]) -> str:
     return f'<div class="batch-block"><table>{rows}</table></div>'
 
 
-def _signature_block_html(owner_label: str = "पुष्कर इरिगेशन करीता<br>(प्रोप्रायटर)") -> str:
+def _signature_block_html(shop_name: str, other_party_label: str = "शेतकऱ्याची सही / अंगठा") -> str:
+    """`shop_name` must be the active business's own Settings.shop_name
+    -- this used to default to a literal "पुष्कर इरिगेशन" (Pushkar
+    Irrigation) regardless of which business's document was actually
+    being printed, which was wrong for any other business's name on
+    its own Quotation/Tax Invoice signature block. Never pass a
+    hardcoded shop name here."""
     return f"""<div class="sig-row">
-  <div class="sig"><div class="sig-line">शेतकऱ्याची सही / अंगठा</div></div>
-  <div class="sig"><div class="sig-line">{owner_label}</div></div>
+  <div class="sig"><div class="sig-line">{other_party_label}</div></div>
+  <div class="sig"><div class="sig-line">{shop_name} करीता<br>(प्रोप्रायटर)</div></div>
 </div>"""
 
 
@@ -440,7 +453,7 @@ def render_quotation(quotation: Quotation, db: Session) -> str:
 </table>
 <div class="amount-in-words"><b>Amount in words:</b> {amount_in_words(quotation_rounded_total, "en")}</div>
 <div class="terms">{terms_html}</div>
-{_signature_block_html()}
+{_signature_block_html(_resolved_shop_name(settings))}
 </body></html>"""
 
 
@@ -528,24 +541,69 @@ def render_invoice(invoice: Invoice, db: Session) -> str:
 </table>
 <div class="amount-in-words"><b>Amount in words:</b> {amount_in_words(invoice_rounded_total, "en")}</div>
 {footer}
-{_signature_block_html()}
+{_signature_block_html(_resolved_shop_name(settings))}
 </body></html>"""
 
 
 def render_cash_sale(cash_sale: CashSale, db: Session) -> str:
     """A plain counter receipt -- no farmer, no scheme fields, paid in
     full on the spot, so none of the Tax Invoice's balance/payment
-    machinery applies here."""
-    settings = db.query(Settings).filter(Settings.business_id == cash_sale.business_id).first()
+    machinery applies here.
 
-    rows = "".join(
-        f"<tr><td>{i+1}</td><td>{item.description}</td><td class='right'>{item.quantity:g}</td>"
-        f"<td>{item.unit}</td><td class='right'>{rupees(item.rate_paise)}</td>"
-        f"<td class='right'>{rupees(item.amount_paise)}</td></tr>"
-        for i, item in enumerate(cash_sale.items)
-    )
+    Column/total layout depends on cash_sale.gst_inclusive: a bill made
+    under the old exclusive-of-GST path (gst_inclusive=False, see
+    app/routers/cash_sales.py's own comment) prints its rate as a plain
+    "Rate" with GST added on top, exactly as it always did -- reprinting
+    a historical bill must never show numbers that didn't appear on the
+    copy the customer actually walked out with. Only a gst_inclusive
+    bill gets the GST%/Taxable Value columns and the inclusive-rate
+    label."""
+    settings = db.query(Settings).filter(Settings.business_id == cash_sale.business_id).first()
+    village = db.get(Village, cash_sale.village_id) if cash_sale.village_id else None
+
+    if cash_sale.gst_inclusive:
+        rows = "".join(
+            f"<tr><td>{i+1}</td><td>{item.description}</td><td class='right'>{item.quantity:g}</td>"
+            f"<td>{item.unit}</td><td class='right'>{rupees(item.rate_paise)}</td>"
+            f"<td class='right'>{item.gst_pct:g}%</td>"
+            f"<td class='right'>{rupees(item.amount_paise)}</td></tr>"
+            for i, item in enumerate(cash_sale.items)
+        )
+        header_row = "<tr><th>#</th><th>Item</th><th>Qty</th><th>Unit</th><th>Rate (Incl. GST)</th><th>GST%</th><th>Amount</th></tr>"
+    else:
+        rows = "".join(
+            f"<tr><td>{i+1}</td><td>{item.description}</td><td class='right'>{item.quantity:g}</td>"
+            f"<td>{item.unit}</td><td class='right'>{rupees(item.rate_paise)}</td>"
+            f"<td class='right'>{rupees(item.amount_paise)}</td></tr>"
+            for i, item in enumerate(cash_sale.items)
+        )
+        header_row = "<tr><th>#</th><th>Item</th><th>Qty</th><th>Unit</th><th>Rate</th><th>Amount</th></tr>"
+
     customer_bits = [b for b in [cash_sale.customer_name, cash_sale.customer_mobile] if b]
+    if village:
+        customer_bits.append(village.name_en)
     customer_line = " · ".join(customer_bits) or "Walk-in customer"
+
+    if cash_sale.gst_inclusive:
+        if cash_sale.is_interstate:
+            tax_rows = f"<tr><td>IGST</td><td class='right'>{rupees(cash_sale.igst_paise)}</td></tr>"
+        else:
+            tax_rows = (
+                f"<tr><td>CGST</td><td class='right'>{rupees(cash_sale.cgst_paise)}</td></tr>"
+                f"<tr><td>SGST</td><td class='right'>{rupees(cash_sale.sgst_paise)}</td></tr>"
+            )
+        totals_html = f"""<table class="totals" style="width:300px;margin-left:auto;">
+<tr><td>Taxable Value</td><td class="right">{rupees(cash_sale.taxable_value_paise)}</td></tr>
+{tax_rows}
+<tr><td><b>Total (incl. GST)</b></td><td class="right"><b>{rupees(cash_sale.total_paise)}</b></td></tr>
+</table>"""
+    else:
+        totals_html = f"""<table class="totals" style="width:300px;margin-left:auto;">
+<tr><td>Subtotal</td><td class="right">{rupees(cash_sale.subtotal_paise)}</td></tr>
+<tr><td>CGST ({cash_sale.cgst_pct:g}%)</td><td class="right">{rupees(cash_sale.cgst_paise)}</td></tr>
+<tr><td>SGST ({cash_sale.sgst_pct:g}%)</td><td class="right">{rupees(cash_sale.sgst_paise)}</td></tr>
+<tr><td><b>Total</b></td><td class="right"><b>{rupees(cash_sale.total_paise)}</b></td></tr>
+</table>"""
 
     return f"""<!doctype html><html><head><meta charset="utf-8">
 <title>Cash Bill {cash_sale.bill_number}</title>
@@ -561,16 +619,13 @@ def render_cash_sale(cash_sale: CashSale, db: Session) -> str:
 <td><b>Payment Mode</b><br>{cash_sale.payment_mode}</td></tr>
 </table>
 <table>
-<thead><tr><th>#</th><th>Item</th><th>Qty</th><th>Unit</th><th>Rate</th><th>Amount</th></tr></thead>
+<thead>{header_row}</thead>
 <tbody>{rows}</tbody>
 </table>
-<table class="totals" style="width:260px;margin-left:auto;">
-<tr><td>Subtotal</td><td class="right">{rupees(cash_sale.subtotal_paise)}</td></tr>
-<tr><td>CGST ({cash_sale.cgst_pct:g}%)</td><td class="right">{rupees(cash_sale.cgst_paise)}</td></tr>
-<tr><td>SGST ({cash_sale.sgst_pct:g}%)</td><td class="right">{rupees(cash_sale.sgst_paise)}</td></tr>
-<tr><td><b>Total</b></td><td class="right"><b>{rupees(cash_sale.total_paise)}</b></td></tr>
-</table>
+{totals_html}
+<div class="amount-in-words"><b>Amount in words:</b> {amount_in_words(cash_sale.total_paise, "en")}</div>
 <div class="terms" style="margin-top:14px;">Goods once sold will not be taken back or exchanged.</div>
+{_signature_block_html(_resolved_shop_name(settings), "Customer's Signature")}
 </body></html>"""
 
 

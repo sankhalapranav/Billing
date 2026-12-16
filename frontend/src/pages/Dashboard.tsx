@@ -2,16 +2,26 @@ import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
-import type { Farmer, Quotation, Scheme, SchemeFile } from "../api/types";
+import type { Quotation, Scheme, SchemeFile } from "../api/types";
 
 function formatRupees(paise: number): string {
   return "₹" + Math.round(paise / 100).toLocaleString("en-IN");
 }
 
+// Matches FarmersDirectory.tsx's own FarmerDirectoryRow -- both read
+// GET /api/farmers/directory, the only farmer list endpoint that
+// resolves village_id to an actual name (plain GET /api/farmers, used
+// below for other pages' dropdowns, returns the bare id and has no
+// business showing it in a table at all).
+type FarmerDirectoryRow = { id: number; name: string; mobile: string; village: string | null };
+
 export default function Dashboard() {
   const { t, i18n } = useTranslation();
 
-  const farmers = useQuery({ queryKey: ["farmers"], queryFn: () => api.get<Farmer[]>("/api/farmers") });
+  const farmers = useQuery({
+    queryKey: ["farmers-directory"],
+    queryFn: () => api.get<FarmerDirectoryRow[]>("/api/farmers/directory"),
+  });
   const quotations = useQuery({ queryKey: ["quotations"], queryFn: () => api.get<Quotation[]>("/api/quotations") });
   const schemes = useQuery({ queryKey: ["schemes"], queryFn: () => api.get<Scheme[]>("/api/schemes") });
   const stock = useQuery({ queryKey: ["stock"], queryFn: () => api.get<any[]>("/api/stock") });
@@ -197,7 +207,7 @@ export default function Dashboard() {
               <tr key={f.id}>
                 <td>{f.name}</td>
                 <td>{f.mobile}</td>
-                <td>{f.village_id ?? "-"}</td>
+                <td>{f.village ?? "-"}</td>
               </tr>
             ))}
           </tbody>

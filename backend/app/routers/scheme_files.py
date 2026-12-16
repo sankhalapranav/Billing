@@ -77,6 +77,14 @@ def create_scheme_file(payload: SchemeFileIn, db: Session = Depends(get_db), bus
     scheme = db.get(Scheme, payload.scheme_id)
     if not farmer or farmer.business_id != business.id or not scheme:
         raise HTTPException(404, "Farmer or scheme not found")
+    if not scheme.is_built:
+        # A scheme that exists only for reference (RKVY today) has no
+        # real document/pipeline/subsidy-rate workflow behind it -- see
+        # papers.py's own fallback-to-POCRA-papers comment for what
+        # actually happens to a filing under one of these if this isn't
+        # blocked: it would silently print PoCRA's Annexures mislabeled
+        # as the wrong scheme, never a genuine filing.
+        raise HTTPException(400, f"{scheme.name_en} is not yet configured for filing -- reference only.")
 
     year = datetime.now().year
     active_rate = (
@@ -124,6 +132,11 @@ def update_scheme_file(
     sf = _get_owned_scheme_file(db, file_id, business)
     check_not_modified_since(sf.updated_at, expected_updated_at, SchemeFileOut.model_validate(sf).model_dump(mode="json"))
     require_district_authorized_for_filing(db, business, land_parcel_district_id(db, payload.land_parcel_id))
+    scheme = db.get(Scheme, payload.scheme_id)
+    if not scheme:
+        raise HTTPException(404, "Scheme not found")
+    if not scheme.is_built:
+        raise HTTPException(400, f"{scheme.name_en} is not yet configured for filing -- reference only.")
     data = payload.model_dump()
     data["lateral_size"] = enforce_lateral_size(data.get("irrigation_area_ha"), data.get("lateral_size"))
     for k, v in data.items():
