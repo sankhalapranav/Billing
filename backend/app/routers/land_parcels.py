@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.models import (
     Business,
+    Design,
     DesignSelectionPolygon,
     DesignSelectionPolygonCorner,
     District,
@@ -292,6 +293,18 @@ def delete_selection(
     selection = db.get(DesignSelectionPolygon, selection_id)
     if not selection or selection.land_parcel_id != parcel_id:
         raise HTTPException(404, "Selection not found")
+
+    linked_design_count = (
+        db.query(Design).filter(Design.design_selection_polygon_id == selection_id).count()
+    )
+    if linked_design_count:
+        raise HTTPException(
+            400,
+            f"This selection is used by {linked_design_count} drip design(s) -- switch those designs to "
+            "a different installation area (or the full parcel) before deleting it, so a generated layout "
+            "never silently loses track of which area it was for.",
+        )
+
     db.delete(selection)
     log_action(db, business.id, user.id, "land_parcel.selection_deleted", f"selection_id={selection_id}")
     db.commit()

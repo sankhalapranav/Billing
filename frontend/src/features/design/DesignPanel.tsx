@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
-import type { BoqItem } from "../../api/types";
+import type { BoqItem, DesignSelectionPolygon } from "../../api/types";
 
 interface DesignLine {
   points: [number, number][];
@@ -42,11 +42,17 @@ const COMPONENT_TYPES: { type: string; labelKey: string; icon: string; color: st
 export function DesignPanel({
   schemeFileId,
   designId,
+  landParcelId,
   onDesignCreated,
   onBoqChanged,
 }: {
   schemeFileId: number;
   designId: number | null;
+  /** When set, lets the operator pick one of the parcel's saved partial-
+   * area selections to generate from instead of the whole parcel -- see
+   * LAND_PARCEL_DATABASE_AND_IMPLEMENTATION_PLAN.md. Omitted/null just
+   * hides the picker; generation then uses the full parcel as before. */
+  landParcelId?: number | null;
   onDesignCreated: (id: number) => void;
   onBoqChanged: (items: BoqItem[]) => void;
 }) {
@@ -63,11 +69,32 @@ export function DesignPanel({
   const svgRef = useRef<SVGSVGElement | null>(null);
   const dragRef = useRef<number | null>(null);
 
+  const [selections, setSelections] = useState<DesignSelectionPolygon[]>([]);
+  const [selectionPolygonId, setSelectionPolygonId] = useState<number | "">("");
+  const [generatedFromSelectionId, setGeneratedFromSelectionId] = useState<number | null>(null);
+  // Set at the end of generate() to the id it just produced a fresh,
+  // authoritative `result` for. The restore effect below only has a
+  // cheaper GET /api/designs/{id} to work with, which doesn't return
+  // area_ha/suggested_lateral_length_m at all (hence the 0 placeholders
+  // below) -- so it must never re-run for an id generate() just handled,
+  // or it wins the race against generate()'s own setResult and silently
+  // replaces the real area/length with those placeholder zeros. This was
+  // a real, reproducible bug found via live UI testing, not hypothetical.
+  const justGeneratedIdRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!landParcelId || landParcelId <= 0) return;
+    api
+      .get<{ selections: DesignSelectionPolygon[] }>(`/api/land-parcels/${landParcelId}/selections`)
+      .then((res) => setSelections(res.selections))
+      .catch(() => setSelections([]));
+  }, [landParcelId]);
+
   // Restore a previously generated layout + its placed components when
   // reopening a scheme file, instead of only ever showing whatever the
   // last /generate call returned in this browser session.
   useEffect(() => {
-    if (!designId) return;
+    if (!designId || designId === justGeneratedIdRef.current) return;
     api
       .get<{ laterals: DesignLine[]; submains: DesignLine[]; components: DesignComponent[]; estimated_plants: number | null; estimated_drippers: number | null }>(
         `/api/designs/${designId}`
@@ -99,11 +126,30 @@ export function DesignPanel({
         orientation_mode: orientation,
         submain_count: submainCount,
         scale_cm_to_m: scale,
+        // "" (no selection picked) -> null -> generate() uses the full
+        // parcel, exactly as it always has. Never silently falls back to
+        // the full parcel when a selection WAS picked -- if that
+        // selection no longer exists, the backend 400s instead (surfaced
+        // as `error` below), rather than this quietly generating against
+        // the whole field.
+        design_selection_polygon_id: selectionPolygonId === "" ? null : selectionPolygonId,
       });
       id = design.id;
+      // Must be set BEFORE onDesignCreated below: that call changes the
+      // `designId` prop, which the restore effect's dependency array
+      // reacts to immediately (synchronously on the next render) -- long
+      // before this function's own `await` on /generate resolves. Setting
+      // the ref only after that await (as a first attempt here did) is
+      // too late: the effect's guard check would already have run and
+      // lost the race, fetching the design's lines early (before
+      // /generate has even persisted them) and overwriting the real
+      // result with its area_ha/suggested_lateral_length_m = 0
+      // placeholders once it resolves.
+      justGeneratedIdRef.current = id;
       onDesignCreated(id);
       const gen = await api.post<GenerateResult>(`/api/designs/${id}/generate`);
       setResult(gen);
+      setGeneratedFromSelectionId(selectionPolygonId === "" ? null : selectionPolygonId);
     } catch (e: any) {
       setError(e.message || "Could not generate the design.");
     } finally {
@@ -214,12 +260,38 @@ export function DesignPanel({
           <label>{t("design.scale")}</label>
           <input type="number" value={scale} onChange={(e) => setScale(Number(e.target.value))} />
         </div>
+        {selections.length > 0 && (
+          <div className="pk-field">
+            <label>{t("design.installationArea")}</label>
+            <select
+              value={selectionPolygonId}
+              onChange={(e) => setSelectionPolygonId(e.target.value === "" ? "" : Number(e.target.value))}
+            >
+              <option value="">{t("design.installationAreaFullParcel")}</option>
+              {selections.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} ({s.selected_area_ha.toFixed(2)} ha)
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div className="pk-field" style={{ alignSelf: "end" }}>
           <button className="pk-btn" onClick={generate} disabled={busy} type="button">
             {t("design.generate")}
           </button>
         </div>
       </div>
+
+      {result && selections.length > 0 && (
+        <div style={{ fontSize: 12.5, color: "var(--pk-text-muted)", marginBottom: 10 }}>
+          {generatedFromSelectionId
+            ? t("design.generatedForSelection", {
+                name: selections.find((s) => s.id === generatedFromSelectionId)?.name || generatedFromSelectionId,
+              })
+            : t("design.generatedForFullParcel")}
+        </div>
+      )}
 
       {error && (
         <div className="pk-checklist-item" style={{ background: "var(--pk-rose-light)", color: "var(--pk-danger)" }}>

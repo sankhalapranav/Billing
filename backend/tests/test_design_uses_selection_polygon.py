@@ -118,3 +118,52 @@ def test_generate_rejects_selection_from_a_different_parcel(client):
     resp = client.post(f"/api/designs/{design['id']}/generate")
     assert resp.status_code == 400
     assert "no longer exists for this parcel" in resp.json()["detail"]
+
+
+def test_deleting_a_selection_linked_to_a_design_is_blocked_not_a_500(client):
+    """Regression test for a real bug found via live UI testing: deleting
+    a DesignSelectionPolygon that a Design.design_selection_polygon_id
+    still points at raised a raw sqlite3.IntegrityError (500) instead of a
+    clear error -- land_parcels.py::delete_selection must check for and
+    refuse this, not rely on the FK constraint to fail loudly."""
+    farmer = client.post("/api/farmers", json={"name": "Delete Blocked Farmer"}).json()
+    parcel = client.post("/api/land-parcels", json={"farmer_id": farmer["id"]}).json()
+    parcel = client.put(
+        f"/api/land-parcels/{parcel['id']}/corners",
+        json={"corners": _square_corners(19.5, 75.5, 0.01), "boundary_source": "manual_satellite"},
+    ).json()
+    selection = client.post(
+        f"/api/land-parcels/{parcel['id']}/selections",
+        json={"name": "Linked Selection", "corners": _square_corners(19.5001, 75.5001, 0.005), "allow_overlap": False},
+    ).json()
+
+    schemes = client.get("/api/schemes").json()
+    sf = client.post(
+        "/api/scheme-files",
+        json={
+            "farmer_id": farmer["id"],
+            "land_parcel_id": parcel["id"],
+            "scheme_id": schemes[0]["id"],
+            "irrigation_area_ha": parcel["area_map_ha"],
+            "row_spacing_m": 3.0,
+            "plant_spacing_m": 1.0,
+            "irrigation_set_type": "Drip irrigation (inline)",
+        },
+    ).json()
+    client.post(
+        f"/api/scheme-files/{sf['id']}/design",
+        json={"orientation_mode": "horizontal", "design_selection_polygon_id": selection["id"]},
+    )
+
+    resp = client.delete(f"/api/land-parcels/{parcel['id']}/selections/{selection['id']}")
+    assert resp.status_code == 400, resp.text
+    assert "used by" in resp.json()["detail"]
+
+    # Still there -- confirm the blocked delete didn't partially apply.
+    listing = client.get(f"/api/land-parcels/{parcel['id']}/selections").json()
+    assert any(s["id"] == selection["id"] for s in listing["selections"])
+
+    # Unlinking the design, THEN deleting, must succeed.
+    client.post(f"/api/scheme-files/{sf['id']}/design", json={"orientation_mode": "horizontal", "design_selection_polygon_id": None})
+    resp2 = client.delete(f"/api/land-parcels/{parcel['id']}/selections/{selection['id']}")
+    assert resp2.status_code == 200

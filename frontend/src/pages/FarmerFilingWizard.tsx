@@ -861,6 +861,10 @@ export default function FarmerFilingWizard() {
             <FieldMap
               corners={parcel.corners}
               suggestedCenter={villageCenter}
+              parcelId={parcel.id}
+              boundaryLocked={parcel.original_boundary_locked}
+              boundarySource={parcel.boundary_source}
+              boundaryVerificationStatus={parcel.boundary_verification_status}
               onChange={(corners) => {
                 setCornersSource("manual_satellite");
                 setParcel({ ...parcel, corners });
@@ -906,6 +910,7 @@ export default function FarmerFilingWizard() {
               <DesignPanel
                 schemeFileId={schemeFile.id}
                 designId={designId}
+                landParcelId={parcel.id}
                 onDesignCreated={setDesignId}
                 onBoqChanged={setBoqItems}
               />

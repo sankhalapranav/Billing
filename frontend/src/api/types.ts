@@ -44,7 +44,31 @@ export interface LandParcel {
   area_map_ha: number | null;
   joint_holding: boolean;
   seven_twelve_pdf_path: string | null;
+  boundary_source?: string | null;
+  boundary_verification_status?: string | null;
+  boundary_retrieved_at?: string | null;
+  boundary_provider_name?: string | null;
+  original_boundary_locked?: boolean;
   corners: Corner[];
+}
+
+export interface SelectionVertex {
+  id?: number;
+  latitude: number;
+  longitude: number;
+  sequence: number;
+}
+
+export interface DesignSelectionPolygon {
+  id: number;
+  land_parcel_id: number;
+  name: string;
+  selected_area_ha: number;
+  status: string;
+  overlap_authorized: boolean;
+  created_by_user_id: number | null;
+  corners: SelectionVertex[];
+  updated_at: string;
 }
 
 export interface GovtRecordLink {
