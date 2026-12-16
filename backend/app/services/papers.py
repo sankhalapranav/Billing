@@ -344,8 +344,8 @@ def render_annexure_6(scheme_file: SchemeFile, db: Session) -> str:
       <tr><td>विहीर</td><td>○</td></tr>
       <tr><td>फिल्टर</td><td>□</td></tr>
       <tr><td>मेन लाईन</td><td>-------</td></tr>
-      <tr><td>सबमेन</td><td>______</td></tr>
-      <tr><td>लॅटरल</td><td>←→</td></tr>
+      <tr><td>सबमेन</td><td>- - - -</td></tr>
+      <tr><td>लॅटरल</td><td>——→</td></tr>
       <tr><td>ड्रिपर संख्या</td><td>{design.estimated_drippers if design and design.estimated_drippers else '-'}</td></tr>
       <tr><td>कंट्रोल व्हॉल्व</td><td>{control_valve_qty}</td></tr>
       <tr><td>फ्लश व्हॉल्व</td><td>{flush_valve_qty}</td></tr>
