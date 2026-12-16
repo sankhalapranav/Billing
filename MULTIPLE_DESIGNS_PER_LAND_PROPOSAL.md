@@ -65,10 +65,12 @@ layout.
    the existing `scheme_file_id`. Nullable so existing rows (created before
    this feature) remain valid with no backfill required beyond resolving
    old rows to "whichever Design existed for that scheme file" (§3).
-4. **Add `design_id: int | None` (nullable FK to `designs.id`) on
-   `BoqItem`** so a BOQ snapshot can be tied to the exact design revision
-   it was generated from, not just the scheme file. Same nullable/no-forced-
-   backfill approach.
+4. **Correction on re-inspection: `BoqItem.design_id` already exists**
+   (`backend/app/models/catalog.py` line 61, nullable FK to `designs.id`) —
+   this part of the proposal is already built, not a gap. It is currently
+   unused by any multi-revision logic (there is only ever one Design to
+   point at today), so no schema change is needed here, only wiring it up
+   once Design is no longer 1:1.
 5. Printed-paper generation (Annexure 6, per the comment already in
    `Design.estimated_plants`/`estimated_drippers`) should read from the
    specific Design revision a quotation/invoice points to via its new
