@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MapContainer, Marker, Polygon, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
@@ -185,6 +185,41 @@ export function FieldMap({
   const [flyTarget, setFlyTarget] = useState<{ lat: number; lon: number; nonce: number } | null>(null);
   const [zoomWarning, setZoomWarning] = useState(false);
   const [searchStatus, setSearchStatus] = useState<"idle" | "notFound" | "error">("idle");
+
+  // Leaflet's TileLayer fails silently by default -- a blocked/unreachable
+  // tile host just leaves an empty grey square, which looks identical to
+  // "still loading" to a real user. Watch the actual tile events so a
+  // genuine failure (not just a slow one) surfaces as a visible banner
+  // instead, per "never silently show an empty grey map as working."
+  // Any already-drawn boundary/selection markers are untouched either way
+  // -- they're separate Leaflet layers, not part of the tile layer.
+  const [tileStatus, setTileStatus] = useState<"loading" | "ok" | "error">("loading");
+  const tileOkCountRef = useRef(0);
+  const tileErrCountRef = useRef(0);
+  useEffect(() => {
+    // A fresh TileLayer mounts whenever the Satellite/Map toggle flips --
+    // watch it from scratch rather than keep judging it by the old layer's
+    // counts.
+    tileOkCountRef.current = 0;
+    tileErrCountRef.current = 0;
+    setTileStatus("loading");
+  }, [satellite]);
+  const tileEventHandlers = useMemo(
+    () => ({
+      tileload: () => {
+        tileOkCountRef.current += 1;
+        setTileStatus("ok");
+      },
+      tileerror: () => {
+        tileErrCountRef.current += 1;
+        // Only flag it while nothing has loaded yet -- an isolated tile
+        // 404 at the edge of coverage is normal and shouldn't alarm a user
+        // who can already see most of the map just fine.
+        if (tileOkCountRef.current === 0) setTileStatus("error");
+      },
+    }),
+    []
+  );
 
   // ---- Partial-area selection (DesignSelectionPolygon) ----
   const [selections, setSelections] = useState<DesignSelectionPolygon[]>([]);
@@ -457,17 +492,25 @@ export function FieldMap({
         <div style={{ fontSize: 12.5, margin: "0 0 8px", color: "var(--pk-danger)" }}>{t("map.searchError")}</div>
       )}
 
+      {tileStatus === "error" && (
+        <div className="pk-checklist-item" style={{ background: "var(--pk-rose-light)", color: "var(--pk-danger)", marginBottom: 8 }}>
+          {satellite ? t("map.tileLoadErrorSatellite") : t("map.tileLoadErrorStandard")}
+        </div>
+      )}
+
       <div style={{ height: 360, borderRadius: 8, overflow: "hidden", border: "1px solid var(--pk-border)" }}>
         <MapContainer center={center} zoom={16} style={{ height: "100%", width: "100%" }}>
           {satellite ? (
             <TileLayer
               attribution="Tiles &copy; Esri, Labels &copy; Esri"
               url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+              eventHandlers={tileEventHandlers}
             />
           ) : (
             <TileLayer
               attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
               url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+              eventHandlers={tileEventHandlers}
             />
           )}
           <ClickCapture onClick={handleMapClick} onTooFarOut={() => setZoomWarning(true)} />

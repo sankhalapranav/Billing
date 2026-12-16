@@ -43,6 +43,7 @@ export function DesignPanel({
   schemeFileId,
   designId,
   landParcelId,
+  selectionsVersion,
   onDesignCreated,
   onBoqChanged,
 }: {
@@ -53,6 +54,11 @@ export function DesignPanel({
    * LAND_PARCEL_DATABASE_AND_IMPLEMENTATION_PLAN.md. Omitted/null just
    * hides the picker; generation then uses the full parcel as before. */
   landParcelId?: number | null;
+  /** Bump this (e.g. a counter) whenever FieldMap's own selections change
+   * -- landParcelId alone never does, so without this the installation-
+   * area picker below keeps showing whatever list it first fetched, even
+   * after a selection is added/edited/deleted in the sibling map card. */
+  selectionsVersion?: number;
   onDesignCreated: (id: number) => void;
   onBoqChanged: (items: BoqItem[]) => void;
 }) {
@@ -72,6 +78,10 @@ export function DesignPanel({
   const [selections, setSelections] = useState<DesignSelectionPolygon[]>([]);
   const [selectionPolygonId, setSelectionPolygonId] = useState<number | "">("");
   const [generatedFromSelectionId, setGeneratedFromSelectionId] = useState<number | null>(null);
+  // "generated" | "stale" (a linked selection was edited after this
+  // design's layout was generated -- see land_parcels.py::update_selection)
+  // | "draft" (never generated) | null (no design yet).
+  const [designStatus, setDesignStatus] = useState<string | null>(null);
   // Set at the end of generate() to the id it just produced a fresh,
   // authoritative `result` for. The restore effect below only has a
   // cheaper GET /api/designs/{id} to work with, which doesn't return
@@ -88,7 +98,7 @@ export function DesignPanel({
       .get<{ selections: DesignSelectionPolygon[] }>(`/api/land-parcels/${landParcelId}/selections`)
       .then((res) => setSelections(res.selections))
       .catch(() => setSelections([]));
-  }, [landParcelId]);
+  }, [landParcelId, selectionsVersion]);
 
   // Restore a previously generated layout + its placed components when
   // reopening a scheme file, instead of only ever showing whatever the
@@ -96,7 +106,7 @@ export function DesignPanel({
   useEffect(() => {
     if (!designId || designId === justGeneratedIdRef.current) return;
     api
-      .get<{ laterals: DesignLine[]; submains: DesignLine[]; components: DesignComponent[]; estimated_plants: number | null; estimated_drippers: number | null }>(
+      .get<{ status: string; laterals: DesignLine[]; submains: DesignLine[]; components: DesignComponent[]; estimated_plants: number | null; estimated_drippers: number | null }>(
         `/api/designs/${designId}`
       )
       .then((d) => {
@@ -113,6 +123,7 @@ export function DesignPanel({
           });
         }
         setComponents(d.components || []);
+        setDesignStatus(d.status);
       })
       .catch(() => undefined);
   }, [designId]);
@@ -149,8 +160,15 @@ export function DesignPanel({
       onDesignCreated(id);
       const gen = await api.post<GenerateResult>(`/api/designs/${id}/generate`);
       setResult(gen);
+      setDesignStatus("generated");
       setGeneratedFromSelectionId(selectionPolygonId === "" ? null : selectionPolygonId);
     } catch (e: any) {
+      // A failed generate must never leave a PREVIOUS successful result
+      // on screen looking current -- that reads as "this is the design
+      // for what's selected now," which is exactly wrong if, say, the
+      // selection just picked was deleted out from under this call.
+      setResult(null);
+      setDesignStatus(null);
       setError(e.message || "Could not generate the design.");
     } finally {
       setBusy(false);
@@ -290,6 +308,12 @@ export function DesignPanel({
                 name: selections.find((s) => s.id === generatedFromSelectionId)?.name || generatedFromSelectionId,
               })
             : t("design.generatedForFullParcel")}
+        </div>
+      )}
+
+      {!error && designStatus === "stale" && (
+        <div className="pk-checklist-item" style={{ background: "var(--pk-amber-light, #fef3c7)", color: "var(--pk-amber-text, #92400e)" }}>
+          {t("design.staleWarning")}
         </div>
       )}
 

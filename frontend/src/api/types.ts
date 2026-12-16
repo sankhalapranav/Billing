@@ -49,6 +49,11 @@ export interface LandParcel {
   boundary_retrieved_at?: string | null;
   boundary_provider_name?: string | null;
   original_boundary_locked?: boolean;
+  // Transient, never persisted (see backend/app/schemas.py::LandParcelOut) --
+  // only ever present right after a successful PUT .../corners, carrying
+  // that save's own non-blocking boundary_validation.py warnings (e.g.
+  // "outside Maharashtra", "implausibly large"). Always [] otherwise.
+  boundary_warnings?: string[];
   corners: Corner[];
 }
 

@@ -31,8 +31,15 @@ from app.schemas import (
 )
 from app.services import geometry
 from app.services.audit import log_action
+from app.services.boundary_validation import BoundaryValidationError, validate_boundary_corners
 from app.services.conflict import check_not_modified_since
 from app.services.parcel_selection import SelectionValidationError, remaining_area_ha, validate_and_measure
+
+# A 7/12-vs-mapped-area difference beyond this percentage requires the
+# operator to explicitly confirm before the boundary save is accepted --
+# never auto-rejected (a government 7/12 record can itself be outdated),
+# and never silently accepted either.
+AREA_MISMATCH_CONFIRM_THRESHOLD_PCT = 20.0
 from app.services.survey_lookup import SurveyLookupError, lookup_survey_number
 from app.services.tenancy import get_active_business
 
@@ -134,6 +141,41 @@ def set_corners(
         )
 
     corners = payload.corners
+
+    # Validate BEFORE touching the database at all -- a hard rejection
+    # (invalid lat/lon, self-intersecting corners) or an unconfirmed
+    # material area mismatch must never leave a partial write behind.
+    try:
+        check = validate_boundary_corners([c.model_dump() for c in corners])
+    except BoundaryValidationError as e:
+        raise HTTPException(400, str(e)) from e
+
+    if parcel.area_712_ha and check.area_ha:
+        diff_ha = abs(check.area_ha - parcel.area_712_ha)
+        diff_pct = diff_ha / parcel.area_712_ha * 100
+        if diff_pct > AREA_MISMATCH_CONFIRM_THRESHOLD_PCT and not payload.confirm_area_mismatch:
+            # A structured detail (not just a prose string) so the UI can show the
+            # real numbers and offer an explicit "confirm and save anyway" retry,
+            # instead of parsing a sentence back apart.
+            raise HTTPException(
+                409,
+                {
+                    "code": "area_mismatch_confirmation_required",
+                    "message": (
+                        f"The mapped area ({check.area_ha:.4f} ha) differs from the 7/12 area "
+                        f"({parcel.area_712_ha:.4f} ha) by {diff_ha:.4f} ha ({diff_pct:.1f}%). "
+                        "This is large enough that it's likely a misplaced corner, not normal survey "
+                        "variation -- re-check the marked corners, or confirm explicitly if this is "
+                        "correct (the map geometry is never overwritten by the 7/12 figure, and the "
+                        "7/12 figure is never changed to match it either)."
+                    ),
+                    "area_map_ha": round(check.area_ha, 4),
+                    "area_712_ha": round(parcel.area_712_ha, 4),
+                    "diff_ha": round(diff_ha, 4),
+                    "diff_pct": round(diff_pct, 1),
+                },
+            )
+
     old_corner_count = len(parcel.corners)
     db.query(LandParcelCorner).filter(LandParcelCorner.land_parcel_id == parcel_id).delete()
     for c in corners:
@@ -159,10 +201,13 @@ def set_corners(
         business.id,
         user.id,
         "land_parcel.boundary_set",
-        f"parcel_id={parcel_id} corners={old_corner_count}->{len(corners)} source={payload.boundary_source}",
+        f"parcel_id={parcel_id} corners={old_corner_count}->{len(corners)} source={payload.boundary_source}"
+        + (f" confirmed_mismatch={payload.confirm_area_mismatch}" if payload.confirm_area_mismatch else ""),
     )
     db.commit()
     db.refresh(parcel)
+    # Transient, not persisted -- see LandParcelOut.boundary_warnings.
+    parcel.boundary_warnings = [w.message for w in check.warnings]
     return parcel
 
 
@@ -275,7 +320,22 @@ def update_selection(
     db.flush()
     for v in payload.corners:
         db.add(DesignSelectionPolygonCorner(design_selection_polygon_id=selection_id, **v.model_dump()))
-    log_action(db, business.id, user.id, "land_parcel.selection_updated", f"selection_id={selection_id}")
+
+    # The selection's geometry just changed -- any design already
+    # generated from it was clipped to the OLD polygon, so its stored
+    # layout no longer reflects what this selection now covers. Flag it
+    # rather than leaving a stale layout looking current (Task 4: "editing
+    # a selection invalidates affected generated designs appropriately").
+    # Re-running /generate on that design clears this by setting status
+    # back to "generated" (designs.py).
+    stale_designs = db.query(Design).filter(Design.design_selection_polygon_id == selection_id).all()
+    for d in stale_designs:
+        d.status = "stale"
+
+    log_action(
+        db, business.id, user.id, "land_parcel.selection_updated",
+        f"selection_id={selection_id} stale_designs={[d.id for d in stale_designs]}",
+    )
     db.commit()
     db.refresh(selection)
     return selection

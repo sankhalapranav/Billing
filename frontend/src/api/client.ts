@@ -20,6 +20,26 @@ export class OfflineError extends Error {
   }
 }
 
+// Thrown for any non-2xx HTTP response. `.message` is always a plain
+// string (so every existing `catch (e) { setError(e.message) }` keeps
+// working unchanged), but `.status` and `.detail` (the raw, possibly
+// structured `detail` field from the JSON body) are also kept around for
+// a caller that needs to react to a specific status/error code -- e.g.
+// the area-mismatch 409 from PUT .../land-parcels/{id}/corners, whose
+// detail carries {code, message, area_map_ha, area_712_ha, diff_ha,
+// diff_pct} so the UI can build a real "confirm and save anyway" retry
+// instead of parsing a sentence back apart.
+export class ApiError extends Error {
+  status: number;
+  detail: unknown;
+  constructor(status: number, detail: unknown, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.detail = detail;
+  }
+}
+
 // Opt-in per call site (see offlineOutbox.ts's own header comment for
 // why this isn't inferred from the URL): only a write explicitly marked
 // `queueOffline` is ever queued instead of failing outright when there's
@@ -165,19 +185,24 @@ async function request<T>(
     window.dispatchEvent(new CustomEvent("auth:unauthorized"));
   }
   if (!res.ok) {
-    let detail = res.statusText;
+    // A 409's detail can be an object ({message, current} -- app/services/
+    // conflict.py; or {code, message, ...} -- e.g. land_parcels.py's
+    // area_mismatch_confirmation_required) instead of a plain string like
+    // every other error response. `rawDetail` keeps that whole object
+    // around (as `ApiError.detail`) so a caller that needs the extra
+    // fields (e.g. to build a "confirm and save anyway" retry) can read
+    // them, while `.message` stays a plain string for every existing
+    // catch block that only ever read that.
+    let rawDetail: unknown = res.statusText;
     try {
       const body = await res.json();
-      // A 409 conflict's detail is an object ({message, current} --
-      // app/services/conflict.py), not a plain string like every other
-      // error response: without this, `new Error(detail)` would stringify
-      // it to the useless literal "[object Object]" instead of the
-      // actual "changed elsewhere" message.
-      detail = (typeof body.detail === "object" && body.detail ? body.detail.message : body.detail) || detail;
+      if (body.detail !== undefined) rawDetail = body.detail;
     } catch {
       /* non-JSON error body */
     }
-    throw new Error(detail);
+    const message =
+      (typeof rawDetail === "object" && rawDetail ? (rawDetail as any).message : rawDetail) || res.statusText;
+    throw new ApiError(res.status, rawDetail, message);
   }
   if (res.status === 204) return undefined as T;
   try {

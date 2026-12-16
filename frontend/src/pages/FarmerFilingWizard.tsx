@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "../api/client";
+import { api, ApiError, type OfflineQueueOptions } from "../api/client";
 import type {
   BoqItem,
   Corner,
@@ -95,6 +95,24 @@ export default function FarmerFilingWizard() {
   // verification_status instead of leaving every parcel looking the same
   // regardless of how its boundary was captured.
   const [cornersSource, setCornersSource] = useState<"manual_satellite" | "legiscore_lookup">("manual_satellite");
+  // Set when PUT .../corners 409s with area_mismatch_confirmation_required
+  // (backend/app/routers/land_parcels.py::set_corners) -- holds the real
+  // numbers from that response so the banner below can show them and offer
+  // an explicit "confirm and save anyway" retry, instead of silently
+  // accepting or discarding the mismatched boundary.
+  const [areaMismatch, setAreaMismatch] = useState<{
+    message: string;
+    area_map_ha: number;
+    area_712_ha: number;
+    diff_ha: number;
+    diff_pct: number;
+  } | null>(null);
+  const [cornersSaving, setCornersSaving] = useState(false);
+  // Bumped whenever FieldMap's own partial-area selections change (saved,
+  // edited or deleted) -- passed to DesignPanel below so its installation-
+  // area picker refetches instead of going stale (landParcelId alone never
+  // changes just because a selection did).
+  const [selectionsVersion, setSelectionsVersion] = useState(0);
   const [schemeFile, setSchemeFile] = useState<Partial<SchemeFile>>({ irrigation_set_type: "Drip irrigation (inline)" });
   const [lastSaved, setLastSaved] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -180,7 +198,41 @@ export default function FarmerFilingWizard() {
     }
   }, [isNew, params.id]);
 
-  async function saveStep1() {
+  // Shared by the step-1 corners-came-with-a-reused-parcel path and step 2's
+  // own "Save" button under the map -- both PUT the same /corners endpoint,
+  // so both need the same area-mismatch confirmation handling. Returns the
+  // updated parcel, or null when the save was blocked pending confirmation
+  // (areaMismatch is set in that case; the caller must not treat null as
+  // success).
+  async function saveCorners(
+    parcelId: number,
+    confirmAreaMismatch: boolean,
+    opts?: OfflineQueueOptions
+  ): Promise<LandParcel | null> {
+    try {
+      const p = await api.put<LandParcel>(
+        `/api/land-parcels/${parcelId}/corners`,
+        {
+          corners: parcel.corners,
+          boundary_source: cornersSource,
+          boundary_verification_status: cornersSource === "legiscore_lookup" ? "unverified_lookup" : "unverified_import",
+          boundary_provider_name: cornersSource === "legiscore_lookup" ? "legiscore" : null,
+          confirm_area_mismatch: confirmAreaMismatch,
+        },
+        opts
+      );
+      setAreaMismatch(null);
+      return p;
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409 && (e.detail as any)?.code === "area_mismatch_confirmation_required") {
+        setAreaMismatch(e.detail as any);
+        return null;
+      }
+      throw e;
+    }
+  }
+
+  async function saveStep1(confirmAreaMismatch = false) {
     setSaving(true);
     setError(null);
     try {
@@ -213,19 +265,22 @@ export default function FarmerFilingWizard() {
               label: `New land parcel: ${parcel.survey_gat_no || "(no Gat no.)"}`,
             });
         if (parcel.corners?.length) {
-          p = await api.put<LandParcel>(
-            `/api/land-parcels/${p.id}/corners`,
-            {
-              corners: parcel.corners,
-              boundary_source: cornersSource,
-              boundary_verification_status: cornersSource === "legiscore_lookup" ? "unverified_lookup" : "unverified_import",
-              boundary_provider_name: cornersSource === "legiscore_lookup" ? "legiscore" : null,
-            },
-            {
-              queueOffline: true,
-              label: `Land parcel corners: ${parcel.survey_gat_no || p.id}`,
-            }
-          );
+          const withCorners = await saveCorners(p.id, confirmAreaMismatch, {
+            queueOffline: true,
+            label: `Land parcel corners: ${parcel.survey_gat_no || p.id}`,
+          });
+          if (!withCorners) {
+            // Blocked pending an explicit area-mismatch confirmation --
+            // areaMismatch is now set (see saveCorners), so the banner
+            // below can offer "confirm and save anyway". The farmer and
+            // non-boundary parcel fields above DID save; only the
+            // scheme-file save (and advancing to step 2) is held back,
+            // so nothing is lost either way.
+            setParcel(p);
+            setSaving(false);
+            return;
+          }
+          p = withCorners;
         }
         setParcel(p);
       }
@@ -816,8 +871,23 @@ export default function FarmerFilingWizard() {
             )}
           </div>
 
+          {areaMismatch && (
+            <div className="pk-checklist-item" style={{ background: "var(--pk-amber-light, #fef3c7)", color: "var(--pk-amber-text, #92400e)", marginBottom: 10 }}>
+              <div>{areaMismatch.message}</div>
+              <button
+                className="pk-btn secondary"
+                type="button"
+                style={{ marginTop: 6 }}
+                disabled={saving}
+                onClick={() => saveStep1(true)}
+              >
+                {t("farmer.confirmAreaMismatchAndSave")}
+              </button>
+            </div>
+          )}
+
           <div style={{ display: "flex", justifyContent: "flex-end" }}>
-            <button className="pk-btn" onClick={saveStep1} disabled={saving}>
+            <button className="pk-btn" onClick={() => saveStep1()} disabled={saving}>
               {saving ? t("common.saving") : t("common.continue")}
             </button>
           </div>
@@ -874,23 +944,27 @@ export default function FarmerFilingWizard() {
                 const p = await api.put<LandParcel>(`/api/land-parcels/${parcel.id}/corners`, { corners: [] });
                 setParcel(p);
               }}
+              onSelectionsChanged={() => setSelectionsVersion((v) => v + 1)}
             />
             <div style={{ marginTop: 10 }}>
               <button
                 className="pk-btn secondary"
                 type="button"
+                disabled={cornersSaving}
                 onClick={async () => {
                   if (!parcel.id) return;
-                  const p = await api.put<LandParcel>(`/api/land-parcels/${parcel.id}/corners`, {
-                    corners: parcel.corners,
-                    boundary_source: cornersSource,
-                    boundary_verification_status: cornersSource === "legiscore_lookup" ? "unverified_lookup" : "unverified_import",
-                    boundary_provider_name: cornersSource === "legiscore_lookup" ? "legiscore" : null,
-                  });
-                  setParcel(p);
+                  setCornersSaving(true);
+                  try {
+                    const p = await saveCorners(parcel.id, false);
+                    if (p) setParcel(p);
+                  } catch (e: any) {
+                    setError(e.message);
+                  } finally {
+                    setCornersSaving(false);
+                  }
                 }}
               >
-                {t("common.save")}
+                {cornersSaving ? t("common.saving") : t("common.save")}
               </button>
               {parcel.area_map_ha != null && parcel.corners.length >= 3 && (
                 <span style={{ marginLeft: 10, fontSize: 12.5 }}>
@@ -898,6 +972,38 @@ export default function FarmerFilingWizard() {
                 </span>
               )}
             </div>
+            {areaMismatch && (
+              <div className="pk-checklist-item" style={{ background: "var(--pk-amber-light, #fef3c7)", color: "var(--pk-amber-text, #92400e)", marginTop: 8 }}>
+                <div>{areaMismatch.message}</div>
+                <button
+                  className="pk-btn secondary"
+                  type="button"
+                  style={{ marginTop: 6 }}
+                  disabled={cornersSaving}
+                  onClick={async () => {
+                    if (!parcel.id) return;
+                    setCornersSaving(true);
+                    try {
+                      const p = await saveCorners(parcel.id, true);
+                      if (p) setParcel(p);
+                    } catch (e: any) {
+                      setError(e.message);
+                    } finally {
+                      setCornersSaving(false);
+                    }
+                  }}
+                >
+                  {t("farmer.confirmAreaMismatchAndSave")}
+                </button>
+              </div>
+            )}
+            {!areaMismatch && (parcel.boundary_warnings?.length ?? 0) > 0 && (
+              <div className="pk-checklist-item" style={{ background: "var(--pk-amber-light, #fef3c7)", color: "var(--pk-amber-text, #92400e)", marginTop: 8 }}>
+                {parcel.boundary_warnings!.map((w: string, i: number) => (
+                  <div key={i}>{w}</div>
+                ))}
+              </div>
+            )}
             {areaMismatchWarning(parcel.area_712_ha, parcel.area_map_ha) && (
               <div className="pk-checklist-item" style={{ background: "var(--pk-rose-light)", color: "var(--pk-danger)", marginTop: 8 }}>
                 {areaMismatchWarning(parcel.area_712_ha, parcel.area_map_ha)}
@@ -911,6 +1017,7 @@ export default function FarmerFilingWizard() {
                 schemeFileId={schemeFile.id}
                 designId={designId}
                 landParcelId={parcel.id}
+                selectionsVersion={selectionsVersion}
                 onDesignCreated={setDesignId}
                 onBoqChanged={setBoqItems}
               />

@@ -174,6 +174,11 @@ class LandParcelOut(ORMModel):
     boundary_provider_name: str | None = None
     original_boundary_locked: bool = False
     corners: list[CornerOut] = []
+    # Transient, non-blocking plausibility warnings from the most recent
+    # save (coordinate-swap suspicion, outside-Maharashtra, implausible
+    # size/displacement) -- see boundary_validation.py. Never persisted;
+    # empty whenever this parcel is simply fetched rather than just saved.
+    boundary_warnings: list[str] = []
     # Sent back as expected_updated_at on the next save -- app/services/conflict.py.
     updated_at: datetime
 
@@ -185,6 +190,10 @@ class SetCornersIn(BaseModel):
     boundary_source: str | None = None
     boundary_verification_status: str | None = None
     boundary_provider_name: str | None = None
+    # Set only after the operator has explicitly acknowledged a material
+    # area mismatch against area_712_ha -- see boundary_validation.py and
+    # land_parcels.py::set_corners. Never set by this app itself.
+    confirm_area_mismatch: bool = False
 
 
 class SelectionVertexIn(BaseModel):
