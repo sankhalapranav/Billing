@@ -181,8 +181,6 @@ export default function ManufacturerMasterList() {
                   <th>{t("manufacturerMaster.colEmail")}</th>
                   <th>{t("manufacturerMaster.colPan")}</th>
                   <th>{t("manufacturerMaster.colPin")}</th>
-                  <th>{t("manufacturerMaster.colReview")}</th>
-                  <th>{t("manufacturerMaster.colActive")}</th>
                   <th></th>
                 </tr>
               </thead>
@@ -207,8 +205,6 @@ export default function ManufacturerMasterList() {
                       <td data-label={t("manufacturerMaster.colEmail")}>{m.email || "-"}</td>
                       <td data-label={t("manufacturerMaster.colPan")}>{m.pan || "-"}</td>
                       <td data-label={t("manufacturerMaster.colPin")}>{m.pin_code_candidates || "-"}</td>
-                      <td data-label={t("manufacturerMaster.colReview")}>{m.review_status}</td>
-                      <td data-label={t("manufacturerMaster.colActive")}>{m.active_status}</td>
                       <td style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
                         <button className="pk-btn secondary" type="button" style={{ padding: "3px 8px", fontSize: 12 }} onClick={() => setDetailId(detailId === m.id ? null : m.id)}>
                           {detailId === m.id ? t("common.close") : t("manufacturerMaster.viewDetails")}
@@ -228,7 +224,7 @@ export default function ManufacturerMasterList() {
                     </tr>
                     {detailId === m.id && (
                       <tr>
-                        <td colSpan={11} style={{ background: "var(--pk-bg)" }}>
+                        <td colSpan={9} style={{ background: "var(--pk-bg)" }}>
                           <div style={{ fontSize: 12.5, padding: "6px 4px", display: "grid", gridTemplateColumns: "140px 1fr", rowGap: 4 }}>
                             <b>{t("manufacturerMaster.colSrNo")}</b>
                             <span>{m.source_sr_no ?? "-"}</span>
@@ -246,10 +242,6 @@ export default function ManufacturerMasterList() {
                             <span>{m.pan || "-"}</span>
                             <b>{t("manufacturerMaster.colPin")}</b>
                             <span>{m.pin_code_candidates || "-"}</span>
-                            <b>{t("manufacturerMaster.colReview")}</b>
-                            <span>{m.review_status}</span>
-                            <b>{t("manufacturerMaster.colActive")}</b>
-                            <span>{m.active_status}</span>
                           </div>
                         </td>
                       </tr>

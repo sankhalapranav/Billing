@@ -656,7 +656,5 @@
   "manufacturerMaster.colMobile": "Mobile",
   "manufacturerMaster.colEmail": "Email",
   "manufacturerMaster.colPan": "PAN",
-  "manufacturerMaster.colPin": "PIN Code",
-  "manufacturerMaster.colReview": "Review Status",
-  "manufacturerMaster.colActive": "Active/Verification Status"
+  "manufacturerMaster.colPin": "PIN Code"
 }

@@ -656,7 +656,5 @@
   "manufacturerMaster.colMobile": "मोबाईल",
   "manufacturerMaster.colEmail": "ईमेल",
   "manufacturerMaster.colPan": "पॅन",
-  "manufacturerMaster.colPin": "पिन कोड",
-  "manufacturerMaster.colReview": "पुनरावलोकन स्थिती",
-  "manufacturerMaster.colActive": "सक्रिय/पडताळणी स्थिती"
+  "manufacturerMaster.colPin": "पिन कोड"
 }
