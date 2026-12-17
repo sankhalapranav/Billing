@@ -113,7 +113,7 @@ def create_quotation(payload: QuotationIn, db: Session = Depends(get_db), busine
         db.add(q)
         return q
 
-    quotation = allocate_numbered_row(db, lambda db: next_quotation_number(db, prefix, fy), _build)
+    quotation = allocate_numbered_row(db, lambda db: next_quotation_number(db, business.id, prefix, fy), _build)
     for i, item in enumerate(items_data):
         item.setdefault("sort_order", i)
         db.add(QuotationItem(quotation_id=quotation.id, amount_paise=0, **item))
@@ -278,7 +278,7 @@ def convert_to_invoice(quotation_id: int, db: Session = Depends(get_db), busines
         db.add(inv)
         return inv
 
-    invoice = allocate_numbered_row(db, lambda db: next_invoice_number(db, prefix, fy), _build)
+    invoice = allocate_numbered_row(db, lambda db: next_invoice_number(db, business.id, prefix, fy), _build)
     for item in quotation.items:
         db.add(
             InvoiceItem(
@@ -370,7 +370,7 @@ def convert_to_filing(quotation_id: int, db: Session = Depends(get_db), business
             db.flush()
 
     year = datetime.now().year
-    file_number = next_scheme_file_number(db, scheme.code, year)
+    file_number = next_scheme_file_number(db, business.id, scheme.code, year)
     active_rate = (
         db.query(SchemeSubsidyRate)
         .filter(SchemeSubsidyRate.scheme_id == scheme.id, SchemeSubsidyRate.is_active.is_(True))

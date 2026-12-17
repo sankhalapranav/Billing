@@ -1,4 +1,4 @@
-from sqlalchemy import Float, ForeignKey, Integer, String
+from sqlalchemy import Float, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import TenantBase, TimestampedBase
@@ -13,10 +13,13 @@ class DeliveryChallan(TenantBase):
     across several visits), each its own numbered document."""
 
     __tablename__ = "delivery_challans"
+    # See models/billing.py Quotation's own __table_args__ comment --
+    # same fix: challan_number unique per business, not globally.
+    __table_args__ = (UniqueConstraint("business_id", "challan_number", name="uq_delivery_challans_business_number"),)
 
     scheme_file_id: Mapped[int] = mapped_column(ForeignKey("scheme_files.id"))
     farmer_id: Mapped[int] = mapped_column(ForeignKey("farmers.id"))
-    challan_number: Mapped[str] = mapped_column(String, unique=True)
+    challan_number: Mapped[str] = mapped_column(String)
     date: Mapped[str] = mapped_column(String)
     note: Mapped[str | None] = mapped_column(String, nullable=True)
 

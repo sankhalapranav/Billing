@@ -1,4 +1,4 @@
-from sqlalchemy import Float, ForeignKey, Integer, String
+from sqlalchemy import Float, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import TenantBase, TimestampedBase
@@ -15,9 +15,12 @@ class CreditDebitNote(TenantBase):
     company_ledger.py), not duplicated here."""
 
     __tablename__ = "credit_debit_notes"
+    # See models/billing.py Quotation's own __table_args__ comment --
+    # same fix: note_number unique per business, not globally.
+    __table_args__ = (UniqueConstraint("business_id", "note_number", name="uq_credit_debit_notes_business_number"),)
 
     note_type: Mapped[str] = mapped_column(String)  # credit | debit
-    note_number: Mapped[str] = mapped_column(String, unique=True)
+    note_number: Mapped[str] = mapped_column(String)
     date: Mapped[str] = mapped_column(String)
     invoice_id: Mapped[int | None] = mapped_column(ForeignKey("invoices.id"), nullable=True)
     purchase_id: Mapped[int | None] = mapped_column(ForeignKey("purchases.id"), nullable=True)

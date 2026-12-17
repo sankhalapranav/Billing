@@ -6,7 +6,7 @@ import { AuthProvider, RequireAuth } from "./auth/AuthContext";
 import { BusinessProvider, RequireBusiness } from "./business/BusinessContext";
 import RegisterBusiness from "./pages/RegisterBusiness";
 import JoinBusiness from "./pages/JoinBusiness";
-import { queryClient } from "./lib/queryClient";
+import { queryClient, QUERY_PERSIST_STORAGE_KEY } from "./lib/queryClient";
 import { startSyncEngine } from "./lib/syncEngine";
 import { startResponsiveTableLabels } from "./lib/responsiveTableLabels";
 import { pruneStaleEntriesOnce } from "./lib/readCache";
@@ -64,7 +64,7 @@ const persister = createSyncStoragePersister({
       return undefined;
     }
   })(),
-  key: "pk-query-cache",
+  key: QUERY_PERSIST_STORAGE_KEY,
 });
 
 // Drains any writes queued offline (lib/offlineOutbox.ts) the moment a

@@ -50,7 +50,7 @@ def create_voucher(payload: VoucherIn, db: Session = Depends(get_db), business: 
         db.add(v)
         return v
 
-    voucher = allocate_numbered_row(db, lambda db: next_voucher_number(db, payload.voucher_type, fy), _build)
+    voucher = allocate_numbered_row(db, lambda db: next_voucher_number(db, business.id, payload.voucher_type, fy), _build)
     db.commit()
     db.refresh(voucher)
     return voucher

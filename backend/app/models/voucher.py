@@ -1,4 +1,4 @@
-from sqlalchemy import Integer, String
+from sqlalchemy import Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import TenantBase
@@ -12,8 +12,11 @@ class Voucher(TenantBase):
     this same table filtered/created with payment_mode="Cash"."""
 
     __tablename__ = "vouchers"
+    # See models/billing.py Quotation's own __table_args__ comment --
+    # same fix: voucher_number unique per business, not globally.
+    __table_args__ = (UniqueConstraint("business_id", "voucher_number", name="uq_vouchers_business_number"),)
 
-    voucher_number: Mapped[str] = mapped_column(String, unique=True)
+    voucher_number: Mapped[str] = mapped_column(String)
     voucher_type: Mapped[str] = mapped_column(String)  # receipt | payment
     date: Mapped[str] = mapped_column(String)
     party_type: Mapped[str] = mapped_column(String, default="other")  # farmer | supplier | company | other

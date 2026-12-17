@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Float, ForeignKey, Integer, String
+from sqlalchemy import Boolean, Float, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import TenantBase, TimestampedBase
@@ -6,11 +6,24 @@ from app.models.base import TenantBase, TimestampedBase
 
 class Quotation(TenantBase):
     __tablename__ = "quotations"
+    # Was unique=True on quotation_number alone -- a single shared
+    # sequence across EVERY business using the same (very commonly
+    # left at its default) prefix, since app/services/numbering.py's
+    # next_quotation_number counted ALL businesses' rows with no
+    # business_id filter of its own. That leaked one business's own
+    # document volume to any other watching its own numbers jump by
+    # more than one between creates, and gave a brand new business's
+    # very first quotation some arbitrary continuing number instead of
+    # 0001. Composite with business_id instead: each business's own
+    # numbering is now genuinely its own, never shared with anyone
+    # else's, and the DB itself (not just app logic) still refuses a
+    # real duplicate within one business.
+    __table_args__ = (UniqueConstraint("business_id", "quotation_number", name="uq_quotations_business_number"),)
 
     scheme_file_id: Mapped[int | None] = mapped_column(ForeignKey("scheme_files.id"), nullable=True)
     scheme_id: Mapped[int | None] = mapped_column(ForeignKey("schemes.id"), nullable=True)
     farmer_id: Mapped[int] = mapped_column(ForeignKey("farmers.id"))
-    quotation_number: Mapped[str] = mapped_column(String, unique=True)
+    quotation_number: Mapped[str] = mapped_column(String)
     date: Mapped[str] = mapped_column(String)
     crop_id: Mapped[int | None] = mapped_column(ForeignKey("crops.id"), nullable=True)
     spacing_label: Mapped[str | None] = mapped_column(String, nullable=True)
@@ -103,6 +116,9 @@ class QuotationItem(TimestampedBase):
 
 class Invoice(TenantBase):
     __tablename__ = "invoices"
+    # See Quotation's own __table_args__ comment above -- same fix, same
+    # reason: invoice_number must be unique per business, not globally.
+    __table_args__ = (UniqueConstraint("business_id", "invoice_number", name="uq_invoices_business_number"),)
 
     quotation_id: Mapped[int | None] = mapped_column(ForeignKey("quotations.id"), nullable=True)
     scheme_file_id: Mapped[int | None] = mapped_column(ForeignKey("scheme_files.id"), nullable=True)
@@ -111,7 +127,7 @@ class Invoice(TenantBase):
     # drives the printed "AUTHORIZED DEALER" badge the same way as on the
     # Quotation (see print_templates.py).
     manufacturing_company_id: Mapped[int | None] = mapped_column(ForeignKey("manufacturing_companies.id"), nullable=True)
-    invoice_number: Mapped[str] = mapped_column(String, unique=True)
+    invoice_number: Mapped[str] = mapped_column(String)
     date: Mapped[str] = mapped_column(String)
     subtotal_paise: Mapped[int] = mapped_column(Integer, default=0)
     cgst_paise: Mapped[int] = mapped_column(Integer, default=0)
@@ -157,8 +173,10 @@ class CashSale(TenantBase):
     Customer details are a plain optional label, never a Farmer record."""
 
     __tablename__ = "cash_sales"
+    # See Quotation's own __table_args__ comment above -- same fix.
+    __table_args__ = (UniqueConstraint("business_id", "bill_number", name="uq_cash_sales_business_number"),)
 
-    bill_number: Mapped[str] = mapped_column(String, unique=True)
+    bill_number: Mapped[str] = mapped_column(String)
     date: Mapped[str] = mapped_column(String)
     customer_name: Mapped[str | None] = mapped_column(String, nullable=True)
     customer_mobile: Mapped[str | None] = mapped_column(String, nullable=True)

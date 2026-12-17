@@ -104,6 +104,84 @@ def _drop_stale_scheme_settings_index(db: Session) -> None:
     db.commit()
 
 
+def _has_stale_single_column_unique(inspector, table_name: str, column_name: str) -> bool:
+    for index in inspector.get_indexes(table_name):
+        if index.get("unique") and (index.get("column_names") or []) == [column_name]:
+            return True
+    for constraint in inspector.get_unique_constraints(table_name):
+        if (constraint.get("column_names") or []) == [column_name]:
+            return True
+    return False
+
+
+def _drop_stale_single_column_unique(db: Session, model, column_name: str) -> None:
+    """Generalized version of _drop_stale_scheme_settings_index above, for
+    the seven document-number columns (quotation_number, invoice_number,
+    bill_number, challan_number, file_number, voucher_number, note_number)
+    that used to be unique=True on their own -- a single sequence shared
+    by every business, which leaked one business's own document volume to
+    any other watching its numbers jump by more than one between creates,
+    and gave a brand new business's very first document some arbitrary
+    continuing number instead of 0001 (see app/services/numbering.py and
+    each model's own __table_args__ comment). The model now declares a
+    composite (business_id, <column>) unique constraint instead; an
+    already-deployed database still physically carries the old
+    single-column index until this runs. Same SQLite-rebuild / Postgres-
+    drop-only split as the scheme_settings fix this is modeled on, and the
+    same already-accepted gap: on Postgres this only drops the old
+    constraint, it does not add the new composite one at the DB level
+    (SQLAlchemy's create_all only does that for a brand-new table) -- the
+    composite key is enforced at the application layer (numbering.py's own
+    business_id filter) on an upgraded Postgres database, same as every
+    other instance of this exact, pre-existing, documented limitation."""
+    table_name = model.__tablename__
+    inspector = inspect(db.get_bind())
+    if table_name not in inspector.get_table_names():
+        return
+    if not _has_stale_single_column_unique(inspector, table_name, column_name):
+        return
+
+    if db.get_bind().dialect.name == "sqlite":
+        table = model.__table__
+        conn = db.connection()
+        db.execute(text(f"ALTER TABLE {table_name} RENAME TO {table_name}_old"))
+        table.create(conn)
+        columns = ", ".join(c.name for c in table.columns)
+        db.execute(text(f"INSERT INTO {table_name} ({columns}) SELECT {columns} FROM {table_name}_old"))
+        db.execute(text(f"DROP TABLE {table_name}_old"))
+        db.commit()
+        logger.info("rebuilt %s (SQLite) to drop its stale single-column unique constraint on %s", table_name, column_name)
+        return
+
+    for index in inspector.get_indexes(table_name):
+        cols = index.get("column_names") or []
+        if index.get("unique") and cols == [column_name]:
+            db.execute(text(f'DROP INDEX IF EXISTS "{index["name"]}"'))
+            logger.info("dropped stale single-column unique index %s on %s", index["name"], table_name)
+    for constraint in inspector.get_unique_constraints(table_name):
+        cols = constraint.get("column_names") or []
+        name = constraint.get("name")
+        if cols == [column_name] and name:
+            db.execute(text(f'ALTER TABLE {table_name} DROP CONSTRAINT "{name}"'))
+            logger.info("dropped stale single-column unique constraint %s on %s", name, table_name)
+    db.commit()
+
+
+def _fix_stale_global_document_number_uniques(db: Session) -> None:
+    from app.models import CashSale, CreditDebitNote, DeliveryChallan, Invoice, Quotation, SchemeFile, Voucher
+
+    for model, column_name in [
+        (Quotation, "quotation_number"),
+        (Invoice, "invoice_number"),
+        (CashSale, "bill_number"),
+        (DeliveryChallan, "challan_number"),
+        (SchemeFile, "file_number"),
+        (Voucher, "voucher_number"),
+        (CreditDebitNote, "note_number"),
+    ]:
+        _drop_stale_single_column_unique(db, model, column_name)
+
+
 def backfill_default_business(db: Session) -> None:
     """Runs every startup, right after run_light_migrations() adds the
     new (nullable) business_id columns and the businesses/
@@ -122,6 +200,7 @@ def backfill_default_business(db: Session) -> None:
     business created and every existing row handed to it, exactly
     once."""
     _drop_stale_scheme_settings_index(db)
+    _fix_stale_global_document_number_uniques(db)
 
     if db.query(Business).first():
         return

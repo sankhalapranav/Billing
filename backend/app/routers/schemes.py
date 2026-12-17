@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.models import Business, Farmer, LandParcel, Scheme, SchemeFile, SchemeSettings, SchemeSubsidyRate, Village
 from app.schemas import SchemeOut, SubsidyRateIn, SubsidyRateOut
+from app.services.permissions import require_permission
 from app.services.status_pipeline import stages_for_scheme_code
 from app.services.tenancy import get_active_business
 
@@ -98,7 +99,23 @@ def list_subsidy_rates(scheme_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/{scheme_id}/subsidy-rates", response_model=SubsidyRateOut)
-def add_subsidy_rate(scheme_id: int, payload: SubsidyRateIn, db: Session = Depends(get_db)):
+def add_subsidy_rate(
+    scheme_id: int,
+    payload: SubsidyRateIn,
+    db: Session = Depends(get_db),
+    # SchemeSubsidyRate has no business_id of its own -- it's shared
+    # reference data every business's BOQ/dashboard reads (see
+    # list_subsidy_rates above, also unscoped by design). That used to
+    # mean this endpoint had NO gate at all: any authenticated account
+    # from ANY business -- including one that had just self-registered
+    # moments earlier -- could silently change the subsidy rate every
+    # OTHER business's farmers get quoted from here on. Requiring
+    # manage_settings at least confines it to an elevated role within
+    # SOME business, matching the bar every other settings-like
+    # endpoint in this app already holds, rather than leaving this one
+    # the sole fully public write in the whole API.
+    business: Business = Depends(require_permission("manage_settings")),
+):
     if not db.get(Scheme, scheme_id):
         raise HTTPException(404, "Scheme not found")
     # Rates are added, never edited — old files keep the revision they were claimed under.

@@ -81,7 +81,7 @@ def create_note(payload: CreditDebitNoteIn, db: Session = Depends(get_db), busin
         db.add(n)
         return n
 
-    note = allocate_numbered_row(db, lambda db: next_credit_debit_note_number(db, payload.note_type, fy), _build)
+    note = allocate_numbered_row(db, lambda db: next_credit_debit_note_number(db, business.id, payload.note_type, fy), _build)
     db.flush()
     for it in payload.items:
         db.add(

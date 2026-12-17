@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Navigate } from "react-router-dom";
 import { api } from "../api/client";
 import { getActiveBusinessId, setActiveBusinessId } from "../api/serverConfig";
-import { queryClient } from "../lib/queryClient";
+import { clearAllCachedQueryData } from "../lib/queryClient";
 import { useAuth } from "../auth/AuthContext";
 import type { MyBusiness } from "../api/types";
 
@@ -94,7 +94,16 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
     // is the simplest way to guarantee that cleanly, matching how
     // AuthContext's own logout() already clears the query cache before
     // the next login.
-    queryClient.clear();
+    //
+    // clearAllCachedQueryData() (not a bare queryClient.clear()) matters
+    // here specifically: PersistQueryClientProvider only flushes a
+    // cleared cache back to its own localStorage key on its own
+    // debounced schedule, and the window.location.href reload below
+    // doesn't wait for that -- without also wiping the storage key
+    // synchronously, the reloaded page could rehydrate the OLD
+    // business's still-persisted cache before a single fresh request is
+    // ever made.
+    clearAllCachedQueryData();
     window.location.href = "/";
   }
 

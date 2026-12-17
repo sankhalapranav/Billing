@@ -1,4 +1,4 @@
-from sqlalchemy import Float, ForeignKey, Integer, String
+from sqlalchemy import Float, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import TenantBase, TimestampedBase
@@ -6,11 +6,14 @@ from app.models.base import TenantBase, TimestampedBase
 
 class SchemeFile(TenantBase):
     __tablename__ = "scheme_files"
+    # See models/billing.py Quotation's own __table_args__ comment --
+    # same fix: file_number unique per business, not globally.
+    __table_args__ = (UniqueConstraint("business_id", "file_number", name="uq_scheme_files_business_number"),)
 
     farmer_id: Mapped[int] = mapped_column(ForeignKey("farmers.id"))
     land_parcel_id: Mapped[int | None] = mapped_column(ForeignKey("land_parcels.id"), nullable=True)
     scheme_id: Mapped[int] = mapped_column(ForeignKey("schemes.id"))
-    file_number: Mapped[str] = mapped_column(String, unique=True)
+    file_number: Mapped[str] = mapped_column(String)
     financial_year: Mapped[str] = mapped_column(String)
     status: Mapped[str] = mapped_column(String, default="being_prepared")
 

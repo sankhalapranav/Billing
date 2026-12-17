@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Navigate } from "react-router-dom";
 import { api } from "../api/client";
 import { setAuthToken } from "../api/serverConfig";
-import { queryClient } from "../lib/queryClient";
+import { clearAllCachedQueryData } from "../lib/queryClient";
 import { isBiometricLockEnabled } from "../lib/biometricLock";
 import { BiometricLockScreen } from "../layout/BiometricLockScreen";
 
@@ -74,6 +74,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // browser's own cookie is already doing the job); on the Android app
     // this is the only place that ever learns the session token at all.
     setAuthToken(me.token);
+    // A shared/shop device can have had a DIFFERENT account signed in
+    // before this login (killed the app instead of tapping Logout, a
+    // token that silently expired, a demo unit someone handed off) --
+    // without this, that other account's own cached farmers/quotations/
+    // stock (react-query's cache carries no account or business id of
+    // its own) would render for this account too, for however long it
+    // takes this page's real queries to overwrite them. Cleared BEFORE
+    // setUser so no query can mount against the old cache under the new
+    // identity even for one render.
+    clearAllCachedQueryData();
     setUser(me);
   }
 
@@ -82,6 +92,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // to grant anything else, and the backend ignores one even if sent.
     const me = await api.post<AuthUser>("/api/auth/register", { username, name, password });
     setAuthToken(me.token);
+    // Same reasoning as login() above -- a brand NEW account is exactly
+    // as exposed to a previous account's stale cached data on a shared
+    // device as an existing one logging back in is; "new user signing up
+    // can see another shop's quotations" was traced to this call site
+    // being the one missing this clear.
+    clearAllCachedQueryData();
     setUser(me);
   }
 
@@ -93,7 +109,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // after -- without this, the persisted offline cache (App.tsx) would
     // keep showing the previous account's farmers/quotations/stock for a
     // moment, or until every query's own staleTime happened to elapse.
-    queryClient.clear();
+    clearAllCachedQueryData();
   }
 
   return (

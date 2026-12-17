@@ -3,7 +3,7 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Business, DeliveryChallan, DeliveryChallanItem, QuotationItem, Settings, SchemeFile
+from app.models import Business, DeliveryChallan, DeliveryChallanItem, Quotation, QuotationItem, Settings, SchemeFile
 from app.schemas import DeliveryChallanIn, DeliveryChallanOut, DeliveryReconciliationLineOut
 from app.services.delivery_reconciliation import delivered_so_far, reconciliation_for_scheme_file
 from app.services.document_checklist import pending_gating_documents
@@ -61,9 +61,25 @@ def create_delivery_challan(
         names = ", ".join(d.label for d in pending_docs)
         raise HTTPException(400, f"Required documents not yet verified: {names}")
 
+    # This scheme file's own quotation, if any -- every quotation_item_id
+    # a client sends below must belong to THIS quotation. Without this,
+    # app/services/delivery_reconciliation.py's delivered_so_far(), which
+    # sums DeliveryChallanItem rows by quotation_item_id alone with no
+    # business filter of its own, would let one business's delivery
+    # challan silently reference (and permanently attach to) another
+    # business's quotation item: the leak is immediate (that item's own
+    # description/unit/quantity comes back in this endpoint's own 400
+    # body below), and the corruption is lasting (the OTHER business's
+    # own "delivered so far" reconciliation would from then on count a
+    # delivery it never made).
+    own_quotation = db.query(Quotation).filter(Quotation.scheme_file_id == payload.scheme_file_id).first()
+    own_quotation_item_ids = {i.id for i in own_quotation.items} if own_quotation else set()
+
     for item in payload.items:
         if item.quotation_item_id is None:
             continue
+        if item.quotation_item_id not in own_quotation_item_ids:
+            raise HTTPException(400, "One of the delivered items doesn't belong to this scheme file's own quotation.")
         delivered = delivered_so_far(db, item.quotation_item_id)
         quotation_item = db.get(QuotationItem, item.quotation_item_id)
         if quotation_item and item.quantity > (quotation_item.quantity - delivered) + 1e-6:
@@ -88,7 +104,7 @@ def create_delivery_challan(
         db.add(c)
         return c
 
-    challan = allocate_numbered_row(db, lambda db: next_delivery_challan_number(db, fy, prefix), _build)
+    challan = allocate_numbered_row(db, lambda db: next_delivery_challan_number(db, business.id, fy, prefix), _build)
     for i, item in enumerate(items_data):
         item.setdefault("sort_order", i)
         db.add(DeliveryChallanItem(challan_id=challan.id, **item))

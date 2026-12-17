@@ -110,7 +110,7 @@ def create_scheme_file(payload: SchemeFileIn, db: Session = Depends(get_db), bus
         db.add(sf)
         return sf
 
-    scheme_file = allocate_numbered_row(db, lambda db: next_scheme_file_number(db, scheme.code, year), _build)
+    scheme_file = allocate_numbered_row(db, lambda db: next_scheme_file_number(db, business.id, scheme.code, year), _build)
     db.commit()
     db.refresh(scheme_file)
     return scheme_file

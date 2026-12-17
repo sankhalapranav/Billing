@@ -82,7 +82,7 @@ def create_cash_sale(payload: CashSaleIn, db: Session = Depends(get_db), busines
         db.add(cs)
         return cs
 
-    cash_sale = allocate_numbered_row(db, lambda db: next_cash_sale_number(db, prefix, fy), _build)
+    cash_sale = allocate_numbered_row(db, lambda db: next_cash_sale_number(db, business.id, prefix, fy), _build)
 
     subtotal_paise = 0
     taxable_value_paise = 0
