@@ -1113,6 +1113,12 @@ class BusinessMemberOut(ORMModel):
     name: str
     role: str
     is_active: bool
+    # The role's own default capabilities plus/minus this membership's
+    # individual overrides, already resolved server-side (see
+    # app.services.permissions.effective_capabilities) -- the frontend
+    # renders this directly rather than re-implementing the role/
+    # override matrix itself.
+    capabilities: list[str] = []
 
 
 class AddStaffIn(BaseModel):
@@ -1157,12 +1163,18 @@ class JoinBusinessIn(BaseModel):
 
 
 class MembershipUpdateIn(BaseModel):
-    """Owner/manage_staff-only. Role and is_active are independent --
-    deactivating someone doesn't require also picking a role, and
-    `role=None`/`is_active=None` leaves that field untouched."""
+    """Owner/manage_staff-only. role, is_active and capabilities are all
+    independent -- a None field leaves that part untouched. `capabilities`
+    is the FULL desired effective-capability set for this person (not an
+    incremental grant/revoke patch) -- app.services.permissions.compute_
+    overrides diffs it against the role's own default and stores only
+    the difference, so the UI never has to know that representation at
+    all. If `role` is also set in the same request, it's applied first,
+    so `capabilities` is diffed against the NEW role, not the old one."""
 
     role: str | None = None
     is_active: bool | None = None
+    capabilities: list[str] | None = None
 
 
 class AuditLogOut(ORMModel):

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
@@ -6,7 +6,7 @@ import { APP_NAME } from "../branding";
 import { useAuth } from "../auth/AuthContext";
 import { useBusiness } from "../business/BusinessContext";
 import { hasCapability } from "../business/permissions";
-import { BUSINESS_ROLES } from "../api/types";
+import { BUSINESS_ROLES, CAPABILITIES } from "../api/types";
 import type {
   AuditLogRow,
   AuthorizedDistrict,
@@ -757,6 +757,8 @@ function StaffCard({ businessId }: { businessId: number }) {
   const [creating, setCreating] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [permissionsOpenFor, setPermissionsOpenFor] = useState<number | null>(null);
+  const [savingPermissions, setSavingPermissions] = useState(false);
 
   function load() {
     api.get<BusinessMember[]>(`/api/businesses/${businessId}/members`).then(setMembers);
@@ -802,6 +804,20 @@ function StaffCard({ businessId }: { businessId: number }) {
       load();
     } catch (e: any) {
       setError(e.message || "Could not change that role.");
+    }
+  }
+
+  async function toggleCapability(m: BusinessMember, capability: string, checked: boolean) {
+    setError(null);
+    setSavingPermissions(true);
+    const next = checked ? [...m.capabilities, capability] : m.capabilities.filter((c) => c !== capability);
+    try {
+      await api.put(`/api/businesses/${businessId}/members/${m.id}`, { capabilities: next });
+      load();
+    } catch (e: any) {
+      setError(e.message || "Could not update that permission.");
+    } finally {
+      setSavingPermissions(false);
     }
   }
 
@@ -857,43 +873,93 @@ function StaffCard({ businessId }: { businessId: number }) {
             </tr>
           </thead>
           <tbody>
-            {members.map((m) => (
-              <tr key={m.id}>
-                <td>{m.username}</td>
-                <td>{m.name}</td>
-                <td>
-                  {m.role === "owner" || m.user_id === me?.id ? (
-                    m.role
-                  ) : (
-                    <select value={m.role} onChange={(e) => changeRole(m, e.target.value)} style={{ fontSize: 12.5 }}>
-                      {BUSINESS_ROLES.map((r) => (
-                        <option key={r.value} value={r.value}>
-                          {r.label}
-                        </option>
-                      ))}
-                      {!BUSINESS_ROLES.some((r) => r.value === m.role) && <option value={m.role}>{m.role}</option>}
-                    </select>
+            {members.map((m) => {
+              const canEditPermissions = m.role !== "owner" && m.user_id !== me?.id;
+              return (
+                <Fragment key={m.id}>
+                  <tr>
+                    <td>{m.username}</td>
+                    <td>{m.name}</td>
+                    <td>
+                      {m.role === "owner" || m.user_id === me?.id ? (
+                        m.role
+                      ) : (
+                        <select value={m.role} onChange={(e) => changeRole(m, e.target.value)} style={{ fontSize: 12.5 }}>
+                          {BUSINESS_ROLES.map((r) => (
+                            <option key={r.value} value={r.value}>
+                              {r.label}
+                            </option>
+                          ))}
+                          {!BUSINESS_ROLES.some((r) => r.value === m.role) && <option value={m.role}>{m.role}</option>}
+                        </select>
+                      )}
+                    </td>
+                    <td>{m.is_active ? "Active" : "Deactivated"}</td>
+                    <td style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
+                      {m.user_id === me?.id ? (
+                        <span style={{ fontSize: 12, color: "var(--pk-text-muted)" }}>This is you</span>
+                      ) : m.role === "owner" ? (
+                        <span style={{ fontSize: 12, color: "var(--pk-text-muted)" }}>Owner</span>
+                      ) : (
+                        <>
+                          <button
+                            className="pk-btn secondary"
+                            type="button"
+                            onClick={() => setPermissionsOpenFor(permissionsOpenFor === m.id ? null : m.id)}
+                            style={{ padding: "4px 10px", fontSize: 12.5 }}
+                          >
+                            {permissionsOpenFor === m.id ? "Close" : "Permissions"}
+                          </button>
+                          <button
+                            className="pk-btn secondary"
+                            type="button"
+                            onClick={() => toggleActive(m)}
+                            style={{ padding: "4px 10px", fontSize: 12.5 }}
+                          >
+                            {m.is_active ? "Deactivate" : "Activate"}
+                          </button>
+                        </>
+                      )}
+                    </td>
+                  </tr>
+                  {canEditPermissions && permissionsOpenFor === m.id && (
+                    <tr>
+                      <td colSpan={5} style={{ background: "var(--pk-bg)" }}>
+                        <div style={{ fontSize: 12.5, padding: "8px 4px" }}>
+                          <div style={{ fontWeight: 600, marginBottom: 6 }}>
+                            Individual permissions for {m.name} (role: {BUSINESS_ROLES.find((r) => r.value === m.role)?.label || m.role})
+                          </div>
+                          <div style={{ color: "var(--pk-text-muted)", marginBottom: 8 }}>
+                            Grants or removes one specific capability for this person only, on top of what their role
+                            normally carries -- for the rare case someone genuinely needs (or shouldn't have) just one
+                            thing, without changing their role for everyone.
+                          </div>
+                          <div style={{ display: "grid", gap: 6 }}>
+                            {CAPABILITIES.map((cap) => (
+                              <label key={cap.value} style={{ display: "flex", alignItems: "flex-start", gap: 8, cursor: "pointer" }}>
+                                <input
+                                  type="checkbox"
+                                  checked={m.capabilities.includes(cap.value)}
+                                  disabled={savingPermissions}
+                                  onChange={(e) => toggleCapability(m, cap.value, e.target.checked)}
+                                  style={{ marginTop: 2 }}
+                                />
+                                <span>
+                                  <b>{cap.label}</b>
+                                  {cap.description && (
+                                    <span style={{ color: "var(--pk-text-muted)" }}> -- {cap.description}</span>
+                                  )}
+                                </span>
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
                   )}
-                </td>
-                <td>{m.is_active ? "Active" : "Deactivated"}</td>
-                <td>
-                  {m.user_id === me?.id ? (
-                    <span style={{ fontSize: 12, color: "var(--pk-text-muted)" }}>This is you</span>
-                  ) : m.role === "owner" ? (
-                    <span style={{ fontSize: 12, color: "var(--pk-text-muted)" }}>Owner</span>
-                  ) : (
-                    <button
-                      className="pk-btn secondary"
-                      type="button"
-                      onClick={() => toggleActive(m)}
-                      style={{ padding: "4px 10px", fontSize: 12.5 }}
-                    >
-                      {m.is_active ? "Deactivate" : "Activate"}
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
+                </Fragment>
+              );
+            })}
           </tbody>
         </table>
       )}

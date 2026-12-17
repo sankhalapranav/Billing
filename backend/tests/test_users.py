@@ -255,3 +255,98 @@ def test_audit_log_records_staff_changes(client):
     assert log.status_code == 200
     actions = {row["action"] for row in log.json()}
     assert "staff.created" in actions
+
+
+def test_every_member_row_reports_its_own_effective_capabilities(client):
+    owner = _login_as_admin()
+    bid = _business_id(owner)
+    created = owner.post(
+        f"/api/businesses/{bid}/staff/new",
+        json={"username": "caps-sales-test", "name": "Sales Caps", "password": "salescapspass", "role": "sales_executive"},
+    )
+    assert created.status_code == 200
+    assert created.json()["capabilities"] == []  # sales_executive's own role default is empty
+
+    manager = owner.post(
+        f"/api/businesses/{bid}/staff/new",
+        json={"username": "caps-manager-test", "name": "Manager Caps", "password": "managercapspass", "role": "manager"},
+    )
+    assert sorted(manager.json()["capabilities"]) == ["manage_settings", "manage_staff", "view_audit_log"]
+
+
+def test_owner_can_grant_an_individual_capability_beyond_the_role_default(client):
+    owner = _login_as_admin()
+    bid = _business_id(owner)
+    created = owner.post(
+        f"/api/businesses/{bid}/staff/new",
+        json={"username": "caps-grant-test", "name": "Grant Test", "password": "grantcapspass", "role": "sales_executive"},
+    )
+    membership_id = created.json()["id"]
+
+    # sales_executive has no capabilities by default -- grant just this
+    # one person view_audit_log without promoting them to manager.
+    updated = owner.put(f"/api/businesses/{bid}/members/{membership_id}", json={"capabilities": ["view_audit_log"]})
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["capabilities"] == ["view_audit_log"]
+
+    staffer = _fresh_client()
+    staffer.post("/api/auth/login", json={"username": "caps-grant-test", "password": "grantcapspass"})
+    staffer.headers["X-Business-Id"] = str(bid)
+    assert staffer.get(f"/api/businesses/{bid}/audit-log").status_code == 200  # the granted capability actually works
+    assert staffer.post(f"/api/businesses/{bid}/invitations", json={"role": "operator"}).status_code == 403  # manage_staff still withheld
+
+    # Setting it back to exactly the role's own default clears the
+    # override entirely rather than leaving a redundant explicit one.
+    reset = owner.put(f"/api/businesses/{bid}/members/{membership_id}", json={"capabilities": []})
+    assert reset.status_code == 200
+    assert reset.json()["capabilities"] == []
+
+
+def test_owner_can_revoke_a_capability_the_role_would_normally_grant(client):
+    owner = _login_as_admin()
+    bid = _business_id(owner)
+    created = owner.post(
+        f"/api/businesses/{bid}/staff/new",
+        json={"username": "caps-revoke-test", "name": "Revoke Test", "password": "revokecapspass", "role": "manager"},
+    )
+    membership_id = created.json()["id"]
+
+    # Manager normally has manage_staff -- revoke just that one from this
+    # specific person, keeping their other manager-level capabilities.
+    updated = owner.put(
+        f"/api/businesses/{bid}/members/{membership_id}",
+        json={"capabilities": ["manage_settings", "view_audit_log"]},
+    )
+    assert updated.status_code == 200, updated.text
+    assert sorted(updated.json()["capabilities"]) == ["manage_settings", "view_audit_log"]
+
+    staffer = _fresh_client()
+    staffer.post("/api/auth/login", json={"username": "caps-revoke-test", "password": "revokecapspass"})
+    staffer.headers["X-Business-Id"] = str(bid)
+    assert staffer.put("/api/settings", json={"shop_name": "Still Allowed"}).status_code == 200
+    assert staffer.post(f"/api/businesses/{bid}/invitations", json={"role": "operator"}).status_code == 403
+
+
+def test_owner_role_is_never_affected_by_capability_overrides(client):
+    owner = _login_as_admin()
+    bid = _business_id(owner)
+    members = owner.get(f"/api/businesses/{bid}/members").json()
+    owner_membership = next(m for m in members if m["role"] == "owner")
+
+    # Trying to strip the owner's own capabilities this way is blocked
+    # by the same "can't change your own permissions here" guard as role/
+    # deactivate -- confirms there's no back door into self-lockout.
+    resp = owner.put(f"/api/businesses/{bid}/members/{owner_membership['id']}", json={"capabilities": []})
+    assert resp.status_code == 400
+
+
+def test_unknown_capability_name_is_rejected(client):
+    owner = _login_as_admin()
+    bid = _business_id(owner)
+    created = owner.post(
+        f"/api/businesses/{bid}/staff/new",
+        json={"username": "caps-bad-test", "name": "Bad Caps", "password": "badcapspass", "role": "operator"},
+    )
+    membership_id = created.json()["id"]
+    resp = owner.put(f"/api/businesses/{bid}/members/{membership_id}", json={"capabilities": ["delete_everything"]})
+    assert resp.status_code == 400

@@ -21,7 +21,7 @@ from app.schemas import (
 )
 from app.services.audit import log_action
 from app.services.auth import hash_password
-from app.services.permissions import require_permission, validate_role
+from app.services.permissions import CAPABILITIES, compute_overrides, effective_capabilities, require_permission, validate_role
 from app.services.tenancy import get_active_business
 
 router = APIRouter(prefix="/api/businesses", tags=["businesses"])
@@ -156,6 +156,18 @@ def _require_matching_business(business_id: int, business: Business) -> None:
         raise HTTPException(403, "You are not a member of this business")
 
 
+def _member_out(membership: BusinessMembership, user: User) -> BusinessMemberOut:
+    return BusinessMemberOut(
+        id=membership.id,
+        user_id=user.id,
+        username=user.username,
+        name=user.name,
+        role=membership.role,
+        is_active=membership.is_active,
+        capabilities=sorted(effective_capabilities(membership.role, membership.permissions_overrides)),
+    )
+
+
 @router.get("/{business_id}/members", response_model=list[BusinessMemberOut])
 def list_members(business_id: int, business: Business = Depends(get_active_business), db: Session = Depends(get_db)):
     _require_matching_business(business_id, business)
@@ -166,10 +178,7 @@ def list_members(business_id: int, business: Business = Depends(get_active_busin
         .order_by(BusinessMembership.id)
         .all()
     )
-    return [
-        BusinessMemberOut(id=m.id, user_id=u.id, username=u.username, name=u.name, role=m.role, is_active=m.is_active)
-        for m, u in rows
-    ]
+    return [_member_out(m, u) for m, u in rows]
 
 
 @router.put("/{business_id}/members/{membership_id}", response_model=BusinessMemberOut)
@@ -195,8 +204,8 @@ def update_member(
         raise HTTPException(404, "Membership not found")
 
     caller = _current_user(request)
-    if membership.user_id == caller.id and (payload.role is not None or payload.is_active is False):
-        raise HTTPException(400, "You can't change your own role or deactivate yourself here -- have another owner do it")
+    if membership.user_id == caller.id and (payload.role is not None or payload.is_active is False or payload.capabilities is not None):
+        raise HTTPException(400, "You can't change your own role or permissions here -- have another owner do it")
 
     if payload.role is not None:
         validate_role(payload.role)
@@ -215,10 +224,20 @@ def update_member(
             f"user_id={membership.user_id}",
         )
 
+    if payload.capabilities is not None:
+        unknown = set(payload.capabilities) - CAPABILITIES
+        if unknown:
+            raise HTTPException(400, f"Unknown capabilities: {', '.join(sorted(unknown))}")
+        # Diffed against membership.role AS JUST UPDATED ABOVE, not the
+        # old one -- see MembershipUpdateIn's own docstring for why that
+        # order matters when both fields are sent together.
+        membership.permissions_overrides = compute_overrides(membership.role, set(payload.capabilities))
+        log_action(db, business_id, caller.id, "staff.permissions_changed", f"user_id={membership.user_id} -> {sorted(payload.capabilities)}")
+
     db.commit()
     db.refresh(membership)
     user = db.get(User, membership.user_id)
-    return BusinessMemberOut(id=membership.id, user_id=user.id, username=user.username, name=user.name, role=membership.role, is_active=membership.is_active)
+    return _member_out(membership, user)
 
 
 @router.post("/{business_id}/staff", response_model=BusinessMemberOut)
@@ -255,7 +274,7 @@ def add_staff(
     db.commit()
     db.refresh(membership)
 
-    return BusinessMemberOut(id=membership.id, user_id=user.id, username=user.username, name=user.name, role=membership.role, is_active=membership.is_active)
+    return _member_out(membership, user)
 
 
 @router.post("/{business_id}/staff/new", response_model=BusinessMemberOut)
@@ -288,7 +307,7 @@ def add_new_staff(
     log_action(db, business_id, _current_user(request).id, "staff.created", f"username={payload.username} role={payload.role}")
     db.commit()
     db.refresh(membership)
-    return BusinessMemberOut(id=membership.id, user_id=user.id, username=user.username, name=user.name, role=membership.role, is_active=membership.is_active)
+    return _member_out(membership, user)
 
 
 def _generate_invite_code() -> str:
@@ -407,7 +426,7 @@ def join_business(payload: JoinBusinessIn, user: User = Depends(_current_user), 
     log_action(db, invite.business_id, user.id, "invitation.redeemed", f"role={invite.role}")
     db.commit()
     db.refresh(membership)
-    return BusinessMemberOut(id=membership.id, user_id=user.id, username=user.username, name=user.name, role=membership.role, is_active=membership.is_active)
+    return _member_out(membership, user)
 
 
 @router.get("/{business_id}/audit-log", response_model=list[AuditLogOut])

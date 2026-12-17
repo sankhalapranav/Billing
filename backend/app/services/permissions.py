@@ -68,6 +68,27 @@ ROLE_CAPABILITIES: dict[str, set[str]] = {
 }
 
 
+def compute_overrides(role: str, desired_capabilities: set[str]) -> str | None:
+    """Converts a full desired effective-capability set into the
+    grant/revoke JSON permissions_overrides actually stores, diffed
+    against the role's own default set -- the API/UI only ever has to
+    reason about "which capabilities should this person have", never
+    construct a grant/revoke pair by hand. Returns None (clearing any
+    existing override) when the desired set exactly matches the role's
+    own default, since there's nothing left to override at that point."""
+    if role == "owner":
+        # Owner always has every capability regardless of any override
+        # (see this module's own docstring) -- storing one here would be
+        # dead data that could never actually change anything.
+        return None
+    default = set(ROLE_CAPABILITIES.get(role, set()))
+    grant = sorted(desired_capabilities - default)
+    revoke = sorted(default - desired_capabilities)
+    if not grant and not revoke:
+        return None
+    return json.dumps({"grant": grant, "revoke": revoke})
+
+
 def _parse_overrides(raw: str | None) -> tuple[set[str], set[str]]:
     if not raw:
         return set(), set()

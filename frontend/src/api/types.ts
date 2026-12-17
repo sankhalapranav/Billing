@@ -461,15 +461,7 @@ export interface BusinessMember {
   name: string;
   role: string;
   is_active: boolean;
-}
-
-export interface BusinessMember {
-  id: number;
-  user_id: number;
-  username: string;
-  name: string;
-  role: string;
-  is_active: boolean;
+  capabilities: string[];
 }
 
 export interface BusinessInvite {
@@ -549,4 +541,16 @@ export const BUSINESS_ROLES = [
   { value: "sales_executive", label: "Sales Executive" },
   { value: "storekeeper", label: "Storekeeper" },
   { value: "data_entry_operator", label: "Data Entry Operator" },
+] as const;
+
+// Keep in sync with backend/app/services/permissions.py::CAPABILITIES.
+// Not every role's default includes every one of these -- a member row's
+// own `capabilities` (effective_capabilities, resolved server-side) is
+// what's actually in effect, this is just the fixed list of names a
+// per-person override can grant/revoke.
+export const CAPABILITIES = [
+  { value: "manage_staff", label: "Manage staff", description: "Invite/add/remove staff, change roles" },
+  { value: "manage_settings", label: "Manage settings", description: "Settings, GST registration, manufacturer/scheme configuration" },
+  { value: "view_audit_log", label: "View audit log", description: "" },
+  { value: "void_documents", label: "Void documents", description: "Cancel/delete a posted invoice, purchase, etc. (reserved for future use)" },
 ] as const;
