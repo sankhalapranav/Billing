@@ -109,6 +109,21 @@ def _drop_stale_single_column_unique(
         table = model.__table__
         conn = db.connection()
         db.execute(text(f"ALTER TABLE {table_name} RENAME TO {table_name}_old"))
+        # SQLite carries every index on the table over unchanged across
+        # the rename above -- it does NOT rename the index itself, only
+        # what it points at. Any index the model's own table.create()
+        # below would (re)create under the same name -- e.g.
+        # ix_<table>_business_id, added by run_light_migrations alongside
+        # the business_id column itself on any existing desktop/SQLite
+        # install upgrading into multi-business support -- is therefore
+        # still sitting on {table_name}_old under that exact name right
+        # now, and table.create() would collide with it
+        # (sqlite3.OperationalError: index ... already exists). Reproduced
+        # and confirmed against a real pre-migration SQLite file: dropping
+        # these by name first is safe, since {table_name}_old itself is
+        # dropped a few lines below anyway.
+        for index in table.indexes:
+            db.execute(text(f'DROP INDEX IF EXISTS "{index.name}"'))
         table.create(conn)
         columns = ", ".join(c.name for c in table.columns)
         db.execute(text(f"INSERT INTO {table_name} ({columns}) SELECT {columns} FROM {table_name}_old"))

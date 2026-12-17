@@ -121,3 +121,82 @@ def test_migration_lets_two_businesses_share_a_voucher_number(tmp_path):
     finally:
         db_module.engine = original_engine
         temp_engine.dispose()
+
+
+def test_migration_survives_a_preexisting_business_id_index(tmp_path):
+    """Real bug, found by actually running this migration against a
+    locally-built dev database rather than only a from-scratch test db:
+    on an existing SQLite install that already went through the multi-
+    business upgrade (run_light_migrations adds the business_id column
+    together with an index on it, ix_<table>_business_id), the SQLite
+    rebuild path below renamed the table but SQLite does NOT rename the
+    index that was on it -- that index is still sitting there under its
+    original name, now attached to "{table}_old". table.create() then
+    tried to create the SAME index name for the fresh table and SQLite
+    raised "index ... already exists", crashing startup on any such
+    database. The previous test above never caught this because its
+    hand-built old schema had no index on business_id at all -- this one
+    adds exactly that, to reproduce and guard the real shape."""
+    db_path = tmp_path / "old_numbering_schema_with_index.db"
+    raw = sqlite3.connect(str(db_path))
+    raw.execute(
+        """
+        CREATE TABLE vouchers (
+            id INTEGER PRIMARY KEY,
+            created_at DATETIME,
+            updated_at DATETIME,
+            business_id INTEGER,
+            voucher_number VARCHAR UNIQUE,
+            voucher_type VARCHAR,
+            date VARCHAR,
+            party_type VARCHAR,
+            party_id INTEGER,
+            party_name VARCHAR,
+            amount_paise INTEGER,
+            payment_mode VARCHAR,
+            reference_no VARCHAR,
+            narration VARCHAR
+        )
+        """
+    )
+    # The piece the other test above doesn't have -- exactly what
+    # run_light_migrations leaves behind on a real existing install.
+    raw.execute("CREATE INDEX ix_vouchers_business_id ON vouchers (business_id)")
+    raw.commit()
+    raw.close()
+
+    temp_engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
+    original_engine = db_module.engine
+    db_module.engine = temp_engine
+    try:
+        db_module.Base.metadata.create_all(temp_engine)
+        session = Session(bind=temp_engine)
+        try:
+            from app.models import Business
+
+            biz = Business(name="Numbering Migration Biz With Index")
+            session.add(biz)
+            session.commit()
+            session.execute(
+                db_module.text(
+                    "INSERT INTO vouchers (created_at, updated_at, business_id, voucher_number, voucher_type, "
+                    "date, party_type, party_name, amount_paise, payment_mode) VALUES "
+                    "('2026-09-19 00:00:00', '2026-09-19 00:00:00', :bid, 'RV/2026-27/0001', 'receipt', "
+                    "'2026-09-19', 'other', 'Walk-in', 50000, 'Cash')"
+                ),
+                {"bid": biz.id},
+            )
+            session.commit()
+
+            # This is the line that used to raise
+            # sqlite3.OperationalError: index ix_vouchers_business_id
+            # already exists.
+            _fix_stale_global_document_number_uniques(session)
+
+            rows = session.execute(db_module.text("SELECT business_id, voucher_number FROM vouchers")).fetchall()
+            assert rows == [(biz.id, "RV/2026-27/0001")]
+        finally:
+            session.close()
+    finally:
+        db_module.engine = original_engine
+        temp_engine.dispose()
