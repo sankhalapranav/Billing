@@ -40,16 +40,11 @@ export function BiometricLockScreen({ onUnlocked }: { onUnlocked: () => void }) 
 
   return (
     <div
+      className="pk-fullscreen-center"
       style={{
-        minHeight: "100vh",
-        display: "flex",
         flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
         gap: 18,
-        padding: 24,
         textAlign: "center",
-        background: "var(--pk-bg, #f4f5f7)",
       }}
     >
       <div

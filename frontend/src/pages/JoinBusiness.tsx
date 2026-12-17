@@ -35,17 +35,8 @@ export default function JoinBusiness() {
   }
 
   return (
-    <div
-      style={{
-        minHeight: "100vh",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 20,
-        background: "var(--pk-bg)",
-      }}
-    >
-      <form onSubmit={submit} className="pk-card" style={{ width: 400, padding: "34px 32px" }}>
+    <div className="pk-fullscreen-center">
+      <form onSubmit={submit} className="pk-card" style={{ width: "100%", maxWidth: 400, padding: "34px 32px", boxSizing: "border-box" }}>
         <div style={{ textAlign: "center", marginBottom: 20 }}>
           <div style={{ fontSize: 18, fontWeight: 650 }}>Join a business</div>
           <div style={{ fontSize: 12.5, color: "var(--pk-text-muted)", marginTop: 4 }}>

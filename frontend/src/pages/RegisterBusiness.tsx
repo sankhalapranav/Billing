@@ -92,17 +92,8 @@ export default function RegisterBusiness() {
   }
 
   return (
-    <div
-      style={{
-        minHeight: "100vh",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 20,
-        background: "var(--pk-bg)",
-      }}
-    >
-      <form onSubmit={submit} className="pk-card" style={{ width: 520, padding: "34px 32px" }}>
+    <div className="pk-fullscreen-center">
+      <form onSubmit={submit} className="pk-card" style={{ width: "100%", maxWidth: 520, padding: "34px 32px", boxSizing: "border-box" }}>
         <div style={{ textAlign: "center", marginBottom: 20 }}>
           <svg width="48" height="48" viewBox="0 0 34 34" fill="none" style={{ margin: "0 auto 12px" }}>
             <circle cx="17" cy="17" r="17" fill="var(--pk-teal)" />

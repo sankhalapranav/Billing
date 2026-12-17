@@ -1,6 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- MainActivity's windowSoftInputMode="adjustResize" (below) is the
+         actual fix for "keyboard covers the input/Save button": with no
+         mode set, Android defaults to a pan behavior that scrolls just
+         enough to reveal the focused field, not whatever's below it
+         (a Save button right after the last field), and never shrinks
+         the WebView's own viewport -- so index.css's safe-area/dvh-based
+         layout never gets a chance to react to the keyboard being open
+         at all. adjustResize makes the WebView's viewport genuinely
+         shrink, which both uses the browser's normal "scroll focused
+         input into view" behavior and lets position:fixed elements
+         (.pk-bottom-nav) correctly reflow above the keyboard. -->
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
@@ -15,6 +26,7 @@
             android:label="@string/title_activity_main"
             android:theme="@style/AppTheme.NoActionBarLaunch"
             android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize"
             android:exported="true">
 
             <intent-filter>

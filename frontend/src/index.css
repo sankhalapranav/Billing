@@ -130,6 +130,9 @@ textarea:focus-visible, [tabindex]:focus-visible {
 .pk-app {
   display: flex;
   min-height: 100vh;
+  /* See .pk-fullscreen-center's own comment on why dvh is declared
+     second, after vh, rather than instead of it. */
+  min-height: 100dvh;
 }
 
 .pk-sidebar {
@@ -144,6 +147,7 @@ textarea:focus-visible, [tabindex]:focus-visible {
   top: 0;
   align-self: flex-start;
   height: 100vh;
+  height: 100dvh;
   background: var(--pk-sidebar-bg);
   color: var(--pk-sidebar-text);
   display: flex;
@@ -294,6 +298,21 @@ textarea:focus-visible, [tabindex]:focus-visible {
   border-radius: 999px;
   line-height: 1.5;
 }
+
+/* Base (desktop) padding only -- deliberately placed here, BEFORE the
+   @media (max-width: 860px) block below, not after it. This rule and
+   the phone-specific one inside that block both have identical
+   specificity (one plain class), so on a narrow viewport where both
+   apply, plain source order decides the winner: this one has to come
+   first so the later, narrower-viewport rule (with its
+   safe-area-inset-bottom clearance for .pk-bottom-nav) is the one that
+   actually wins. It used to sit after that block instead, which meant
+   every phone-width page silently got this 44px with NO bottom-nav
+   clearance at all, regardless of the phone rule's own 70px+safe-area
+   value -- the literal "Save button hidden behind the bottom
+   navigation bar" bug this file's own phone rule already intended to
+   prevent. */
+.pk-content { padding: 28px 28px 44px; }
 
 .pk-main {
   flex: 1;
@@ -841,8 +860,6 @@ body.pk-sidebar-collapsed .pk-nav-group-children { display: none; }
   background: #fff;
 }
 
-.pk-content { padding: 28px 28px 44px; }
-
 .pk-setup-banner {
   display: flex;
   align-items: center;
@@ -1195,5 +1212,36 @@ select:not([class]) {
 .pk-stock-company-name { font-weight: 600; flex: 1; }
 .pk-stock-company-meta { font-size: 12px; color: var(--pk-text-muted); }
 .pk-stock-company-negative { color: var(--pk-danger); font-weight: 650; }
+
+/* Shared wrapper for the handful of standalone, full-screen pages that
+   sit outside AppShell entirely (Login, RegisterBusiness, JoinBusiness,
+   BiometricLockScreen) -- these used to each carry their own identical
+   `minHeight: "100vh"` inline style, which has two real problems on
+   Android: `100vh` is the LAYOUT viewport, which on a WebView that
+   doesn't resize for the keyboard (see AndroidManifest.xml's
+   windowSoftInputMode comment) never shrinks, so a tall form's Submit
+   button can end up positioned below the visible area once the keyboard
+   opens; and none of the four had ANY safe-area padding at all, unlike
+   every page under AppShell (.pk-topbar/.pk-content/.pk-bottom-nav),
+   so a notch or the gesture-nav bar could clip this content on an
+   edge-to-edge build (targetSdkVersion 36 forces this from Android 15
+   on). `100dvh` is the dynamic viewport -- it DOES shrink when the
+   on-screen keyboard is up, on every WebView new enough to matter here
+   -- declared after the plain `100vh` so a WebView that doesn't
+   understand `dvh` simply keeps the earlier, still-correct value
+   instead of discarding the whole rule. `min-height`, not `height`, so
+   a form taller than the viewport (RegisterBusiness, with a dozen-plus
+   fields) still grows the box and scrolls the ordinary way rather than
+   clipping. */
+.pk-fullscreen-center {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(20px + env(safe-area-inset-top, 0px)) calc(20px + env(safe-area-inset-right, 0px))
+    calc(20px + env(safe-area-inset-bottom, 0px)) calc(20px + env(safe-area-inset-left, 0px));
+  background: var(--pk-bg);
+}
 
 a { color: var(--pk-teal); }
