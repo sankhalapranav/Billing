@@ -6,12 +6,16 @@
          mode set, Android defaults to a pan behavior that scrolls just
          enough to reveal the focused field, not whatever's below it
          (a Save button right after the last field), and never shrinks
-         the WebView's own viewport -- so index.css's safe-area/dvh-based
+         the WebView's own viewport, so index.css's safe-area/dvh-based
          layout never gets a chance to react to the keyboard being open
          at all. adjustResize makes the WebView's viewport genuinely
          shrink, which both uses the browser's normal "scroll focused
          input into view" behavior and lets position:fixed elements
-         (.pk-bottom-nav) correctly reflow above the keyboard. -->
+         (.pk-bottom-nav) correctly reflow above the keyboard.
+         Note: XML comments may not contain a literal double hyphen
+         anywhere in their body (only as the closing marker); that
+         exact mistake once broke this file's own manifest-merger
+         parse, so keep that in mind before editing this comment. -->
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
