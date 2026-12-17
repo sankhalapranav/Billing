@@ -1,5 +1,6 @@
 import logging
 import os
+from contextlib import contextmanager
 from pathlib import Path
 
 from sqlalchemy import create_engine, event, inspect, text
@@ -60,6 +61,57 @@ def get_db():
         yield db
     finally:
         db.close()
+
+
+# A fixed, arbitrary bigint key for this app's own startup-migration
+# critical section -- pg_advisory_lock() accepts any bigint; this one
+# carries no other meaning beyond "nobody else in this database should
+# be running the schema-mutating parts of startup at the same time,
+# wait your turn." Render can start more than one instance against the
+# same Neon/Postgres database at once (a redeploy overlapping with the
+# previous instance still shutting down, or more than one web
+# instance/worker) -- without this, two processes running
+# run_light_migrations()/backfill_default_business() concurrently could
+# race on the same ALTER TABLE/DROP CONSTRAINT/ADD COLUMN statements
+# (one finding a column or constraint "missing", starting to add it,
+# while the other -- having inspected the schema a moment earlier, also
+# before the first one's change was visible -- tries the exact same
+# thing and gets a real, transient "already exists"/"does not exist"
+# error instead of the clean no-op idempotency these migrations are
+# otherwise designed to guarantee).
+_STARTUP_MIGRATION_LOCK_KEY = 872341001
+
+
+@contextmanager
+def startup_migration_lock():
+    """Serializes the schema-mutating part of FastAPI's own startup
+    lifespan (app/main.py) across however many processes/instances are
+    starting up against the same database at once. A no-op on SQLite --
+    that's always exactly one local file read by one process in this
+    app's own desktop/test usage, never actually raced the way a shared
+    cloud Postgres database can be.
+
+    Uses the SESSION-level pg_advisory_lock()/pg_advisory_unlock() pair
+    (not the transaction-scoped pg_advisory_xact_lock()), held on a
+    connection kept open for this whole context manager's body and
+    explicitly released in `finally` -- the lock has to span every
+    statement in the startup sequence, including several separate
+    commits, not just one transaction. A crashed/killed process still
+    releases it (Postgres drops session-level advisory locks when the
+    owning backend connection itself closes), so a startup that fails
+    partway through can never leave the lock held forever."""
+    if IS_SQLITE:
+        yield
+        return
+    conn = engine.connect()
+    try:
+        conn.execute(text("SELECT pg_advisory_lock(:key)"), {"key": _STARTUP_MIGRATION_LOCK_KEY})
+        conn.commit()
+        yield
+    finally:
+        conn.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": _STARTUP_MIGRATION_LOCK_KEY})
+        conn.commit()
+        conn.close()
 
 
 def run_light_migrations() -> None:

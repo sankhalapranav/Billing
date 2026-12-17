@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import IntegrityError
 
-from app.db import SessionLocal, engine, run_light_migrations
+from app.db import SessionLocal, engine, run_light_migrations, startup_migration_lock
 from app.models import Base, IdempotencyRecord
 from app.routers import (
     auth,
@@ -48,30 +48,36 @@ PUBLIC_API_PATHS = {"/api/health", "/api/auth/login", "/api/auth/register", "/ap
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    Base.metadata.create_all(engine)
-    run_light_migrations()
-    # Idempotent (every _seed_* helper checks for existing rows first) --
-    # safe to run on every single startup, not just the very first one.
-    # Needed here, not just in desktop_app.py's own explicit call before
-    # it starts uvicorn, because the cloud deployment (Render) starts
-    # this app directly (`uvicorn app.main:app`) with no such wrapper --
-    # without this, a fresh cloud database would never get its first
-    # admin account, locking everyone out of a brand new deployment with
-    # no way to log in at all.
-    from app.seed import seed
-    from app.services.tenancy import backfill_default_business
+    # The whole schema-mutating startup sequence runs under one Postgres
+    # advisory lock (a no-op on SQLite) -- see startup_migration_lock's
+    # own docstring for why: Render can start more than one instance
+    # against the same database at once, and these steps are only
+    # idempotent one-at-a-time, not under real concurrent execution.
+    with startup_migration_lock():
+        Base.metadata.create_all(engine)
+        run_light_migrations()
+        # Idempotent (every _seed_* helper checks for existing rows first) --
+        # safe to run on every single startup, not just the very first one.
+        # Needed here, not just in desktop_app.py's own explicit call before
+        # it starts uvicorn, because the cloud deployment (Render) starts
+        # this app directly (`uvicorn app.main:app`) with no such wrapper --
+        # without this, a fresh cloud database would never get its first
+        # admin account, locking everyone out of a brand new deployment with
+        # no way to log in at all.
+        from app.seed import seed
+        from app.services.tenancy import backfill_default_business
 
-    db = SessionLocal()
-    try:
-        seed(db)
-        # One-time multi-business migration (no-op once any Business
-        # exists) -- must run after seed() so the "admin" account
-        # already exists to receive its owner membership on a brand new
-        # database, and after run_light_migrations() above already
-        # added the (nullable) business_id columns this reads/writes.
-        backfill_default_business(db)
-    finally:
-        db.close()
+        db = SessionLocal()
+        try:
+            seed(db)
+            # One-time multi-business migration (no-op once any Business
+            # exists) -- must run after seed() so the "admin" account
+            # already exists to receive its owner membership on a brand new
+            # database, and after run_light_migrations() above already
+            # added the (nullable) business_id columns this reads/writes.
+            backfill_default_business(db)
+        finally:
+            db.close()
     yield
 
 

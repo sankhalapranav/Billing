@@ -39,71 +39,6 @@ def _tenant_table_names(db: Session) -> list[str]:
     return names
 
 
-def _has_stale_scheme_settings_unique(inspector) -> bool:
-    for index in inspector.get_indexes("scheme_settings"):
-        if index.get("unique") and (index.get("column_names") or []) == ["scheme_id"]:
-            return True
-    for constraint in inspector.get_unique_constraints("scheme_settings"):
-        if (constraint.get("column_names") or []) == ["scheme_id"]:
-            return True
-    return False
-
-
-def _drop_stale_scheme_settings_index(db: Session) -> None:
-    """scheme_settings.scheme_id used to be unique on its own (one row
-    per scheme, globally) -- app/models/schemes.py now declares a
-    composite (business_id, scheme_id) unique constraint instead, but an
-    already-deployed database still physically carries the old
-    single-column index (this project's schema-upgrade mechanism only
-    ever adds things, never drops them -- see run_light_migrations's own
-    docstring). Left in place, it would reject a second business's
-    SchemeSettings row for the same scheme outright. Drops it by
-    inspecting what actually exists rather than assuming a name/dialect,
-    and is a no-op on a database that never had it (a fresh install) --
-    checked and done every startup (not gated behind "no Business exists
-    yet" the way the row-level backfill below is), since this is a pure
-    schema fix with nothing to lose by re-checking it."""
-    inspector = inspect(db.get_bind())
-    if "scheme_settings" not in inspector.get_table_names():
-        return
-    if not _has_stale_scheme_settings_unique(inspector):
-        return
-
-    if db.get_bind().dialect.name == "sqlite":
-        # SQLite has no ALTER TABLE ... DROP CONSTRAINT/INDEX for a
-        # column-level UNIQUE baked into the table definition itself --
-        # the only way to actually remove it is the documented "rebuild"
-        # procedure: create a new table from the model's current (already
-        # correct) definition, copy every row across, then swap it in.
-        from app.models import SchemeSettings
-
-        table = SchemeSettings.__table__
-        conn = db.connection()
-        db.execute(text("ALTER TABLE scheme_settings RENAME TO scheme_settings_old"))
-        table.create(conn)
-        columns = ", ".join(c.name for c in table.columns)
-        db.execute(text(f"INSERT INTO scheme_settings ({columns}) SELECT {columns} FROM scheme_settings_old"))
-        db.execute(text("DROP TABLE scheme_settings_old"))
-        db.commit()
-        logger.info("rebuilt scheme_settings (SQLite) to drop its stale single-column unique constraint")
-        return
-
-    for index in inspector.get_indexes("scheme_settings"):
-        cols = index.get("column_names") or []
-        if index.get("unique") and cols == ["scheme_id"]:
-            db.execute(text(f'DROP INDEX IF EXISTS "{index["name"]}"'))
-            logger.info("dropped stale single-column unique index %s on scheme_settings", index["name"])
-    # A column-level UNIQUE declared directly on the column (rather than a
-    # separately named index) shows up here instead.
-    for constraint in inspector.get_unique_constraints("scheme_settings"):
-        cols = constraint.get("column_names") or []
-        name = constraint.get("name")
-        if cols == ["scheme_id"] and name:
-            db.execute(text(f'ALTER TABLE scheme_settings DROP CONSTRAINT "{name}"'))
-            logger.info("dropped stale single-column unique constraint %s on scheme_settings", name)
-    db.commit()
-
-
 def _has_stale_single_column_unique(inspector, table_name: str, column_name: str) -> bool:
     for index in inspector.get_indexes(table_name):
         if index.get("unique") and (index.get("column_names") or []) == [column_name]:
@@ -114,30 +49,50 @@ def _has_stale_single_column_unique(inspector, table_name: str, column_name: str
     return False
 
 
-def _drop_stale_single_column_unique(db: Session, model, column_name: str) -> None:
-    """Generalized version of _drop_stale_scheme_settings_index above, for
-    the seven document-number columns (quotation_number, invoice_number,
-    bill_number, challan_number, file_number, voucher_number, note_number)
-    that used to be unique=True on their own -- a single sequence shared
-    by every business, which leaked one business's own document volume to
-    any other watching its numbers jump by more than one between creates,
-    and gave a brand new business's very first document some arbitrary
-    continuing number instead of 0001 (see app/services/numbering.py and
-    each model's own __table_args__ comment). The model now declares a
-    composite (business_id, <column>) unique constraint instead; an
-    already-deployed database still physically carries the old
-    single-column index until this runs. Same SQLite-rebuild / Postgres-
-    drop-only split as the scheme_settings fix this is modeled on, and the
-    same already-accepted gap: on Postgres this only drops the old
-    constraint, it does not add the new composite one at the DB level
-    (SQLAlchemy's create_all only does that for a brand-new table) -- the
-    composite key is now added at the DB level too on Postgres, not just
-    enforced at the application layer -- safe unconditionally, because
-    the OLD global unique constraint this replaces already guaranteed no
-    two existing rows anywhere share a value for this column, so the new
-    composite (strictly looser) constraint can never find a conflict
-    against real data."""
+def _drop_stale_single_column_unique(
+    db: Session,
+    model,
+    column_name: str,
+    composite_columns: tuple[str, ...] | None = None,
+    composite_name: str | None = None,
+) -> None:
+    """Several columns across this app (scheme_settings.scheme_id, and
+    the seven document-number columns -- quotation_number,
+    invoice_number, bill_number, challan_number, file_number,
+    voucher_number, note_number) used to be unique=True on their own --
+    one row/sequence shared GLOBALLY across every business -- and now
+    have a composite (business_id, <column>) unique constraint instead
+    (see each model's own __table_args__ comment for why: a second
+    business hitting the old constraint was rejected outright, or had
+    its own document numbering silently continue another business's
+    sequence). An already-deployed database still physically carries
+    the old single-column constraint until this runs; it's a no-op on
+    one that never had it (a fresh install) or has already been
+    migrated, so this is checked and done unconditionally every
+    startup, not gated behind any one-time flag.
+
+    PRODUCTION INCIDENT this fixed: on Postgres, a column-level
+    unique=True always creates a *named UNIQUE CONSTRAINT*, and that
+    constraint OWNS a backing index of the same default name (Postgres's
+    own "<table>_<column>_key" convention) -- the index is not a
+    separate, independently-droppable object. An earlier version of
+    this function tried `DROP INDEX IF EXISTS` on that index BEFORE
+    dropping the constraint, which Postgres categorically refuses
+    (psycopg.errors.DependentObjectsStillExist: "constraint ... requires
+    it") -- the index can only go away by dropping the constraint that
+    owns it, and the constraint always has to go first. That crashed
+    FastAPI's own startup lifespan on every Render deploy, since this
+    runs unconditionally before the app can serve a single request.
+    Fixed by reordering: constraints are dropped first (which removes
+    their backing index as part of the same statement), and only then
+    does a defensive, freshly-re-inspected pass look for any genuinely
+    *standalone* unique index with no backing constraint -- a shape this
+    project's own DDL has never actually produced for this situation on
+    Postgres, but cheap to also handle safely rather than assume away."""
     table_name = model.__tablename__
+    composite_columns = composite_columns or ("business_id", column_name)
+    composite_name = composite_name or f"uq_{table_name}_business_number"
+
     inspector = inspect(db.get_bind())
     if table_name not in inspector.get_table_names():
         return
@@ -145,6 +100,12 @@ def _drop_stale_single_column_unique(db: Session, model, column_name: str) -> No
         return
 
     if db.get_bind().dialect.name == "sqlite":
+        # SQLite has no ALTER TABLE ... DROP CONSTRAINT/INDEX for a
+        # column-level UNIQUE baked into the table definition itself --
+        # the only way to actually remove it is the documented "rebuild"
+        # procedure: create a new table from the model's current (already
+        # correct, composite-constraint) definition, copy every row
+        # across, then swap it in.
         table = model.__table__
         conn = db.connection()
         db.execute(text(f"ALTER TABLE {table_name} RENAME TO {table_name}_old"))
@@ -156,28 +117,57 @@ def _drop_stale_single_column_unique(db: Session, model, column_name: str) -> No
         logger.info("rebuilt %s (SQLite) to drop its stale single-column unique constraint on %s", table_name, column_name)
         return
 
-    for index in inspector.get_indexes(table_name):
-        cols = index.get("column_names") or []
-        if index.get("unique") and cols == [column_name]:
-            db.execute(text(f'DROP INDEX IF EXISTS "{index["name"]}"'))
-            logger.info("dropped stale single-column unique index %s on %s", index["name"], table_name)
+    # Postgres from here on. Constraints FIRST -- see this function's own
+    # docstring for exactly why the order matters. `IF EXISTS` makes a
+    # second, concurrent, or re-run call a safe no-op rather than an
+    # error (app/main.py's own lifespan also wraps the whole startup
+    # migration sequence in a Postgres advisory lock -- belt and braces
+    # against two Render instances racing here, not a substitute for it).
     for constraint in inspector.get_unique_constraints(table_name):
         cols = constraint.get("column_names") or []
         name = constraint.get("name")
         if cols == [column_name] and name:
-            db.execute(text(f'ALTER TABLE {table_name} DROP CONSTRAINT "{name}"'))
+            db.execute(text(f'ALTER TABLE {table_name} DROP CONSTRAINT IF EXISTS "{name}"'))
             logger.info("dropped stale single-column unique constraint %s on %s", name, table_name)
 
-    composite_name = f"uq_{table_name}_business_number"
+    # Re-inspected fresh, after the constraint drop above, so an index
+    # that drop already removed reads back as gone -- this never
+    # re-attempts the same DependentObjectsStillExist failure on what's
+    # actually the same object the loop above just handled. Only a
+    # genuinely freestanding unique index with no backing constraint
+    # (not a shape this project's own models have ever produced here)
+    # would still show up at this point.
+    fresh_inspector = inspect(db.get_bind())
+    for index in fresh_inspector.get_indexes(table_name):
+        cols = index.get("column_names") or []
+        name = index.get("name")
+        if index.get("unique") and cols == [column_name] and name:
+            db.execute(text(f'DROP INDEX IF EXISTS "{name}"'))
+            logger.info("dropped stale standalone unique index %s on %s", name, table_name)
+
+    composite_cols_sql = ", ".join(composite_columns)
     already_has_composite = any(
-        (c.get("column_names") or []) == ["business_id", column_name] for c in inspector.get_unique_constraints(table_name)
+        (c.get("column_names") or []) == list(composite_columns)
+        for c in inspect(db.get_bind()).get_unique_constraints(table_name)
     )
     if not already_has_composite:
         db.execute(
-            text(f'ALTER TABLE {table_name} ADD CONSTRAINT "{composite_name}" UNIQUE (business_id, {column_name})')
+            text(f'ALTER TABLE {table_name} ADD CONSTRAINT "{composite_name}" UNIQUE ({composite_cols_sql})')
         )
-        logger.info("added composite unique constraint %s on %s(business_id, %s)", composite_name, table_name, column_name)
+        logger.info("added composite unique constraint %s on %s(%s)", composite_name, table_name, composite_cols_sql)
     db.commit()
+
+
+def _drop_stale_scheme_settings_index(db: Session) -> None:
+    from app.models import SchemeSettings
+
+    _drop_stale_single_column_unique(
+        db,
+        SchemeSettings,
+        "scheme_id",
+        composite_columns=("business_id", "scheme_id"),
+        composite_name="uq_scheme_settings_business_scheme",
+    )
 
 
 def _fix_stale_global_document_number_uniques(db: Session) -> None:
