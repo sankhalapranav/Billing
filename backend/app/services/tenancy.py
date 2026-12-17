@@ -131,9 +131,12 @@ def _drop_stale_single_column_unique(db: Session, model, column_name: str) -> No
     same already-accepted gap: on Postgres this only drops the old
     constraint, it does not add the new composite one at the DB level
     (SQLAlchemy's create_all only does that for a brand-new table) -- the
-    composite key is enforced at the application layer (numbering.py's own
-    business_id filter) on an upgraded Postgres database, same as every
-    other instance of this exact, pre-existing, documented limitation."""
+    composite key is now added at the DB level too on Postgres, not just
+    enforced at the application layer -- safe unconditionally, because
+    the OLD global unique constraint this replaces already guaranteed no
+    two existing rows anywhere share a value for this column, so the new
+    composite (strictly looser) constraint can never find a conflict
+    against real data."""
     table_name = model.__tablename__
     inspector = inspect(db.get_bind())
     if table_name not in inspector.get_table_names():
@@ -164,6 +167,16 @@ def _drop_stale_single_column_unique(db: Session, model, column_name: str) -> No
         if cols == [column_name] and name:
             db.execute(text(f'ALTER TABLE {table_name} DROP CONSTRAINT "{name}"'))
             logger.info("dropped stale single-column unique constraint %s on %s", name, table_name)
+
+    composite_name = f"uq_{table_name}_business_number"
+    already_has_composite = any(
+        (c.get("column_names") or []) == ["business_id", column_name] for c in inspector.get_unique_constraints(table_name)
+    )
+    if not already_has_composite:
+        db.execute(
+            text(f'ALTER TABLE {table_name} ADD CONSTRAINT "{composite_name}" UNIQUE (business_id, {column_name})')
+        )
+        logger.info("added composite unique constraint %s on %s(business_id, %s)", composite_name, table_name, column_name)
     db.commit()
 
 
