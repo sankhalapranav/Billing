@@ -18,11 +18,11 @@ import type {
   ManufacturerRequest,
 } from "../api/types";
 import {
-  isNativeAndroid,
-  isBiometricSupported,
+  disableBiometricLogin,
+  enableBiometricLogin,
   isBiometricLockEnabled,
-  setBiometricLockEnabled,
-  verifyBiometric,
+  isBiometricSupported,
+  isNativeAndroid,
 } from "../lib/biometricLock";
 
 export default function Settings() {
@@ -52,18 +52,30 @@ export default function Settings() {
     if (biometricEnabled) {
       // Turning it off never needs a fingerprint check -- only turning it
       // on (below) does, so a lost/changed fingerprint can't trap someone.
-      setBiometricLockEnabled(false);
-      setBiometricEnabled(false);
+      // disableBiometricLogin() also moves the live session token back
+      // into plain storage, so this never accidentally signs anyone out.
+      setBiometricBusy(true);
+      try {
+        await disableBiometricLogin();
+        setBiometricEnabled(false);
+      } finally {
+        setBiometricBusy(false);
+      }
       return;
     }
     setBiometricBusy(true);
     try {
-      const outcome = await verifyBiometric("Confirm your fingerprint or face to turn this on");
-      if (outcome === "success") {
-        setBiometricLockEnabled(true);
+      // enableBiometricLogin()'s own native call is what shows the
+      // fingerprint/face prompt -- a success there both confirms it
+      // works AND moves the session token into Keystore-backed secure
+      // storage in the same step (see lib/biometricLock.ts).
+      const outcome = await enableBiometricLogin();
+      if (outcome === "enabled") {
         setBiometricEnabled(true);
       } else if (outcome === "unavailable") {
         setBiometricMessage("No fingerprint or face is set up on this phone yet. Add one in your phone's settings first.");
+      } else if (outcome === "no_session") {
+        setBiometricMessage("Something went wrong finding your current session -- try logging out and back in, then try again.");
       } else {
         setBiometricMessage("That didn't go through -- try again.");
       }
@@ -245,14 +257,16 @@ export default function Settings() {
               onChange={toggleBiometric}
             />
             <label htmlFor="biometric-lock-toggle" style={{ fontSize: 13 }}>
-              Unlock with fingerprint / face
+              Enable Biometric Login
             </label>
           </div>
         )}
         {biometricSupported && (
           <p style={{ fontSize: 12, color: "var(--pk-text-muted)", marginTop: 4, marginBottom: 0 }}>
-            When on, opening the app on this phone asks for your fingerprint or face before showing any data.
-            Your sign-in itself doesn't change -- if the check ever fails, you can still use your password.
+            When on, opening the app on this phone asks for your fingerprint or face before showing any data --
+            your sign-in itself is stored securely on this phone (Android's own hardware-backed keystore) and
+            only unlocked by a successful check, not just hidden behind a screen. If the check ever fails or
+            your fingerprint/face setup changes, you can always sign in with your password instead.
           </p>
         )}
         {biometricMessage && (

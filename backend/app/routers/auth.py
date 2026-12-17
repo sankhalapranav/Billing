@@ -11,6 +11,7 @@ from app.services.auth import (
     delete_session,
     has_default_password,
     hash_password,
+    resolve_session_token,
     verify_password,
 )
 from app.services.image_validation import validate_and_read_image
@@ -95,7 +96,12 @@ def register(payload: UserRegisterIn, response: Response, db: Session = Depends(
 
 @router.post("/logout")
 def logout(request: Request, response: Response, db: Session = Depends(get_db)):
-    token = request.cookies.get(SESSION_COOKIE_NAME)
+    # Was cookie-only -- silently never deleted the session row for the
+    # Android app, which authenticates with Authorization: Bearer, not a
+    # cookie (see resolve_session_token's own docstring). Every such
+    # "logout" left that same token valid against every endpoint for the
+    # rest of its 30-day lifetime.
+    token = resolve_session_token(request)
     if token:
         delete_session(db, token)
     response.delete_cookie(SESSION_COOKIE_NAME, path="/", secure=SECURE_COOKIES, samesite="lax")

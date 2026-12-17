@@ -4,7 +4,7 @@ import { Navigate } from "react-router-dom";
 import { api } from "../api/client";
 import { setAuthToken } from "../api/serverConfig";
 import { clearAllCachedQueryData } from "../lib/queryClient";
-import { isBiometricLockEnabled } from "../lib/biometricLock";
+import { disableBiometricLogin, isBiometricLockEnabled } from "../lib/biometricLock";
 import { BiometricLockScreen } from "../layout/BiometricLockScreen";
 
 export type AuthUser = {
@@ -46,6 +46,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [photoVersion, setPhotoVersion] = useState(0);
+  // Checked synchronously at mount, before refresh() ever runs. This
+  // matters specifically because of how "Enable Biometric Login" stores
+  // the session token (see lib/biometricLock.ts): once on, the token
+  // lives ONLY in an Android Keystore-backed entry, not plain
+  // localStorage, so there is nothing for refresh()'s own /api/auth/me
+  // call to authenticate with until a successful unlock decrypts it
+  // into memory first. Skipping refresh() while locked is what prevents
+  // that first, tokenless call from 401-ing and bouncing straight to the
+  // password /login screen before the fingerprint/face prompt ever gets
+  // a chance to run.
+  const [locked, setLocked] = useState(() => isBiometricLockEnabled());
 
   async function refresh() {
     try {
@@ -60,7 +71,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   useEffect(() => {
-    refresh();
+    // Only once unlocked (or immediately, for every account that never
+    // turned biometric lock on in the first place -- the overwhelmingly
+    // common case, unaffected by any of this).
+    if (!locked) refresh();
+  }, [locked]);
+
+  useEffect(() => {
     // Any 401 from any API call (session expired mid-use) drops back to
     // the login screen, without every page having to handle it itself.
     const onUnauthorized = () => setUser(null);
@@ -102,9 +119,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function logout() {
-    await api.post("/api/auth/logout");
+    try {
+      await api.post("/api/auth/logout");
+    } catch {
+      // The local teardown below must still happen even if this
+      // couldn't reach the server (offline, or -- from the biometric
+      // lock screen's own "use password instead" -- no token to
+      // authenticate the call with in the first place, since it hasn't
+      // been decrypted out of secure storage yet). Leaving stale
+      // credentials in place just because this one request failed would
+      // defeat the point of logging out at all.
+    }
     setAuthToken(null);
     setUser(null);
+    // Phase 5.E's own requirement: logging out removes the stored
+    // biometric session and turns the feature back off, not just the
+    // plain-login token above -- called AFTER setAuthToken(null) so
+    // disableBiometricLogin() (which restores "whatever token is still
+    // live" when turning the feature off without logging out, see its
+    // own comment) finds nothing left to restore here.
+    await disableBiometricLogin();
     // A shared/shop computer can have a different person log in right
     // after -- without this, the persisted offline cache (App.tsx) would
     // keep showing the previous account's farmers/quotations/stock for a
@@ -114,7 +148,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider value={{ user, loading, login, register, logout, refresh, photoVersion }}>
-      {children}
+      {locked ? <BiometricLockScreen onUnlocked={() => setLocked(false)} /> : children}
     </AuthContext.Provider>
   );
 }
@@ -164,17 +198,13 @@ function InitialLoadingScreen() {
 
 export function RequireAuth({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
-  // Re-checked, not just read once, on every mount of this component --
-  // which happens exactly once per real app launch for this route's own
-  // shared layout (see App.tsx), so this prompts once per cold start,
-  // not on every page navigation underneath it; logging out and back in
-  // remounts it too, which is a reasonable point to re-lock as well.
-  const [unlocked, setUnlocked] = useState(() => !isBiometricLockEnabled());
-
+  // The biometric lock gate itself now lives in AuthProvider, above
+  // this component -- it has to run before refresh()'s own first
+  // /api/auth/me call, not just before this route renders (see
+  // AuthProvider's own `locked` state comment for why).
   if (loading) {
     return <InitialLoadingScreen />;
   }
   if (!user) return <Navigate to="/login" replace />;
-  if (!unlocked) return <BiometricLockScreen onUnlocked={() => setUnlocked(true)} />;
   return <>{children}</>;
 }

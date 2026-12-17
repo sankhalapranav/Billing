@@ -16,6 +16,7 @@ import os
 import secrets
 from datetime import datetime, timedelta, timezone
 
+from fastapi import Request
 from sqlalchemy.orm import Session
 
 from app.models import User, UserSession
@@ -91,3 +92,27 @@ def get_user_for_token(db: Session, token: str) -> User | None:
 def delete_session(db: Session, token: str) -> None:
     db.query(UserSession).filter(UserSession.token == token).delete()
     db.commit()
+
+
+def resolve_session_token(request: Request) -> str | None:
+    """The one place either a session's own owner should ever be looked
+    up from a request -- shared by app/main.py's auth middleware and
+    this module's own /api/auth/logout handler, which used to resolve
+    the token itself but only ever checked the cookie. That silently
+    broke logout on the Android app: it authenticates with
+    `Authorization: Bearer <token>` (see main.py's own comment on why --
+    no same-origin cookie to carry cross-origin over a plain-HTTP LAN
+    connection), which the cookie-only check never looked at, so
+    "logging out" on Android never actually deleted the session row --
+    the same token kept working against every endpoint for the rest of
+    its 30-day lifetime. Checked in the same order (cookie, then
+    header, then query param) everywhere this is called, so a session
+    always resolves the same way regardless of which endpoint asks."""
+    token = request.cookies.get(SESSION_COOKIE_NAME)
+    if not token:
+        auth_header = request.headers.get("authorization", "")
+        if auth_header.lower().startswith("bearer "):
+            token = auth_header[7:].strip()
+    if not token:
+        token = request.query_params.get("token")
+    return token

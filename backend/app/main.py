@@ -39,7 +39,7 @@ from app.routers import (
     stock,
     vouchers,
 )
-from app.services.auth import SESSION_COOKIE_NAME, get_user_for_token
+from app.services.auth import get_user_for_token, resolve_session_token
 
 # Paths reachable without a session -- everything else under /api/ requires
 # a valid session cookie (checked below). /api/auth/logout is included so
@@ -167,19 +167,14 @@ async def require_session(request: Request, call_next):
     # can't use SameSite=None (that requires Secure/HTTPS) to carry a
     # cookie cross-origin anyway. Authorization: Bearer sidesteps all of
     # that -- the same opaque session token, just carried as a header
-    # the app attaches itself instead of one the browser manages.
-    token = request.cookies.get(SESSION_COOKIE_NAME)
-    if not token:
-        auth_header = request.headers.get("authorization", "")
-        if auth_header.lower().startswith("bearer "):
-            token = auth_header[7:].strip()
-    if not token:
-        # A plain top-level navigation (window.open, used for every
-        # print/PDF/export link -- see frontend's api.printUrl) can't
-        # attach a custom header, only a cookie or a query string. Lets
-        # the Android app's print/export buttons work the same way the
-        # desktop build's do with its cookie.
-        token = request.query_params.get("token")
+    # the app attaches itself instead of one the browser manages. A
+    # plain top-level navigation (window.open, used for every print/PDF/
+    # export link -- see frontend's api.printUrl) can't attach a custom
+    # header either, only a cookie or a query string, hence the third
+    # fallback -- see resolve_session_token's own docstring for why this
+    # exact precedence is shared with /api/auth/logout rather than
+    # reimplemented there.
+    token = resolve_session_token(request)
 
     db = SessionLocal()
     try:

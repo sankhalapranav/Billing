@@ -178,6 +178,31 @@ def test_logging_out_a_bearer_session_revokes_the_token(client):
     assert _fresh_client().get("/api/farmers", headers=headers).status_code == 401
 
 
+def test_logging_out_with_only_a_bearer_header_revokes_the_token(client):
+    # The real Android scenario, which the test above doesn't actually
+    # cover: that one calls /api/auth/logout through the SAME client
+    # that just logged in, so its cookie jar silently carries the token
+    # too, and the old (buggy) cookie-only logout handler happened to
+    # find it that way. A real Android client never has a cookie at all
+    # -- it authenticates with nothing but Authorization: Bearer (see
+    # app/main.py's require_session). Calling /api/auth/logout with
+    # ONLY that header, from a client whose cookie jar has never seen
+    # this token, must still actually delete the session server-side.
+    login = _fresh_client().post("/api/auth/login", json={"username": "admin", "password": "admin123"})
+    token = login.json()["token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    bearer_only = _fresh_client()
+    assert bearer_only.get("/api/farmers", headers=headers).status_code == 200
+
+    logout = bearer_only.post("/api/auth/logout", headers=headers)
+    assert logout.status_code == 200
+
+    # The same token must now be dead everywhere, not just for this one
+    # client -- a fresh client presenting it gets 401 too.
+    assert _fresh_client().get("/api/farmers", headers=headers).status_code == 401
+
+
 def test_a_freshly_registered_account_is_never_flagged(client):
     # Only the seeded "admin" username is ever checked against the known
     # default -- a brand new self-signup account picked its own password,
