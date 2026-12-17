@@ -40,11 +40,15 @@ from app.routers import (
     vouchers,
 )
 from app.services.auth import get_user_for_token, resolve_session_token
+from app.version import get_version_info
 
 # Paths reachable without a session -- everything else under /api/ requires
 # a valid session cookie (checked below). /api/auth/logout is included so
-# logging out never itself 401s when the session already lapsed.
-PUBLIC_API_PATHS = {"/api/health", "/api/auth/login", "/api/auth/register", "/api/auth/logout"}
+# logging out never itself 401s when the session already lapsed. /api/version
+# is public too -- it carries no secret (just a commit hash/build time, see
+# app/version.py), and every client (including the Windows launcher, before
+# any login) needs to read it to tell whether a newer deploy has landed.
+PUBLIC_API_PATHS = {"/api/health", "/api/version", "/api/auth/login", "/api/auth/register", "/api/auth/logout"}
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -250,6 +254,16 @@ def health():
     return {"status": "ok"}
 
 
+@app.get("/api/version")
+def version():
+    # See app/version.py's own docstring for why this is one shared
+    # version/commit/build-time triple, not separate frontend/backend
+    # numbers. Every client (Windows launcher, Android, web) polls this
+    # to show an "About"/version panel and to notice a newer deploy has
+    # landed since the page was first loaded -- see Settings.tsx.
+    return get_version_info()
+
+
 # Desktop/production mode: one process serves both the API above and the
 # built frontend, so the shop opens a single window/port instead of two
 # dev servers. Only wired up when a build actually exists (`npm run
@@ -259,10 +273,29 @@ FRONTEND_DIST = Path(
     os.environ.get("PUSHKAR_FRONTEND_DIST", Path(__file__).resolve().parent.parent.parent / "frontend" / "dist")
 )
 
+
+class _ImmutableAssetFiles(StaticFiles):
+    """Vite names every asset in /assets after a hash of its own content
+    (index-Bh8gmmZu.js, ...) -- the same filename can only ever mean the
+    same bytes, forever, across every future deploy too. That's exactly
+    what Cache-Control: immutable is for: tell the browser (and the
+    Windows desktop app's own persistent browser profile -- see
+    desktop_app.py) it never needs to re-check this specific file again,
+    which is both safe and a real win for repeat loads. index.html
+    itself is NOT served from here -- see the no-cache header added to
+    it below instead, which is the one file that has to be re-checked
+    on every load so a new deploy is ever noticed at all."""
+
+    def file_response(self, *args, **kwargs):
+        resp = super().file_response(*args, **kwargs)
+        resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return resp
+
+
 if FRONTEND_DIST.is_dir():
     assets_dir = FRONTEND_DIST / "assets"
     if assets_dir.is_dir():
-        app.mount("/assets", StaticFiles(directory=assets_dir), name="frontend-assets")
+        app.mount("/assets", _ImmutableAssetFiles(directory=assets_dir), name="frontend-assets")
 
     @app.get("/{full_path:path}")
     def spa(full_path: str):
@@ -273,6 +306,16 @@ if FRONTEND_DIST.is_dir():
         if full_path.startswith("api/"):
             raise HTTPException(status_code=404)
         candidate = FRONTEND_DIST / full_path
-        if full_path and candidate.is_file():
+        if full_path and candidate.is_file() and full_path != "index.html":
             return FileResponse(candidate)
-        return FileResponse(FRONTEND_DIST / "index.html")
+        # The one file every client must re-check on every load, never
+        # cache unconditionally -- it's the only thing that references
+        # which hashed /assets/* files are current. no-cache (not
+        # no-store) still lets the browser keep a copy and revalidate it
+        # with the ETag FileResponse already sends, so a normal reload
+        # that finds nothing changed is still a cheap 304, not a full
+        # re-download -- this is what makes a stale copy in the Windows
+        # app's own long-lived browser profile (desktop_app.py's
+        # --user-data-dir) impossible to get stuck on for more than one
+        # load, without losing the benefit of caching entirely.
+        return FileResponse(FRONTEND_DIST / "index.html", headers={"Cache-Control": "no-cache"})

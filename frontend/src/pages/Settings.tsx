@@ -16,6 +16,7 @@ import type {
   District,
   ManufacturerMasterEntry,
   ManufacturerRequest,
+  VersionInfo,
 } from "../api/types";
 import {
   disableBiometricLogin,
@@ -405,6 +406,89 @@ export default function Settings() {
         <ManufacturerAndDistrictAuthorizationCard businessId={activeBusiness.id} gstin={settings?.gstin} />
       )}
       {activeBusiness && hasCapability(activeBusinessRole, "view_audit_log") && <AuditLogCard businessId={activeBusiness.id} />}
+      <AboutCard />
+    </div>
+  );
+}
+
+// Every client (Windows desktop launcher, Android, web) always loads this
+// same cloud-served page fresh, so this is the one place that can honestly
+// answer "which version am I running" for all three -- see
+// backend/app/version.py's own docstring for why frontend/backend report
+// one shared version+commit+build-time rather than two independently
+// drifting numbers (they're built and deployed together, atomically).
+// Polling for a changed git_commit is how this page notices a newer
+// deploy has landed since it was first opened, without needing a service
+// worker or any native update mechanism at all.
+function AboutCard() {
+  const [info, setInfo] = useState<VersionInfo | null>(null);
+  const [initialCommit, setInitialCommit] = useState<string | null>(null);
+  const [updateAvailable, setUpdateAvailable] = useState(false);
+
+  // The Windows desktop launcher appends its own version as a query
+  // param (see desktop_app.py's LAUNCHER_VERSION) -- absent on Android/web,
+  // where there's no separate native launcher to version at all.
+  const launcherVersion = new URLSearchParams(window.location.search).get("launcherVersion");
+
+  useEffect(() => {
+    let cancelled = false;
+    function poll() {
+      api
+        .get<VersionInfo>("/api/version")
+        .then((v) => {
+          if (cancelled) return;
+          setInfo(v);
+          setInitialCommit((prev) => prev ?? v.git_commit);
+        })
+        .catch(() => {
+          /* offline or cloud unreachable -- just leave the last-known info showing */
+        });
+    }
+    poll();
+    const interval = setInterval(poll, 5 * 60 * 1000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (info && initialCommit && info.git_commit !== "unknown" && info.git_commit !== initialCommit) {
+      setUpdateAvailable(true);
+    }
+  }, [info, initialCommit]);
+
+  return (
+    <div className="pk-card">
+      <div className="pk-card-title">About {APP_NAME}</div>
+      {updateAvailable && (
+        <div
+          className="pk-checklist-item"
+          style={{ background: "var(--pk-teal-light)", color: "var(--pk-teal-dark)", marginBottom: 10 }}
+        >
+          A newer version has been deployed since this page loaded.{" "}
+          <button
+            type="button"
+            className="pk-btn secondary"
+            style={{ marginLeft: 8, padding: "2px 10px", fontSize: 12.5 }}
+            onClick={() => window.location.reload()}
+          >
+            Refresh now
+          </button>
+        </div>
+      )}
+      <div style={{ fontSize: 12.5, color: "var(--pk-text-muted)", display: "grid", gap: 4 }}>
+        <div>
+          Version <b>{info?.version ?? "..."}</b>
+        </div>
+        <div>Commit {info?.git_commit ?? "..."}</div>
+        <div>Deployed {info?.build_timestamp ?? "..."}</div>
+        {launcherVersion && <div>Windows launcher v{launcherVersion}</div>}
+        <div style={{ marginTop: 4 }}>
+          {APP_NAME} always loads the latest version from the cloud on refresh or restart — there is nothing to
+          reinstall for an update. Press Ctrl+R (or restart the app) any time to reload the latest version.
+        </div>
+      </div>
     </div>
   );
 }

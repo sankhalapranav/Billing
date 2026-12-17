@@ -22,6 +22,15 @@ RUN pip install --no-cache-dir -r backend/requirements.txt
 COPY backend/ backend/
 COPY --from=frontend-build /app/frontend/dist /app/frontend/dist
 
+# Read by app/version.py's get_build_timestamp() -- lets every client
+# (Windows, Android, web) show when the running deploy was actually
+# built, for an About panel and for noticing a newer deploy has landed.
+# Written here (after COPY backend/, before the image is done) so it's
+# always the real build time of THIS image, not a cached stale value --
+# Render builds this Dockerfile fresh on every deploy, never reusing an
+# old image's layers across commits.
+RUN date -u +%Y-%m-%dT%H:%M:%SZ > backend/build_timestamp.txt
+
 EXPOSE 8000
 # Render sets $PORT itself; ${PORT:-8000} just keeps `docker run` usable
 # directly (e.g. to test this image locally) without having to set it.

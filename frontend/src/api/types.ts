@@ -534,6 +534,12 @@ export interface ManufacturerRequest {
   master_entry_id: number | null;
 }
 
+export interface VersionInfo {
+  version: string;
+  git_commit: string;
+  build_timestamp: string;
+}
+
 // Keep in sync with backend/app/services/permissions.py::ROLES.
 // "operator" is kept only for pre-Phase-3 memberships/legacy data --
 // never offered as a choice for a NEW staff member or invite.

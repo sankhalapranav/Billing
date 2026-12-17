@@ -38,6 +38,41 @@ def test_health_check_needs_no_session(client):
     assert resp.status_code == 200
 
 
+def test_spa_index_html_is_never_cached_but_hashed_assets_are(client):
+    """A stale copy of index.html in a long-lived browser profile (the
+    Windows desktop app's own --user-data-dir, see desktop_app.py) is
+    exactly the "can't see the latest changes" bug this exists to
+    prevent -- it must always be revalidated. The hashed /assets/*
+    files are the opposite: Vite names each one after its own content,
+    so the same filename can safely be cached forever."""
+    anon = _fresh_client()
+    index_resp = anon.get("/")
+    assert index_resp.status_code == 200
+    assert index_resp.headers.get("cache-control") == "no-cache"
+
+    import re
+
+    match = re.search(r'src="/assets/(index-[\w.]+\.js)"', index_resp.text)
+    assert match, "expected a hashed /assets/index-*.js reference in index.html"
+    asset_resp = anon.get(f"/assets/{match.group(1)}")
+    assert asset_resp.status_code == 200
+    assert asset_resp.headers.get("cache-control") == "public, max-age=31536000, immutable"
+
+
+def test_version_endpoint_needs_no_session_and_exposes_no_secrets(client):
+    anon = _fresh_client()
+    resp = anon.get("/api/version")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert set(body.keys()) == {"version", "git_commit", "build_timestamp"}
+    assert isinstance(body["version"], str) and body["version"]
+    # No DATABASE_URL, no secret, nothing from a blanket os.environ dump --
+    # just the three named, non-sensitive fields above.
+    serialized = str(body)
+    assert "postgres" not in serialized.lower()
+    assert "secret" not in serialized.lower()
+
+
 def test_login_with_wrong_password_is_rejected(client):
     anon = _fresh_client()
     resp = anon.post("/api/auth/login", json={"username": "admin", "password": "wrong-password"})

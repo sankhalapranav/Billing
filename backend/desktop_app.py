@@ -34,6 +34,17 @@ from pathlib import Path
 # install has no reason to ever ask "which server", only "is there one".
 CLOUD_URL = "https://pushkar-irrigation-5cgv.onrender.com/"
 
+# This launcher's own version -- NOT the app's version (app/version.py's
+# APP_VERSION, shown inside the web app itself once it loads, since that's
+# cloud-served and always current). This one only changes when
+# desktop_app.py's own code changes, which should be rare: it has nothing
+# left to do but open a browser window at CLOUD_URL, so most future
+# improvements belong in the cloud-served app, not here. Passed through as
+# a query param so the already-cloud-served About panel (Settings.tsx) can
+# show which generation of launcher is running without this file needing
+# any UI of its own.
+LAUNCHER_VERSION = "2.0.0"
+
 
 def _base_dir() -> Path:
     # PyInstaller extracts a --onefile build's bundled data to a temp
@@ -162,7 +173,7 @@ def _cloud_is_awake(url: str) -> bool:
         return False
 
 
-def _wait_for_cloud_to_wake(url: str, timeout: float = 90.0) -> None:
+def _wait_for_cloud_to_wake(url: str, timeout: float = 90.0) -> bool:
     # Render's free plan spins the backend down after a period with no
     # traffic -- the first open of the day commonly needs 30-60s to cold-
     # start it back up, during which Render itself serves its own
@@ -175,14 +186,15 @@ def _wait_for_cloud_to_wake(url: str, timeout: float = 90.0) -> None:
     # Skipped near-instantly on every other open, since only the one
     # that actually wakes the instance ever needs this.
     if _cloud_is_awake(url):
-        return
+        return True
 
     try:
         import tkinter as tk
         from tkinter import ttk
     except Exception:
-        return  # no Tkinter available for some reason -- fail open, not closed
+        return True  # no Tkinter available for some reason -- fail open, not closed
 
+    awake = False
     try:
         root = tk.Tk()
         root.title("Pushkar Irrigation")
@@ -205,13 +217,17 @@ def _wait_for_cloud_to_wake(url: str, timeout: float = 90.0) -> None:
         bar.start(12)
 
         ready = threading.Event()
+        result: list[bool] = []
 
         def _poll() -> None:
             deadline = time.time() + timeout
+            woke = False
             while time.time() < deadline and not ready.is_set():
                 if _cloud_is_awake(url):
+                    woke = True
                     break
                 time.sleep(2)
+            result.append(woke)
             ready.set()
 
         threading.Thread(target=_poll, daemon=True).start()
@@ -225,8 +241,11 @@ def _wait_for_cloud_to_wake(url: str, timeout: float = 90.0) -> None:
 
         root.after(200, _check)
         root.mainloop()
+        awake = bool(result and result[0])
     except Exception as exc:
         print(f"[WARN] Startup splash failed, continuing without it: {exc!r}")
+        awake = True  # fail open: don't block opening the app over a UI glitch
+    return awake
 
 
 def _show_fatal_error(message: str) -> None:
@@ -382,14 +401,32 @@ def main() -> None:
     _redirect_output_to_log_file()
     _hide_console()
 
-    print(f"\n--- Pushkar Irrigation starting: {time.strftime('%Y-%m-%d %H:%M:%S')} ---")
+    print(f"\n--- Pushkar Irrigation starting: {time.strftime('%Y-%m-%d %H:%M:%S')} (launcher v{LAUNCHER_VERSION}) ---")
 
-    _wait_for_cloud_to_wake(CLOUD_URL)
+    if not _wait_for_cloud_to_wake(CLOUD_URL):
+        # Distinct from the generic "couldn't open a browser window" error
+        # below -- this is "the browser itself would have opened fine, but
+        # there's nothing reachable to point it at", which used to open a
+        # dead window anyway (whatever Render/the OS's own network-error
+        # page looks like) instead of telling the shop owner what's
+        # actually wrong and what to do about it.
+        print(f"[ERROR] Cloud backend at {CLOUD_URL} never responded within the startup timeout.")
+        _show_fatal_error(
+            "Pushkar Irrigation couldn't reach the cloud server.\n\n"
+            "Check this computer's internet connection and try again. "
+            "If it keeps happening, contact support.\n\n"
+            f"Details were written to:\n{DATA_DIR / 'app.log'}"
+        )
+        return
 
-    print(f"Opening {CLOUD_URL}")
+    # Carries this launcher's own version to the already-cloud-served About
+    # panel (Settings.tsx) -- see LAUNCHER_VERSION's own comment above for
+    # why that's a distinct number from the app version shown there too.
+    open_url = f"{CLOUD_URL}?launcherVersion={LAUNCHER_VERSION}"
+    print(f"Opening {open_url}")
 
     try:
-        browser_proc = _open_app_window(CLOUD_URL)
+        browser_proc = _open_app_window(open_url)
     except Exception as exc:
         print(f"[ERROR] Couldn't open a browser window: {exc!r}")
         _show_fatal_error(
